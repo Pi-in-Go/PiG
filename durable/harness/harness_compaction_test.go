@@ -910,7 +910,7 @@ func TestManualCompactionConcurrency(t *testing.T) {
 		if compactions := chat.live(t).Compactions; len(compactions) != 1 {
 			t.Fatalf("compactions = %v", compactions)
 		}
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if outcome := chat.outcome(t, id); outcome.Status != durable.OutcomeAborted {
@@ -930,7 +930,7 @@ func TestManualCompactionConcurrency(t *testing.T) {
 		awaitGate(t, busy)
 		chat.faux.pushSummary(scriptSummary())
 		submission := chat.summarySubmission(t, chat.outcome(t, chat.compact(t, nil)))
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if record := must(submission.Status(testContext)); record.Status != durable.SubmissionQueued {
@@ -1264,7 +1264,7 @@ func TestBackgroundThresholdCompaction(t *testing.T) {
 		if err := chat.root.WaitForIdle(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if status := must(chat.harness.GetTask(testContext, task.Id)).State.Status; status != durable.TaskRunning {
@@ -1344,7 +1344,7 @@ func TestBackgroundThresholdCompaction(t *testing.T) {
 			task := chat.compactionTasks(t)[0]
 			if stop == "task" {
 				must(chat.harness.AbortTask(testContext, task.Id))
-			} else if _, err := chat.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
+			} else if err := chat.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
 				t.Fatal(err)
 			}
 			if outcome := chat.outcome(t, task.Id); outcome.Status != durable.OutcomeAborted || chat.live(t).Compactions != nil {
@@ -1508,7 +1508,7 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 		input := submitInput(t, chat.root, sized("u4", 200))
 		awaitGate(t, reached)
 		child := chat.compactionTasks(t)[0]
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(input.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -2098,7 +2098,7 @@ func TestCompactionLiveStatus(t *testing.T) {
 			ids = append(ids, status.TaskId)
 		}
 		expectEqualJSON(t, ids, jsonText(t, []durable.TaskId{a, b}))
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if chat.live(t).Compactions != nil {
@@ -2894,7 +2894,7 @@ func TestBlockingAndManualCompaction(t *testing.T) {
 			blocking = append(blocking, status.Blocking)
 		}
 		expectEqualJSON(t, blocking, `[true,false]`)
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(run.input.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -2917,7 +2917,7 @@ func TestBlockingAndManualCompaction(t *testing.T) {
 		busy := submitInput(t, chat.root, "busy")
 		awaitGate(t, reached)
 		submission := chat.queuedSummary(t)
-		if _, err := chat.root.Abort(testContext, nil); err != nil {
+		if err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(busy.Wait(testContext)), durable.SubmissionUnanswered, "aborted")

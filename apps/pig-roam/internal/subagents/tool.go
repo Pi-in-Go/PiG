@@ -1225,7 +1225,7 @@ func stopAction(ctx context.Context, call *toolCallCtx) (resolvedAction, error) 
 	if convHandle == nil {
 		return resolvedAction{}, fmt.Errorf("subagents: conversation %d not found", convID)
 	}
-	if _, err := convHandle.Abort(ctx, nil); err != nil {
+	if err := convHandle.Abort(ctx, nil); err != nil {
 		return resolvedAction{}, err
 	}
 	if call.args.Archive {

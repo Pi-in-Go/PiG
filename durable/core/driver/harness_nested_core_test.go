@@ -364,7 +364,7 @@ func TestCoreNestedCallsAreAbortedWithTheirCaller(t *testing.T) {
 			return durable.ToolExecutionResult{}, err
 		}))
 	<-running
-	if _, err := root.Abort(t.Context(), nil); err != nil {
+	if err := root.Abort(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	nestedCoreWait(t, sub, durable.SubmissionUnanswered)

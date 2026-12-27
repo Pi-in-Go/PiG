@@ -128,7 +128,7 @@ type WithdrawnInput struct {
 	ConversationId ConversationId `json:"conversationId"`
 }
 
-// ConversationAbortResult is what Conversation.Abort() did besides marking tasks.
+// ConversationAbortResult is what Conversation.AbortWithResult() did besides marking tasks.
 type ConversationAbortResult struct {
 	// Withdrawn are the queued inputs it withdrew in its commit, settled unanswered with reason aborted: the
 	// conversation's and those of the other conversations it reached, each conversation's in ID order. A host can hand
@@ -156,8 +156,10 @@ type ConversationHandle interface {
 	// Admit is the transaction form of Submit (`submit(tx, submission)`).
 	Admit(tx Tx, submission SubmissionDraft) (SubmissionId, error)
 	// Abort is Conversation.Abort: withdraw queued inputs, abort the ordinary ownership scope, and wait until it is
-	// idle, returning the inputs it withdrew.
-	Abort(ctx context.Context, options *ConversationAbortOptions) (ConversationAbortResult, error)
+	// idle.
+	Abort(ctx context.Context, options *ConversationAbortOptions) error
+	// AbortWithResult is Abort returning the inputs it withdrew.
+	AbortWithResult(ctx context.Context, options *ConversationAbortOptions) (ConversationAbortResult, error)
 	// WaitForIdle returns when the conversation's ordinary ownership scope has no live non-background task.
 	WaitForIdle(ctx context.Context) error
 }

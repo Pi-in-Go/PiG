@@ -290,7 +290,7 @@ func TestExample40ToolWaitsForWebhook(t *testing.T) {
 	// 4. A second build, stopped while parked: `cancel` cancels it, and the call ends aborted.
 	must(root.Submit(background, durable.SubmissionDraft{Type: durable.SubmissionTypeInput, Content: ai.UserText("Run CI on feature")}))
 	parked(opened, root)
-	if _, err := root.Abort(background, nil); err != nil {
+	if err := root.Abort(background, nil); err != nil {
 		t.Fatal(err)
 	}
 	ciMu.Lock()

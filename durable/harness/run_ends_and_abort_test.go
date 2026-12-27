@@ -114,7 +114,7 @@ func TestOnRunEndHookAndAbortWithdrawn(t *testing.T) {
 			WhenBusy: durable.WhenBusyFollowUp,
 		}))
 
-		abortRes, err := root.Abort(testContext, nil)
+		abortRes, err := root.AbortWithResult(testContext, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -294,7 +294,7 @@ func TestOwnershipBelowEndedTasks(t *testing.T) {
 			if goCall(func() error { return harness.WaitForIdle(testContext) }).settled() {
 				t.Fatal("the Harness is idle while work below ended tasks is live")
 			}
-			if _, err := root.Abort(testContext, nil); err != nil {
+			if err := root.Abort(testContext, nil); err != nil {
 				t.Fatal(err)
 			}
 			for _, id := range []durable.TaskId{d, d2} {
@@ -350,7 +350,7 @@ func TestOwnershipBelowEndedTasks(t *testing.T) {
 		if goCall(func() error { return opened.root.WaitForIdle(testContext) }).settled() {
 			t.Fatal("the root is idle while work below ended tasks is live")
 		}
-		if _, err := opened.root.Abort(testContext, nil); err != nil {
+		if err := opened.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		ownExpectOutcome(t, opened.harness, d, durable.OutcomeAborted)

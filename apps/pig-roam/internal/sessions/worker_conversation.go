@@ -361,8 +361,7 @@ func ServeAgentConversation(h host.FacetHost) error {
 						if err != nil {
 							return nil, err
 						}
-						_, err = conv.Abort(ctx, nil)
-						return nil, err
+						return nil, conv.Abort(ctx, nil)
 					},
 				},
 			}, nil

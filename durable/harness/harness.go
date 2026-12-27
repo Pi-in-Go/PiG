@@ -126,7 +126,12 @@ func (conversation *conversationImpl) Fork(ctx context.Context, at durable.Entry
 	return conversation.host.harness.create(ctx, target, RootOptions{Agent: options.Agent, Init: options.Init})
 }
 
-func (conversation *conversationImpl) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
+func (conversation *conversationImpl) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+	_, err := conversation.AbortWithResult(ctx, options)
+	return err
+}
+
+func (conversation *conversationImpl) AbortWithResult(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := conversation.host.tasks.TryResume(); err != nil {
 		return durable.ConversationAbortResult{}, err
 	}
@@ -524,7 +529,12 @@ func (bound *boundConversation) Submit(ctx context.Context, draft durable.Submis
 	return &boundSubmission{inner: submission, bound: bound}, nil
 }
 
-func (bound *boundConversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
+func (bound *boundConversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+	_, err := bound.AbortWithResult(ctx, options)
+	return err
+}
+
+func (bound *boundConversation) AbortWithResult(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := bound.binding.Check(); err != nil {
 		return durable.ConversationAbortResult{}, err
 	}

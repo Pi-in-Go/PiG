@@ -342,7 +342,7 @@ func TestCoreAKeepInputStaysQueuedThroughAConversationAbortAndTheNextInputPlaces
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := root.Abort(t.Context(), nil); err != nil {
+	if err := root.Abort(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	expectWithdrawnByTheAbort(t, withdrawn)
@@ -433,7 +433,7 @@ func TestCoreAnAbortInFlightWithdrawsWhatItsCommitFoundQueuedAndStoresOnAbortOnl
 		t.Fatalf("inbox = %s, want %s", encoded, want)
 	}
 	aborting := make(chan error, 1)
-	go func() { _, err := root.Abort(t.Context(), nil); aborting <- err }()
+	go func() { aborting <- root.Abort(t.Context(), nil) }()
 	for _, submission := range []durable.Submission{p, q, r} {
 		expectWithdrawnByTheAbort(t, submission)
 	}

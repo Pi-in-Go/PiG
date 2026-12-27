@@ -369,7 +369,7 @@ func TestOnYieldTasks(t *testing.T) {
 		harness, root := hkOpen(t, setup)
 		submission := ownSubmit(t, root, ownInput("go"))
 		hkWaitYield(t, harness, root)
-		if _, err := root.Abort(testContext, nil); err != nil {
+		if err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		hkExpectDone(t, must(submission.Wait(testContext)))

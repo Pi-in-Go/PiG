@@ -383,7 +383,7 @@ func TestOwnership(t *testing.T) {
 		if goCall(func() error { return child.WaitForIdle(testContext) }).settled() {
 			t.Fatal("the background child is idle while it has live work")
 		}
-		if _, err := child.Abort(testContext, nil); err != nil {
+		if err := child.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		mustClose(t, opened.harness)
@@ -453,7 +453,7 @@ func TestOwnership(t *testing.T) {
 		ownBusy(t, opened.root, foreground.owner)
 		input := ownSubmit(t, opened.root, ownInput("later")).Id()
 		write := ownSubmit(t, opened.root, durable.SubmissionDraft{Type: durable.SubmissionTypeWrite, Entry: new(queuedNote("w"))}).Id()
-		if _, err := opened.root.Abort(testContext, nil); err != nil {
+		if err := opened.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range []durable.TaskId{foreground.owner, foreground.inner} {
@@ -760,7 +760,7 @@ func TestOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		aborting, stopAborting := context.WithCancelCause(testContext)
-		abort := goCall(func() error { _, err := opened.root.Abort(aborting, nil); return err })
+		abort := goCall(func() error { return opened.root.Abort(aborting, nil) })
 		ownWaitUntil(t, func() bool { return tkTaskRecord(t, opened.harness, slow.owner).AbortRequested })
 		stopAborting(errors.New("stop aborting"))
 		tkContainsError(t, abort.wait(t), "stop aborting")

@@ -269,7 +269,7 @@ func TestReadOnlyHarnessCore(t *testing.T) {
 					t.Fatal("resume() did not throw")
 				}()
 				roExpectRefused(t, "waitForIdle", viewer.WaitForIdle(t.Context()))
-				roExpectRefused(t, "abort", 	func() error { _, err := root.Abort(t.Context(), nil); return err }())
+				roExpectRefused(t, "abort", root.Abort(t.Context(), nil))
 				_, err = viewer.CreateConversation(t.Context(), harness.ConversationCreateOptions{Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless}})
 				roExpectRefused(t, "createConversation", err)
 

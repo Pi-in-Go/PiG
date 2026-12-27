@@ -266,7 +266,7 @@ func TestExample22SubagentBackground(t *testing.T) {
 				if err != nil || handle == nil {
 					return durable.ToolExecutionResult{}, fmt.Errorf("subagent conversation: %w", err)
 				}
-				if _, err := handle.Abort(ctx, nil); err != nil {
+				if err := handle.Abort(ctx, nil); err != nil {
 					return durable.ToolExecutionResult{}, err
 				}
 				return reply("Stopped "+name+".", &agent.ConversationId)

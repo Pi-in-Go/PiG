@@ -279,3 +279,185 @@ commit = "84f877779c"
 class = "CITE"
 cite = "apps/p4/plugins/sessions/contract.ts:517"
 reason = "Pi gives everybody who may read a chat the agent's view, which holds the messages waiting in its inbox. The port hid them from invited people; TestWhoReadsAChatIsToldWhatWaitsInIt now expects a guest to be told, as the owner is."
+
+[[entry]]
+path = "ai/google_ai_ultra_oauth_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/auth/oauth/google-ai-ultra.ts:1"
+reason = "Pi v1.12.0+8af3093b updated Google AI Ultra OAuth error wording to 'State mismatch' and 'Please sign in again.'."
+
+[[entry]]
+path = "ai/google_interactions_errors_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/api/google-interactions-errors.ts:1"
+reason = "Pi v1.12.0+8af3093b updated Google Interactions 401/403 error hints from 'Run /login to sign in again.' to 'Please sign in again.'."
+
+[[entry]]
+path = "ai/images_models_wire_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/utils/identity.ts:1"
+reason = "Pi v1.12.0+8af3093b defaults User-Agent client suffix to 'pi-ai', while OpenRouter images sends an explicit empty client suffix."
+
+[[entry]]
+path = "ai/openai_codex_sse_upstream_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/api/openai-codex-responses.ts:1"
+reason = "Pi v1.12.0+8af3093b formats Codex User-Agent with explicit ClientIdentity empty client suffix."
+
+[[entry]]
+path = "ai/radius_classifier_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/providers/radius-config.ts:1"
+reason = "Pi v1.12.0+8af3093b ignores legacy Radius gatewayConfig entries that lack a source field."
+
+[[entry]]
+path = "ai/strict_tool_limit_upstream_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/api/strict-tool-rejections.ts:1"
+reason = "Pi v1.12.0+8af3093b replaced boolean strict-tool limit detection with typed StrictToolRejectionReason classification."
+
+[[entry]]
+path = "ai/user_agent_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/utils/identity.ts:1"
+reason = "Pi v1.12.0+8af3093b appends the default 'pi-ai' client token to FormatUserAgent(nil) and uses an empty ClientIdentity client where omitted."
+
+[[entry]]
+path = "chord/next/registries/record_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/chord/src/registries/record.ts:1"
+reason = "Pi v1.12.0+8af3093b drops the previous cached value when new code serves the same version and its first compose fails."
+
+[[entry]]
+path = "chord/next/state/framed_own_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/chord/src/state/framed.ts:1"
+reason = "Pi v1.12.0+8af3093b separates OpenWatch (fails immediately when no first value exists) from Watch (waits for first value)."
+
+[[entry]]
+path = "chord/next/state/watchable_own_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/chord/src/state/watchable.ts:1"
+reason = "Pi v1.12.0+8af3093b separates OpenWatch (refused on initial failure) from Watch (waits until aborted)."
+
+[[entry]]
+path = "chord/next/store/import_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/chord/src/store/schema.ts:1"
+reason = "Pi v1.12.0+8af3093b bumped the Chord store schema version from 3 to 4."
+
+[[entry]]
+path = "chord/nextnode/plugins/plugins_install_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/chord/src/node/plugins/install.ts:1"
+reason = "Pi v1.12.0+8af3093b enforces unpacked byte limits and updated npm tarball extraction in plugin installation."
+
+[[entry]]
+path = "chord/sync/sync_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/chord/src/sync/filesystem.ts:1"
+reason = "Pi v1.12.0+8af3093b records HeadDevice and HeadAt in sync head.json and SessionSummary."
+
+[[entry]]
+path = "coding/cli/auth_login_mcp_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/coding-agent/src/cli/auth-login.ts:1"
+reason = "Pi v1.12.0+8af3093b changed the Radius MCP confirmation message wording from 'to use the' to 'using the'."
+
+[[entry]]
+path = "durable/harness/harness_after_run_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/harness/live.ts:1"
+reason = "Pi v1.12.0+8af3093b populates afterRun.summary with the run-end reason and updated EndRun settlement parameters."
+
+[[entry]]
+path = "durable/harness/harness_compaction_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/harness/compaction.ts:1"
+reason = "Pi v1.12.0+8af3093b removed the explicit maxTokens cap on compaction summary requests so providers size output from model limits."
+
+[[entry]]
+path = "durable/harness/harness_restart_failure_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/harness/run-ends.ts:1"
+reason = "Pi v1.12.0+8af3093b added asynchronous onRunEnd delivery via followRunEnds, adding one settings resolution per round."
+
+[[entry]]
+path = "durable/tools/async_contract_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/tools/path-utils.ts:1"
+reason = "Pi v1.12.0+8af3093b changed resolveReadToolPath to return a structured result with AbsolutePath."
+
+[[entry]]
+path = "durable/tools/path_utils_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/tools/path-utils.ts:1"
+reason = "Pi v1.12.0+8af3093b preserves given spelling on write paths while keeping Unicode-space fallback for read paths."
+
+[[entry]]
+path = "durable/tools/read_images_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/tools/read.ts:1"
+reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>].' diagnostic."
+
+[[entry]]
+path = "durable/tools/tools_images_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/tools/read.ts:1"
+reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>].' diagnostic."
+
+[[entry]]
+path = "durable/tools/tools_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/durable/src/tools/read.ts:1"
+reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>].' diagnostic."
+
+[[entry]]
+path = "env/kept_terminal_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/env/src/terminal.ts:1"
+reason = "Pi v1.12.0+8af3093b changed kept terminal foreground responses to a tagged union with Kind (e.g. 'job')."
+
+[[entry]]
+path = "internal/codingagent/google_ai_ultra_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/coding-agent/src/core/model-resolver.ts:1"
+reason = "Pi v1.12.0+8af3093b changed defaultModelPerProvider['google-ai-ultra'] from 'gemini-4-hydrogen' to 'gemini-helium'."
+
+[[entry]]
+path = "internal/codingagent/tools/read_images_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/coding-agent/src/core/tools/read.ts:1"
+reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>]' text block."
+
+[[entry]]
+path = "internal/codingagent/tools/read_upstream_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/coding-agent/src/core/tools/read.ts:1"
+reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>]' text block."

@@ -789,7 +789,7 @@ func TestAfterRun(t *testing.T) {
 				}
 				return len(state.runList()) == 1
 			})
-			if _, err := root.Abort(testContext, nil); err != nil {
+			if err := root.Abort(testContext, nil); err != nil {
 				t.Fatal(err)
 			}
 			live := liveOf(t, harness, root.Id())
@@ -1136,7 +1136,7 @@ func TestAfterRun(t *testing.T) {
 		if settled(arIdle(opened.root)) {
 			t.Fatal("the conversation is idle while an after-run task is blocked")
 		}
-		if _, err := opened.root.Abort(testContext, nil); err != nil {
+		if err := opened.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		after := liveOf(t, opened.harness, opened.root.Id())

@@ -158,8 +158,11 @@ func (h handle) Submit(ctx context.Context, draft durable.SubmissionDraft) (dura
 func (h handle) Admit(tx durable.Tx, draft durable.SubmissionDraft) (durable.SubmissionId, error) {
 	return h.c.Admit(tx, draft)
 }
-func (h handle) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
+func (h handle) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
 	return h.c.Abort(ctx, options)
+}
+func (h handle) AbortWithResult(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
+	return h.c.AbortWithResult(ctx, options)
 }
 func (h handle) WaitForIdle(ctx context.Context) error { return h.c.WaitForIdle(ctx) }
 
@@ -870,7 +873,12 @@ func (c *conversation) Fork(ctx context.Context, at durable.EntryId, options har
 	return &conversation{s: c.s, id: id}, nil
 }
 
-func (c *conversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
+func (c *conversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+	_, err := c.AbortWithResult(ctx, options)
+	return err
+}
+
+func (c *conversation) AbortWithResult(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := c.s.kick(); err != nil {
 		return durable.ConversationAbortResult{}, err
 	}

@@ -27,7 +27,7 @@ func TestCoreANestedCallOfAnAbortedCallerRejectsWithTheGateError(t *testing.T) {
 			return durable.ToolExecutionResult{}, ctx.Err()
 		}))
 	<-running
-	if _, err := root.Abort(t.Context(), nil); err != nil {
+	if err := root.Abort(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	nestedCoreWait(t, sub, durable.SubmissionUnanswered)

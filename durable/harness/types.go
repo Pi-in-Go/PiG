@@ -479,8 +479,10 @@ type Conversation interface {
 	// query.ConversationId is ignored.
 	Entries(ctx context.Context, query durable.EntryQuery, limit int, cursor durable.Cursor) (durable.Page[durable.EntryRecord, durable.Cursor], error)
 	Fork(ctx context.Context, at durable.EntryId, options ConversationCreateOptions) (Conversation, error)
-	// Abort withdraws queued inputs (queued writes stay), marks every live non-background task of the ordinary ownership scope, signals them, and returns once the scope is idle, with the inputs it withdrew. Background subtrees survive unless options.Background is set.
-	Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error)
+	// Abort withdraws queued inputs (queued writes stay), marks every live non-background task of the ordinary ownership scope, signals them, and returns once the scope is idle. Background subtrees survive unless options.Background is set.
+	Abort(ctx context.Context, options *durable.ConversationAbortOptions) error
+	// AbortWithResult is Abort returning the inputs it withdrew.
+	AbortWithResult(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error)
 	// WaitForIdle returns when the ordinary ownership scope has no live non-background task.
 	WaitForIdle(ctx context.Context) error
 	// Watch returns the structural view (spec §9.3) as a serialized watch; commits made while its listener runs arrive folded.

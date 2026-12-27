@@ -217,8 +217,7 @@ func TestReadOnlyHarness(t *testing.T) {
 			t.Fatal("resume() did not throw")
 		}()
 		expectReadOnlySession(t, "waitForIdle", viewer.WaitForIdle(testContext))
-		_, abortErr := root.Abort(testContext, nil)
-		expectReadOnlySession(t, "abort", abortErr)
+		expectReadOnlySession(t, "abort", root.Abort(testContext, nil))
 		_, err = viewer.CreateConversation(testContext, ConversationCreateOptions{Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless}})
 		expectReadOnlySession(t, "createConversation", err)
 

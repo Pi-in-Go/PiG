@@ -176,8 +176,7 @@ func DefaultStopConversation(ctx context.Context, open OpenHarness, conversation
 	if conv == nil {
 		return fmt.Errorf("subagents: conversation %s not found", conversation)
 	}
-	_, err = conv.Abort(ctx, nil)
-	return err
+	return conv.Abort(ctx, nil)
 }
 
 // WaitUntil blocks until watchable w satisfies pred, or returns an error when
