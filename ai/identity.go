@@ -239,7 +239,7 @@ func identityURLHostname(baseURL string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	switch strings.ToLower(scheme) {
+	switch jsstring.ToLower(scheme) {
 	case "http", "https":
 	case "ws", "wss", "ftp":
 		// The other special schemes with a network host parse their host as http does.
