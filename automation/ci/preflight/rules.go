@@ -155,6 +155,7 @@ func init() {
 		"body-fields":        {validateBodyFields, ruleBodyFields},
 		"all-commits":        {validateAllCommits, ruleAllCommits},
 		"depends-on-merged":  {noParams, ruleDependsOn},
+		"no-conflicts":       {noParams, ruleNoConflicts},
 		"up-to-date":         {noParams, ruleUpToDate},
 		"fix-ledger":         {func(p params) error { return p.need("ledger") }, ruleFixLedger},
 		"changelog-fragment": {noParams, ruleChangelog},
@@ -291,6 +292,16 @@ func ruleDependsOn(d *data, _ params, _ *ruleEnv) outcome {
 		return fail("depends on PR #%d, which is %s and not merged; wait for it or open this PR as a draft", n, d.DependsOn.State)
 	}
 	return pass(fmt.Sprintf("PR #%d it depends on is merged", n))
+}
+
+func ruleNoConflicts(d *data, _ params, _ *ruleEnv) outcome {
+	switch m := d.Pull.Mergeable; {
+	case m == nil:
+		return outcome{result: resultPending, reason: "neither GitHub nor git merge-tree could tell whether the PR can merge yet; the next run decides it"}
+	case !*m:
+		return fail("conflicts with %s", d.Pull.Base.Ref)
+	}
+	return pass("merges cleanly into " + d.Pull.Base.Ref)
 }
 
 func ruleUpToDate(d *data, _ params, _ *ruleEnv) outcome {
