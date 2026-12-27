@@ -302,6 +302,13 @@ cite = "packages/ai/src/utils/identity.ts:1"
 reason = "Pi v1.12.0+8af3093b defaults User-Agent client suffix to 'pi-ai', while OpenRouter images sends an explicit empty client suffix."
 
 [[entry]]
+path = "ai/openai_codex_websocket_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/api/openai-codex-responses.ts:1"
+reason = "Pi v1.12.0+8af3093b formats Codex User-Agent with explicit ClientIdentity empty client suffix."
+
+[[entry]]
 path = "ai/openai_codex_sse_upstream_test.go"
 commit = "ad493b3578"
 class = "CITE"

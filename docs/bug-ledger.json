@@ -9932,9 +9932,7 @@
           "date": "2026-11-10"
         }
       ],
-      "tests": [
-        "chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints"
-      ]
+      "tests": []
     },
     {
       "id": "BF-2a0b22d",
@@ -20175,8 +20173,7 @@
       ],
       "tests": [
         "chord/nextnode/plugins/plugins_install_tar_test.go::TestInstallPluginNamesTheTarballToTarRelativeToThePackDirectory",
-        "chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName",
-        "chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints"
+        "chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName"
       ]
     },
     {
@@ -42611,6 +42608,28 @@
       ]
     },
     {
+      "id": "BF-94c6f90",
+      "title": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing…",
+      "symptom": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.",
+      "rootCause": "changing Abort to a two-value return broke apps/pig-roam builds running with GOWORK=off against released PiG",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "94c6f90ee8",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "durable/harness/run_ends_and_abort_test.go::TestOnRunEndHookAndAbortWithdrawn"
+      ]
+    },
+    {
       "id": "BF-94e3498",
       "title": "On Windows, PiG no longer searches `C:\\etc\\pig\\piglets` or `C:\\opt\\pig\\piglet.yaml` for a Piglet",
       "symptom": "On Windows, PiG no longer searches `C:\\etc\\pig\\piglets` or `C:\\opt\\pig\\piglet.yaml` for a Piglet.",
@@ -43004,10 +43023,7 @@
           "date": "2026-11-09"
         }
       ],
-      "tests": [
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap",
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup"
-      ]
+      "tests": []
     },
     {
       "id": "BF-9624fc4-2",
@@ -43027,10 +43043,7 @@
           "date": "2026-11-09"
         }
       ],
-      "tests": [
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap",
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup"
-      ]
+      "tests": []
     },
     {
       "id": "BF-967def6",
@@ -59254,7 +59267,6 @@
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertStrictTools",
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools",
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools_Empty",
-        "ai/strict_tool_limit_upstream_test.go::TestIsStrictToolLimitErrorMessage",
         "ai/strict_tool_limit_upstream_test.go::TestPrefersJSONSchemaStrictSampling"
       ]
     },

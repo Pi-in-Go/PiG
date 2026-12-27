@@ -1614,6 +1614,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9486493](#bf-9486493) | The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94a2516](#bf-94a2516) | chord: a list or live query whose value was set several times in one commit (a list's row moving from one… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94bd9a5](#bf-94bd9a5) | Python SDK: a `setup` callback of `new_session` that leaves out the `data` of `append_custom_entry` or the… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-94c6f90](#bf-94c6f90) | Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing… | PiG's own defect | All platforms | Unreleased |
 | [BF-94e3498](#bf-94e3498) | On Windows, PiG no longer searches `C:\etc\pig\piglets` or `C:\opt\pig\piglet.yaml` for a Piglet | PiG's own defect | Windows | 0.5.0 |
 | [BF-94e6796](#bf-94e6796) | A Durable Harness task that went to sleep for a short time, such as the 1 ms backoff before a generation… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-94f1e6f](#bf-94f1e6f) | fix(coding): a provider of only virtual models is configured with source virtual | PiG's own defect | All platforms | Unreleased |
@@ -7793,7 +7794,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `2a0a44d8b0` (2026-11-10)
-- **Tests:** `chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints`
+- **Tests:** None recorded.
 - **Release note:** Installing a Chord plugin works with npm 12: `npm pack --json` prints an object keyed by package name there, and the install now reads the member of the package it asked for instead of the first member (the list npm 11 and earlier print is read as before), as in Pi.
 
 ### BF-2a0b22d
@@ -13012,7 +13013,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Pi issue:** none recorded
 - **Removed when Pi fixes it:** Pi's install names the archive and the destination relative to the pack directory.
 - **Fix commits:** `3467950fd9` (2026-11-09), `5043738f10` (2026-11-09), `157256f41f` (2026-11-10), `3814202e5c` (2026-11-10), `4812c0127b` (2026-11-10)
-- **Tests:** `chord/nextnode/plugins/plugins_install_tar_test.go::TestInstallPluginNamesTheTarballToTarRelativeToThePackDirectory`, `chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName`, `chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints`
+- **Tests:** `chord/nextnode/plugins/plugins_install_tar_test.go::TestInstallPluginNamesTheTarballToTarRelativeToThePackDirectory`, `chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName`
 - **Release note:** Windows: installing a plugin from npm extracts the packed tarball with a relative archive name, so the `tar` of Git for Windows (which reads `C:\...` as a file on host `C`) no longer fails with "Cannot connect to C: resolve failed". Pi passes the absolute path and fails there (D616, owner approved 2026-11-10).
 
 ### BF-504869b
@@ -24760,6 +24761,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `test/extension-conformance/entry_null_members_test.go::TestSetupSessionNullMembersAcrossSDKs`
 - **Release note:** Python SDK: a `setup` callback of `new_session` that leaves out the `data` of `append_custom_entry` or the `details` of `append_custom_message_entry` writes an entry without that member, as Pi does. PiG wrote `"data":null` and `"details":null` into the session file. The cause: the Python `SetupSessionManager` sent the member on every call, and its default, `None`, is a JSON null. `pig_sdk.NULL` still writes the member as null.
 
+### BF-94c6f90
+
+**Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.
+- **Root cause:** changing Abort to a two-value return broke apps/pig-roam builds running with GOWORK=off against released PiG
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `94c6f90ee8` (2026-12-26)
+- **Tests:** `durable/harness/run_ends_and_abort_test.go::TestOnRunEndHookAndAbortWithdrawn`
+- **Release note:** Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.
+
 ### BF-94e3498
 
 **On Windows, PiG no longer searches `C:\etc\pig\piglets` or `C:\opt\pig\piglet.yaml` for a Piglet**
@@ -24966,7 +24981,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `9624fc4542` (2026-11-09)
-- **Tests:** `ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap`, `ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup`
+- **Tests:** None recorded.
 - **Release note:** Azure OpenAI models now keep OpenAI's long-context price tier, so requests above 272K input tokens are costed at Azure's long-context rates (Pi #11948).
 
 ### BF-9624fc4-2
@@ -24980,7 +24995,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `9624fc4542` (2026-11-09)
-- **Tests:** `ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap`, `ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup`
+- **Tests:** None recorded.
 - **Release note:** Anthropic and Bedrock no longer send `strict: "prefer"` tools strict again on every request after Claude rejected them for exceeding its strict tool limits, which cost a rejected request (400) per turn. Later requests with the same session id now send those tools non-strict right away, until `CleanupSessionResources(sessionID)` (Pi #11626).
 
 ### BF-967def6
@@ -32715,7 +32730,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.7.0
 - **Fix commits:** `d2dafd770b` (2026-10-27)
-- **Tests:** `ai/providers/bedrock/bedrock_convert_upstream_test.go::TestBedrockUpstreamConvertMessages`, `ai/providers/bedrock/bedrock_strict_tool_fallback_upstream_test.go::TestBedrockConvertToolsPreferredStrictTools`, `ai/providers/bedrock/bedrock_strict_tool_fallback_upstream_test.go::TestBedrockPreferredStrictToolFallbackUpstream`, `ai/providers/bedrock/bedrock_test.go::TestBedrockConvertStrictTools`, `ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools`, `ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools_Empty`, `ai/strict_tool_limit_upstream_test.go::TestIsStrictToolLimitErrorMessage`, `ai/strict_tool_limit_upstream_test.go::TestPrefersJSONSchemaStrictSampling`
+- **Tests:** `ai/providers/bedrock/bedrock_convert_upstream_test.go::TestBedrockUpstreamConvertMessages`, `ai/providers/bedrock/bedrock_strict_tool_fallback_upstream_test.go::TestBedrockConvertToolsPreferredStrictTools`, `ai/providers/bedrock/bedrock_strict_tool_fallback_upstream_test.go::TestBedrockPreferredStrictToolFallbackUpstream`, `ai/providers/bedrock/bedrock_test.go::TestBedrockConvertStrictTools`, `ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools`, `ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools_Empty`, `ai/strict_tool_limit_upstream_test.go::TestPrefersJSONSchemaStrictSampling`
 - **Release note:** Bedrock requests no longer fail when `strict: "prefer"` tools exceed Claude's strict tool limits, such as more than 16 optional parameters across all strict tools. The request is sent once more with the preferred tools non-strict while `strict: "require"` tools stay strict, as the Anthropic provider already does, and the reply carries a `bedrock_strict_tools_fallback` diagnostic. Ports Pi's #11416.
 
 ### BF-d305b76
