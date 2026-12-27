@@ -302,13 +302,6 @@ cite = "packages/ai/src/utils/identity.ts:1"
 reason = "Pi v1.12.0+8af3093b defaults User-Agent client suffix to 'pi-ai', while OpenRouter images sends an explicit empty client suffix."
 
 [[entry]]
-path = "ai/openai_codex_websocket_test.go"
-commit = "ad493b3578"
-class = "CITE"
-cite = "packages/ai/src/api/openai-codex-responses.ts:1"
-reason = "Pi v1.12.0+8af3093b formats Codex User-Agent with explicit ClientIdentity empty client suffix."
-
-[[entry]]
 path = "ai/openai_codex_sse_upstream_test.go"
 commit = "ad493b3578"
 class = "CITE"
@@ -470,8 +463,8 @@ cite = "packages/coding-agent/src/core/tools/read.ts:1"
 reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>]' text block."
 
 [[entry]]
-path = "internal/codingagent/tools/port_wave_11_path_utils_test.go"
-commit = "bccd967376"
+path = "ai/v112_hotpath_test.go"
+commit = "736cc4fc14"
 class = "CITE"
-cite = "packages/coding-agent/src/core/tools/path-utils.ts:1"
-reason = "Pi v1.12.0+8af3093b keeps @ prefixes and Unicode spaces literal in expandPath/resolveToCwd and tries plain-space spellings in ReadCandidates."
+cite = "packages/ai/src/auth/types.ts:1"
+reason = "Pi v1.12.0+8af3093b models AuthRedirectAccepts as a tagged union (AuthRedirectLoopback{} / Accepts.Type())."

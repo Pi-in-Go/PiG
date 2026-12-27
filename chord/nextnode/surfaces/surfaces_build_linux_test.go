@@ -86,7 +86,7 @@ func TestTheServersCloseDuringPushLeavesTheBuildStanding(t *testing.T) {
 	f := newBuildFixture(t, entry)
 	answered := make(chan error, 1)
 	go func() {
-		response, err := f.building.file(WebPrefix+"base.0.js", context.Background())
+		response, err := f.building.file(WebPrefix+"base.0.js", "", context.Background())
 		if err == nil && response.Kind == http.KindError && response.Status == 503 {
 			err = errors.New("the waiter was answered 503")
 		}

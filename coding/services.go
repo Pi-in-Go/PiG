@@ -393,6 +393,7 @@ func NewModelRuntime(services *AgentSessionServices) (*ModelRuntime, error) {
 	if services == nil {
 		return nil, ErrNoServices
 	}
+	//portlint:allow ctxbackground ModelRuntime owns its lifetime context, cancelled by Dispose()
 	lifetimeCtx, lifetimeCancel := context.WithCancel(context.Background())
 	runtime := &ModelRuntime{
 		services:            services,

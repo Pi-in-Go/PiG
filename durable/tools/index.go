@@ -13,7 +13,7 @@ func CreateCodingTools(options *ReadToolOptions) *durable.Extension {
 	var bashOptions *BashToolOptions
 	if options != nil && (options.MaxLines != nil || options.MaxBytes != nil) {
 		bashOptions = &BashToolOptions{
-			ShellOutputOptions: ShellOutputOptions{MaxLines: options.MaxLines, MaxBytes: options.MaxBytes},
+			MaxLines: options.MaxLines, MaxBytes: options.MaxBytes,
 		}
 	}
 	return &durable.Extension{

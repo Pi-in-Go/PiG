@@ -154,6 +154,7 @@ func postLoginModelWithRecommendation(providerID, actionLabel, defaultID, recomm
 			return model.ID, "", ""
 		}
 	}
+	//portlint:allow providerliteral legacy fallback for radius provider post-login selection
 	if accountDefault || providerID == "radius" {
 		return providerModels[0].ID, "", ""
 	}
@@ -171,6 +172,7 @@ func (m *InteractiveMode) finishProviderAuthentication(providerID, actionLabel s
 			if provider := m.opts.ModelRegistry.GetProvider(providerID); provider != nil && provider.GetDefaultModelID != nil {
 				accountDefault = true
 				func() {
+					// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:getDefaultModelId
 					defer func() { _ = recover() }()
 					recommendedID = provider.GetDefaultModelID()
 				}()

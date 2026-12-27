@@ -123,6 +123,7 @@ func FindInitialModel(options FindInitialModelOptions) (InitialModelResult, erro
 	var pendingOrder []string
 	dynamicRT, isDynamic := runtime.(DynamicInitialModelRuntime)
 	if isDynamic {
+		//perf:ok startup-only check of PI_OFFLINE during initial model selection
 		if _, offline := os.LookupEnv("PI_OFFLINE"); !offline {
 			for _, info := range dynamicRT.DynamicDefaultProviders() {
 				if runtime.HasConfiguredAuth(info.ID) {
@@ -153,6 +154,7 @@ func FindInitialModel(options FindInitialModelOptions) (InitialModelResult, erro
 		}
 		delete(pending, id)
 		if discoverCtx == nil {
+			//portlint:allow ctxbackground FindInitialModel has no caller context; bounded by 5s timeout and deferred cancel
 			discoverCtx, discoverCancel = context.WithTimeout(context.Background(), 5*time.Second)
 		}
 		aborted, err := dynamicRT.RefreshProviderCatalog(discoverCtx, id)

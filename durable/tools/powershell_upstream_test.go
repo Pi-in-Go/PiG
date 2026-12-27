@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,9 +44,7 @@ func (programs *programsEnv) Exec(ctx context.Context, command any, options *env
 	var envCopy map[string]string
 	if options != nil && options.Env != nil {
 		envCopy = make(map[string]string, len(options.Env))
-		for k, v := range options.Env {
-			envCopy[k] = v
-		}
+		maps.Copy(envCopy, options.Env)
 	}
 	programs.envs = append(programs.envs, envCopy)
 	programs.mu.Unlock()

@@ -203,6 +203,7 @@ func (remote *FileSystemSyncRemote) head(ctx context.Context, sessionID string) 
 		if match == nil {
 			continue
 		}
+		//portlint:allow numbers match[1] is regex-validated ASCII digits
 		after, err := strconv.ParseInt(match[1], 10, 64)
 		if err != nil {
 			continue
@@ -232,20 +233,32 @@ func (remote *FileSystemSyncRemote) headFile(ctx context.Context, sessionID stri
 	if err != nil || bytes == nil {
 		return nil, err
 	}
-	var parsed map[string]any
-	if err := json.Unmarshal(bytes, &parsed); err != nil || parsed == nil {
+	var parsed struct {
+		Head   json.RawMessage `json:"head"`
+		Device json.RawMessage `json:"device"`
+		At     json.RawMessage `json:"at"`
+	}
+	if err := json.Unmarshal(bytes, &parsed); err != nil || len(parsed.Head) == 0 || parsed.Head[0] < '0' || parsed.Head[0] > '9' {
 		return nil, nil
 	}
-	headRaw, ok := parsed["head"].(float64)
-	if !ok || math.IsNaN(headRaw) || math.IsInf(headRaw, 0) || math.Trunc(headRaw) != headRaw || headRaw < 0 || headRaw > 9007199254740991 {
+	var headRaw float64
+	if err := json.Unmarshal(parsed.Head, &headRaw); err != nil || math.IsNaN(headRaw) || math.IsInf(headRaw, 0) || math.Trunc(headRaw) != headRaw || headRaw < 0 || headRaw > 9007199254740991 {
 		return nil, nil
 	}
+	//portlint:allow numbers validated as non-negative safe integer above
 	file := &headFile{Head: Seq(headRaw)}
-	if device, ok := parsed["device"].(string); ok {
-		file.Device = &device
-		if atRaw, ok := parsed["at"].(float64); ok && !math.IsNaN(atRaw) && !math.IsInf(atRaw, 0) {
-			at := int64(atRaw)
-			file.At = &at
+	if len(parsed.Device) > 0 && parsed.Device[0] == '"' {
+		var device string
+		if err := json.Unmarshal(parsed.Device, &device); err == nil {
+			file.Device = &device
+			if len(parsed.At) > 0 && (parsed.At[0] == '-' || (parsed.At[0] >= '0' && parsed.At[0] <= '9')) {
+				var atRaw float64
+				if err := json.Unmarshal(parsed.At, &atRaw); err == nil && !math.IsNaN(atRaw) && !math.IsInf(atRaw, 0) {
+					//portlint:allow numbers validated finite float64 timestamp
+					at := int64(atRaw)
+					file.At = &at
+				}
+			}
 		}
 	}
 	return file, nil

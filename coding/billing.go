@@ -124,6 +124,7 @@ func (s *Session) BillingLabel(model *ai.Model) string {
 	}
 	providerID := modelProviderID(model)
 	// Kimi Coding is subscription-backed despite using API-key authentication.
+	//portlint:allow providerliteral Kimi Coding is subscription-backed despite API-key auth
 	if providerID == "kimi-coding" {
 		return "(sub)"
 	}

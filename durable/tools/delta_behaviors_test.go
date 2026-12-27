@@ -52,7 +52,7 @@ func TestDeltaToolsCustomLimitsAndSubjects(t *testing.T) {
 	t.Run("bash custom limits and timeoutMessage with exited info", func(t *testing.T) {
 		maxLines := 10
 		maxBytes := 4096
-		tool := CreateBashTool(&BashToolOptions{ShellOutputOptions: ShellOutputOptions{MaxLines: &maxLines, MaxBytes: &maxBytes}})
+		tool := CreateBashTool(&BashToolOptions{MaxLines: &maxLines, MaxBytes: &maxBytes})
 		if !strings.Contains(tool.Description, "last 10 lines or 4KB") {
 			t.Fatalf("description = %q", tool.Description)
 		}
@@ -164,7 +164,7 @@ func TestShellOutputForPrograms(t *testing.T) {
 	t.Run("gives a program no less than the model's limit when that is higher", func(t *testing.T) {
 		maxBytes := 3 * mib
 		maxLines := 1
-		tool := CreateBashTool(&BashToolOptions{ShellOutputOptions: ShellOutputOptions{MaxBytes: &maxBytes, MaxLines: &maxLines}})
+		tool := CreateBashTool(&BashToolOptions{MaxBytes: &maxBytes, MaxLines: &maxLines})
 		content := "x\n" + strings.Repeat("A", 2*mib)
 		got := catProgram(t, []byte(content), tool)
 		if got.Value("output") != content || got.Value("truncated") != false {

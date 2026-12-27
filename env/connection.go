@@ -452,6 +452,7 @@ func withStderr(message, stderr string) string {
 		}
 	}
 	var lines []string
+	//portlint:allow pathseparators CR was stripped in the control-character filter above
 	for line := range strings.SplitSeq(text.String(), "\n") {
 		if line = jsstring.TrimEnd(line); line != "" {
 			lines = append(lines, line)
@@ -911,6 +912,7 @@ func (c *Connection) start() (RemoteInfo, *session, error) {
 	case result := <-answered:
 		reply, err = result.reply, result.err
 	case <-timer.C:
+		//portlint:allow numbers whole-second timeout display
 		err = lost(fmt.Sprintf("pi-env did not answer within %d s", int(startTimeout/time.Second)))
 	}
 	if err == nil && reply.JSON["protocol"] != float64(1) {
@@ -1098,6 +1100,7 @@ func (c *Connection) startTransport() (RemoteInfo, *session, error) {
 		reply, err = result.reply, result.err
 	case err = <-startFailed:
 	case <-timer.C:
+		//portlint:allow numbers whole-second timeout display
 		err = lost(fmt.Sprintf("pi-env did not answer within %d s", int(startTimeout/time.Second)))
 	}
 	if err == nil && reply.JSON["protocol"] != float64(1) {

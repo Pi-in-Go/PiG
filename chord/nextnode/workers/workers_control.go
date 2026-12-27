@@ -263,6 +263,7 @@ func crossed(err any) CrossedError {
 // crossedCode extracts a thrown ChordError's code and reason without panicking even if Unwrap panics.
 func crossedCode(err any) (code, reason string) {
 	defer func() {
+		// upstream: packages/chord/src/node/workers/crossed.ts:crossedCode
 		if recover() != nil {
 			code, reason = "", ""
 		}

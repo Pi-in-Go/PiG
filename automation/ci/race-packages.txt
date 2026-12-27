@@ -118,7 +118,7 @@ shared  ./automation/ci/gocacheprog
 shared  ./automation/ci/hermeticcheck
 shared  ./automation/portlens
 shared  ./bench/durableperf
-shared  ./bench/k8s/cmd/k8sbench
+shared  ./bench/k8s
 shared  ./bench/sessionscale/cmd/sessionscale
 shared  ./chord/context
 shared  ./chord/delta
@@ -208,3 +208,4 @@ shared  ./tui/widthx
 conformance ./test/extension-conformance
 exempt ./apps/pig-roam tested with -race by the dedicated PiG Roam CI workflow (.github/workflows/pig-roam-ci.yml)
 exempt ./apps/pig-roam/cmd/pig-roam-desktop tested by the dedicated PiG Roam CI workflow (.github/workflows/pig-roam-ci.yml)
+libs  ./chord/next/files

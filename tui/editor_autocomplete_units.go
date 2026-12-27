@@ -76,17 +76,20 @@ func (e *Editor) completionView() ([]string, int, int, *removedTrigger) {
 	}
 	if trigger.line != row ||
 		baseByteCol < trigger.col ||
+		//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 		baseByteCol > len(line) ||
 		!strings.HasPrefix(line, trigger.before) {
 		e.removedTrigger = nil
 		return baseLines, row, baseByteCol, nil
 	}
+	//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 	token := line[trigger.col:baseByteCol]
 	if !strings.HasPrefix(token, trigger.inserted) || !isRemovedTriggerToken(token) {
 		e.removedTrigger = nil
 		return baseLines, row, baseByteCol, nil
 	}
 	viewLines := slices.Clone(baseLines)
+	//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 	viewLines[row] = trigger.before + trigger.trigger + line[trigger.col:]
 	return viewLines, row, baseByteCol + len(trigger.trigger), trigger
 }
@@ -104,6 +107,7 @@ func (e *Editor) completionTextBeforeCursor() string {
 		return ""
 	}
 	line := lines[row]
+	//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 	return line[:max(0, min(byteCol, len(line)))]
 }
 
@@ -119,6 +123,7 @@ func (e *Editor) recordAutocompleteToken(prefix string) {
 	text := ""
 	if start >= 0 && start <= len(line) {
 		before = line[:start]
+		//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 		text = line[start:min(viewCol, len(line))]
 	}
 	e.autocompleteToken = &autocompleteToken{
@@ -142,9 +147,11 @@ func (e *Editor) currentAutocompletePrefix() (string, bool) {
 	if row >= 0 && row < len(lines) {
 		line = lines[row]
 	}
+	//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 	if viewCol < token.start || viewCol > len(line) || !strings.HasPrefix(line, token.before) {
 		return "", false
 	}
+	//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 	text := line[token.start:viewCol]
 	if text == token.text {
 		return token.prefix, true
@@ -179,7 +186,9 @@ func (e *Editor) insertCompletion(item AutocompleteItem, prefix string) {
 	cursorCol := nc
 	if nl == cursorLine && start >= 0 && start <= len(viewLine) && strings.HasPrefix(line, viewLine[:start]) {
 		// A trigger the view put back before the replaced range is the editor's own, still in the provider's result.
+		//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 		if shown != nil && shown.col < start && shown.col+len(shown.trigger) <= len(line) {
+			//portlint:allow utf16units editor autocomplete offsets are UTF-8 byte offsets
 			line = line[:shown.col] + line[shown.col+len(shown.trigger):]
 			start -= len(shown.trigger)
 			cursorCol -= len(shown.trigger)

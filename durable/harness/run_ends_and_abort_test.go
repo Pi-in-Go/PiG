@@ -132,7 +132,7 @@ func TestOnRunEndHookAndAbortWithdrawn(t *testing.T) {
 
 func TestNestedToolSubjectEvaluation(t *testing.T) {
 	okTool := &durable.ToolRegistration{
-		ToolSchema: ai.ToolSchema{Name: "writer"},
+		Name: "writer",
 		Subject: func(args any, outcome *durable.ToolOutcome) (durable.JsonObject, error) {
 			m := args.(map[string]any)
 			obj := delta.JsonObjectOf("path", m["path"])
@@ -148,7 +148,7 @@ func TestNestedToolSubjectEvaluation(t *testing.T) {
 	}
 
 	failTool := &durable.ToolRegistration{
-		ToolSchema: ai.ToolSchema{Name: "broken"},
+		Name: "broken",
 		Subject: func(any, *durable.ToolOutcome) (durable.JsonObject, error) {
 			return nil, errors.New("boom")
 		},
@@ -159,7 +159,7 @@ func TestNestedToolSubjectEvaluation(t *testing.T) {
 	}
 
 	bigTool := &durable.ToolRegistration{
-		ToolSchema: ai.ToolSchema{Name: "huge"},
+		Name: "huge",
 		Subject: func(any, *durable.ToolOutcome) (durable.JsonObject, error) {
 			return delta.JsonObjectOf("data", strings.Repeat("x", 1100)), nil
 		},
@@ -312,7 +312,7 @@ func TestConversationHandleAbortAndAbortWithResult(t *testing.T) {
 	setup.Registry.Install(&durable.Extension{
 		Name: "abort-handle-ext",
 		Tools: []*durable.ToolRegistration{{
-			ToolSchema: ai.ToolSchema{Name: "abort_child"},
+			Name: "abort_child",
 			Execute: func(ctx context.Context, _ any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
 				handle, err := api.Conversation(ctx, child.Id())
 				if err != nil || handle == nil {

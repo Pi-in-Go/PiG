@@ -794,8 +794,8 @@ func (c *call) finishPark(parked durable.ToolPark) {
 				return
 			}
 			deadlineId, err = c.api.CreateTaskErased(c.ctx, CodemodeDeadlineTask.Erased(), input, durable.ToolTaskOptions{
-				TaskOptions: durable.TaskOptions{Ownership: durable.TaskOwnership{Kind: durable.TaskOwnedByTask, TaskId: c.api.TaskId()}},
-				Key:         &key,
+				Ownership: durable.TaskOwnership{Kind: durable.TaskOwnedByTask, TaskId: c.api.TaskId()},
+				Key:       &key,
 			})
 			if err != nil {
 				c.post(func() { c.finish(durable.ToolExecutionResult{}, err) })

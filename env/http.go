@@ -144,9 +144,9 @@ func (f *ConnectionFetch) program() *openingHttp {
 	f.current = opening
 	f.mu.Unlock()
 
-	//portlint:allow ctxbackground shared OpenHttp outlives any single caller's cancellation (http.ts:program)
 	//portlint:allow golifetime ends once OpenHttp settles and, if started, once the program ends
 	go func() {
+		//portlint:allow ctxbackground shared OpenHttp outlives any single caller's cancellation (http.ts:program)
 		httpClient, err := OpenHttp(context.Background(), f.connection, f.options)
 		opening.http, opening.err = httpClient, err
 		close(opening.done)
@@ -474,7 +474,7 @@ func sendHttp(ctx context.Context, httpConn *Connection, exchange httpExchange) 
 		pairs = [][2]string{}
 	}
 
-	//portlint:allow ctxbackground request lifetime is governed by abort (cancelled by ctx or Body.Close)
+	//portlint:allow ctxmapping request lifetime is governed by abort (cancelled by ctx or Body.Close)
 	reqCtx, abort := context.WithCancel(context.Background())
 
 	type headOutcome struct {
@@ -517,9 +517,9 @@ func sendHttp(ctx context.Context, httpConn *Connection, exchange httpExchange) 
 		if !ok {
 			return
 		}
-		//portlint:allow ctxbackground credit grant is fire-and-forget on the session
 		//portlint:allow golifetime ends when httpCredit settles
 		go func() {
+			//portlint:allow ctxbackground credit grant is fire-and-forget on the session
 			_, _ = httpConn.Request(context.Background(), "httpCredit", Json{"target": id, "bytes": bytes}, RequestOptions{Session: sess})
 		}()
 	}

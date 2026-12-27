@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // Ports packages/chord/test/node/surfaces/node-base.test.ts.
@@ -41,9 +42,7 @@ func TestNodeBaseInputsStaticGraph(t *testing.T) {
 			"node_modules/installed/package.json": `{"name":"installed","type":"module","exports":"./index.js"}`,
 			"node_modules/installed/index.js":    "export const where = \"installed\";\n",
 		})
-		if err := os.Symlink(filepath.Join(dir, "workspace", "conditional"), filepath.Join(dir, "node_modules", "conditional")); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, filepath.Join(dir, "workspace", "conditional"), filepath.Join(dir, "node_modules", "conditional"))
 		beforeEntries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)

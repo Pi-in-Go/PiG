@@ -157,11 +157,9 @@ func ChooseAmong(discovery Discovery, choices map[string]PluginChoice) PluginsDi
 		plugins = append(plugins, plugin)
 	}
 	return PluginsDiscovery{
-		Discovery: Discovery{
-			Plugins:  plugins,
-			Shadowed: discovery.Shadowed,
-			Problems: discovery.Problems,
-		},
+		Plugins:  plugins,
+		Shadowed: discovery.Shadowed,
+		Problems: discovery.Problems,
 		Excluded: excluded,
 		Choices:  choices,
 	}

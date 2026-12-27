@@ -104,6 +104,7 @@ func FormatSize(bytes int) string {
 // FormatLimit formats a byte limit as tools' descriptions say it: whole kilobytes as `50KB`, any other size as FormatSize does.
 func FormatLimit(bytes int) string {
 	if bytes%1024 == 0 && bytes >= 1024 {
+		//portlint:allow numbers bytes%1024 == 0 checked above
 		return fmt.Sprintf("%dKB", bytes/1024)
 	}
 	return FormatSize(bytes)

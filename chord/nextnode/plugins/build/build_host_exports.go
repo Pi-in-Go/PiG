@@ -13,7 +13,7 @@ import (
 
 // Ports packages/chord/src/node/plugins/host-exports.ts. The names a host package exports (decision "A plugin's import
 // of a name its host package lacks fails the build"): a plugin build resolves each host package an ES import names to a
-// stub re-exporting these names, the package itself still external at runtime, so esbuild refuses an import of a name
+// module proxy re-exporting these names, the package itself still external at runtime, so esbuild refuses an import of a name
 // the package lacks ("No matching export"), naming the importing file, its line and the name.
 
 // HostExports reads and caches the exported names of host packages for plugin builds.

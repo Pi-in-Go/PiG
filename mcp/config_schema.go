@@ -133,9 +133,11 @@ type McpOAuthConfig struct {
 
 // McpStdioServerConfig is a server started as a local program that speaks MCP over stdin and stdout.
 type McpStdioServerConfig struct {
-	Type        string            `json:"type,omitempty"`
-	Command     string            `json:"command"`
-	Args        []string          `json:"args,omitempty"`
+	Type    string `json:"type,omitempty"`
+	Command string `json:"command"`
+	//portlint:allow emptydrop optional MCP stdio config field; omitted when empty
+	Args []string `json:"args,omitempty"`
+	//portlint:allow emptydrop optional MCP stdio config field; omitted when empty
 	Env         map[string]string `json:"env,omitempty"`
 	Cwd         string            `json:"cwd,omitempty"`
 	Description string            `json:"description,omitempty"`
@@ -146,8 +148,9 @@ type McpStdioServerConfig struct {
 
 // McpHttpServerConfig is a server reached over Streamable HTTP.
 type McpHttpServerConfig struct {
-	Type        string            `json:"type,omitempty"`
-	URL         string            `json:"url"`
+	Type string `json:"type,omitempty"`
+	URL  string `json:"url"`
+	//portlint:allow emptydrop optional MCP http config field; omitted when empty
 	Headers     map[string]string `json:"headers,omitempty"`
 	OAuth       *McpOAuthConfig   `json:"oauth,omitempty"`
 	Description string            `json:"description,omitempty"`

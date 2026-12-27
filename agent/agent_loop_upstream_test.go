@@ -1413,26 +1413,24 @@ func TestRunToolCall_AnswersMissingToolWithMissingToolErrorElseNotFound(t *testi
 	var seenCalls []AgentToolCall
 	options := RunToolCallOptions{
 		Tools: []AgentTool{newStructuredEchoTool()},
-		ToolCallHooks: ToolCallHooks{
-			BeforeToolCall: func(_ context.Context, call BeforeToolCallContext) *BeforeToolCallResult {
-				hookCalls = append(hookCalls, "before "+call.ToolCall.Name)
-				return nil
-			},
-			AfterToolCall: func(_ context.Context, call AfterToolCallContext) *AfterToolCallResult {
-				hookCalls = append(hookCalls, "after "+call.ToolCall.Name)
-				return nil
-			},
-			MissingToolError: func(toolCall AgentToolCall) (string, bool) {
-				seenCalls = append(seenCalls, toolCall)
-				switch toolCall.Name {
-				case "hidden":
-					return "Call hidden from a script", true
-				case "empty":
-					return "", true
-				default:
-					return "", false
-				}
-			},
+		BeforeToolCall: func(_ context.Context, call BeforeToolCallContext) *BeforeToolCallResult {
+			hookCalls = append(hookCalls, "before "+call.ToolCall.Name)
+			return nil
+		},
+		AfterToolCall: func(_ context.Context, call AfterToolCallContext) *AfterToolCallResult {
+			hookCalls = append(hookCalls, "after "+call.ToolCall.Name)
+			return nil
+		},
+		MissingToolError: func(toolCall AgentToolCall) (string, bool) {
+			seenCalls = append(seenCalls, toolCall)
+			switch toolCall.Name {
+			case "hidden":
+				return "Call hidden from a script", true
+			case "empty":
+				return "", true
+			default:
+				return "", false
+			}
 		},
 	}
 

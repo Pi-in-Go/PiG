@@ -59,6 +59,7 @@ func runCommand(command string, args []string, cwd, what string, ctx context.Con
 		return context.Cause(ctx)
 	}
 	//nolint:gosec // G204 (class c): the command is the app's npmCommand option (default npm), git or tar, run by Pi's install the same way; every argument after the app's own follows `--` where git or npm take a source's value.
+	//portlint:allow ctxmapping explicit process-group cancel via configureCommandProcess and killCommandGroup
 	child := exec.Command(command, args...)
 	child.Dir = cwd
 	// Never a prompt for credentials: an install runs unattended. GIT_TERMINAL_PROMPT stops only git's own prompt; ssh,
@@ -71,10 +72,11 @@ func runCommand(command string, args []string, cwd, what string, ctx context.Con
 	child.Env = env
 	configureCommandProcess(child)
 
-	// Use an explicit pipe instead of passing output directly as an io.Writer to exec.Cmd: when
-	// Stdout/Stderr are *os.File, exec.Cmd.Wait waits only for the command process itself and does
-	// not block indefinitely on internal io.Copy goroutines if a detached grandchild inherited the
-	// pipe write end.
+	// pig divergence (D267): Pi's `spawn` settles on the child's `close`, which waits for the end of its output, so a
+	// process the install started that inherited the pipes (a daemon npm left behind) holds the install for as long as
+	// it lives. Use an explicit pipe instead of passing output directly as an io.Writer to exec.Cmd: when Stdout/Stderr
+	// are *os.File, exec.Cmd.Wait waits only for the command process itself and does not block indefinitely on internal
+	// io.Copy goroutines if a detached grandchild inherited the pipe write end.
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err

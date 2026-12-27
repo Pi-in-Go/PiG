@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	durableenv "github.com/Pi-in-Go/PiG/durable/env"
-	"github.com/Pi-in-Go/PiG/durable/env/node"
 )
 
 func TestDaemonCommandsExecutionEnvRunsCommandsInDaemonAndFilesLocally(t *testing.T) {
@@ -19,10 +18,8 @@ func TestDaemonCommandsExecutionEnvRunsCommandsInDaemonAndFilesLocally(t *testin
 	t.Cleanup(conn.Close)
 
 	env := NewDaemonCommandsExecutionEnv(LocalExecutionEnvOptions{
-		NodeExecutionEnvOptions: node.NodeExecutionEnvOptions{
-			Cwd:      dir,
-			ShellEnv: map[string]string{"PI_TEST_SHELL_ENV": "from-shell-env"},
-		},
+		Cwd:        dir,
+		ShellEnv:   map[string]string{"PI_TEST_SHELL_ENV": "from-shell-env"},
 		Connection: conn,
 	})
 	t.Cleanup(func() { _ = env.Cleanup(context.Background()) })

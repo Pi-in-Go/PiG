@@ -163,6 +163,7 @@ func scanTargets(
 	var wg sync.WaitGroup
 	for _, t := range targets {
 		wg.Add(1)
+		//portlint:allow gorecover internal filesystem scan without user callbacks; panics should not be silently swallowed
 		go func(p string) {
 			defer wg.Done()
 			run.visit(p, depthNone)
@@ -325,6 +326,7 @@ func (r *scanRun) directory(path, identity string, depth scanDepth, before *snap
 	var wg sync.WaitGroup
 	for i, name := range listed {
 		wg.Add(1)
+		//portlint:allow gorecover internal filesystem scan without user callbacks; panics should not be silently swallowed
 		go func(idx int, child string) {
 			defer wg.Done()
 			outcomes[idx] = r.visit(child, below)

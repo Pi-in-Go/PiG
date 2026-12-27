@@ -7,18 +7,6 @@
 
 [[hit]]
 check = "asyncorder"
-file = "agent/standalone_loop.go"
-func = "AgentLoop"
-snippet = "go func() {"
-
-[[hit]]
-check = "asyncorder"
-file = "agent/standalone_loop.go"
-func = "AgentLoopContinue"
-snippet = "go func() {"
-
-[[hit]]
-check = "asyncorder"
 file = "mcp/client.go"
 func = "Client.startRequest"
 snippet = "go func() {"
@@ -643,12 +631,6 @@ check = "ctxmapping"
 file = "internal/codingagent/model_refresh_background.go"
 func = "ModelRegistry.launchRegistrationRefresh"
 snippet = "if !r.StartModelTask(context.Background(), func(task context.Context) {"
-
-[[hit]]
-check = "ctxmapping"
-file = "internal/codingagent/tools/bash_operations.go"
-func = "LocalShellOperations.Exec"
-snippet = "cmd := exec.Command(shell.Path, args...)"
 
 [[hit]]
 check = "doubleclose"
@@ -1651,24 +1633,6 @@ check = "emptydrop"
 file = "internal/codingagent/export/export.go"
 func = "(decl)"
 snippet = "RenderedTools map[string]map[string]any `json:\"renderedTools,omitempty\"`"
-
-[[hit]]
-check = "emptydrop"
-file = "internal/codingagent/model_registry.go"
-func = "(decl)"
-snippet = "Headers        map[string]*string       `json:\"headers,omitempty\"`"
-
-[[hit]]
-check = "emptydrop"
-file = "internal/codingagent/model_registry.go"
-func = "(decl)"
-snippet = "Models         []modelDefinition            `json:\"models,omitempty\"`"
-
-[[hit]]
-check = "emptydrop"
-file = "internal/codingagent/model_registry.go"
-func = "(decl)"
-snippet = "ModelOverrides map[string]modelOverrideJSON `json:\"modelOverrides,omitempty\"`"
 
 [[hit]]
 check = "emptydrop"
@@ -4072,12 +4036,6 @@ snippet = "if providerID == \"kimi-coding\" {"
 
 [[hit]]
 check = "providerliteral"
-file = "internal/codingagent/interactive_post_login.go"
-func = "postLoginModel"
-snippet = "if providerID == \"radius\" {"
-
-[[hit]]
-check = "providerliteral"
 file = "internal/codingagent/model_registry.go"
 func = "ModelRegistry.accountModelFilter"
 snippet = "if providerID != \"github-copilot\" {"
@@ -5688,11 +5646,6 @@ file = "env/remote_env.go"
 func = "handle.close"
 snippet = "_, _ = h.request(context.Background(), \"close\", nil, nil)"
 
-[[hit]]
-check = "ctxbackground"
-file = "env/remote_env.go"
-func = "RemoteExecutionEnv.write"
-snippet = "inFlight = append(inFlight, file.start(context.Background(), \"writeChunk\", nil, bytes[offset:min(len(bytes), offset+writeChunk)]))"
 
 [[hit]]
 check = "ctxbackground"

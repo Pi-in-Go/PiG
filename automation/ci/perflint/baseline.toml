@@ -5116,14 +5116,6 @@ count = 1
 class = "hot-kept:file suggestions sort thousands of entries on each keystroke"
 
 [[hit]]
-file = "tui/file_autocomplete.go"
-func = "CombinedProvider.readdirFileSuggestions"
-pattern = "sort-instance"
-detail = "slices.SortFunc"
-count = 1
-class = "hot-kept:file suggestions sort thousands of entries on each keystroke"
-
-[[hit]]
 file = "tui/fuzzy.go"
 func = "FuzzyFilter"
 pattern = "sort-instance"

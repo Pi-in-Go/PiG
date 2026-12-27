@@ -37,11 +37,11 @@ import (
 // facet (evaluate.ts's PLUGINS_SPECIFIER).
 const pluginsSpecifier = "@earendil-works/chord/plugins"
 
-// hostStubNamespace is the namespace of a host package's stub: the module re-exporting the package's names (its load),
-// its own import of the package external.
+// hostStubNamespace is the namespace of a host package's re-export module: the module proxy re-exporting the package's
+// names (its load), its own import of the package external.
 const hostStubNamespace = "chord-host"
 
-// stubSource is the stub of host package specifier: a module re-exporting each of its names from the package.
+// stubSource is the re-export module of host package specifier: a module proxy re-exporting each of its names from the package.
 func stubSource(specifier string, names []string) string {
 	quoted := make([]string, len(names))
 	for i, name := range names {
@@ -432,7 +432,7 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 		if args.PluginData == any(resolving{}) {
 			return api.OnResolveResult{}, nil
 		}
-		// A stub's import of its host package: the package itself, external.
+		// A re-export module's import of its host package: the package itself, external.
 		if args.Namespace == hostStubNamespace {
 			return api.OnResolveResult{Path: args.Path, External: true}, nil
 		}
@@ -1083,7 +1083,7 @@ func describe(plugin model.Plugin, message api.Message) string {
 	} else if strings.HasPrefix(text, "Top-level await") {
 		text = "a plugin script has no top-level await (a facet declares synchronously)"
 	} else {
-		// A name a host package lacks: the package by its specifier, not its stub's namespace.
+		// A name a host package lacks: the package by its specifier, not its module proxy's namespace.
 		text = strings.ReplaceAll(text, `"`+hostStubNamespace+":", `"`)
 	}
 	location := message.Location

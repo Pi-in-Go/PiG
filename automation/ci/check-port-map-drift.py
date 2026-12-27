@@ -193,7 +193,11 @@ def discover_app_sources(upstream_root: pathlib.Path, app_root: str) -> set[str]
 
 
 def check_p4_port_map(upstream_root: pathlib.Path, p4_port_map: pathlib.Path) -> tuple[list[str], list[Row], list[Row], int]:
-    upstream_files = discover_app_sources(upstream_root, "apps/p4")
+    app_root = "apps/p4" if (upstream_root / "apps/p4").is_dir() else "apps/roam"
+    upstream_files = {
+        "apps/p4/" + path.removeprefix(app_root + "/")
+        for path in discover_app_sources(upstream_root, app_root)
+    }
     if not p4_port_map.is_file():
         raise SystemExit(f"port-map-drift: apps/p4 port map not found: {p4_port_map}")
     rows = parse_rows(p4_port_map, pattern=P4_ROW_RE)
@@ -207,7 +211,8 @@ def check_p4_port_map(upstream_root: pathlib.Path, p4_port_map: pathlib.Path) ->
         if token not in PORTABLE_STATUSES | NON_LIVE_STATUSES:
             unknown_status.append(row)
             continue
-        if not (upstream_root / row.upstream).is_file():
+        actual = app_root + "/" + row.upstream.removeprefix("apps/p4/")
+        if not (upstream_root / actual).is_file():
             stale.append(row)
     return missing, stale, unknown_status, len(upstream_files | set(rows))
 

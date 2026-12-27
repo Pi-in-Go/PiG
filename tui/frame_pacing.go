@@ -32,6 +32,7 @@ const frameCostFactor = 4
 
 // Upstream TuiBase adaptive content-frame throttling constants (tui.ts MAX_RENDER_INTERVAL_MS, FRAME_COST_SAMPLES).
 const (
+	// upstream: packages/tui/src/tui.ts:MAX_RENDER_INTERVAL_MS
 	maxRenderInterval = 100 * time.Millisecond
 	frameCostSamples  = 5
 )

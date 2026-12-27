@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -362,9 +363,9 @@ func TestSessionToolOrchestrationDirectCallErrorUpstream(t *testing.T) {
 			t.Fatal(err)
 		}
 		msgs := session.Messages()
-		for i := len(msgs) - 1; i >= 0; i-- {
-			if msgs[i].ToolResult != nil && len(msgs[i].ToolResult.Content) > 0 {
-				if tc, ok := msgs[i].ToolResult.Content[0].(ai.TextContent); ok {
+		for _, msg := range slices.Backward(msgs) {
+			if msg.ToolResult != nil && len(msg.ToolResult.Content) > 0 {
+				if tc, ok := msg.ToolResult.Content[0].(ai.TextContent); ok {
 					return tc.Text
 				}
 			}
@@ -440,9 +441,9 @@ func TestSessionCodemodeDirectCallErrorEndToEndUpstream(t *testing.T) {
 			t.Fatal(err)
 		}
 		msgs := session.Messages()
-		for i := len(msgs) - 1; i >= 0; i-- {
-			if msgs[i].ToolResult != nil && len(msgs[i].ToolResult.Content) > 0 {
-				if tc, ok := msgs[i].ToolResult.Content[0].(ai.TextContent); ok {
+		for _, msg := range slices.Backward(msgs) {
+			if msg.ToolResult != nil && len(msg.ToolResult.Content) > 0 {
+				if tc, ok := msg.ToolResult.Content[0].(ai.TextContent); ok {
 					return tc.Text
 				}
 			}

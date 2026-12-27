@@ -73,9 +73,9 @@ func TestServerCapabilitiesExtensionsAndSubscriptionClosed(t *testing.T) {
 	})
 
 	client := mcp.NewClient(mcp.ClientOptions{
-		Implementation: mcp.Implementation{Name: "test", Version: "1.0.0"},
-		Protocol:       mcp.McpProtocolModeStateless,
-		LogLevel:       mcp.LoggingLevelWarning,
+		Name: "test", Version: "1.0.0",
+		Protocol: mcp.McpProtocolModeStateless,
+		LogLevel: mcp.LoggingLevelWarning,
 	})
 	if _, err := client.Connect(context.Background(), clientTr); err != nil {
 		t.Fatalf("Connect failed: %v", err)
@@ -138,8 +138,8 @@ func TestExtensionResultHandlerInvocationAndError(t *testing.T) {
 	})
 
 	client := mcp.NewClient(mcp.ClientOptions{
-		Implementation: mcp.Implementation{Name: "test", Version: "1.0.0"},
-		Protocol:       mcp.McpProtocolModeStateless,
+		Name: "test", Version: "1.0.0",
+		Protocol: mcp.McpProtocolModeStateless,
 	})
 	if _, err := client.Connect(context.Background(), clientTr); err != nil {
 		t.Fatal(err)

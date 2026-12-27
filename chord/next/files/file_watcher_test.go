@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 func sha256Hex(b []byte) string {
@@ -38,9 +40,7 @@ func TestContentReadsBasicAndConcurrencyLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "link")
-	if err := os.Symlink(small, link); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, small, link)
 
 	reads := NewContentReads()
 	ctx := context.Background()
@@ -85,9 +85,7 @@ func TestContentReadsBasicAndConcurrencyLimit(t *testing.T) {
 	gate := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := reads.Perform(func() (any, error) {
 				cur := active.Add(1)
 				for {
@@ -103,7 +101,7 @@ func TestContentReadsBasicAndConcurrencyLimit(t *testing.T) {
 			if err != nil {
 				t.Errorf("Perform error: %v", err)
 			}
-		}()
+		})
 	}
 	// Give goroutines a moment to fill the 8 slots.
 	deadline := time.Now().Add(time.Second)
@@ -159,9 +157,7 @@ func TestFileWatcherTreeDirectoryWantSweepVerifyRereadSkip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(aPath, linkPath); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, aPath, linkPath)
 
 	var mu sync.Mutex
 	var changes []FileChanges

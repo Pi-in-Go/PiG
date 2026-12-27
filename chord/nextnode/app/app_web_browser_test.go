@@ -321,10 +321,30 @@ var (
 	clickSpanID   = regexp.MustCompile(`^browser:[0-9a-f-]{36}:\d+$`)
 )
 
-// clickNotesPlugin is the notes plugin, whose Notes has Pi's `attach` and `file` as the contract the page fixture (web/telemetry.ts)
-// declares again: the contract's fingerprint must equal the page's.
+// clickNotesPlugin serves `test.notes` with the write-only contract that the page fixture (web/telemetry.ts) declares again:
+// the contract's fingerprint must equal the page's.
 func clickNotesPlugin() map[string]string {
-	return notesPlugin
+	return map[string]string{
+		"worker.ts": `import { defineDocument, defineFacet, hostKind, local, method, obj, remote, str } from "@test/app/v1";
+const Project = hostKind("project", { id: str() });
+const Notes = remote("test.notes", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Project({ id }), methods: { write: method(str()) } });
+const Text = defineDocument("test.text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "" }), persist: true, checkpointWhen: () => false });
+const Store = local("test.store", { version: 1, params: {}, members: { write: method(str()) } });
+export default defineFacet((host) => {
+	host.serve(Store, (_params, self) => {
+		const text = self.document(Text);
+		return {
+			write: async (next, ctx) => { await text.change((draft) => { draft.text = next; }, ctx); return null; },
+		};
+	});
+	host.serve(Notes, (_params, _principal, self) => {
+		const store = self.get(Store, {});
+		return {
+			write: (next, ctx) => store.write(next, ctx),
+		};
+	});
+});`,
+	}
 }
 
 func TestAPageRecordsAClickAsTheRootOfOneTraceThroughTheServerIntoTheWorkerStoredByTheServer(t *testing.T) {

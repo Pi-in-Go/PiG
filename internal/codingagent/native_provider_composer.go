@@ -617,6 +617,7 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 		provider.GetDefaultModelID = func() string {
 			var id string
 			func() {
+				// upstream: packages/coding-agent/src/core/provider-composer.ts:getDefaultModelId
 				defer func() { _ = recover() }()
 				id = extDefault()
 			}()

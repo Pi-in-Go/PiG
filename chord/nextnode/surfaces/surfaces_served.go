@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"weak"
@@ -113,7 +114,7 @@ var compressibleMimes = map[string]bool{
 const compressFrom = 1024
 
 // refusedCoding matches a quality of 0 (`q=0`, `q=0.0`, `q=0.000`): the coding refused.
-var refusedCoding = regexp.MustCompile(`(?i)^\s*q\s*=\s*0(?:\.0{0,3})?\s*$`)
+var refusedCoding = regexp.MustCompile(`^\s*[qQ]\s*=\s*0(?:\.0{0,3})?\s*$`)
 
 // acceptsBrotli reports whether accepts (an Accept-Encoding header, wire input) names `br` without refusing it (`q=0`).
 // `*` is not taken as Brotli: a client that wants it names it, as every browser does over HTTPS.
@@ -131,12 +132,7 @@ func acceptsCoding(accepts, target string) bool {
 		if strings.ToLower(strings.TrimSpace(parts[0])) != target {
 			continue
 		}
-		for _, param := range parts[1:] {
-			if refusedCoding.MatchString(param) {
-				return false
-			}
-		}
-		return true
+		return !slices.ContainsFunc(parts[1:], refusedCoding.MatchString)
 	}
 	return false
 }

@@ -91,7 +91,7 @@ func TestSshConnectOptionsBinaryFuncAndEmbeddedFields(t *testing.T) {
 func TestRunDaemonOptionalOptions(t *testing.T) {
 	_, err := RunDaemon(
 		context.Background(),
-		SshConnectOptions{SshTarget: SshTarget{Host: "example"}},
+		SshConnectOptions{Host: "example"},
 		RemotePlatform{Platform: "windows", Shell: "cmd"},
 		`C:\pi-env.exe`,
 		[]string{"bad arg"},

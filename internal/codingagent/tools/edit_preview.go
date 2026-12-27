@@ -50,6 +50,7 @@ func ComputeEditsDiff(path string, edits []EditReplacement, cwd string) EditDiff
 		_ = file.Close()
 		return nil
 	}
+	//portlint:allow ctxbackground ComputeEditsDiff is a synchronous TUI diff preview without a caller context
 	lookup, err := findFile(context.Background(), candidates, accessReadOnly, false)
 	if err != nil {
 		return EditDiffError{Error: err.Error()}

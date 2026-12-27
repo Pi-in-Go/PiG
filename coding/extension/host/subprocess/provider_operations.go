@@ -258,7 +258,9 @@ func (h *Host) providerGetDefaultModelID(me *managedExt, provider string) func()
 		if conn == nil {
 			return ""
 		}
-		args, err := json.Marshal(map[string]any{"kind": ProviderOperationGetDefaultModelID})
+		args, err := json.Marshal(struct {
+			Kind string `json:"kind"`
+		}{Kind: ProviderOperationGetDefaultModelID})
 		if err != nil {
 			return ""
 		}

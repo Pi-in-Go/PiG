@@ -259,6 +259,7 @@ func readSpill(ctx context.Context, executionEnv env.ExecutionEnv, path string, 
 		}
 		return output.SanitizeOutput(decodeText(whole)), false, true
 	}
+	//portlint:allow numbers intentional integer half of byte budget (Math.floor(maxBytes / 2))
 	half := int64(maxBytes / 2)
 	head, ok := readAllExact(ctx, reader, 0, half)
 	if !ok {

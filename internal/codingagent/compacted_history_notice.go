@@ -50,6 +50,7 @@ func formatCommaInt(n int) string {
 		n = -n
 	}
 	s := fmt.Sprintf("%d", n)
+	//portlint:allow utf16units s is ASCII decimal digits from fmt.Sprintf("%d", n)
 	if len(s) <= 3 {
 		if neg {
 			return "-" + s

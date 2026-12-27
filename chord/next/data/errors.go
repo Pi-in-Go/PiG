@@ -228,6 +228,7 @@ func ThrownMessage(value any) (msg string) {
 		return ""
 	}
 	defer func() {
+		// upstream: packages/chord/src/data/errors.ts:thrownMessage
 		if recover() != nil {
 			msg = fmt.Sprintf("[an unprintable %T]", value)
 		}

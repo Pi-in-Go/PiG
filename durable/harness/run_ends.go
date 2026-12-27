@@ -158,7 +158,6 @@ func deliverRunEnds(ctx context.Context, host RunEndsHost, notes []runEndNote) {
 		return
 	}
 	for _, call := range calls {
-		call := call
 		go func() {
 			defer func() {
 				if recovered := recover(); recovered != nil {

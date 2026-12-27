@@ -12,12 +12,10 @@ import (
 func TestGoogleInteractionsOptionsAndApiOptionsMap(t *testing.T) {
 	t.Parallel()
 	gi := GoogleInteractionsOptions{
-		StreamOptions: StreamOptions{
-			APIKey:      "k",
-			MaxTokens:   1024,
-			Temperature: 0.4,
-			SessionID:   "sess-1",
-		},
+		APIKey:        "k",
+		MaxTokens:     1024,
+		Temperature:   0.4,
+		SessionID:     "sess-1",
 		ToolChoice:    "any",
 		ThinkingLevel: ResolvedGoogleThinkingLevelHigh,
 	}

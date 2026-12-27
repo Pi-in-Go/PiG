@@ -808,8 +808,10 @@ func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any
 			// Staged chunks carry their offset, so the daemon may place them in any order.
 			var written *Call
 			if stage {
+				//portlint:allow ctxbackground abort is checked between chunks so in-flight chunks settle cleanly
 				written = file.start(context.Background(), "stageChunk", Json{"offset": offset}, payload)
 			} else {
+				//portlint:allow ctxbackground abort is checked between chunks so in-flight chunks settle cleanly
 				written = file.start(context.Background(), "writeChunk", nil, payload)
 			}
 			inFlight = append(inFlight, written)
@@ -833,6 +835,7 @@ func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any
 		if stage {
 			// The daemon drops the handle at `commit`, also when the write fails.
 			committed = true
+			//portlint:allow ctxbackground commit settles once all chunks succeeded so the daemon drops the handle cleanly
 			if _, err := file.request(context.Background(), "commit", nil, nil); err != nil {
 				return struct{}{}, err
 			}

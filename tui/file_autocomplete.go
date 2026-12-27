@@ -719,6 +719,7 @@ func (p *CombinedProvider) readdirFileSuggestionsWithPrefix(rawQuery string, isA
 	// Directories first, then alphabetical. Mirrors upstream sort
 	// (autocomplete.ts:607-614).
 	autocompleteCollator := localecompare.NewCollator()
+	//perf:ok interactive directory listing sort on user autocomplete trigger
 	slices.SortFunc(items, func(a, b AutocompleteItem) int {
 		aDir := strings.HasSuffix(a.Label, "/")
 		bDir := strings.HasSuffix(b.Label, "/")

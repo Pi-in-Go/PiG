@@ -69,6 +69,7 @@ func (c *CodeCache) Keep(compiled CachedScript, plugin, facet, digest string) {
 
 func (c *CodeCache) folder(plugin, facet string) string {
 	sum := sha256.Sum256([]byte(plugin + "\x00" + facet))
+	//portlint:allow utf16units hex.EncodeToString produces ASCII hex characters
 	return filepath.Join(c.dir, hex.EncodeToString(sum[:])[:16])
 }
 

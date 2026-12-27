@@ -437,9 +437,7 @@ func TestFileMutationQueueWithMultipleAndVariantSpellingUpstream(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("before"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink("meeting notes.md", filepath.Join(dir, "meeting notes.md")); err != nil {
-			t.Skipf("symlink unsupported: %v", err)
-		}
+		testenv.Symlink(t, "meeting notes.md", filepath.Join(dir, "meeting notes.md"))
 		edit := &EditTool{CWD: dir, Queue: NewFileMutationQueue()}
 		editArgs, _ := json.Marshal(map[string]any{
 			"path":  name,

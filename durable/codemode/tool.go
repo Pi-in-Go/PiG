@@ -161,8 +161,8 @@ func scriptOnlyHint(ctx context.Context, call harness.ToolHookCall, result durab
 		return nil, nil
 	}
 	index := -1
-	for i := len(result.Diagnostics) - 1; i >= 0; i-- {
-		if result.Diagnostics[i].Code == "tool_unavailable" {
+	for i, v := range slices.Backward(result.Diagnostics) {
+		if v.Code == "tool_unavailable" {
 			index = i
 			break
 		}

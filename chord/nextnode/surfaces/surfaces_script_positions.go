@@ -255,13 +255,11 @@ func (m *parsedSourceMap) parse(sources, names []string, mappings string) error 
 		}
 		m.mappings = append(m.mappings, sourceMapping{
 			line: line, column: column,
-			sourceMapEntry: sourceMapEntry{
-				originalSource: source,
-				hasSource:      hasSource,
-				originalLine:   sourceLine,
-				originalColumn: sourceColumn,
-				name:           name,
-			},
+			originalSource: source,
+			hasSource:      hasSource,
+			originalLine:   sourceLine,
+			originalColumn: sourceColumn,
+			name:           name,
 		})
 	}
 }

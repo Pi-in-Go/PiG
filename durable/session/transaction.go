@@ -482,8 +482,8 @@ func (tx *Transaction) Tail(conversationId durable.ConversationId) (*durable.Ent
 		tx.mu.Unlock()
 		return nil, err
 	}
-	for index := len(tx.writes) - 1; index >= 0; index-- {
-		if entryWrite, ok := tx.writes[index].(durable.EntryWrite); ok && entryWrite.Value.ConversationId == conversationId {
+	for _, v := range slices.Backward(tx.writes) {
+		if entryWrite, ok := v.(durable.EntryWrite); ok && entryWrite.Value.ConversationId == conversationId {
 			id := entryWrite.Value.Id
 			tx.mu.Unlock()
 			return &id, nil

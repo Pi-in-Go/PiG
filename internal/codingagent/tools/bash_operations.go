@@ -155,6 +155,7 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 		env = updated
 	}
 	//nolint:gosec // G204 (class d): the bash tool sink: the resolved shell with its -c (or stdin/env) transport on the command the model proposes, exactly like Pi's bash.ts; the user's shellPath setting picks the shell.
+	//portlint:allow ctxmapping process-group cancellation is handled via ctx.Done() and killProcessTree
 	cmd := exec.Command(shell.Shell, args...)
 	cmd.Dir = cwd
 	// Upstream passes env as the spawn's env option.
@@ -233,10 +234,7 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 	var timer <-chan time.Time
 	if hasTimeout {
 		var stopTimer func()
-		remaining := timeout - time.Since(startedAt)
-		if remaining < 0 {
-			remaining = 0
-		}
+		remaining := max(timeout-time.Since(startedAt), 0)
 		timer, stopTimer = newTimeoutTimer(remaining)
 		defer stopTimer()
 	}

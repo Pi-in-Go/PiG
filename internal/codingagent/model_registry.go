@@ -103,16 +103,21 @@ type providerConfig struct {
 	// GetDefaultModelID is the extension callback that returns the provider's recommended default model ID (types.ts:2078).
 	GetDefaultModelID func() string `json:"-"`
 	// Images and Classifiers are the implementations of the image and classifier models Models declares (types.ts:1896-1898).
-	Images         ai.ProviderImageAPIMap   `json:"-"`
-	Classifiers    ai.ProviderClassifierMap `json:"-"`
-	API            string                   `json:"api,omitempty"`
-	Headers        map[string]*string       `json:"headers,omitempty"`
-	headerEntries  []orderedHeaderEntry
-	Compat         *providerCompat              `json:"compat,omitempty"`
-	AuthHeader     *bool                        `json:"authHeader,omitempty"`
-	Models                   []modelDefinition                      `json:"models,omitempty"`
-	ModelOverrides           map[string]modelOverrideJSON           `json:"modelOverrides,omitempty"`
-	ImageModelOverrides      map[string]imageModelOverrideJSON      `json:"imageModelOverrides,omitempty"`
+	Images      ai.ProviderImageAPIMap   `json:"-"`
+	Classifiers ai.ProviderClassifierMap `json:"-"`
+	API         string                   `json:"api,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
+	Headers       map[string]*string `json:"headers,omitempty"`
+	headerEntries []orderedHeaderEntry
+	Compat        *providerCompat `json:"compat,omitempty"`
+	AuthHeader    *bool           `json:"authHeader,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
+	Models []modelDefinition `json:"models,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
+	ModelOverrides map[string]modelOverrideJSON `json:"modelOverrides,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
+	ImageModelOverrides map[string]imageModelOverrideJSON `json:"imageModelOverrides,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
 	ClassifierModelOverrides map[string]classifierModelOverrideJSON `json:"classifierModelOverrides,omitempty"`
 	// OAuth is the serializable discovery metadata; oauthCallbacks retains native callback values while this legacy registration owns the namespace.
 	OAuth          *oauthProviderConfig `json:"oauth,omitempty"`
@@ -223,12 +228,13 @@ type modelOverrideJSON struct {
 }
 
 type imageModelOverrideJSON struct {
-	Name          string                 `json:"name,omitempty"`
-	Input         *[]string              `json:"input,omitempty"`
-	InputLimits   *ai.ModelInputLimits   `json:"inputLimits,omitempty"`
-	Cost          *modelCostOverrideJSON `json:"cost,omitempty"`
-	Output        *[]string              `json:"output,omitempty"`
-	Headers       map[string]*string     `json:"headers,omitempty"`
+	Name        string                 `json:"name,omitempty"`
+	Input       *[]string              `json:"input,omitempty"`
+	InputLimits *ai.ModelInputLimits   `json:"inputLimits,omitempty"`
+	Cost        *modelCostOverrideJSON `json:"cost,omitempty"`
+	Output      *[]string              `json:"output,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
+	Headers       map[string]*string `json:"headers,omitempty"`
 	headerEntries []orderedHeaderEntry
 }
 
@@ -239,7 +245,8 @@ type classifierModelOverrideJSON struct {
 	Cost          *modelCostOverrideJSON `json:"cost,omitempty"`
 	ContextWindow *int                   `json:"contextWindow,omitempty"`
 	Compat        *ai.SystemOneCompat    `json:"compat,omitempty"`
-	Headers       map[string]*string     `json:"headers,omitempty"`
+	//portlint:allow emptydrop optional models.json config field; omitted when empty
+	Headers       map[string]*string `json:"headers,omitempty"`
 	headerEntries []orderedHeaderEntry
 }
 

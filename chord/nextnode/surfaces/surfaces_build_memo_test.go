@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // Ports packages/chord/test/node/surfaces/build-memo.test.ts.
@@ -223,9 +224,7 @@ func TestBuildMemoBuildsSymlinkOutOfDirectoriesEveryTime(t *testing.T) {
 	root := memoTempRoot(t)
 	outside := memoTempRoot(t)
 	memoWriteFiles(t, outside, map[string]string{"page.ts": "outside"})
-	if err := os.Symlink(outside, filepath.Join(root, "linked")); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, outside, filepath.Join(root, "linked"))
 	memo := NewBuildMemo(BuildMemoOptions{Under: []string{root}})
 	entry := filepath.Join(root, "linked", "page.ts")
 	var builds atomic.Int32
@@ -579,9 +578,7 @@ func TestBuildMemoSpellingNotKept(t *testing.T) {
 		}
 		memoWriteFiles(t, root, map[string]string{"main.ts": "console.log(\"checkout\");\n"})
 		memoWriteFiles(t, outside, map[string]string{"main.ts": "console.log(\"outside\");\n"})
-		if err := os.Symlink(filepath.Join(root, "nested"), filepath.Join(outside, "linked")); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, filepath.Join(root, "nested"), filepath.Join(outside, "linked"))
 		memo := NewBuildMemo(BuildMemoOptions{Under: []string{root}})
 		sep := string(os.PathSeparator)
 		linked := outside + sep + "linked" + sep + ".." + sep + "main.ts"

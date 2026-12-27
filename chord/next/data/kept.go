@@ -81,6 +81,7 @@ func KeptError(err error) (result error) {
 		return err
 	}
 	defer func() {
+		// upstream: packages/chord/src/data/kept.ts:keptError
 		if recover() != nil {
 			result = unreadableError
 		}
@@ -149,6 +150,7 @@ func copiedTree(root error) error {
 
 func shellError(err error) (res error) {
 	defer func() {
+		// upstream: packages/chord/src/data/kept.ts:keptError
 		if recover() != nil {
 			res = unreadableError
 		}
@@ -181,6 +183,7 @@ func shellError(err error) (res error) {
 
 func causesOfError(err error) (single error, multi []error) {
 	defer func() {
+		// upstream: packages/chord/src/data/kept.ts:causesOf
 		if recover() != nil {
 			single = nil
 			multi = nil

@@ -266,6 +266,7 @@ func isAbsence(err error) bool {
 // localEntry probes the local file system with lstat, so a folder or a dangling symlink named
 // as written wins over another spelling and the tool then reports why it can't use it.
 func localEntry(absolutePath string) (string, bool, error) {
+	//perf:ok probing local fs entry existence for tool path resolution
 	if _, err := os.Lstat(absolutePath); err != nil {
 		return "", false, err
 	}
@@ -357,6 +358,7 @@ func resolveReadPath(filePath, cwd string) (string, error) {
 		return "", err
 	}
 	for _, candidate := range candidates {
+		//perf:ok probing candidate paths for CLI @file argument resolution
 		if _, err := os.Lstat(candidate.AbsolutePath); err == nil || !isAbsence(err) {
 			return candidate.AbsolutePath, nil
 		}

@@ -23,8 +23,6 @@ import (
 	"time"
 )
 
-const terminalTestTimeout = 20 * time.Second
-
 func terminalConnection(t *testing.T) (*Connection, string) {
 	t.Helper()
 	connection := NewConnection(ConnectionOptions{Command: []string{terminalDaemon}})
@@ -141,13 +139,6 @@ func waitExit(t *testing.T, terminal *RemoteTerminal) (int, error) {
 	}
 }
 
-func remoteCode(err error) string {
-	if remote, ok := errors.AsType[*RemoteError](err); ok {
-		return remote.Code
-	}
-	return fmt.Sprint(err)
-}
-
 // Pi 1.2.0 packages/env/test/terminal.test.ts:51 "runs a program in a terminal with input, resizing and its exit code"
 // Pi source: packages/env/src/terminal.ts:94 (openTerminal), packages/env/src/terminal.ts:31 (pid),
 // packages/env/src/terminal.ts:33 (exited), packages/env/src/terminal.ts:56 (write), packages/env/src/terminal.ts:64 (resize) and the options at
@@ -185,18 +176,6 @@ func TestOpenTerminalRunsAProgramInATerminalWithInputResizingAndItsExitCode(t *t
 			t.Fatalf("exit = %d, %v", code, err)
 		}
 	})
-}
-
-// eventually polls what only the system can tell, with no event to wait for.
-func eventually(t *testing.T, what string, check func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(terminalTestTimeout)
-	for !check() {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s did not happen", what)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
 }
 
 // Pi 1.2.0 packages/env/test/terminal.test.ts:74 "reports the job in the foreground, not the shell at its prompt"

@@ -29,6 +29,7 @@ type FileWatcherOptions struct {
 }
 
 type scanSettlement struct {
+	once sync.Once
 	done chan struct{}
 	read map[string]struct{}
 	err  error
@@ -39,13 +40,17 @@ func newSettlement() *scanSettlement {
 }
 
 func (s *scanSettlement) resolve(read map[string]struct{}) {
-	s.read = read
-	close(s.done)
+	s.once.Do(func() {
+		s.read = read
+		close(s.done)
+	})
 }
 
 func (s *scanSettlement) reject(err error) {
-	s.err = err
-	close(s.done)
+	s.once.Do(func() {
+		s.err = err
+		close(s.done)
+	})
 }
 
 type dirWatch struct {
@@ -81,6 +86,7 @@ type FileWatcher struct {
 // NewFileWatcher creates a FileWatcher with the given callbacks.
 func NewFileWatcher(options FileWatcherOptions) *FileWatcher {
 	reads := NewContentReads()
+	//portlint:allow ctxbackground FileWatcher owns its lifetime context, cancelled by Close()
 	ctx, cancel := context.WithCancelCause(context.Background())
 	return &FileWatcher{
 		options:     options,
@@ -411,6 +417,7 @@ func (w *FileWatcher) startRunLocked() {
 	}
 	w.running = true
 	w.wg.Add(1)
+	//portlint:allow golifetime owned by w.wg and stopped by w.ctx/Close()
 	go w.runLoop()
 }
 
@@ -528,6 +535,7 @@ func (w *FileWatcher) ensureFSWatcherLocked() (*fsnotify.Watcher, error) {
 	}
 	w.fsWatcher = fsw
 	w.wg.Add(1)
+	//portlint:allow golifetime owned by w.wg and stopped by closing fsw in Close()
 	go w.watchEvents(fsw)
 	return fsw, nil
 }
@@ -786,8 +794,8 @@ func concerns(target ScanTarget, dir string, parts []string) bool {
 	}
 	rest := strings.TrimPrefix(target.Path[len(dir):], pathSep)
 	next := rest
-	if idx := strings.Index(rest, pathSep); idx >= 0 {
-		next = rest[:idx]
+	if before, _, ok := strings.Cut(rest, pathSep); ok {
+		next = before
 	}
 	return parts[0] == next
 }

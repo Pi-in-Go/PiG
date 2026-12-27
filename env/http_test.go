@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -14,6 +15,27 @@ import (
 	"testing"
 	"time"
 )
+
+const terminalTestTimeout = 20 * time.Second
+
+func remoteCode(err error) string {
+	if remote, ok := errors.AsType[*RemoteError](err); ok {
+		return remote.Code
+	}
+	return fmt.Sprint(err)
+}
+
+// eventually polls what only the system can tell, with no event to wait for.
+func eventually(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(terminalTestTimeout)
+	for !check() {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not happen", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
 
 // newScriptedTransportConnection creates a Connection backed by an in-process Transport that parses incoming frames
 // and passes each request to handler.

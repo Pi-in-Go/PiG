@@ -75,6 +75,7 @@ func (m *BuildMemo) Base(request BundleRequest, build func() (*BaseBundle, error
 	if request.Resolution.Tsconfig != "" {
 		tsconfig = request.Resolution.Tsconfig
 	}
+	//portlint:allow jsonescape internal map key only, never sent over wire or compared with JSON.stringify
 	rawKey, err := json.Marshal([]any{
 		request.Entry,
 		request.Platform,

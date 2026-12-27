@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/durable"
 )
 
@@ -19,12 +18,12 @@ func TestDeclaredAndPendingNamespaces(t *testing.T) {
 			},
 			Tools: []*durable.ToolRegistration{
 				{
-					ToolSchema: ai.ToolSchema{Name: "tool1"},
-					Namespace:  &durable.ToolNamespace{Name: "beta", Description: "from tool", Pending: true},
+					Name:      "tool1",
+					Namespace: &durable.ToolNamespace{Name: "beta", Description: "from tool", Pending: true},
 				},
 				{
-					ToolSchema: ai.ToolSchema{Name: "tool2"},
-					Namespace:  &durable.ToolNamespace{Name: "zeta", Description: "duplicate zeta", Pending: false},
+					Name:      "tool2",
+					Namespace: &durable.ToolNamespace{Name: "zeta", Description: "duplicate zeta", Pending: false},
 				},
 			},
 		},

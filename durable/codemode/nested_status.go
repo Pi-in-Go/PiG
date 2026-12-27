@@ -89,6 +89,7 @@ func (w *nestedStatusWatch) arm(ctx context.Context) error {
 	// The watch can stop concurrently if the Session/context closed right after WatchDoc returned.
 	started := false
 	func() {
+		// upstream: packages/durable/src/codemode/nested-status.ts:watchDoc
 		defer func() { _ = recover() }()
 		watch.Start(func(_ context.Context, call durable.WatchCall[harness.LiveState]) error {
 			if call.Kind == durable.WatchCallValue && slices.ContainsFunc(call.Ops, mayHaveParked) {

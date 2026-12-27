@@ -247,6 +247,7 @@ func jsNumberToInt(number float64) int {
 	case number <= math.MinInt:
 		return math.MinInt
 	}
+	//portlint:allow numbers NaN and int bounds are already handled above
 	return int(number)
 }
 
@@ -416,6 +417,7 @@ func cutFoldPrefix(s, prefix string) (string, bool) {
 		if size == 0 || !strings.EqualFold(string(got), string(want)) {
 			return s, false
 		}
+		//portlint:allow utf16units size is byte width from utf8.DecodeRuneInString
 		s = s[size:]
 	}
 	return s, true

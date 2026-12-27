@@ -787,6 +787,7 @@ func (h *Host) makeToolDirectCallError(me *managedExt, toolName string) extensio
 		}
 		ctx := me.ownerContext()
 		if ctx == nil {
+			//portlint:allow ctxbackground fallback when extension has no active owner context
 			ctx = context.Background()
 		}
 		if err := h.pushStateTo(ctx, me, conn); err != nil {

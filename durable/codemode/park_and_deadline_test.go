@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/harness"
 )
@@ -39,8 +38,8 @@ type fakeScriptHintHookApi struct {
 func (a fakeScriptHintHookApi) Agent(context.Context) (durable.Agent, error) { return a.agent, nil }
 
 func TestScriptOnlyHint(t *testing.T) {
-	cmTool := &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: ToolName}}
-	mcpTool := &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "github__list-issues"}}
+	cmTool := &durable.ToolRegistration{Name: ToolName}
+	mcpTool := &durable.ToolRegistration{Name: "github__list-issues"}
 	api := fakeScriptHintHookApi{agent: durable.Agent{
 		Tools:    []*durable.ToolRegistration{cmTool},
 		Callable: []*durable.ToolRegistration{cmTool, mcpTool},
