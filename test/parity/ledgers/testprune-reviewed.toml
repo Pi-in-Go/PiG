@@ -482,3 +482,17 @@ commit = "75a2b060c5"
 class = "CITE"
 cite = "packages/tui/src/tui.ts:707"
 reason = "Pi v1.12.0+8af3093b changed ChildLines from {width, children, parts, lines} to {width, children, entries, height, joined}."
+
+[[entry]]
+path = "ai/openai_codex_websocket_test.go"
+commit = "ad493b3578"
+class = "CITE"
+cite = "packages/ai/src/api/openai-codex-responses.ts:1"
+reason = "Pi v1.12.0+8af3093b formats Codex WebSocket User-Agent with explicit ClientIdentity empty client suffix."
+
+[[entry]]
+path = "internal/codingagent/tools/port_wave_11_path_utils_test.go"
+commit = "bccd967376"
+class = "CITE"
+cite = "packages/coding-agent/src/core/tools/path-utils.ts:1"
+reason = "Pi v1.12.0+8af3093b keeps literal '@' and Unicode spaces verbatim in expandPath."
