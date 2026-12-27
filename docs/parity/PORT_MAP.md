@@ -1058,7 +1058,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/node/surfaces/bundle.ts` | `chord/nextnode/surfaces/surfaces_bundle.go; Pi da44c4df3: file loaders for AssetExtensions (fonts, images, WebAssembly under assets/); Pi 53af02378: BaseResolution (Conditions, Tsconfig: a given tsconfig's paths; none read otherwise)` | 🟡 |
 | `packages/chord/src/node/surfaces/current.ts` | `chord/nextnode/surfaces/surfaces_current.go` | ✅ |
 | `packages/chord/src/node/surfaces/surface-build.ts` | `chord/nextnode/surfaces/surfaces_build.go; Pi 53af02378: surfaceBuildOptions.resolution` | ✅ |
-| `packages/chord/src/node/surfaces/build-memo.ts` | `(not yet ported)` | ⬜ |
+| `packages/chord/src/node/surfaces/build-memo.ts` | `chord/nextnode/surfaces/surfaces_build_memo.go` | ✅ |
 | `packages/chord/src/node/surfaces/index.ts` | `(re-export barrel: the exports are the Go package surface)` | n/a |
 | `packages/chord/src/node/surfaces/published.ts` | `chord/nextnode/surfaces/surfaces_published.go` (PublishedScripts: set retention, build-failure carry-over, digests, source maps, assets and the rollout Step; chord/nextnode/surfaces/surfaces_published_test.go) | ✅ |
 | `packages/chord/src/node/surfaces/served.ts` | `chord/nextnode/surfaces/surfaces_served.go; Pi da44c4df3: AssetExtensions` | ✅ |

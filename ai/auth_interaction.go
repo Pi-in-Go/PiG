@@ -88,15 +88,35 @@ func (AuthURLEvent) Type() string        { return "auth_url" }
 func (AuthDeviceCodeEvent) Type() string { return "device_code" }
 func (AuthProgressEvent) Type() string   { return "progress" }
 
-// AuthRedirectAccepts describes addresses a login flow can send the browser back to, as its provider accepts them.
-type AuthRedirectAccepts struct {
-	// Type is "exact", "loopback", or "any".
-	Type string `json:"type"`
-	// URI is the exact redirect URI when Type is "exact".
-	URI string `json:"uri,omitempty"`
-	// Path is the required path when Type is "loopback" and restricted to one path.
+// AuthRedirectAccepts is a closed union describing addresses a login flow can send the browser back to,
+// as its provider accepts them.
+//
+// Ports packages/ai/src/auth/types.ts (AuthRedirectAccepts).
+type AuthRedirectAccepts interface {
+	authRedirectAccepts()
+	Type() string
+}
+
+// AuthRedirectExact accepts only this exact redirect URI, e.g. "http://localhost:1455/auth/callback".
+type AuthRedirectExact struct {
+	URI string `json:"uri"`
+}
+
+// AuthRedirectLoopback accepts any http://localhost or http://127.0.0.1 address with an explicit port;
+// with Path non-empty, only that path.
+type AuthRedirectLoopback struct {
 	Path string `json:"path,omitempty"`
 }
+
+// AuthRedirectAny accepts any https address, or a loopback address as for AuthRedirectLoopback.
+type AuthRedirectAny struct{}
+
+func (AuthRedirectExact) authRedirectAccepts()    {}
+func (AuthRedirectLoopback) authRedirectAccepts() {}
+func (AuthRedirectAny) authRedirectAccepts()      {}
+func (AuthRedirectExact) Type() string            { return "exact" }
+func (AuthRedirectLoopback) Type() string         { return "loopback" }
+func (AuthRedirectAny) Type() string              { return "any" }
 
 // AuthRedirectRequest is a login flow's request to the app to catch the browser's redirect for it.
 // The context passed to CatchRedirect is cancelled once the flow no longer waits for the redirect.
@@ -171,5 +191,17 @@ func (value AuthDeviceCodeEvent) MarshalJSON() ([]byte, error) {
 }
 func (value AuthProgressEvent) MarshalJSON() ([]byte, error) {
 	type fields AuthProgressEvent
+	return marshalAuthVariant(value.Type(), fields(value))
+}
+func (value AuthRedirectExact) MarshalJSON() ([]byte, error) {
+	type fields AuthRedirectExact
+	return marshalAuthVariant(value.Type(), fields(value))
+}
+func (value AuthRedirectLoopback) MarshalJSON() ([]byte, error) {
+	type fields AuthRedirectLoopback
+	return marshalAuthVariant(value.Type(), fields(value))
+}
+func (value AuthRedirectAny) MarshalJSON() ([]byte, error) {
+	type fields AuthRedirectAny
 	return marshalAuthVariant(value.Type(), fields(value))
 }

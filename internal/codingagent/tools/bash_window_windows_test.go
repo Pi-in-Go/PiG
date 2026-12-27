@@ -61,7 +61,7 @@ process.stdout.write(JSON.stringify(reports));
 	}
 	for i, transport := range transports {
 		operations := &LocalShellOperations{ShellName: "bash", ResolveShell: func() (ShellConfig, error) {
-			return ShellConfig{Path: exe, CommandTransport: transport}, nil
+			return ShellConfig{Shell: exe, CommandTransport: transport}, nil
 		}}
 		var (
 			mu     sync.Mutex

@@ -556,6 +556,14 @@ func requiresToolCallId(modelID string) bool {
 	return strings.HasPrefix(modelID, "claude-") || strings.HasPrefix(modelID, "gpt-oss-") || isGemini3OrLaterByID(modelID)
 }
 
+// RequiresToolCallID reports whether function calls and responses for model must carry the tool call ID:
+// model.ProviderMeta.Compat.RequiresToolCallID when set, else the model ID.
+//
+// Ports packages/ai/src/api/google-shared.ts (requiresToolCallId).
+func RequiresToolCallID(model *Model) bool {
+	return requiresGoogleToolCallID(model)
+}
+
 // requiresGoogleToolCallID reports whether function calls and responses must carry the tool call ID: compat.requiresToolCallId, else the model ID.
 // Ports packages/ai/src/api/google-shared.ts:requiresToolCallId.
 func requiresGoogleToolCallID(model *Model) bool {

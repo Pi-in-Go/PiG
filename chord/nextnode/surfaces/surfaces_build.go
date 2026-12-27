@@ -3,6 +3,7 @@ package surfaces
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/chord/next/host"
@@ -37,6 +38,7 @@ type surfaceBuildOptions struct {
 	entry      string
 	resolution BaseResolution
 	plugins    *plugins.Plugins
+	memo       *BuildMemo
 }
 
 type buildOutcome struct {
@@ -239,7 +241,23 @@ func (b *surfaceBuild) run(ctx context.Context) *buildOutcome {
 			err     error
 		}{s, err}
 	}()
-	base, err := BuildBase(b.options.entry, b.platform, b.prefix, b.options.resolution, ctx)
+	// The conditions resolved once, for the build and the memo's key alike (`NODE_OPTIONS` may change meanwhile).
+	conditions := b.options.resolution.Conditions
+	if conditions == nil {
+		conditions = ProcessConditions(nil, os.Getenv("NODE_OPTIONS"))
+	}
+	resolved := BaseResolution{Conditions: conditions, Tsconfig: b.options.resolution.Tsconfig}
+	fresh := func() (*BaseBundle, error) {
+		return BuildBase(b.options.entry, b.platform, b.prefix, resolved, ctx)
+	}
+	var base *BaseBundle
+	var err error
+	if b.options.memo == nil {
+		base, err = fresh()
+	} else {
+		req := BundleRequest{Entry: b.options.entry, Platform: b.platform, Prefix: b.prefix, Resolution: resolved}
+		base, err = b.options.memo.Base(req, fresh, ctx)
+	}
 	if err != nil {
 		return &buildOutcome{err: err}
 	}

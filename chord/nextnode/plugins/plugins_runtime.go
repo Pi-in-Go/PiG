@@ -169,12 +169,31 @@ func BuildFailure(built model.BuiltFacet) error {
 
 // pig divergence (D607): Pi's runtime is handed a Host and evaluates in its own process; this one starts the Node subprocess that does.
 //
+// RuntimeOptions is what CreatePluginRuntime takes: the app's code cache (CodeCache), if it keeps one, and how its
+// Node subprocesses are started.
+type RuntimeOptions struct {
+	CodeCache *CodeCache
+	Node      NodeOptions
+}
+
 // PluginRuntime starts the Node subprocesses that host plugins, and loads and reloads them with complete sets of shipped
 // scripts. It is Pi's `createPluginRuntime()`.
 type PluginRuntime struct {
-	node NodeOptions
+	node      NodeOptions
+	codeCache *CodeCache
 	// warm is the spare process (Warm, NodeOptions.KeepWarm).
 	warm *warmState
+}
+
+// CreatePluginRuntime is upstream's `createPluginRuntime(options?)`: creates a plugin runtime; with a CodeCache, facets
+// compile from their kept code.
+func CreatePluginRuntime(options ...RuntimeOptions) *PluginRuntime {
+	runtime := &PluginRuntime{warm: newWarmState()}
+	if len(options) > 0 {
+		runtime.node = options[0].Node
+		runtime.codeCache = options[0].CodeCache
+	}
+	return runtime
 }
 
 // NewPluginRuntime is upstream's `createPluginRuntime()`: how its subprocesses are started is its optional argument (the Go
@@ -205,6 +224,7 @@ type loadRequest struct {
 	ReloadDrainTimeout *int64     `json:"reloadDrainTimeout,omitempty"`
 	EventWindow        *int       `json:"eventWindow,omitempty"`
 	Compression        bool       `json:"compression,omitempty"`
+	CodeCacheDir       string     `json:"codeCacheDir,omitempty"`
 	Store              *storeWire `json:"store,omitempty"`
 	callbacksWire
 }
@@ -348,6 +368,7 @@ func (r *PluginRuntime) Load(options RuntimeLoad, ctx context.Context) (*NodeHos
 	request := &loadRequest{
 		Kind: options.Kind, Core: make([]coreWire, len(options.Core)), Scripts: append(proxies, scriptsWire(options.Scripts)...),
 		Modules: map[string]string(options.Modules), Principal: options.Principal, Peer: options.Peer,
+		CodeCacheDir: r.codeCache.Dir(),
 	}
 	if request.Modules == nil {
 		request.Modules = map[string]string{}

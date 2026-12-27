@@ -74,6 +74,11 @@ type HostExportLookup interface {
 	Names(specifier string, platform Platform) ([]string, bool)
 }
 
+// FacetCacheLookup caches built facets across builds and processes (implemented by *build.FacetCache).
+type FacetCacheLookup interface {
+	Facet(plugin Plugin, kind string, options BuildOptions, ctx context.Context) (BuiltFacet, error)
+}
+
 // MappingEvaluator evaluates the mapping module esbuild makes of a CSS module (CommonJS) and answers its mapping as JSON text
 // (`JSON.stringify` of the spread of the module's default export). PiG's process has no JavaScript engine, so the Node
 // subprocess that does it belongs to the plugins component, not to the builder.

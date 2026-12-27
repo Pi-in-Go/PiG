@@ -198,7 +198,7 @@ func TestAuthorizationCodeFromRedirectAndCatchInApp(t *testing.T) {
 
 	var gotCode, gotRedirectURI string
 	caught, err := CatchOAuthRedirectInApp(t.Context(), func(_ context.Context, req AuthRedirectRequest) (*AuthRedirect, error) {
-		if req.Accepts.Type != "loopback" || req.State == nil || *req.State != state {
+		if req.Accepts.Type() != "loopback" || req.State == nil || *req.State != state {
 			t.Errorf("unexpected redirect request: %+v", req)
 		}
 		return &AuthRedirect{
@@ -209,7 +209,7 @@ func TestAuthorizationCodeFromRedirectAndCatchInApp(t *testing.T) {
 		}, nil
 	}, AppOAuthRedirectOptions[string]{
 		ProviderName: "Radius",
-		Accepts:      AuthRedirectAccepts{Type: "loopback"},
+		Accepts:      AuthRedirectLoopback{},
 		State:        &state,
 		Complete: func(_ context.Context, code, redirectURI string) (string, error) {
 			gotCode, gotRedirectURI = code, redirectURI

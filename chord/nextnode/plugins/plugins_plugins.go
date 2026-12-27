@@ -95,6 +95,11 @@ type PluginsOptions struct {
 	PublicPath *string
 	// Install is how InstallDependencies runs npm.
 	Install InstallOptions
+	// Cache is a test harness's facet build cache (build.FacetCache): a facet one of the run's processes built is taken
+	// from it while it fits. Production passes none.
+	Cache model.FacetCacheLookup
+	// CodeCache is the app's code cache of facet scripts (CodeCache): the facets this component loads compile from it.
+	CodeCache *CodeCache
 	// HostExports is the host packages' names as the app's hosts load them: every build's ES imports of a host package
 	// are checked against them, so a name the package lacks fails the build. Nil: unchecked.
 	HostExports model.HostExportLookup
@@ -254,7 +259,7 @@ func CreatePlugins(options PluginsOptions, ctx context.Context) *Plugins {
 		options:           options,
 		kindNames:         make([]string, len(options.Kinds)),
 		kinds:             make(map[string]KindDefinition, len(options.Kinds)),
-		runtime:           NewPluginRuntime(options.Node),
+		runtime:           CreatePluginRuntime(RuntimeOptions{CodeCache: options.CodeCache, Node: options.Node}),
 		mappings:          newMappingEvaluator(options.Node),
 		loop:              host.NewLoop(),
 		installedListings: map[int]model.Discovery{},
@@ -1292,7 +1297,13 @@ func (c *Plugins) buildOne(plugin model.Plugin, kind string, plugins []model.Plu
 		discoveryPlugins = c.discovery.Plugins
 		since = c.watcher.building()
 	})
-	built, err := c.options.Build(plugin, kind, options, ctx)
+	var built model.BuiltFacet
+	var err error
+	if c.options.Cache != nil {
+		built, err = c.options.Cache.Facet(plugin, kind, options, ctx)
+	} else {
+		built, err = c.options.Build(plugin, kind, options, ctx)
+	}
 	c.section(func() {
 		latest := c.latest[key] == seq
 		var published *model.BuiltFacet

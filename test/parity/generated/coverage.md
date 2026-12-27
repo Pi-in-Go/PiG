@@ -4,11 +4,11 @@ Generated from `1260` PORT_MAP entries and `1035` parity scenarios.
 
 ## Status
 
-- **Porting:** 1045 / 1135 intended-portable entries ✅ (92.1%).
-- **Behavior verification:** 794 / 1045 ported entries (76.0%); 0 weak-only, 251 untested.
+- **Porting:** 1046 / 1135 intended-portable entries ✅ (92.2%).
+- **Behavior verification:** 794 / 1046 ported entries (75.9%); 0 weak-only, 252 untested.
 - **Upstream test porting:** 1022 ported / 0 partial / 117 pending (10 other dispositions; [file mapping](../interfaces/test-mapping-v1.12.0+8af3093b.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.12.0+8af3093b.json) (`deferred-0.3.x`).
 
-Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial · 1 ⬜ not started. See docs/parity/DIVERGENCES.md for the documented exceptions.
+Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial. See docs/parity/DIVERGENCES.md for the documented exceptions.
 
 ## Packages
 
@@ -16,7 +16,7 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial ·
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `agent` | 6 | 1 | 5 | 5 | 0 | 0 | 100.0% | 100.0% |
 | `ai` | 294 | 27 | 267 | 262 | 5 | 0 | 98.1% | 91.2% |
-| `chord` | 389 | 42 | 347 | 293 | 53 | 1 | 84.4% | 54.3% |
+| `chord` | 389 | 42 | 347 | 294 | 53 | 0 | 84.7% | 54.1% |
 | `codemode` | 19 | 4 | 15 | 13 | 2 | 0 | 86.7% | 84.6% |
 | `coding-agent` | 271 | 28 | 243 | 236 | 7 | 0 | 97.1% | 93.6% |
 | `durable` | 116 | 12 | 104 | 93 | 11 | 0 | 89.4% | 78.5% |
@@ -29,8 +29,8 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial ·
 
 - **Four core packages (agent, ai, coding-agent, tui):** 549 / 561 intended-portable files ✅ (97.9%) from 618 rows; 510 behavioral (92.9%), 0 weak-only, 39 untested.
 - **Shipped surface (agent, ai, codemode, coding-agent, mcp, schema, telemetry, tui; coding-agent without ):** 632 / 653 intended-portable files ✅ (96.8%) from 721 rows; 539 behavioral (85.3%), 0 weak-only, 93 untested.
-- **Whole monorepo (12 packages):** 1045 / 1135 intended-portable files ✅ (92.1%) from 1260 rows; 794 behavioral (76.0%), 0 weak-only, 251 untested.
-- **Interface closure:** 15884 of 16533 semantic interface IDs closed (582 designed-out, 649 pending, 15302 ported). A file-level ✅ does not close an interface ID.
+- **Whole monorepo (12 packages):** 1046 / 1135 intended-portable files ✅ (92.2%) from 1260 rows; 794 behavioral (75.9%), 0 weak-only, 252 untested.
+- **Interface closure:** 16183 of 16533 semantic interface IDs closed (583 designed-out, 350 pending, 15600 ported). A file-level ✅ does not close an interface ID.
 
 Behavioral evidence includes paired scenarios and reviewed mutation-proven Go unit tests. Unit tests are listed separately; last run refers only to paired scenarios, not unit execution or exhaustive parity.
 
@@ -989,7 +989,7 @@ Behavioral evidence includes paired scenarios and reviewed mutation-proven Go un
 | `packages/chord/src/node/surfaces/bundle.ts` | 🟡 | 0 | 0 | not run |  |
 | `packages/chord/src/node/surfaces/current.ts` | ✅ | **0 (untested)** | **0** | not run |  |
 | `packages/chord/src/node/surfaces/surface-build.ts` | ✅ | **0 (untested)** | **0** | not run |  |
-| `packages/chord/src/node/surfaces/build-memo.ts` | ⬜ | 0 | 0 | not run |  |
+| `packages/chord/src/node/surfaces/build-memo.ts` | ✅ | **0 (untested)** | **0** | not run |  |
 | `packages/chord/src/node/surfaces/index.ts` | n/a | 0 | 0 | not run |  |
 | `packages/chord/src/node/surfaces/published.ts` | ✅ | **0 (untested)** | **0** | not run |  |
 | `packages/chord/src/node/surfaces/served.ts` | ✅ | **0 (untested)** | **0** | not run |  |

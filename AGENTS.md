@@ -279,14 +279,14 @@ make async-contracts` or `make verify` from `docs/parity/PORT_MAP.md` and `test/
   port. Everything else is invariant rule, not progress narrative.
 -->
 
-**Porting:** 1045 / 1135 intended-portable entries ✅ (92.1%); **Verification:** 794 behavioral (76.0%), 251 untested.
-Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial · 1 ⬜ not started. See docs/parity/DIVERGENCES.md for the documented exceptions.
+**Porting:** 1046 / 1135 intended-portable entries ✅ (92.2%); **Verification:** 794 behavioral (75.9%), 252 untested.
+Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial. See docs/parity/DIVERGENCES.md for the documented exceptions.
 
 | package | src files | n/a | intended | ✅ | 🟡 | ⬜ | ported | behavioral |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `agent` | 6 | 1 | 5 | 5 | 0 | 0 | 100.0% | 100.0% |
 | `ai` | 294 | 27 | 267 | 262 | 5 | 0 | 98.1% | 91.2% |
-| `chord` | 389 | 42 | 347 | 293 | 53 | 1 | 84.4% | 54.3% |
+| `chord` | 389 | 42 | 347 | 294 | 53 | 0 | 84.7% | 54.1% |
 | `codemode` | 19 | 4 | 15 | 13 | 2 | 0 | 86.7% | 84.6% |
 | `coding-agent` | 271 | 28 | 243 | 236 | 7 | 0 | 97.1% | 93.6% |
 | `durable` | 116 | 12 | 104 | 93 | 11 | 0 | 89.4% | 78.5% |
@@ -299,8 +299,8 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial ·
 
 - **Four core packages (agent, ai, coding-agent, tui):** 549 / 561 intended-portable files ✅ (97.9%) from 618 rows; 510 behavioral (92.9%), 0 weak-only, 39 untested.
 - **Shipped surface (agent, ai, codemode, coding-agent, mcp, schema, telemetry, tui; coding-agent without ):** 632 / 653 intended-portable files ✅ (96.8%) from 721 rows; 539 behavioral (85.3%), 0 weak-only, 93 untested.
-- **Whole monorepo (12 packages):** 1045 / 1135 intended-portable files ✅ (92.1%) from 1260 rows; 794 behavioral (76.0%), 0 weak-only, 251 untested.
-- **Interface closure:** 15884 of 16533 semantic interface IDs closed (582 designed-out, 649 pending, 15302 ported). A file-level ✅ does not close an interface ID.
+- **Whole monorepo (12 packages):** 1046 / 1135 intended-portable files ✅ (92.2%) from 1260 rows; 794 behavioral (75.9%), 0 weak-only, 252 untested.
+- **Interface closure:** 16183 of 16533 semantic interface IDs closed (583 designed-out, 350 pending, 15600 ported). A file-level ✅ does not close an interface ID.
 
 Behavioral evidence includes paired scenarios and reviewed mutation-proven unit tests; the family table below counts paired scenarios only.
 Weak scenarios not counted as behavioral verification: 4 boot-only, 4 registration-only, 1 smoke-only.

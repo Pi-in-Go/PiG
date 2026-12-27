@@ -100,6 +100,8 @@ type providerConfig struct {
 	StreamSimple extension.ProviderStreamSimple `json:"-"`
 	// RefreshModels is the extension callback that refreshes the provider's models (types.ts:1930).
 	RefreshModels func(extension.RefreshModelsContext) ([]extension.ProviderModelConfig, error) `json:"-"`
+	// GetDefaultModelID is the extension callback that returns the provider's recommended default model ID (types.ts:2078).
+	GetDefaultModelID func() string `json:"-"`
 	// Images and Classifiers are the implementations of the image and classifier models Models declares (types.ts:1896-1898).
 	Images         ai.ProviderImageAPIMap   `json:"-"`
 	Classifiers    ai.ProviderClassifierMap `json:"-"`
@@ -1053,8 +1055,8 @@ func (r *ModelRegistry) RegisterExtensionProvider(name string, configMap extensi
 	if previous != nil {
 		return r.RegisterProviderInput(name, legacyProviderInput(name, provider), base.Stream)
 	}
-	if provider.RefreshModels != nil {
-		// Only a composed provider in the native collection refreshes (provider-composer.ts:613), so a registration with a refresh callback is composed there; a model it does not stream itself runs its API's implementation (provider-composer.ts:597-602).
+	if provider.RefreshModels != nil || provider.GetDefaultModelID != nil {
+		// Only a composed provider in the native collection refreshes or exposes GetDefaultModelID (provider-composer.ts:613), so a registration with either callback is composed there; a model it does not stream itself runs its API's implementation (provider-composer.ts:597-602).
 		return r.RegisterProviderInput(name, legacyProviderInput(name, provider), r.apiStreamFor(name))
 	}
 	var provisional *ai.AuthCheck
@@ -1154,6 +1156,7 @@ func providerConfigFromRegistration(configMap extension.ProviderConfig) (provide
 	}
 	provider.StreamSimple = configMap.StreamSimple
 	provider.RefreshModels = configMap.RefreshModels
+	provider.GetDefaultModelID = configMap.GetDefaultModelID
 	provider.Images = configMap.Images
 	provider.Classifiers = configMap.Classifiers
 	provider.oauthCallbacks = configMap.OAuth
@@ -1211,6 +1214,9 @@ func (r *ModelRegistry) upsertRegisteredProviderLocked(name string, incoming pro
 	}
 	if incoming.RefreshModels != nil {
 		existing.RefreshModels = incoming.RefreshModels
+	}
+	if incoming.GetDefaultModelID != nil {
+		existing.GetDefaultModelID = incoming.GetDefaultModelID
 	}
 	if incoming.Images != nil {
 		existing.Images = incoming.Images

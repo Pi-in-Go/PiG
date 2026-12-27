@@ -44,6 +44,8 @@ type WebSurfaceOptions struct {
 	Conditions []string
 	// Tsconfig is a tsconfig.json whose `paths` the base bundle's packages resolve through, as the server's loader does (BaseResolution).
 	Tsconfig string
+	// Memo keeps base bundles across the surfaces of the process: a test harness's (decision "A build memo for test harnesses").
+	Memo *BuildMemo
 }
 
 // PageAssets is what a page includes, in this order: Bootstrap as an inline script with the response's nonce (before the
@@ -97,7 +99,7 @@ func NewWebSurface(options WebSurfaceOptions, ctx context.Context) *WebSurface {
 	if kind == "" {
 		kind = "web"
 	}
-	building := newSurfaceBuild(PlatformBrowser, WebPrefix, surfaceBuildOptions{kind: kind, entry: options.Entry, resolution: BaseResolution{Conditions: options.Conditions, Tsconfig: options.Tsconfig}, plugins: options.Plugins}, ctx)
+	building := newSurfaceBuild(PlatformBrowser, WebPrefix, surfaceBuildOptions{kind: kind, entry: options.Entry, resolution: BaseResolution{Conditions: options.Conditions, Tsconfig: options.Tsconfig}, plugins: options.Plugins, memo: options.Memo}, ctx)
 	withRoutes := options.Routes == nil || *options.Routes
 	var routes []http.HttpRouteEntry
 	if withRoutes {

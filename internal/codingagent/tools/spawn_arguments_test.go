@@ -111,7 +111,7 @@ func TestSearchAndShellToolsReportSpawnArgumentErrorsAsPiDoes(t *testing.T) {
 	}
 
 	shell := &LocalShellOperations{ShellName: "bash", ResolveShell: func() (ShellConfig, error) {
-		return ShellConfig{Path: "bash", Args: []string{"-c"}}, nil
+		return ShellConfig{Shell: "bash", Args: []string{"-c"}}, nil
 	}}
 	if _, err := shell.Exec(context.Background(), pattern, cwd, BashOperationsExecOptions{}); err == nil || err.Error() != want[2] {
 		t.Errorf("bash exec error = %v, want Pi's %q", err, want[2])

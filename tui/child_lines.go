@@ -206,21 +206,46 @@ func countAnchorText(line string) int {
 }
 
 type childLinesProvider interface {
-	renderedChildLines() *ChildLines
+	RenderedChildLines() *ChildLines
 }
 
 // GetRenderedChildLines returns the ChildLines a Container kept from its last render, or nil for other components.
 func GetRenderedChildLines(component Component) *ChildLines {
 	if p, ok := component.(childLinesProvider); ok {
-		return p.renderedChildLines()
+		return p.RenderedChildLines()
 	}
 	return nil
 }
 
-// renderedChildLines builds (and memoizes per renderVersion) the ChildLines snapshot of c's last uncapped render.
-func (c *Container) renderedChildLines() *ChildLines {
+// RenderChildLines ports upstream Container[RENDER_CHILD_LINES](width) (packages/tui/src/tui.ts:707):
+// renders the container's children at width and returns their structured ChildLines snapshot.
+func (c *Container) RenderChildLines(width int) *ChildLines {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	lines := c.renderBorrowedLocked(width, false)
+	if cl := c.renderedChildLinesLocked(); cl != nil {
+		return cl
+	}
+	part := slices.Clone(lines)
+	return &ChildLines{
+		Width:    width,
+		Children: slices.Clone(c.children),
+		entries:  []childEntry{{lines: part}},
+		Height:   len(part),
+	}
+}
+
+// RenderedChildLines ports upstream Container[RENDERED_CHILD_LINES]() (packages/tui/src/tui.ts:713):
+// returns the ChildLines snapshot of c's last uncapped render, or nil before render.
+func (c *Container) RenderedChildLines() *ChildLines {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.renderedChildLinesLocked()
+}
+
+// renderedChildLinesLocked builds (and memoizes per renderVersion) the ChildLines snapshot of c's last uncapped render.
+// c.mu must be held.
+func (c *Container) renderedChildLinesLocked() *ChildLines {
 	if !c.layoutValid {
 		return nil
 	}
@@ -235,7 +260,7 @@ func (c *Container) renderedChildLines() *ChildLines {
 	for i, ch := range children {
 		end := c.builtEnds[i]
 		if nested, ok := ch.(*Container); ok {
-			if nestedCL := nested.renderedChildLines(); nestedCL != nil && nestedCL.Height == end-start {
+			if nestedCL := nested.RenderedChildLines(); nestedCL != nil && nestedCL.Height == end-start {
 				entries[i] = childEntry{nested: true, childLines: nestedCL}
 				height += nestedCL.Height
 				start = end

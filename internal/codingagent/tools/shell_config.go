@@ -24,9 +24,22 @@ import (
 )
 
 // ShellConfig is the resolved (binary, leading-args) pair used to invoke
-// shell commands. The actual command string is appended as the final
-// argument when spawning, unless CommandTransport is "stdin".
-type ShellConfig = shellconfig.Config
+// shell commands. Mirrors upstream ShellConfig (packages/coding-agent/src/utils/shell.ts:6):
+// the actual command string is appended as the final argument when spawning,
+// unless CommandTransport is "stdin" or "env".
+type ShellConfig struct {
+	Shell            string   `json:"shell"`
+	Args             []string `json:"args"`
+	CommandTransport string   `json:"commandTransport,omitempty"`
+}
+
+func shellConfigFrom(c shellconfig.Config) ShellConfig {
+	return ShellConfig{
+		Shell:            c.Path,
+		Args:             c.Args,
+		CommandTransport: c.CommandTransport,
+	}
+}
 
 // ShellCommandEnvVar is the environment variable carrying the command for "env" transport (upstream SHELL_COMMAND_ENV_VAR).
 const ShellCommandEnvVar = shellconfig.CommandEnvVar
@@ -48,7 +61,7 @@ func GetShellConfig(customShellPath string) (ShellConfig, error) {
 func getShellConfig(customShellPath string, exists func(string) bool) (ShellConfig, error) {
 	if customShellPath != "" {
 		if exists(customShellPath) {
-			return shellconfig.ForBash(customShellPath), nil
+			return shellConfigFrom(shellconfig.ForBash(customShellPath)), nil
 		}
 		return ShellConfig{}, fmt.Errorf("Custom shell path not found: %s", customShellPath)
 	}
@@ -68,7 +81,13 @@ func resolveShellConfig(settings SettingsView) (ShellConfig, error) {
 }
 
 // defaultShellConfig is upstream getShellConfig's platform default.
-func defaultShellConfig() (ShellConfig, error) { return shellconfig.Default() }
+func defaultShellConfig() (ShellConfig, error) {
+	cfg, err := shellconfig.Default()
+	if err != nil {
+		return ShellConfig{}, err
+	}
+	return shellConfigFrom(cfg), nil
+}
 
 // CacheShellConfig wraps a shell lookup on Windows so it runs again only when the shell it found
 // is gone; elsewhere returns it unchanged. A failed lookup is not cached.
@@ -90,7 +109,7 @@ func cacheShellConfigFor(goos string, resolve func() (ShellConfig, error), exist
 	return func() (ShellConfig, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if !hasCached || !exists(cached.Path) {
+		if !hasCached || !exists(cached.Shell) {
 			resolved, err := resolve()
 			if err != nil {
 				return ShellConfig{}, err

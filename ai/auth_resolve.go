@@ -493,9 +493,11 @@ func readProviderCredential(ctx context.Context, credentials CredentialStore, pr
 	return credential, nil
 }
 
-// MergeProviderHeaders overlays override onto base, replacing headers
-// case-insensitively. Mirrors upstream mergeHeaders in models.ts.
-func MergeProviderHeaders(base, override ProviderHeaders) ProviderHeaders {
+// MergeHeaders overlays override's headers onto base's, comparing header names case-insensitively:
+// an override replaces every base header of its name in any case. Returns nil when both are nil.
+//
+// Ports packages/ai/src/models.ts (mergeHeaders).
+func MergeHeaders(base, override ProviderHeaders) ProviderHeaders {
 	if base == nil && override == nil {
 		return nil
 	}
@@ -511,4 +513,10 @@ func MergeProviderHeaders(base, override ProviderHeaders) ProviderHeaders {
 		merged[name] = value
 	}
 	return merged
+}
+
+// MergeProviderHeaders overlays override onto base, replacing headers
+// case-insensitively. Mirrors upstream mergeHeaders in models.ts.
+func MergeProviderHeaders(base, override ProviderHeaders) ProviderHeaders {
+	return MergeHeaders(base, override)
 }

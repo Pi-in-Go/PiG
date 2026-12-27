@@ -41,7 +41,7 @@ func TestPowerShellToolCallsCustomOperations(t *testing.T) {
 func TestLocalPowerShellOperationsWrapCommandsWithTheUTF8OutputSwitch(t *testing.T) {
 	ops := NewLocalPowerShellOperations()
 	// pwsh.exe commands are unchanged apart from the prefix.
-	pwsh := ShellConfig{Path: `C:\Program Files\PowerShell\7\pwsh.exe`}
+	pwsh := ShellConfig{Shell: `C:\Program Files\PowerShell\7\pwsh.exe`}
 	if ops.ShellName != "PowerShell" || ops.WrapCommand("x", pwsh) != powerShellUTF8OutputPrefix+"x" {
 		t.Fatalf("ops = %+v, wrapped = %q", ops, ops.WrapCommand("x", pwsh))
 	}

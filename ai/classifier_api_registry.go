@@ -8,10 +8,15 @@ import (
 	"sync"
 )
 
+// ClassifierAPIFunction is the untyped dispatch signature for a registered classifier API provider.
+//
+// Ports packages/ai/src/classifier-api-registry.ts (ClassifierApiFunction).
+type ClassifierAPIFunction = ClassifierFunction
+
 // ClassifierAPIProvider registers a provider implementation for a ClassifierAPI.
 type ClassifierAPIProvider struct {
 	API      ClassifierAPI
-	Classify ClassifierFunction
+	Classify ClassifierAPIFunction
 }
 
 type registeredClassifierAPIProvider struct {

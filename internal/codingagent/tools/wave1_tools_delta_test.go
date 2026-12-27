@@ -72,16 +72,16 @@ func TestCacheShellConfigWindows(t *testing.T) {
 	present := true
 	resolve := func() (ShellConfig, error) {
 		calls++
-		return ShellConfig{Path: `C:\Program Files\Git\bin\bash.exe`, Args: []string{"-c"}}, nil
+		return ShellConfig{Shell: `C:\Program Files\Git\bin\bash.exe`, Args: []string{"-c"}}, nil
 	}
 	cached := cacheShellConfigFor("windows", resolve, func(string) bool { return present })
 
 	cfg1, err := cached()
-	if err != nil || calls != 1 || cfg1.Path == "" {
+	if err != nil || calls != 1 || cfg1.Shell == "" {
 		t.Fatalf("first call: cfg=%+v err=%v calls=%d", cfg1, err, calls)
 	}
 	cfg2, err := cached()
-	if err != nil || calls != 1 || cfg2.Path != cfg1.Path {
+	if err != nil || calls != 1 || cfg2.Shell != cfg1.Shell {
 		t.Fatalf("second call should use cache: cfg=%+v err=%v calls=%d", cfg2, err, calls)
 	}
 	present = false
@@ -106,7 +106,7 @@ func TestCacheShellConfigWindows(t *testing.T) {
 	unixCalls := 0
 	unixCached := cacheShellConfigFor("darwin", func() (ShellConfig, error) {
 		unixCalls++
-		return ShellConfig{Path: "/bin/bash"}, nil
+		return ShellConfig{Shell: "/bin/bash"}, nil
 	}, func(string) bool { return true })
 	_, _ = unixCached()
 	_, _ = unixCached()

@@ -155,7 +155,7 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 		env = updated
 	}
 	//nolint:gosec // G204 (class d): the bash tool sink: the resolved shell with its -c (or stdin/env) transport on the command the model proposes, exactly like Pi's bash.ts; the user's shellPath setting picks the shell.
-	cmd := exec.Command(shell.Path, args...)
+	cmd := exec.Command(shell.Shell, args...)
 	cmd.Dir = cwd
 	// Upstream passes env as the spawn's env option.
 	nodespawn.SetEnv(cmd, env)
@@ -201,7 +201,7 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 		if stdinWrite != nil {
 			_ = stdinWrite.Close()
 		}
-		return BashOperationsResult{}, &shellSpawnError{path: shell.Path, cause: err}
+		return BashOperationsResult{}, &shellSpawnError{path: shell.Shell, cause: err}
 	}
 	// The shell runs once spawn() returns: its run time and the deadline count from here, not from after the
 	// setup below, and not the work of spawn() itself.

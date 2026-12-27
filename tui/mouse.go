@@ -243,11 +243,22 @@ func (c *Container) handleMouse(event TuiMouseEvent, held bool) *TuiMouseDispatc
 			event.Height = height
 			result = DispatchMouseEvent(target, event)
 		}
+	} else if !held {
+		c.mu.RUnlock()
+		layout := c.RenderChildLines(event.Width)
+		childY := 0
+		for i, child := range layout.Children {
+			childHeight := layout.entries[i].height()
+			if event.Y >= childY && event.Y < childY+childHeight {
+				event.Y -= childY
+				event.Height = childHeight
+				result = DispatchMouseEvent(child, event)
+				break
+			}
+			childY += childHeight
+		}
 	} else {
 		components := append([]Component(nil), c.children...)
-		if !held {
-			c.mu.RUnlock()
-		}
 		result = dispatchToStackedChild(measureMouseChildren(components, event.Width), event, event.X, event.Y, event.Width)
 	}
 	if result != nil {

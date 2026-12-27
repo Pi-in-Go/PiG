@@ -628,7 +628,7 @@ func TestV112_ModelsRuntime_DefaultModelCheckAuthAndCatchRedirect(t *testing.T) 
 					Login: func(ctx context.Context, interaction AuthInteraction, _ LoginOptions) (Credential, error) {
 						seen = append(seen, interaction.CatchRedirect != nil)
 						if interaction.CatchRedirect != nil {
-							_, _ = interaction.CatchRedirect(ctx, AuthRedirectRequest{Accepts: AuthRedirectAccepts{Type: "loopback"}})
+							_, _ = interaction.CatchRedirect(ctx, AuthRedirectRequest{Accepts: AuthRedirectLoopback{}})
 						}
 						return Credential{Type: CredentialOAuth, Access: "a", Refresh: "r", Expires: time.Now().Add(time.Minute).UnixMilli()}, nil
 					},
@@ -654,8 +654,8 @@ func TestV112_ModelsRuntime_DefaultModelCheckAuthAndCatchRedirect(t *testing.T) 
 		}); err != nil {
 			t.Fatalf("Login without CatchRedirect: %v", err)
 		}
-		if !reflect.DeepEqual(requests, []AuthRedirectAccepts{{Type: "loopback"}}) {
-			t.Fatalf("requests = %+v, want [{Type:loopback}]", requests)
+		if !reflect.DeepEqual(requests, []AuthRedirectAccepts{AuthRedirectLoopback{}}) {
+			t.Fatalf("requests = %+v, want [AuthRedirectLoopback{}]", requests)
 		}
 		if !reflect.DeepEqual(seen, []bool{true, false}) {
 			t.Fatalf("seen = %v, want [true false]", seen)
@@ -955,7 +955,7 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		if creds.Access != "access:app-code" {
 			t.Fatalf("creds.Access = %q, want access:app-code", creds.Access)
 		}
-		if gotReq.Accepts.Type != "loopback" || gotReq.State == nil || *gotReq.State == "" {
+		if gotReq.Accepts.Type() != "loopback" || gotReq.State == nil || *gotReq.State == "" {
 			t.Fatalf("gotReq = %+v", gotReq)
 		}
 		if len(*exchanges) != 1 || (*exchanges)[0].Get("redirect_uri") != appURI {

@@ -78,6 +78,22 @@ type RadiusGatewayConfig struct {
 	Images       []RadiusGatewayImageModel      `json:"images,omitempty"`   //portlint:allow emptydrop decoded from Radius /v1/config; omitted when gateway advertises no image models
 }
 
+// RadiusOAuthCredential is an OAuth credential extended with Radius gateway metadata.
+//
+// Ports packages/ai/src/providers/radius-config.ts (RadiusOAuthCredential).
+type RadiusOAuthCredential struct {
+	Type          CredentialType       `json:"type"`
+	Refresh       string               `json:"refresh"`
+	Access        string               `json:"access"`
+	Expires       int64                `json:"expires"`
+	ProjectID     string               `json:"projectId,omitempty"`
+	AccountID     string               `json:"accountId,omitempty"`
+	Scope         string               `json:"scope,omitempty"`
+	GatewayConfig *RadiusGatewayConfig `json:"gatewayConfig,omitempty"`
+	// Gateway is the origin of the gateway that issued the tokens, e.g. "https://radius.pi.dev".
+	Gateway string `json:"gateway,omitempty"`
+}
+
 var radiusClassifierModelFields = []struct {
 	name string
 	kind byte

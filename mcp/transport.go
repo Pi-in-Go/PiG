@@ -10,6 +10,12 @@ import (
 // DefaultMaxMessageBytes bounds one message on a transport.
 const DefaultMaxMessageBytes = 16 * 1024 * 1024
 
+// McpTransportSendOptions holds per-send request options matching upstream
+// packages/mcp/src/transports/transport.ts (AbortSignal is carried by ctx).
+type McpTransportSendOptions struct {
+	Headers map[string]string
+}
+
 // MessageListener receives each JSON-RPC message a transport reads.
 type MessageListener func(message JSONRPCMessage)
 
@@ -59,6 +65,11 @@ type ProtocolVersionSetter interface {
 type HeaderSender interface {
 	SendsHeaders() bool
 	SendWithHeaders(ctx context.Context, message JSONRPCMessage, headers map[string]string) error
+}
+
+// SendWithOptions dispatches message with opts.Headers when hs is non-nil.
+func SendWithOptions(ctx context.Context, hs HeaderSender, message JSONRPCMessage, opts McpTransportSendOptions) error {
+	return hs.SendWithHeaders(ctx, message, opts.Headers)
 }
 
 // TransportEvents is listener bookkeeping shared by transports. EmitClose

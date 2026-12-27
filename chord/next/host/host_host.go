@@ -105,6 +105,9 @@ type LinkOptions struct {
 	Limits         link.PartLimits
 }
 
+// AcceptOptions is what Host.Accept takes (upstream host/host.ts AcceptOptions: LinkOptions with AdmittedOrigin).
+type AcceptOptions = LinkOptions
+
 // PrincipalAttributes are the span attributes recorded for a principal (`HostOptions.principalAttributes`): none, its key,
 // or more.
 type PrincipalAttributes func(principal data.Principal) telemetry.SpanAttributes

@@ -169,3 +169,185 @@ func TestNestedToolSubjectEvaluation(t *testing.T) {
 		t.Fatalf("tooBig = %+v", tooBig)
 	}
 }
+
+func TestRunEndApiCompleteSurface(t *testing.T) {
+	setup := chatSetup(t)
+	var nowMs float64 = 1700000000000
+	var mu sync.Mutex
+	var gotConvId durable.ConversationId
+	var gotNow float64
+	var gotHasModels bool
+	var gotEntryKind string
+	var gotTypedAssistant bool
+	var gotMismatchedNil bool
+	var gotEntriesCount int
+	var gotSnapshotModels int
+	var gotSnapshotAsOfOK bool
+	var hookErr error
+	done := make(chan struct{}, 2)
+
+	setup.SetNow(func() float64 { return nowMs })
+	setup.Registry.Install(&durable.Extension{
+		Name: "run-end-surface",
+		Hooks: []durable.HookRegistration{
+			Hook(GenerationTask, &GenerationHooks{
+				OnRunEnd: func(ctx context.Context, end RunEnd, api RunEndApi) error {
+					mu.Lock()
+					defer mu.Unlock()
+					defer func() { done <- struct{}{} }()
+					gotConvId = api.ConversationId()
+					gotNow = api.Now()
+					gotHasModels = api.Models() != nil
+					if end.Answer != nil {
+						entry, err := api.Entry(ctx, *end.Answer)
+						if err != nil {
+							hookErr = err
+							return err
+						}
+						if entry != nil {
+							gotEntryKind = entry.Kind
+						}
+						typed, err := RunEndEntry(ctx, api, durable.AssistantEntry, *end.Answer)
+						if err != nil {
+							hookErr = err
+							return err
+						}
+						gotTypedAssistant = typed != nil && typed.Kind == durable.AssistantEntry.Kind
+						mismatch, err := RunEndEntry(ctx, api, durable.UserEntry, *end.Answer)
+						if err != nil {
+							hookErr = err
+							return err
+						}
+						gotMismatchedNil = mismatch == nil
+					}
+					page, err := api.Entries(ctx, durable.EntryQuery{}, 10, durable.Cursor{})
+					if err != nil {
+						hookErr = err
+						return err
+					}
+					gotEntriesCount = len(page.Items)
+					usageSnap, err := durable.Snapshot(ctx, api, UsageDoc, api.ConversationId())
+					if err != nil {
+						hookErr = err
+						return err
+					}
+					if usageSnap != nil {
+						gotSnapshotModels = len(usageSnap.Models)
+					}
+					if _, err := api.SnapshotErased(ctx, UsageDoc, api.ConversationId()); err != nil {
+						hookErr = err
+						return err
+					}
+					if end.Answer != nil {
+						if _, err := durable.SnapshotAsOf(ctx, api, AgentDoc, *end.Answer, api.ConversationId()); err != nil {
+							hookErr = err
+							return err
+						}
+						if _, err := api.SnapshotAsOfErased(ctx, AgentDoc, *end.Answer, api.ConversationId()); err != nil {
+							hookErr = err
+							return err
+						}
+						gotSnapshotAsOfOK = true
+					}
+					return nil
+				},
+			}),
+		},
+	})
+	setup.Faux.SetResponses([]ai.FauxResponseStep{
+		ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("surface-ok")}},
+	})
+	h, root := openChat(t, storage.NewMemoryStorage(), setup, openChatOptions{})
+	defer closeHarness(t, h)
+	h.Resume()
+
+	settled := must(submitInput(t, root, "check").Wait(testContext))
+	if settled.Status != durable.SubmissionDone {
+		t.Fatalf("settled = %+v", settled)
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for RunEndApi hook")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hookErr != nil {
+		t.Fatalf("onRunEnd hook error: %v", hookErr)
+	}
+	if gotConvId != root.Id() {
+		t.Fatalf("ConversationId = %d, want %d", gotConvId, root.Id())
+	}
+	if gotNow != nowMs {
+		t.Fatalf("Now = %v, want %v", gotNow, nowMs)
+	}
+	if !gotHasModels {
+		t.Fatal("Models() returned nil")
+	}
+	if gotEntryKind != "pi.assistant" || !gotTypedAssistant || !gotMismatchedNil {
+		t.Fatalf("entry checks failed: kind=%q typed=%v mismatchNil=%v", gotEntryKind, gotTypedAssistant, gotMismatchedNil)
+	}
+	if gotEntriesCount < 2 {
+		t.Fatalf("Entries count = %d, want >= 2", gotEntriesCount)
+	}
+	if gotSnapshotModels < 1 || !gotSnapshotAsOfOK {
+		t.Fatalf("snapshot checks failed: usageModels=%d snapshotAsOfOK=%v", gotSnapshotModels, gotSnapshotAsOfOK)
+	}
+}
+
+func TestConversationHandleAbortAndAbortWithResult(t *testing.T) {
+	setup := chatSetup(t)
+	h, root := openChat(t, storage.NewMemoryStorage(), setup, openChatOptions{})
+	defer closeHarness(t, h)
+
+	child, err := h.CreateConversation(testContext, ConversationCreateOptions{
+		Agent: &AgentChange{Model: SetTo(durable.ModelRef{Provider: "faux", ModelId: "faux-1"})},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var handleAbortErr error
+	var handleAbortRes durable.ConversationAbortResult
+	setup.Registry.Install(&durable.Extension{
+		Name: "abort-handle-ext",
+		Tools: []*durable.ToolRegistration{{
+			ToolSchema: ai.ToolSchema{Name: "abort_child"},
+			Execute: func(ctx context.Context, _ any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+				handle, err := api.Conversation(ctx, child.Id())
+				if err != nil || handle == nil {
+					return durable.ToolExecutionResult{}, errors.New("missing child handle")
+				}
+				handleAbortErr = handle.Abort(ctx, nil)
+				handleAbortRes, err = handle.AbortWithResult(ctx, nil)
+				if err != nil {
+					return durable.ToolExecutionResult{}, err
+				}
+				return durable.ToolExecutionResult{
+					Output: []ai.ToolResultMessageContent{ai.TextContent{Text: "aborted"}},
+				}, nil
+			},
+		}},
+	})
+
+	setup.Faux.SetResponses([]ai.FauxResponseStep{
+		ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxToolCall("abort_child", map[string]any{}, nil)}},
+		ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("done")}},
+	})
+	h.Resume()
+
+	settled := must(submitInput(t, root, "go").Wait(testContext))
+	if settled.Status != durable.SubmissionDone {
+		t.Fatalf("settled = %+v", settled)
+	}
+	if handleAbortErr != nil {
+		t.Fatalf("ConversationHandle.Abort returned %v", handleAbortErr)
+	}
+	if len(handleAbortRes.Withdrawn) != 0 {
+		t.Fatalf("ConversationHandle.AbortWithResult withdrawn = %+v, want empty", handleAbortRes.Withdrawn)
+	}
+	// Dual-mode Conversation.Abort(...) error remains intact alongside AbortWithResult.
+	if err := root.Abort(testContext, nil); err != nil {
+		t.Fatalf("Conversation.Abort returned %v", err)
+	}
+}

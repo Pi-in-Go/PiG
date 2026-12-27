@@ -349,7 +349,7 @@ func (o *RadiusOAuth) loginWithBrowser(ctx context.Context, authorizationEndpoin
 	// on its usual port, then on a free one.
 	caught, err := CatchOAuthRedirectInApp(ctx, callbacks.CatchRedirect, AppOAuthRedirectOptions[OAuthCredentials]{
 		ProviderName: "Radius",
-		Accepts:      AuthRedirectAccepts{Type: "loopback"},
+		Accepts:      AuthRedirectLoopback{},
 		State:        &state,
 		Complete:     exchange,
 	})

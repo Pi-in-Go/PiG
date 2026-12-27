@@ -56,6 +56,10 @@ type SshTarget struct {
 	User         *string
 	Port         *int
 	IdentityFile *string
+	// IdentityAgent is the agent socket keys come from (IdentityAgent), e.g. an application's own ssh-agent;
+	// with IdentityFile naming the public key, only that agent key is offered, and authentication is restricted
+	// to public keys only.
+	IdentityAgent *string
 	// KnownHostsFile holds the host keys this application trusts; AcceptHostKey adds to it.
 	KnownHostsFile string
 	// HostKeyAlias is the name keys are stored under, independent of aliases, ports and jump hosts, e.g.
@@ -65,6 +69,9 @@ type SshTarget struct {
 	Ssh *string
 	// ConfigFile is an ssh configuration file instead of ~/.ssh/config (-F).
 	ConfigFile *string
+	// ControlPath is the socket of a master connection the application keeps (ControlPath): this connection
+	// runs over it and opens none of its own (ControlMaster=no). Nil disables shared connections (ControlPath=none).
+	ControlPath *string
 }
 
 // ErrorOptions is the options argument the host-key errors inherit from the Error constructor; Cause becomes their `cause`.
@@ -200,6 +207,14 @@ func SshArgumentsWith(target SshTarget, strictHostKeys bool, knownHostsFile stri
 	if target.Port != nil && (*target.Port < 1 || *target.Port > 65535) {
 		return nil, fmt.Errorf("Invalid port: %d", *target.Port)
 	}
+	controlPath := "none"
+	if target.ControlPath != nil {
+		cp, err := configPath("control path", *target.ControlPath)
+		if err != nil {
+			return nil, err
+		}
+		controlPath = cp
+	}
 	knownHostsPath, err := configPath("known hosts file", knownHostsFile)
 	if err != nil {
 		return nil, err
@@ -221,7 +236,7 @@ func SshArgumentsWith(target SshTarget, strictHostKeys bool, knownHostsFile stri
 	add(
 		[]string{"-T", "-a", "-x"},
 		option("BatchMode=yes"), option("ClearAllForwardings=yes"), option("ForwardAgent=no"), option("ForwardX11=no"),
-		option("ControlMaster=no"), option("ControlPath=none"), option("RemoteCommand=none"), option("PermitLocalCommand=no"),
+		option("ControlMaster=no"), option("ControlPath="+controlPath), option("RemoteCommand=none"), option("PermitLocalCommand=no"),
 		option("SendEnv=-*"),
 		// a host that is down or rebooting fails a connection attempt within 15 s, instead of the system's TCP timeout (about two
 		// minutes on Linux); keepalives end an established connection whose host stopped answering (Pi main c96e368e2).
@@ -241,6 +256,20 @@ func SshArgumentsWith(target SshTarget, strictHostKeys bool, knownHostsFile stri
 			return nil, err
 		}
 		add(option("IdentityFile="+identity), option("IdentitiesOnly=yes"))
+	}
+	if target.IdentityAgent != nil {
+		agent, err := configPath("identity agent", *target.IdentityAgent)
+		if err != nil {
+			return nil, err
+		}
+		add(
+			option("IdentityAgent="+agent),
+			option("PreferredAuthentications=publickey"),
+			option("GSSAPIAuthentication=no"),
+			option("HostbasedAuthentication=no"),
+			option("PKCS11Provider=none"),
+			option("AddKeysToAgent=no"),
+		)
 	}
 	add([]string{"--", target.Host})
 	return arguments, nil
@@ -875,12 +904,25 @@ func DeployDaemon(ctx context.Context, target SshTarget, remote RemotePlatform, 
 // the one shipped for the remote system).
 type SshConnectOptions struct {
 	SshTarget
-	// Binary is the daemon to deploy; nil is the packaged one.
+	// Binary is the daemon to deploy; nil falls back to BinaryFunc or the packaged daemon.
 	Binary *string
+	// BinaryFunc resolves the daemon path from the detected remote platform when Binary is nil.
+	BinaryFunc func(remote RemotePlatform) string
 	// LoginShell starts the daemon through the user's login shell (`$SHELL -l`) on POSIX, so commands see the
 	// environment of ~/.profile and similar files. Off by default: ssh runs commands without a login shell.
 	LoginShell bool
 	OnLog      func(text string)
+}
+
+func sshConnectBinary(options SshConnectOptions, remote RemotePlatform) *string {
+	if options.Binary != nil {
+		return options.Binary
+	}
+	if options.BinaryFunc != nil {
+		path := options.BinaryFunc(remote)
+		return &path
+	}
+	return nil
 }
 
 // launchCommand is the remote command that starts the daemon at file, before the `serve` arguments.
@@ -908,14 +950,15 @@ var windowsArgument = regexp.MustCompile(`^[A-Za-z0-9._:/=@+-]+$`)
 
 // RunDaemonOptions configures RunDaemon.
 type RunDaemonOptions struct {
-	Stdin   string
-	Timeout time.Duration
+	Stdin     string
+	Timeout   time.Duration
+	TimeoutMs int
 }
 
 // RunDaemon runs the daemon at file (as DeployDaemon answered) once with args over ssh, options.Stdin on its standard
 // input, as the daemon starts for a connection (through the login shell when target.LoginShell is true). Returns its
 // stdout or an *SshError with its stderr. On Windows, args must be plain words (letters, digits and `._:/=@+-`).
-func RunDaemon(ctx context.Context, target SshConnectOptions, remote RemotePlatform, file string, args []string, options RunDaemonOptions) (string, error) {
+func RunDaemon(ctx context.Context, target SshConnectOptions, remote RemotePlatform, file string, args []string, options ...RunDaemonOptions) (string, error) {
 	if remote.Platform == "windows" {
 		for _, arg := range args {
 			if !windowsArgument.MatchString(arg) {
@@ -932,9 +975,17 @@ func RunDaemon(ctx context.Context, target SshConnectOptions, remote RemotePlatf
 			parts = append(parts, quotePosix(arg))
 		}
 	}
-	runOpts := sshRun{timeout: options.Timeout}
-	if options.Stdin != "" {
-		runOpts.stdin = []byte(options.Stdin)
+	var opts RunDaemonOptions
+	if len(options) > 0 {
+		opts = options[0]
+	}
+	timeout := opts.Timeout
+	if timeout == 0 && opts.TimeoutMs > 0 {
+		timeout = time.Duration(opts.TimeoutMs) * time.Millisecond
+	}
+	runOpts := sshRun{timeout: timeout}
+	if opts.Stdin != "" {
+		runOpts.stdin = []byte(opts.Stdin)
 	}
 	return runSsh(ctx, target.SshTarget, strings.Join(parts, " "), runOpts)
 }
@@ -977,7 +1028,7 @@ func sshConnectionFor(options SshConnectOptions, state *sshState) *Connection {
 			state.mu.Unlock()
 			if file == "" {
 				var err error
-				if file, err = DeployDaemon(ctx, options.SshTarget, *remote, options.Binary); err != nil {
+				if file, err = DeployDaemon(ctx, options.SshTarget, *remote, sshConnectBinary(options, *remote)); err != nil {
 					return nil, err
 				}
 			}
@@ -1025,7 +1076,7 @@ func ConnectSsh(ctx context.Context, options SshConnectOptions) (*Connection, Re
 	if err != nil {
 		return nil, RemotePlatform{}, err
 	}
-	verified, err := DeployDaemon(ctx, options.SshTarget, remote, options.Binary)
+	verified, err := DeployDaemon(ctx, options.SshTarget, remote, sshConnectBinary(options, remote))
 	if err != nil {
 		return nil, RemotePlatform{}, err
 	}
