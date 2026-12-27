@@ -86,7 +86,7 @@ func TestRunFailure(t *testing.T) {
 		submission := submit(t, root, inputDraft("hi"))
 		<-busy.reached
 		taskId := liveOf(t, harness, root.Id()).Run.TaskId
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(submission.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -135,7 +135,7 @@ func TestRunFailure(t *testing.T) {
 			t.Fatalf("run = %+v, want the follow-up's", state.Run)
 		}
 		expectRunFailure(t, state.RunFailure, []durable.SubmissionId{first.Id()}, RunReset, nil)
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectRunFailure(t, runFailureOf(t, harness, root), []durable.SubmissionId{followUp.Id()}, RunAborted, nil)

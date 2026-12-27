@@ -126,9 +126,9 @@ func (conversation *conversationImpl) Fork(ctx context.Context, at durable.Entry
 	return conversation.host.harness.create(ctx, target, RootOptions{Agent: options.Agent, Init: options.Init})
 }
 
-func (conversation *conversationImpl) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+func (conversation *conversationImpl) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := conversation.host.tasks.TryResume(); err != nil {
-		return err
+		return durable.ConversationAbortResult{}, err
 	}
 	return conversation.host.tasks.AbortConversation(ctx, conversation.id, options != nil && options.Background)
 }
@@ -524,9 +524,9 @@ func (bound *boundConversation) Submit(ctx context.Context, draft durable.Submis
 	return &boundSubmission{inner: submission, bound: bound}, nil
 }
 
-func (bound *boundConversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+func (bound *boundConversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := bound.binding.Check(); err != nil {
-		return err
+		return durable.ConversationAbortResult{}, err
 	}
 	return bound.tasks.AbortConversation(bound.bind(ctx), bound.id, options != nil && options.Background)
 }
@@ -722,6 +722,39 @@ func newHarness(ctx context.Context, storage durable.Storage, options HarnessOpt
 		ReadOnly: options.ReadOnly,
 	})
 	harness.submissions = NewSubmissions(harness.SessionImpl, now, func() QueueModes { return QueueModesOf(harness.settings()) }, harness.tasks.TryResume, options.Telemetry)
+	followRunEnds(ctx, RunEndsHost{
+		Documents: harness,
+		Entry: func(callCtx context.Context, conversationId durable.ConversationId, id durable.EntryId) (*durable.EntryRecord, error) {
+			result, err := harness.ReadOnLineCtx(callCtx, func(line durable.Storage) (any, error) {
+				return line.VisibleEntry(callCtx, conversationId, id)
+			})
+			if err != nil {
+				return nil, err
+			}
+			found := result.(*durable.EntryAt)
+			if found == nil {
+				return nil, nil
+			}
+			entry := found.Entry
+			return &entry, nil
+		},
+		Entries: func(callCtx context.Context, conversationId durable.ConversationId, query durable.EntryQuery, limit int, cursor durable.Cursor) (durable.Page[durable.EntryRecord, durable.Cursor], error) {
+			result, err := harness.ReadOnLineCtx(callCtx, func(line durable.Storage) (any, error) {
+				return line.ScanEntries(callCtx, conversationEntries(conversationId, query), limit, cursor)
+			})
+			if err != nil {
+				return durable.Page[durable.EntryRecord, durable.Cursor]{}, err
+			}
+			return result.(durable.Page[durable.EntryRecord, durable.Cursor]), nil
+		},
+		Snapshot:       options.Registry.Snapshot,
+		Settings:       harness.settings,
+		Models:         options.CurrentModels,
+		Now:            now,
+		Report:         harness.report,
+		FollowNotes:    harness.FollowNotes,
+		SubscribeClose: harness.SubscribeClose,
+	})
 	harness.taskGraph = NewTaskGraphView(harness.SessionImpl, TaskGraphBlocking{
 		Blocked:          harness.tasks.BlockedReason,
 		SubscribeBlocked: harness.tasks.SubscribeBlocked,

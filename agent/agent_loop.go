@@ -12,8 +12,8 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 )
 
-// DefaultAgentIdentity is the request identity of agent loops: the ai package's defaults with provider attribution to PiG. The loop config's Identity overrides it field by field (agent-loop.ts DEFAULT_AGENT_IDENTITY).
-var DefaultAgentIdentity = ai.ClientIdentity{Attribution: new(ai.PiAttribution)}
+// DefaultAgentIdentity is the request identity of agent loops: the ai package's defaults with Client "pi-agent-core" and provider attribution to PiG. The loop config's Identity overrides it field by field (agent-loop.ts DEFAULT_AGENT_IDENTITY).
+var DefaultAgentIdentity = ai.ClientIdentity{Attribution: new(ai.PiAttribution), Client: new("pi-agent-core")}
 
 // createLoopConfig mirrors upstream Agent.createLoopConfig. With
 // skipInitialSteeringPoll the first steering poll returns nothing: Continue

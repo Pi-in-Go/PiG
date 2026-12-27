@@ -217,18 +217,18 @@ func TestOpenTerminalReportsTheJobInTheForegroundNotTheShellAtItsPrompt(t *testi
 		}
 		terminal.Write("echo READY\n")
 		output.waitFor(t, "READY")
-		if foreground, err := terminal.Foreground(background); err != nil || foreground != nil {
+		if foreground, err := terminal.Foreground(background); err != nil || foreground.Kind != TerminalForegroundProgram {
 			t.Fatalf("foreground at the prompt = %+v, %v", foreground, err)
 		}
 		terminal.Write("sleep 100\n")
-		var foreground *TerminalForeground
+		var foreground TerminalForeground
 		eventually(t, "the job coming to the foreground", func() bool {
 			var err error
 			foreground, err = terminal.Foreground(background)
 			if err != nil {
 				t.Fatal(err)
 			}
-			return foreground != nil
+			return foreground.Kind == TerminalForegroundJob
 		})
 		if foreground.Pid <= 0 || foreground.Pid == terminal.Pid {
 			t.Fatalf("foreground = %+v, terminal pid %d", foreground, terminal.Pid)
@@ -246,7 +246,7 @@ func TestOpenTerminalReportsTheJobInTheForegroundNotTheShellAtItsPrompt(t *testi
 				if err != nil {
 					t.Fatal(err)
 				}
-				if foreground == nil || foreground.Pid != job.Pid {
+				if foreground.Kind != TerminalForegroundJob || foreground.Pid != job.Pid {
 					t.Fatalf("foreground changed from %+v to %+v", job, foreground)
 				}
 				return foreground.Name == "sleep"
@@ -387,7 +387,7 @@ func TestPtyRequestsAreValidated(t *testing.T) {
 		if remoteCode(err) != "EINVAL" {
 			t.Errorf("resize to zero columns: error = %v", err)
 		}
-		if foreground, err := terminal.Foreground(background); err != nil || foreground != nil {
+		if foreground, err := terminal.Foreground(background); err != nil || foreground.Kind != TerminalForegroundProgram {
 			t.Errorf("terminal after the bad resize: %+v, %v", foreground, err)
 		}
 	})

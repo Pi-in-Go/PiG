@@ -97,9 +97,12 @@ type HeartbeatOptions struct {
 // on a trusted link, 16 MiB on the wire and 64 MiB decoded otherwise, unless set).
 type LinkOptions struct {
 	Principal data.Principal
-	Trusted   bool
-	Codec     link.Codec
-	Limits    link.PartLimits
+	// AdmittedOrigin is the web origin an entry point admitted a child link from (Accept only: the HTTP links
+	// endpoint's request.origin), which every call arriving on the link reads as ctx.AdmittedOrigin().
+	AdmittedOrigin string
+	Trusted        bool
+	Codec          link.Codec
+	Limits         link.PartLimits
 }
 
 // PrincipalAttributes are the span attributes recorded for a principal (`HostOptions.principalAttributes`): none, its key,
@@ -259,6 +262,11 @@ type Host interface {
 	// and every route link is sent `revoke`, which the host there applies with its own `RevokedBy`. Nothing is replayed to
 	// links made later.
 	Revoke(revocation delta.JsonValue, ctx context.Context) error
+	// UpdatePrincipal updates the principals of open child and route links for what the principal key leaves out
+	// (design §4, "Principal updates"). update is asked for each open child and route link's principal; a non-nil answer
+	// replaces it there, nil leaves it. Returns invalid/args with nothing updated if an answer has another kind or
+	// principal key.
+	UpdatePrincipal(update func(principal data.Principal) data.Principal, ctx context.Context) error
 	// References is the references to objects of typ on this host (§19), one entry per reference: the object's params, the
 	// principal it acts as (remote types) and its origin, the incarnation of the host it was made for (two tabs are two
 	// origins). Changes in the batch where a reference binds or ends; a link drop is a departure.
@@ -270,6 +278,9 @@ type Host interface {
 	// the host's publication, then while it has no value (`unavailable/undeclared` without a provider, a first `compose`
 	// that failed, a version not served here: `contract_mismatch`) until its `ReadyTimeout`, then returns the last error.
 	Registry(ctx context.Context, r registries.Registry[any, any], options GetOptions) (*registries.RegistryValueSource, error)
+	// UsableRegistry is registry r's composed value as r's version sees it, synchronously, for code outside objects:
+	// what Registry would return at this moment when it is usable, else nil.
+	UsableRegistry(r registries.Registry[any, any]) *registries.RegistryValueSource
 	// Address is this host's address (Pi's `host.address`); nil for a client.
 	Address() *contracts.Address
 	// Root runs fn with a call context for code outside objects (a Durable tool, a CLI): the host's principal (or
@@ -689,7 +700,7 @@ func (h *chordHost) Load(facets []HostFacet, ctx context.Context) (_ LoadReport,
 			if err == nil {
 				loaded.set(plugin.Name, plugin.Facet)
 			} else {
-				report.Failed = append(report.Failed, PluginFailure{Plugin: plugin.Name, Error: err})
+				report.Failed = append(report.Failed, PluginFailure{Plugin: plugin.Name, Error: data.KeptError(err)})
 			}
 		}
 		h.types = table.types
@@ -711,7 +722,9 @@ func (h *chordHost) Load(facets []HostFacet, ctx context.Context) (_ LoadReport,
 		// After the batch: what waited for the publication is placed (the gate lasted only for the setups).
 		h.published_ = true
 		h.publish()
-		h.reportUndeclared()
+		for _, name := range h.registryOrder {
+			h.registries[name].ReportUndeclared()
+		}
 		h.unbound.wakeAll()
 		for _, name := range h.types.keys() {
 			entry, _ := h.types.get(name)
@@ -982,6 +995,53 @@ func (h *chordHost) Revoke(revocation delta.JsonValue, ctx context.Context) erro
 	return failure
 }
 
+// UpdatePrincipal implements Host.
+func (h *chordHost) UpdatePrincipal(update func(principal data.Principal) data.Principal, ctx context.Context) error {
+	type replacement struct {
+		link      *hostLink
+		principal data.Principal
+	}
+	var err error
+	h.enter(func() {
+		// Every answer first: one that is refused leaves every link as it is.
+		var updated []replacement
+		for _, l := range h.links {
+			if l.role == linkRoleParent {
+				continue
+			}
+			before := l.principal
+			key := h.principalKeyOf(before, ctx)
+			next := update(before)
+			if next == nil {
+				continue
+			}
+			beforeKind, _ := before.Value("kind").(string)
+			nextKind, _ := next.Value("kind").(string)
+			if nextKind != beforeKind || h.principalKeyOf(next, ctx) != key {
+				err = data.Invalid(data.ReasonArgs, fmt.Sprintf("updatePrincipal: %s would become another party", key))
+				return
+			}
+			updated = append(updated, replacement{link: l, principal: next})
+		}
+		if len(updated) == 0 {
+			return
+		}
+		for _, each := range updated {
+			each.link.actAs(each.principal)
+		}
+		h.callersReplaced(ctx)
+	})
+	return err
+}
+
+// callersReplaced: holds here act for other principals than before (UpdatePrincipal, a parent's `principal`): presence
+// shows them.
+func (h *chordHost) callersReplaced(ctx context.Context) {
+	for _, refs := range h.refs {
+		refs.callersReplaced(ctx)
+	}
+}
+
 // Activity implements Host.
 func (h *chordHost) Activity() state.SourceHandle { return h.activity }
 
@@ -1085,7 +1145,7 @@ func (h *chordHost) Registry(ctx context.Context, r registries.Registry[any, any
 	}
 	usable := func() bool {
 		start := value.Start()
-		if start.Kind == state.StartValue || start.HasLast {
+		if registries.Usable(start) {
 			return true
 		}
 		last = start.Error
@@ -1105,6 +1165,21 @@ func (h *chordHost) Registry(ctx context.Context, r registries.Registry[any, any
 		}
 	}
 	return value, nil
+}
+
+// UsableRegistry implements Host.
+func (h *chordHost) UsableRegistry(r registries.Registry[any, any]) *registries.RegistryValueSource {
+	var found *registries.RegistryValueSource
+	h.enter(func() {
+		if !h.published_ || h.state == hostClosed {
+			return
+		}
+		value := h.registryRecord(r.Name).Value(r.Version)
+		if registries.Usable(value.Start()) {
+			found = value
+		}
+	})
+	return found
 }
 
 // Root implements Host.
@@ -1449,8 +1524,26 @@ func (h *chordHost) unreferenced(object *chordObject, holders []holder, ctx cont
 
 // report reports a background failure to `onError`; a failing `onError` has nowhere left to report to.
 func (h *chordHost) report(err HostError) {
+	_ = data.HandedOut(reportedError(err))
 	defer func() { _ = recover() }() // upstream: packages/chord/src/host/host.ts:ChordHost.report (a throwing onError is swallowed)
 	h.onError(err)
+}
+
+func reportedError(err HostError) error {
+	switch err.Kind {
+	case ErrActivationFailed, ErrObjectFailed:
+		return err.Failure.Error
+	case ErrCloseTimeout, ErrDrainTimeout, ErrLinkClosed, ErrJobInterrupted, ErrJobDropped, ErrParkedLong:
+		return nil
+	default:
+		if err.Registry != nil {
+			switch err.Registry.Kind {
+			case registries.ErrorRegistryConflict, registries.ErrorContributionRefused, registries.ErrorRegistryUndeclared:
+				return nil
+			}
+		}
+		return err.Error
+	}
 }
 
 // reference is an unbound reference to an object of typ made by from, declared by dependent (nil for `host.get`,
@@ -1619,19 +1712,19 @@ func (h *chordHost) serving(request holdRequest, params any, principal data.Prin
 	return Serving{Kind: ServingObject, Object: object}, nil
 }
 
-// pathOf is the path a remote reference of typ with params acting as principal goes over now: `ref.retry()` places a
-// reference failed for a part past the limits anew (a route may have forgotten its old path). It fails as
-// `destination.reference` does, and `unavailable` for a type placed here now.
-func (h *chordHost) pathOf(typ *contracts.Contract, params *delta.JsonObject, principal data.Principal) (*path, error) {
+// placementOf is where a remote reference of typ with params acting as principal goes now, its path and the address its
+// holds name, both from one placement: `ref.retry()` places a reference failed for a part past the limits anew with its
+// own contract. It fails as `destination.reference` does, and `unavailable` for a type placed here now.
+func (h *chordHost) placementOf(typ *contracts.Contract, params *delta.JsonObject, principal data.Principal) (placed, error) {
 	// A retry has no context of its own: its admission checks count on none.
-	placed, err := h.destination.reference(typ, params, principal, chordctx.Background())
+	res, err := h.destination.reference(typ, params, principal, chordctx.Background())
 	if err != nil {
-		return nil, err
+		return placed{}, err
 	}
-	if placed.kind == placedPath {
-		return placed.path, nil
+	if res.kind == placedPath {
+		return res, nil
 	}
-	return nil, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: typ.Name + " is placed here now"}, nil)
+	return placed{}, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: typ.Name + " is placed here now"}, nil)
 }
 
 // cycle is the `invalid/cycle` error of a cycle through chain (Q5): its entries from the activation id on, by label where
@@ -1879,7 +1972,7 @@ func (h *chordHost) linkOf(l link.Link, role linkRole, options LinkOptions, ctx 
 		codec = link.BinaryCodec
 	}
 	limits := link.LinkLimits(options.Trusted, options.Limits)
-	made := newHostLink(h, l, hostLinkOptions{role: role, principal: options.Principal, trusted: options.Trusted, codec: codec, limits: limits, opened: opened}, h.counted(chordctx.WithoutAbortSignal(ctx)))
+	made := newHostLink(h, l, hostLinkOptions{role: role, principal: options.Principal, admittedOrigin: options.AdmittedOrigin, trusted: options.Trusted, codec: codec, limits: limits, opened: opened}, h.counted(chordctx.WithoutAbortSignal(ctx)))
 	if !made.open() {
 		return made
 	}
@@ -1981,11 +2074,28 @@ func (h *chordHost) objectFor(entry *served, params checkedParams, principal dat
 		if dependent != nil {
 			created = dependent.activationChain()
 		}
-		object = newChordObject(h, entry, params.params, owner, params.key, identity, chordctx.WithoutAbortSignal(ctx), created)
+		object = newChordObject(h, entry, params.params, owner, params.key, identity, ctx, created)
 		h.objects[identity] = object
 		h.objectOrder = append(h.objectOrder, identity)
 		if !h.backoff.waiting(identity) {
-			object.attempt()
+			func() {
+				defer func() {
+					if thrown := recover(); thrown != nil {
+						// Its first attempt panicked (a fault in Chord): this instance leaves so no object waits without
+						// an attempt and the next request for the identity starts afresh; the caller gets the fault.
+						func() {
+							defer func() {
+								if again := recover(); again != nil {
+									h.fault(object, panicError(again))
+								}
+							}()
+							object.remove(data.FailureCause{Kind: data.FailureWaiting, Error: data.AsChordError(panicError(thrown), object.label())})
+						}()
+						panic(thrown)
+					}
+				}()
+				object.attempt()
+			}()
 		}
 	}
 	return object
@@ -2279,11 +2389,10 @@ type stagingPass struct {
 	failed   *namedMap[error]
 }
 
-// plannedFate is an affected object's fate, as staging decided it: end (its type is gone), or kind, with its new factory's
-// requests as staging recorded them.
+// plannedFate is an affected object's fate as staging planned it: end (its type is gone), or reload on its new served
+// type with its new factory's requests as staging recorded them, a restart or a retry as the object stands when it starts.
 type plannedFate struct {
 	end      bool
-	kind     reloadFate
 	object   *chordObject
 	served   *served
 	requests []request
@@ -2294,13 +2403,11 @@ type plannedFate struct {
 type startedFate struct {
 	object  string
 	kind    ReloadedObjectKind
+	target  *chordObject
 	checked *keyedPromise[*data.FailureCause]
 	// check makes checked: the report's wait, begun once the commit ended (startChecks).
 	check func() *keyedPromise[*data.FailureCause]
 }
-
-// reloaded is what a started fate of a reload kind reports.
-var reloadedKinds = map[reloadFate]ReloadedObjectKind{reloadRestart: ReloadRestarted, reloadRetry: ReloadRetried}
 
 // reloadAborted is the `aborted` error of a reload whose context aborted before its commit: nothing changed.
 func reloadAborted() *data.ChordError {
@@ -2519,7 +2626,7 @@ func (h *chordHost) stagePass(given *namedMap[Facet], failed *namedMap[error], c
 			continue
 		}
 		recorded = append(recorded, recordedFactory{plugin: entry.plugin, recorded: declared})
-		fates = append(fates, plannedFate{kind: object.reloadFate(), object: object, served: entry, requests: declared.requests})
+		fates = append(fates, plannedFate{object: object, served: entry, requests: declared.requests})
 	}
 	if failing.len() > 0 {
 		return stagingPass{failed: failing}
@@ -2672,15 +2779,15 @@ func (h *chordHost) commit(plan *reloadPlan, ctx context.Context) ([]startedFate
 	}, ctx); err != nil {
 		return nil, err
 	}
-	h.reportUndeclared()
+	for _, name := range h.registryOrder {
+		record := h.registries[name]
+		h.containedStep(name, stepFailed(ReloadStepUndeclared, name), func() { record.ReportUndeclared() }, nil)
+	}
 	for name := range h.refs {
 		if !table.types.has(name) {
 			delete(h.refs, name)
 		}
 	}
-	// Pi's `names` is a `Set`: a name used both as a type and as a registry is in it once. Here it may be listed twice,
-	// which is the same: `unbound.wake` takes a name's requests out of the index at its first occurrence, so the second
-	// wakes nothing.
 	var names []string
 	for _, name := range table.types.keys() {
 		if entry, _ := table.types.get(name); published.has(entry.plugin) {
@@ -2694,34 +2801,88 @@ func (h *chordHost) commit(plan *reloadPlan, ctx context.Context) ([]startedFate
 	}
 	started := h.startFates(plan.fates)
 	for _, name := range table.types.keys() {
+		// An `onError` may close the host meanwhile: a closing host starts nothing its close would not tear down.
+		if h.closing() {
+			break
+		}
 		entry, _ := table.types.get(name)
 		if entry.kind == servedLocal && entry.hostLifetime {
-			h.objectFor(entry, emptyParams, nil, ctx, noChain, nil)
+			h.startHostLifetime(entry, ctx)
 		}
 	}
-	h.unbound.wake(names)
+	for _, taken := range h.unbound.take(names) {
+		req := taken.request
+		name := taken.name
+		h.containedStep(name, stepFailed(ReloadStepWake, name),
+			func() { h.unbound.wakeTaken(req) },
+			func(err *data.ChordError) { h.unbound.endTaken(req, err) },
+		)
+	}
 	return started, nil
+}
+
+func stepFailed(step ReloadStep, name string) func(*data.ChordError) HostError {
+	return func(err *data.ChordError) HostError {
+		return HostError{Kind: ErrReloadStepFailed, Step: step, Name: name, Error: err}
+	}
+}
+
+func (h *chordHost) startHostLifetime(entry *served, ctx context.Context) {
+	object := entry.contract.Name
+	h.containedStep(object,
+		func(err *data.ChordError) HostError {
+			return HostError{Kind: ErrObjectFailed, Object: object, Failure: data.FailureCause{Kind: data.FailureBroken, Error: err}}
+		},
+		func() { _ = h.objectFor(entry, emptyParams, nil, ctx, noChain, nil) },
+		nil,
+	)
+}
+
+func (h *chordHost) containedStep(name string, failed func(*data.ChordError) HostError, run func(), recoverFn func(*data.ChordError)) {
+	defer func() {
+		thrown := recover()
+		if thrown == nil {
+			return
+		}
+		err := data.AsChordError(panicError(thrown), name)
+		h.report(failed(err))
+		if recoverFn == nil {
+			return
+		}
+		defer func() {
+			if again := recover(); again != nil {
+				h.report(failed(data.AsChordError(panicError(again), name)))
+			}
+		}()
+		recoverFn(err)
+	}()
+	run()
 }
 
 // startFates starts fates and returns them in their order, for the report: the removals first (a dependent whose new code
 // still needs a removed provider then parks, decision 4), then the restarts and retries; then the restarts' readiness and
-// successors, once every object has its new served type (their requests bind against the new code).
+// successors, once every object has its new served type (their requests bind against the new code). Each step is contained.
 func (h *chordHost) startFates(fates []plannedFate) []startedFate {
 	started := make([]startedFate, len(fates))
 	for index, fate := range fates {
 		if fate.end {
-			started[index] = h.startFate(fate)
+			started[index] = h.contained(fate, func() startedFate { return h.startFate(fate) })
 		}
 	}
 	for index, fate := range fates {
 		if !fate.end {
-			started[index] = h.startFate(fate)
+			started[index] = h.contained(fate, func() startedFate { return h.startFate(fate) })
 		}
 	}
-	for _, fate := range fates {
-		if !fate.end && fate.kind == reloadRestart {
-			fate.object.startSuccessor()
+	for index, fate := range fates {
+		each := started[index]
+		if each.kind != ReloadRestarted {
+			continue
 		}
+		started[index] = h.contained(fate, func() startedFate {
+			each.target.startSuccessor()
+			return each
+		})
 	}
 	return started
 }
@@ -2740,7 +2901,7 @@ func (h *chordHost) startChecks(started []startedFate) {
 }
 
 // startFate starts one object's fate after the commit: a removed type's object ends, its holders waiting `not_served`; any
-// other restarts or retries on its new served type.
+// other restarts or retries on its new served type, as it stands now (chordObject.reload), or reports ended when it ended meanwhile.
 func (h *chordHost) startFate(fate plannedFate) startedFate {
 	object := fate.object
 	if fate.end {
@@ -2749,19 +2910,64 @@ func (h *chordHost) startFate(fate plannedFate) startedFate {
 		object.remove(data.FailureCause{Kind: data.FailureWaiting, Error: err})
 		return startedFate{object: label, kind: ReloadEnded}
 	}
-	next := object.reload(fate.served, fate.kind, fate.requests)
+	start := object.reload(fate.served, fate.requests)
+	if start.kind == reloadStartEnded {
+		return startedFate{object: object.label(), kind: ReloadEnded}
+	}
+	restarted := start.kind == reloadStartRestarted
+	kind := ReloadRetried
+	if restarted {
+		kind = ReloadRestarted
+	}
+	next := start.attempt
 	// Why a restarted or retried object's new attempt waits, for the report: what a restart's readiness found, at once (its new
 	// attempt's own check follows the old attempt's end), also for a retry of an attempt that still waits for an open old
 	// attempt; otherwise its new attempt's first dependency check.
 	checked := func() *keyedPromise[*data.FailureCause] {
-		if fate.kind == reloadRestart || object.openOldAttempt() != nil {
+		if restarted || object.openOldAttempt() != nil {
 			now := newKeyedPromise[*data.FailureCause](h.loop())
 			now.resolve(object.readinessCause())
 			return now
 		}
 		return next.checked()
 	}
-	return startedFate{object: object.label(), kind: reloadedKinds[fate.kind], check: checked}
+	return startedFate{object: object.label(), kind: kind, target: object, check: checked}
+}
+
+func (h *chordHost) contained(fate plannedFate, step func() startedFate) (out startedFate) {
+	object := fate.object
+	defer func() {
+		thrown := recover()
+		if thrown == nil {
+			return
+		}
+		err := h.fault(object, panicError(thrown))
+		if !fate.end {
+			func() {
+				defer func() {
+					if again := recover(); again != nil {
+						h.fault(object, panicError(again))
+					}
+				}()
+				object.remove(data.FailureCause{Kind: data.FailureWaiting, Error: err})
+			}()
+		}
+		out = startedFate{object: object.label(), kind: ReloadEnded}
+	}()
+	return step()
+}
+
+func (h *chordHost) fault(object *chordObject, thrown error) *data.ChordError {
+	err := data.AsChordError(thrown, object.label())
+	h.report(HostError{Kind: ErrObjectFailed, Object: object.label(), Failure: data.FailureCause{Kind: data.FailureBroken, Error: err}})
+	return err
+}
+
+func panicError(thrown any) error {
+	if err, ok := thrown.(error); ok {
+		return err
+	}
+	return fmt.Errorf("%v", thrown)
 }
 
 // reloadReport is the report, once every retry had its first dependency check (a parked one reports why); a restart reports

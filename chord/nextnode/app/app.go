@@ -13,8 +13,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/Pi-in-Go/PiG/chord"
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -1164,7 +1162,7 @@ func (a *App) ImportData(archive string, address contracts.Address, ctx context.
 		where := placement{dir: dir, staging: staging}
 		intent := dataIntent{Kind: intentImport, Staging: filepath.Base(staging)}
 		if existing == store.ExistingReplace && Exists(dir) {
-			where.aside = dir + ".aside-" + uuid.NewString()
+			where.aside = dir + ".aside-" + host.UUIDv7()
 			intent.Aside = filepath.Base(where.aside)
 		}
 		// pig divergence (D462): the import is two commits where Pi's is one. Its intent, with the old data of both hosts, is durable before

@@ -37,6 +37,19 @@ import (
 // facet (evaluate.ts's PLUGINS_SPECIFIER).
 const pluginsSpecifier = "@earendil-works/chord/plugins"
 
+// hostStubNamespace is the namespace of a host package's stub: the module re-exporting the package's names (its load),
+// its own import of the package external.
+const hostStubNamespace = "chord-host"
+
+// stubSource is the stub of host package specifier: a module re-exporting each of its names from the package.
+func stubSource(specifier string, names []string) string {
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = jsString(name)
+	}
+	return "export { " + strings.Join(quoted, ", ") + " } from " + jsString(specifier) + ";"
+}
+
 // globalMarkers are what a free `__dirname` and `__filename` become in a build: names no script has, found again by
 // `freeGlobals`.
 var globalMarkers = map[string]string{"__dirname": "__chord_plugin_dirname", "__filename": "__chord_plugin_filename"}
@@ -419,14 +432,29 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 		if args.PluginData == any(resolving{}) {
 			return api.OnResolveResult{}, nil
 		}
-		resolved := rules.resolve(args.Path, args.Importer, args.Kind)
+		// A stub's import of its host package: the package itself, external.
+		if args.Namespace == hostStubNamespace {
+			return api.OnResolveResult{Path: args.Path, External: true}, nil
+		}
+		// A scoped stylesheet is named relative to the plugin (its map's name): its imports resolve from its file, by
+		// its absolute path.
+		importer := args.Importer
+		if args.Namespace == scopedCSSNamespace {
+			importer = filepath.Join(rules.own.Dir, args.Importer)
+		}
+		resolved := rules.resolve(args.Path, importer, args.Kind)
 		switch resolved.kind {
 		case resolvedError:
 			return api.OnResolveResult{Errors: []api.Message{{Text: resolved.text}}}, nil
 		case resolvedExternal:
+			if args.Kind == api.ResolveJSImportStatement && rules.options.HostExports != nil && rules.hostPackages[args.Path] {
+				if names, ok := rules.options.HostExports.Names(args.Path, rules.options.Platform); ok {
+					return api.OnResolveResult{Path: args.Path, Namespace: hostStubNamespace, PluginData: names}, nil
+				}
+			}
 			return api.OnResolveResult{Path: args.Path, External: true}, nil
 		case resolvedApiFile:
-			return rules.publishedFile(args.Path, args.Importer, resolved.subpath, resolved.files)
+			return rules.publishedFile(args.Path, importer, resolved.subpath, resolved.files)
 		}
 		target := args.Path
 		if resolved.kind == resolvedPath {
@@ -434,7 +462,7 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 		}
 		found := builder.Resolve(target, api.ResolveOptions{
 			Kind:       args.Kind,
-			Importer:   args.Importer,
+			Importer:   importer,
 			ResolveDir: args.ResolveDir,
 			PluginData: resolving{},
 		})
@@ -461,7 +489,7 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 				return api.OnResolveResult{}, err
 			}
 			if code != nil {
-				rules.noteImporter(found.Path, args.Importer)
+				rules.noteImporter(found.Path, importer)
 				if refused := rules.checkKind(found.Path, args.Path, code.top); refused != "" {
 					return api.OnResolveResult{Errors: []api.Message{{Text: refused}}}, nil
 				}
@@ -469,7 +497,7 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 			return api.OnResolveResult{Path: found.Path, SideEffects: sideEffects, Suffix: found.Suffix}, nil
 		}
 		if found.Path != rules.entry {
-			rules.noteImporter(found.Path, args.Importer)
+			rules.noteImporter(found.Path, importer)
 		}
 		if refused := rules.checkKind(found.Path, args.Path, ""); refused != "" {
 			return api.OnResolveResult{Errors: []api.Message{{Text: refused}}}, nil
@@ -477,7 +505,7 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 		if rules.options.Platform == model.PlatformNode && browserOnly[model.Extname(found.Path)] {
 			return api.OnResolveResult{Errors: []api.Message{{Text: `"` + args.Path + `": stylesheets and assets are for browser builds`}}}, nil
 		}
-		if checked := rules.checkFile(found.Path, args.Importer, args.Path); checked != "" {
+		if checked := rules.checkFile(found.Path, importer, args.Path); checked != "" {
 			return api.OnResolveResult{Errors: []api.Message{{Text: checked}}}, nil
 		}
 		result := api.OnResolveResult{Path: found.Path}
@@ -487,12 +515,17 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 		return result, nil
 	})
 	builder.OnLoad(api.OnLoadOptions{Filter: ".*"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
+		if args.Namespace == hostStubNamespace {
+			contents := stubSource(args.Path, args.PluginData.([]string))
+			return api.OnLoadResult{Contents: &contents, Loader: api.LoaderJS}, nil
+		}
 		if args.Namespace == scopedCSSNamespace {
 			// Its `url()` and `@import` resolve relative to the module file.
 			rules.mu.Lock()
 			css := rules.scoped[args.Path]
 			rules.mu.Unlock()
-			return api.OnLoadResult{Contents: &css, Loader: api.LoaderCSS, ResolveDir: filepath.Dir(args.Path)}, nil
+			resolveDir := filepath.Dir(filepath.Join(rules.own.Dir, args.Path))
+			return api.OnLoadResult{Contents: &css, Loader: api.LoaderCSS, ResolveDir: resolveDir}, nil
 		}
 		if args.Namespace != "file" {
 			return api.OnLoadResult{}, nil
@@ -536,10 +569,14 @@ func (rules *importRules) cssModule(file, contents string) (api.OnLoadResult, er
 		}
 		return api.OnLoadResult{}, err
 	}
+	name, relErr := model.Relative(rules.own.Dir, file)
+	if relErr != nil {
+		name = file
+	}
 	rules.mu.Lock()
-	rules.scoped[file] = scoped.CSS
+	rules.scoped[name] = scoped.CSS
 	rules.mu.Unlock()
-	module := "import " + jsString(scopedCSSNamespace+":"+file) + ";export default " + scoped.Classes + ";"
+	module := "import " + jsString(scopedCSSNamespace+":"+name) + ";export default " + scoped.Classes + ";"
 	return api.OnLoadResult{Contents: &module, Loader: api.LoaderJS, ResolveDir: filepath.Dir(file)}, nil
 }
 
@@ -1045,6 +1082,9 @@ func describe(plugin model.Plugin, message api.Message) string {
 		text = noModuleIdentity
 	} else if strings.HasPrefix(text, "Top-level await") {
 		text = "a plugin script has no top-level await (a facet declares synchronously)"
+	} else {
+		// A name a host package lacks: the package by its specifier, not its stub's namespace.
+		text = strings.ReplaceAll(text, `"`+hostStubNamespace+":", `"`)
 	}
 	location := message.Location
 	if location == nil {

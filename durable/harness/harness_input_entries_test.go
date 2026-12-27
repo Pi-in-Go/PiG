@@ -263,7 +263,7 @@ func TestInputEntries(t *testing.T) {
 		if ids := inboxIds(inboxItemsOf(t, harness, root)); len(ids) != 1 || ids[0] != aborted.Id() {
 			t.Fatalf("inbox = %v, want [%d]", ids, aborted.Id())
 		}
-		mustOK(t, root.Abort(testContext, nil))
+		must(root.Abort(testContext, nil))
 		for _, submission := range []durable.Submission{withdrawn, aborted, input} {
 			expectWithdrawnByTheAbort(t, submission)
 			expectSettled(t, must(submission.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -293,7 +293,7 @@ func TestInputEntries(t *testing.T) {
 		keptDraft := inputWith("k", mention("k"), durable.WhenBusyFollowUp)
 		keptDraft.OnAbort = durable.OnAbortKeep
 		kept := submit(t, root, keptDraft)
-		mustOK(t, root.Abort(testContext, nil))
+		must(root.Abort(testContext, nil))
 		expectSettled(t, status(t, withdrawn), durable.SubmissionUnanswered, "aborted")
 		expectSettled(t, must(withdrawn.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
 		expectSettled(t, must(input.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -375,7 +375,7 @@ func TestInputEntries(t *testing.T) {
 		})
 		expectEqualJSON(t, inboxItemsOf(t, harness, root)[0], item(p, "followUp", "p", `,"onAbort":"later"`))
 		aborting := make(chan error, 1)
-		go func() { aborting <- root.Abort(testContext, nil) }()
+		go func() { _, err := root.Abort(testContext, nil); aborting <- err }()
 		for _, submission := range []durable.Submission{p, q, r} {
 			expectWithdrawnByTheAbort(t, submission)
 			expectSettled(t, must(submission.Wait(testContext)), durable.SubmissionUnanswered, "aborted")

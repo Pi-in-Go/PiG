@@ -258,13 +258,28 @@ func (s *followSource) detach() {
 	s.EndWatches()
 }
 
+// Ended reports whether nothing reaches its watches any more: the runtime ended it (what it gave delivered), or it detached.
+func (s *followSource) Ended() bool {
+	kind := s.state.kind
+	return (kind == followEnded && s.ending == endingNone) || kind == followDetached
+}
+
+// Watch: before it attached it returns its `not_ready` at once (OpenWatch): a use before the attachment is an
+// activation-order error, not a first failure to wait through (ERNDL-1797).
+func (s *followSource) Watch(ctx context.Context) (chord.WatchHandle[delta.JsonValue], error) {
+	if s.state.kind == followAttaching {
+		return s.OpenWatch(ctx)
+	}
+	return s.Source.Watch(ctx)
+}
+
 // OpenWatch is a watch of an ended source: it opens at its value and ends `ended` at once.
 func (s *followSource) OpenWatch(ctx context.Context) (*chord.Watch[delta.JsonValue], error) {
 	watch, err := s.Source.OpenWatch(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if s.over() {
+	if s.Ended() {
 		watch.EndWith(followEndedWatch)
 	}
 	return watch, nil
@@ -272,7 +287,7 @@ func (s *followSource) OpenWatch(ctx context.Context) (*chord.Watch[delta.JsonVa
 
 // Subscribe is a subscriber of an ended source (a reference's watch through its member): it ends `ended` at once.
 func (s *followSource) Subscribe(subscriber state.Subscriber) {
-	if s.over() {
+	if s.Ended() {
 		subscriber.End(followEndedWatch)
 	} else {
 		s.Source.Subscribe(subscriber)
@@ -301,11 +316,6 @@ func (s *followSource) Deliver(ctx context.Context) error {
 	return nil
 }
 
-// over is whether nothing reaches its watches any more: ended by the runtime (what it gave delivered) or detached.
-func (s *followSource) over() bool {
-	kind := s.state.kind
-	return (kind == followEnded && s.ending == endingNone) || kind == followDetached
-}
 
 // advance is a call of the runtime: before the attachment, queued; inside a running batch, applied there (after what was
 // queued); outside one, queued for one batch on the next microtask.
@@ -322,6 +332,9 @@ func (s *followSource) advance(call chord.WatchCall[delta.JsonValue]) {
 	}
 	if kind == followAttaching {
 		// Before the attachment resolved only the last call counts (attach): one kept, the rest let go of.
+		if call.Kind == chord.WatchCallFailed {
+			call = chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: data.KeptError(call.Error)}
+		}
 		s.queued = append(s.queued[:0], call)
 		return
 	}

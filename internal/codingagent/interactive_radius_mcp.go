@@ -41,14 +41,19 @@ func (m *InteractiveMode) offerRadiusMcpServer(providerID, providerName string) 
 	}
 	mcpPath := plan.McpPath
 
-	selector := tui.NewExtensionSelectorComponent(fmt.Sprintf("Configure %s MCP in %s?", providerName, mcpPath), []string{"Yes", "No"}, nil, nil)
+	selector := tui.NewExtensionSelectorComponent(fmt.Sprintf("Configure the %s MCP for the best experience within Pi and to add web search?", providerName), []string{"Yes", "No"}, nil, nil)
 	index, ok := m.runEditorSlotExtensionSelector(selector)
 	if !ok || index != 0 {
 		return
 	}
-	if _, err := plan.Apply(); err != nil {
+	replaced, err := plan.Apply()
+	if err != nil {
 		onMain(func() { m.showError(fmt.Sprintf("Could not update %s: %v", mcpPath, err)) })
 		return
+	}
+	verb := "Added"
+	if replaced {
+		verb = "Updated"
 	}
 	// The MCP extension reads mcp.json when the session starts. Pi runs its /reload handler directly
 	// (interactive-mode.ts:6334 handleReloadCommand), not the slash command an extension may override.
@@ -56,6 +61,8 @@ func (m *InteractiveMode) offerRadiusMcpServer(providerID, providerName string) 
 		if err := reloadHandler(m.buildSlashContext(ctx)); err != nil {
 			m.showError(err.Error())
 		}
+		// After the reload, which rebuilds the chat and would drop an earlier status.
+		m.showStatus(fmt.Sprintf("%s MCP server %q in %s using the %s login.", verb, plan.Name, mcpPath, providerName))
 		m.tuiInst.Render()
 	})
 }

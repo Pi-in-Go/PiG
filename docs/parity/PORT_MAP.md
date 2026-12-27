@@ -31,7 +31,7 @@ Package scope, one line each:
 - `packages/evals` is the evaluation tooling and `packages/telemetry` is the standalone telemetry library.
 - `packages/schema` is the eval-free JSON Schema validator (drafts 2020-12 and 7, compiled to closures); the Go package is `schema` (with `schema/formats`).
 
-Outside the packages: `apps/p2` is ported on its own line; `apps/p2-mac` is `p2`'s native macOS app (outside 0.8.0, alongside `apps/p2`); `apps/p4` is ported through the in-tree `apps/pig-roam/` app (`PiG Roam`) and its file-level port map lives in [`docs/parity/PORT_MAP_P4.md`](PORT_MAP_P4.md), generated from `apps/pig-roam/docs/parity/inventory/*.jsonl` by `automation/gen/gen-port-map-p4.py`; `apps/p4-mac` and `apps/p4-windows` are `p4`'s native macOS and Windows wrappers (tracked alongside `apps/p4`). `make port-map-drift` checks both `docs/parity/PORT_MAP.md` for packages and `docs/parity/PORT_MAP_P4.md` for `apps/p4`, and fails when the mirror holds a directory under `apps/` that this paragraph and `APPS` in `automation/ci/check-port-map-drift.py` do not name.
+Outside the packages: `apps/roam` is ported through the in-tree `apps/pig-roam/` app (`PiG Roam`); `apps/roam-mac` and `apps/roam-windows` are `roam`'s native macOS and Windows wrappers (tracked alongside `apps/roam`). `make port-map-drift` checks `docs/parity/PORT_MAP.md` for packages and fails when the mirror holds a directory under `apps/` that this paragraph and `APPS` in `automation/ci/check-port-map-drift.py` do not name.
 
 The drift gate also rejects explicit production comments claiming to port an
 upstream file while its row remains not-started, deferred, or n/a. Such conflicts
@@ -152,7 +152,9 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/ai/src/providers/schema-builders.ts` | `internal/codingagent/configschema/pischema.go (OpenObject, StringLiteral, StringRecord; OneOf)` | ✅ |
 | `packages/ai/src/api/anthropic-messages.ts` | `ai/direct_simple.go + ai/anthropic.go + ai/anthropic_stream.go + ai/anthropic_client.go + ai/anthropic_federation.go + ai/provider_request_options.go (createClient auth/header branches including the ai.FormatUserAgent(nil) default User-Agent (D65), betas, OAuth Claude Code identity, tool-name conversion, strict JSON-schema tools across current, initial, and deferred declarations, toolChoice, metadata.user_id, complete stop-reason and incomplete-stream errors, thinking_tokens usage, usage retention on error, explicit-zero temperature compatibility, managed mid-conversation effort with historical/current effort markers, adaptive drop-block binding, beta selection, and providerThinkingLevel, and native mid-conversation tool changes with tool_addition/tool_removal blocks, deferred placeholder/later tools, beta selection, and safe fallback to the current tool list; the executor-turn body pipeline with its Node 24.19/26.7 tick-order differential in ai/anthropic_microtask_trace_test.go and ai/anthropic_stream_test.go over coding/testdata/rpc33-observation/providers/anthropic-messages; upstream 0.99.2 workload identity federation in ai/anthropic_federation.go (getAnthropicFederation, token exchange, expiry refresh, the per-config federation client cache; ai/anthropic_federation_upstream_test.go, ai/anthropic_federation_sdk_upstream_test.go, ai/anthropic_token_cache_test.go) and the strict-tool keyword fallback (ai/anthropic.go anthropicStrictUnsupportedKeyword; ai/anthropic_strict_tool_schema_upstream_test.go, ai/anthropic_strict_keywords_test.go); tests in ai/anthropic_oauth_test.go, ai/anthropic_test.go, ai/anthropic_contract_0861_test.go, ai/anthropic_effort_strict_test.go, ai/constrained_sampling_test.go, ai/transcript_tool_changes_test.go, and agent/native_tool_changes_test.go); server-side fallback (allowedFallbackModels fallbacks param, server-side-fallback-2026-07-01 beta, fallback content block and cost) in ai/anthropic_fallback_request_upstream_test.go; Pi aa47cedce (#12100): a non-strict tool keeps its root additionalProperties (ai/anthropic_root_additional_properties_port_test.go)`, `ai/types.go`, `ai/compat.go` | ✅ |
 | `packages/ai/src/api/constrained-sampling.ts` | `ai/constrained_sampling.go (the exported getJsonSchemaToolParameters, prefersJsonSchemaStrictSampling and resolveJsonSchemaStrictSampling entry points of provider_kit, which only export the functions here to the Bedrock package; imported schema-key order, kept by the object-order helper beside it;grammar + canonical JSON-schema strict constrained sampling; wired into Anthropic, OpenAI Completions, OpenAI Responses, Mistral, Bedrock, and Google request paths; unit and provider-wire tests in ai/constrained_sampling_test.go, ai/anthropic_test.go, ai/openai_test.go, ai/openai_responses_constrained_test.go, ai/mistral_test.go, ai/providers/bedrock/bedrock_test.go, and ai/google_test.go)` | ✅ |
-| `packages/ai/src/api/strict-tool-limits.ts` | `ai/strict_tool_limits.go (isStrictToolLimitErrorMessage and the per-session memory of strict tool limit rejections, capped at 10,000 sessions and freed by session cleanup; ai/provider_kit.go exports MarkStrictToolLimitsExceeded and HasExceededStrictToolLimits to the Bedrock package; tests in ai/strict_tool_limit_upstream_test.go, ai/anthropic_strict_tool_fallback_upstream_test.go and ai/providers/bedrock/bedrock_strict_tool_fallback_upstream_test.go)` | ✅ |
+| `packages/ai/src/api/google-model-id.ts` | `ai/google.go` | ✅ |
+| `packages/ai/src/api/strict-tool-rejections.ts` | `ai/strict_tool_limits.go (isStrictToolLimitErrorMessage and the per-session memory of strict tool rejections, capped at 10,000 sessions and freed by session cleanup; ai/provider_kit.go exports MarkStrictToolLimitsExceeded and HasExceededStrictToolLimits to the Bedrock package; tests in ai/strict_tool_limit_upstream_test.go, ai/anthropic_strict_tool_fallback_upstream_test.go and ai/providers/bedrock/bedrock_strict_tool_fallback_upstream_test.go)` | ✅ |
+| `packages/ai/src/classifier-api-registry.ts` | `ai/classifier_api_registry.go` | ✅ |
 | `packages/ai/src/api/azure-openai-config.ts` | `ai/azure_config.go (ResolveAzureBaseURL, ResolveAzureConfig, ResolveAzureDeploymentName)`, `ai/types.go` | ✅ |
 | `packages/ai/src/api/azure-openai-responses.ts` | `ai/direct_simple.go + ai/azure_openai_responses.go (logical model versus deployment identity and reasoning replay)`, `ai/types.go`, `ai/compat.go` | ✅ |
 | `packages/ai/src/api/bedrock-converse-stream.ts` | `ai/providers/bedrock/bedrock.go + ai/direct_simple.go (simple API dispatch preserves the selected model and delegates optional/keyless authentication to Bedrock)`, `ai/types.go`, `ai/compat.go` | ✅ |
@@ -245,7 +247,10 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/ai/src/providers/cloudflare-auth.ts` | `ai/auth_providers.go` (cloudflareWorkersAIAuth and cloudflareAIGatewayAuth: key, account and gateway resolution per field, login prompts); the login prompt plumbing (provider_login), catalog metadata (models_generated) and runtime registration (codingagent model_registry) are consumers, not ports of this file | ✅ |
 | `packages/ai/src/providers/cloudflare-stream.ts` | `ai/cloudflare_streams.go` (ResolveCloudflareModel, CloudflareStreams: wraps the cloudflare-workers-ai and cloudflare-ai-gateway API streams via builtinStreamWrappers) + `ai/system_one.go` (CloudflareClassifier); provider_wrap (WrapBuiltinProvider) applies the same wrappers to the per-model providers the coding runtime builds | ✅ |
 | `packages/ai/src/providers/cloudflare-workers-ai.ts` | `ai/builtin_providers.go` (provider metadata; the catalog rows come from the generated model table and register through the coding-agent model registry) | ✅ |
-| `packages/ai/src/providers/data-json.d.ts` | `(TypeScript JSON import declaration only)` | n/a |
+| `packages/ai/src/providers/classifiers/register-builtins.ts` | `ai/classifier_api_registry.go`, `ai/classifier.go` | ✅ |
+| `packages/ai/src/providers/model-data-generated-at.ts` | `ai/models_generated.go` | ✅ |
+| `packages/ai/src/providers/openrouter-user-models.ts` | `ai/openrouter_user_models.go` | ✅ |
+| `packages/ai/src/providers/preferred.ts` | `ai/preferred_providers.go (PreferredProviderIDs, IsPreferredProvider) + internal/codingagent/preferred_providers.go (compareProviders)` | ✅ |
 | `packages/ai/src/providers/deepseek.ts` | `ai/provider_constructors.go` (provider metadata; the catalog rows come from the generated model table and register through the coding-agent model registry) | ✅ |
 | `packages/ai/src/providers/fireworks.ts` | `ai/provider_constructors.go` (provider metadata; the catalog rows come from the generated model table and register through the coding-agent model registry) | ✅ |
 | `packages/ai/src/providers/github-copilot.ts` | `ai/github_copilot_filter.go (filterModels, githubCopilotSystemOne: the /v1 prefix of the Microsoft-Decision-1 classifier; classifier-models.test.ts cases in TestClassifierModelsUpstream)`, `ai/builtin_providers.go (builtinClassifiers)` (provider metadata and catalog from the generated model table ai/models_generated, registered through the coding-agent model registry internal/codingagent/model_registry), `ai/provider_constructors.go` | ✅ |
@@ -593,7 +598,8 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/coding-agent/src/core/bug-report-upload.ts` | `(designed out: D62, PiG never uploads bug reports)` | n/a |
 | `packages/coding-agent/src/core/bug-report.ts` | `internal/codingagent/bug_report.go (export subset: metadata, redaction, diagnostics, archive; D62) + internal/codingagent/compaction/bug_report_summary.go (coding/bug_report.go; internal/codingagent/compaction/bug_report_summary_test.go)` | ✅ |
 | `packages/coding-agent/src/core/cache-warmer.ts` | `internal/codingagent/cache_warmer.go + coding/extension/cache_warming.go (retention, lifecycle, scheduling and awaited extension decisions; the sdk.ts streamFn and agent-session.ts wiring that drives the warmer lives in coding session_cache_warming, cited by core/sdk.ts)` | ✅ |
-| `packages/coding-agent/src/core/preferred-providers.ts` | `ai/preferred_providers.go (PreferredProviderIDs, IsPreferredProvider; core/radius.ts lives in ai, so does this) + internal/codingagent/preferred_providers.go (compareProviders: the localeCompare name order lives where the collation tables are already linked, package ai links none)` | ✅ |
+| `packages/coding-agent/src/core/billing.ts` | `coding/billing.go` | ✅ |
+| `packages/coding-agent/src/modes/interactive/components/compacted-history-notice.ts` | `internal/codingagent/compacted_history_notice.go` | ✅ |
 | `packages/coding-agent/src/core/crash-log.ts` | `internal/codingagent/crash_log.go + interactive_crash.go (crash persistence, startup notice, /bug attachment and cleanup, fatal create/resume/import reporting, and loaded-extension stack attribution; D98 adds the Go goroutine trace form; TestCrashLogMatchesPi compares the pinned Pi's module over generated crash records)` | ✅ |
 | `packages/coding-agent/src/core/extensions/jiti-loader.ts` | `(barrel re-export)` | n/a |
 | `packages/coding-agent/src/core/extensions/jiti-static-loader.ts` | `(barrel re-export)` | n/a |
@@ -1012,12 +1018,9 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/host/reference-keys.ts` | `chord/next/host/host_reference_keys.go` | ✅ |
 | `packages/chord/src/host/reference-source.ts` | `chord/next/host/host_reference_source.go` Shared holds at 47e9d74f9 (Pi tests of that commit): chord/next/host/host_reference_source_test.go | ✅ |
 | `packages/chord/src/host/staging.ts` | `chord/next/host/host_staging.go, chord/next/host/host_host.go` Pi 92e1db6ca and 8270d9af6 (slice 14, v1.5.2+7cc21c24): ported in Go; every Pi case of its tests has a Go twin (sync ledger v1.5.2+7cc21c24: ported) | ✅ |
-| `packages/chord/src/node/workers/control.ts` | `chord/nextnode/workers/workers_control.go` | ✅ |
+| `packages/chord/src/node/workers/crossed.ts` | `chord/nextnode/workers/workers_workers.go` | ✅ |
 | `packages/chord/src/node/workers/index.ts` | `(re-export barrel; the exported set is the package's (CrossedError, ProcessLock, WorkerMain, WorkerStart, WorkerPlugins, WorkerResult, WorkerMainOptions, CreateWorkers, WorkerState, Workers, WorkersError, WorkersOptions))` | n/a |
 | `packages/chord/src/node/workers/lock.ts` | `chord/nextnode/workers/workers_lock.go, workers_lock_unix.go` (the Windows named-pipe variant workers_lock_windows is built only on Windows and is run by the native Windows CI job) | 🟡 |
-| `packages/chord/src/node/workers/main.ts` | `chord/nextnode/workers/workers_main.go` | ✅ |
-| `packages/chord/src/node/workers/process.ts` | `chord/nextnode/workers/workers_process.go, workers_process_unix.go, workers_channel.go, workers_channel_unix.go` (the Windows variants workers_process_windows and workers_channel_windows are built only on Windows and are run by the native Windows CI job); Pi f57cd9484: the link closes at the exit before the exit is told (workers_process_end_unix_test.go) | ✅ |
-| `packages/chord/src/node/workers/workers.ts` | `chord/nextnode/workers/workers_workers.go` (WorkersBuilt is Pi's union of `{ kind: "built"; inputs }` and `{ kind: "failed"; error }` as a sealed interface: WorkersBuiltBuilt{Inputs} and WorkersBuiltFailed{Error}, each with its `Kind()`; `Built()` is nil for Pi's `undefined`; the failed variant is covered by TestTheWorkersBuildSaysHowItEndedItsKindBuiltWithItsInputsOrFailedWithItsError (workers.test.ts:77, :141), TestTheWorkerBaseABrokenEntryFailsItsBuildAndEveryStartWorkerFailedThePublicStartErrorNothingForks and, through the app, TestAppReportsABaseThatFailsAfterTheListenAndRunsOnThePageAnswers503TheKindsWorkersFailTheirStart; storing the failure as a built variant, a start that ignores the failed variant and the app dropping its error each fail those tests; the ledger derives the WorkersBuilt row as ported); Pi f57cd9484: the exit is published after the link's work and the store's settled commits; WorkerState.Incarnation (workers_workers_exit_test.go, workers_incarnation_test.go) | ✅ |
 | `packages/chord/src/host/old-work.ts` | `chord/next/host/host_old_work.go` | ✅ |
 | `packages/chord/src/host/readiness.ts` | `chord/next/host/host_readiness.go` | ✅ |
 | `packages/chord/src/host/reload-cycle.ts` | `chord/next/host/host_reload_cycle.go` | ✅ |
@@ -1030,29 +1033,25 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/host/read-declarations.ts` | `chord/next/host/host_read_declarations.go` | ✅ |
 | `packages/chord/src/host/reference-events.ts` | `chord/next/host/host_reference_events.go` | ✅ |
 | `packages/chord/src/host/route-admission.ts` | `chord/next/host/host_route_admission.go` | ✅ |
-| `packages/chord/src/node/app/app.ts` | `chord/nextnode/app/app.go, chord/nextnode/app/app_bases.go (App.BasesBuilt and App.BaseWatched), chord/nextnode/plugins/node/host.mjs (exportHostData, importHostData, deleteHostData control requests; their Go side is a pig divergence with no Pi file, D462); Pi 22fe46c7b: AppWeb's fields are unchanged (chord/nextnode/app/app_surfaces.go); Pi 7ae9ff8c7: the ingest facet takes Admit, which the app answers true for every link (chord/nextnode/app/app.go)`; Pi f57cd9484: the server's store is the workers' (app_workers_store_test.go) | ✅ |
-| `packages/chord/src/node/app/archive.ts` | `chord/nextnode/app/archive.go` | ✅ |
-| `packages/chord/src/node/app/blobs.ts` | `chord/nextnode/app/blobs.go` | ✅ |
-| `packages/chord/src/node/app/data.ts` | `chord/nextnode/app/data.go, host_data.mjs` | ✅ |
-| `packages/chord/src/node/app/ephemeral.ts` | `chord/nextnode/app/ephemeral.go` | ✅ |
-| `packages/chord/src/node/app/ephemeral-sign-ins.ts` | `chord/nextnode/app/ephemeral_sign_ins.go` | ✅ |
-| `packages/chord/src/node/app/files-copy.ts` | `chord/nextnode/app/files_copy.go` | ✅ |
-| `packages/chord/src/node/app/files-entry.ts` | `(barrel: Go imports the package; the files-entry exports are FilesFacet, Files, FilesFolder, CopyFiles, PrivateDirectory, PrivateStore and the types)` | n/a |
-| `packages/chord/src/node/app/files-index.ts` | `chord/nextnode/app/files_index.go` | ✅ |
-| `packages/chord/src/node/app/files.ts` | `chord/nextnode/app/files.go (handlers suspend before their first wait and `turn` is a mutex, D430)` | ✅ |
-| `packages/chord/src/node/app/folder-views.ts` | `chord/nextnode/app/folder_views.go` | ✅ |
-| `packages/chord/src/node/app/index.ts` | `(re-export barrel: the exports are the Go package surface; Pi 0db9861ec (the app kit exports appInfoFacet and workerInfoFacet): Go already exports them, chord/nextnode/app/info.go:52 AppInfoFacet and :78 WorkerInfoFacet, served by TestAppInfoServesTheDataDirectoryNameVersionAndOwner and TestWorkerInfoServesItsAddressAndItsStartData in chord/nextnode/app/info_upstream_test.go)` | n/a |
-| `packages/chord/src/node/app/info.ts` | `chord/nextnode/app/info.go` | ✅ |
-| `packages/chord/src/node/app/invite.ts` | `chord/nextnode/app/invite.go` | ✅ |
-| `packages/chord/src/node/app/layout.ts` | `chord/nextnode/app/layout.go` | ✅ |
-| `packages/chord/src/node/app/owner.ts` | `chord/nextnode/app/owner.go` | ✅ |
-| `packages/chord/src/node/app/pairing.ts` | `chord/nextnode/app/pairing.go` | ✅ |
-| `packages/chord/src/node/app/secrets.ts` | `chord/nextnode/app/secrets.go` | ✅ |
-| `packages/chord/src/node/app/sign-ins.ts` | `chord/nextnode/app/sign_ins.go` | ✅ |
-| `packages/chord/src/node/app/tar.ts` | `chord/nextnode/app/tar.go` | ✅ |
-| `packages/chord/src/node/app/uploads.ts` | `chord/nextnode/app/uploads.go (Accept is the synchronous half of Pi's append, D430)` | ✅ |
-| `packages/chord/src/node/app/users.ts` | `chord/nextnode/app/users.go` | ✅ |
-| `packages/chord/src/node/app/worker.ts` | `chord/nextnode/app/worker.go` | ✅ |
+| `packages/chord/src/data/kept.ts` | `chord/next/data/kept.go` | ✅ |
+| `packages/chord/src/host/call-chain.ts` | `chord/next/host/host_call_chain.go` | ✅ |
+| `packages/chord/src/host/creator-context.ts` | `chord/next/host/host_creator_context.go` | ✅ |
+| `packages/chord/src/node/files/content-reads.ts` | `chord/nextnode/plugins/plugins_watcher.go` | ✅ |
+| `packages/chord/src/node/files/file-scan.ts` | `chord/nextnode/plugins/plugins_watcher.go` | ✅ |
+| `packages/chord/src/node/files/file-snapshot.ts` | `chord/nextnode/plugins/plugins_watcher.go` | ✅ |
+| `packages/chord/src/node/files/file-targets.ts` | `chord/nextnode/plugins/plugins_watcher.go` | ✅ |
+| `packages/chord/src/node/files/file-watcher.ts` | `chord/nextnode/plugins/plugins_watcher.go` | ✅ |
+| `packages/chord/src/node/files/flush-dir.ts` | `chord/nextnode/app/syncdir_unix.go`, `chord/nextnode/app/syncdir_windows.go`, `chord/nextnode/tui/tui_flushdir_unix.go`, `chord/nextnode/tui/tui_flushdir_windows.go` | ✅ |
+| `packages/chord/src/node/files/index.ts` | `(re-export barrel)` | n/a |
+| `packages/chord/src/node/plugins/base-records.ts` | `chord/nextnode/plugins/model/model_baseinputs.go` | ✅ |
+| `packages/chord/src/node/plugins/code-cache.ts` | `chord/nextnode/plugins/build/build_facet_cache.go` | ✅ |
+| `packages/chord/src/node/plugins/command.ts` | `chord/nextnode/plugins/plugins_command.go`, `chord/nextnode/plugins/plugins_command_unix.go`, `chord/nextnode/plugins/plugins_command_windows.go` | ✅ |
+| `packages/chord/src/node/plugins/facet-cache.ts` | `chord/nextnode/plugins/build/build_facet_cache.go` | ✅ |
+| `packages/chord/src/node/plugins/host-exports.ts` | `chord/nextnode/plugins/build/build_host_exports.go` | ✅ |
+| `packages/chord/src/node/plugins/package-records.ts` | `chord/nextnode/plugins/model/model_discover.go` | ✅ |
+| `packages/chord/src/node/plugins/running-records.ts` | `chord/nextnode/plugins/plugins_runtime.go` | ✅ |
+| `packages/chord/src/node/surfaces/script-positions.ts` | `chord/nextnode/surfaces/surfaces_script_positions.go` | ✅ |
+| `packages/chord/src/surfaces/reloads.ts` | `chord/next/surfaces/surfaces_reloads.go` | ✅ |
 | `packages/chord/src/node/plugins/base-inputs.ts` | `chord/nextnode/plugins/model/model_baseinputs.go (BaseInputs, ContentHash, HashFile), chord/nextnode/plugins/build/build_recorder.go (Recorder: the one read of a file, kept under a lock for esbuild's goroutines)` | ✅ |
 | `packages/chord/src/node/plugins/css-modules.ts` | `chord/nextnode/plugins/build/build_cssmodules.go (ScopeCSSModule), chord/nextnode/plugins/plugins_cssmodules_node.go (the mapping module runs in a Node subprocess, as Pi runs it in a vm context: the same Script, spread and JSON.stringify)` | ✅ |
 | `packages/chord/src/node/plugins/testing.ts` | `chord/nextnode/plugins/plugins_testing.go` | ✅ |
@@ -1072,8 +1071,6 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/node/tui/launcher.ts` | `chord/nextnode/tui/tui_launcher.go`, `chord/nextnode/tui/tui_terminal.go` (the launcher's process terminal: TerminalOptions input and output, raw mode and resize; chord/nextnode/tui/tui_terminal_test.go, tui_terminal_pty_linux_test.go) | ✅ |
 | `packages/chord/src/node/tui/pipe.ts` | `chord/nextnode/tui/tui_pipe.go` | ✅ |
 | `packages/chord/src/node/tui/sandbox.ts` | `chord/nextnode/tui/tui_sandbox.go` | ✅ |
-| `packages/chord/src/node/workers/base.ts` | `(language mechanics: Pi bundles the worker's JavaScript with esbuild, writes the ES modules with their source maps beside them (linked, 602b8d1cb9) and forks Node on them; a Go worker is the program's own executable, copied by chord/nextnode/workers Build, with no JavaScript bundle, source map or Node flag; Go stack traces are Go's whatever Pi's maps are. Pi 5f89cc0a7df6 minifies that bundle (whitespace and syntax, names kept): PiG ships no such bundle, so no byte count, stack trace or digest of PiG moves)` | n/a |
-| `packages/chord/src/node/workers/child.ts` | `(language mechanics: the worker side of a Node fork, importable without esbuild; a Go worker is the program's own executable, whose WorkerMain is chord/nextnode/workers, and links no esbuild: chord/nextnode/workers TestTheWorkersPackageLinksNoEsbuild)` | n/a |
 | `packages/chord/src/react/hooks.ts` | `chord/nextnode/surfaces/client/pi/chord/src/react/hooks.ts` (vendored byte-for-byte, D601; chord/nextnode/surfaces/client_manifest_test.go); Pi f57cd9484: useVariant (vendored; chord/nextnode/app/app_web_browser_test.go) | 🟡 |
 | `packages/chord/src/react/index.ts` | `(re-export barrel: the exports are the Go package surface)` | n/a |
 | `packages/chord/src/react/stores.ts` | `chord/nextnode/surfaces/client/pi/chord/src/react/stores.ts` (vendored byte-for-byte, D601; chord/nextnode/surfaces/client_manifest_test.go) | ✅ |
@@ -1151,9 +1148,6 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/host/query-facade.ts` | `chord/next/host/host_query_facade.go` | 🟡 |
 | `packages/chord/src/host/sorted-splices.ts` | `chord/next/host/host_sorted_splices.go` | ✅ |
 | `packages/chord/src/link/telling.ts` | `chord/next/link/telling.go` | ✅ |
-| `packages/chord/src/node/app/sync-directory.ts` | `chord/nextnode/app/sync.go` | 🟡 |
-| `packages/chord/src/node/plugins/content-reads.ts` | `chord/nextnode/plugins/node/pi/` | 🟡 |
-| `packages/chord/src/node/plugins/fingerprints.ts` | `chord/nextnode/plugins/node/pi/` | 🟡 |
 | `packages/chord/src/node/surfaces/base-process.ts` | `chord/nextnode/surfaces/client/pi/` | 🟡 |
 | `packages/chord/src/node/surfaces/node-base.ts` | `chord/nextnode/surfaces/client/pi/` | 🟡 |
 | `packages/chord/src/node/workers/runs.ts` | `chord/nextnode/workers/workers_runs.go` | ✅ |
@@ -1303,6 +1297,9 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/durable/src/images/pi-images/wasm.d.ts` | n/a (TypeScript WASM declaration only) | n/a |
 | `packages/durable/src/images/thread.ts` | `durable/images/images.go` | 🟡 |
 | `packages/durable/src/storage/store/migrations.ts` | `durable/storage/store/migrations.go` | 🟡 |
+| `packages/durable/src/codemode/deadline.ts` | `durable/codemode/deadline.go` | ✅ |
+| `packages/durable/src/codemode/nested-status.ts` | `durable/codemode/nested_status.go` | ✅ |
+| `packages/durable/src/harness/run-ends.ts` | `durable/harness/run_ends.go` | ✅ |
 
 ## `packages/env/src/`
 
@@ -1319,6 +1316,8 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/env/src/process.ts` | `env/process.go` (the tests of packages/env/test/process.test.ts are in env/process_test.go and run against Pi's own daemon as oracle once the pin has the `process` operation) | ✅ |
 | `packages/env/src/watch.ts` | `env/watch.go` | ✅ |
 | `packages/env/src/list-files.ts` | `env/list_files.go` | ✅ |
+| `packages/env/src/daemon-commands.ts` | `env/daemon_commands.go` | ✅ |
+| `packages/env/src/http.ts` | `env/http.go` | ✅ |
 
 ## `packages/env/daemon/`
 
@@ -1334,7 +1333,6 @@ The daemon is a Go program with Pi's command line and wire protocol (D96); the R
 | `packages/env/daemon/src/fs.rs` | `env/daemon/fs.go` (tests in env/daemon/fs_test.go) | ✅ |
 | `packages/env/daemon/src/main.rs` | `env/daemon/server.go`, `env/cmd/pi-env/main.go` (tests in env/daemon/server_test.go and env/cmd/pi-env/main_test.go) | ✅ |
 | `packages/env/daemon/src/output.rs` | `env/daemon/output.go` (tests in env/daemon/output_test.go) | ✅ |
-| `packages/env/daemon/src/pty.rs` | `env/daemon/pty.go + env/daemon/pty_unix.go + env/daemon/pty_linux.go (Linux, Android and macOS terminals through /dev/ptmx and x/sys/unix, no cgo, macOS in pty_darwin; other systems answer ENOTSUP from pty_other; the client tests in env/terminal_test.go and env/terminal_linux_test.go run against Pi's own daemon as oracle)` | ✅ |
 | `packages/env/daemon/src/process.rs` | `env/daemon/process.go + env/daemon/process_start.go + env/daemon/process_group.go + env/daemon/process_group_unix.go + env/daemon/process_group_windows.go + env/daemon/process_wait_linux.go + env/daemon/process_wait_darwin.go + env/daemon/process_unix.go + env/daemon/process_windows.go` (stdin queue and target lookup shared with pty in env/daemon/pty.go; tests in env/process_test.go, env/daemon/process_unix_test.go, env/daemon/process_group_test.go (group ending, waitForExit, group kill) and env/daemon/process_kill_unix_test.go (killTree); Windows job object and waitForExit in env/daemon/process_windows_test.go and env/daemon/process_watch_windows_test.go, Darwin and Linux waitForExit in env/daemon/process_watch_unix_test.go) Missing: the Windows and Darwin tests are compiled and vetted for GOOS=windows and GOOS=darwin from Linux but run on no Linux job, so portmapcheck's Linux coverage run executes no statement of process_windows.go, process_group_windows.go or process_wait_darwin.go; the Windows tests have not yet been run on windows-latest, and no Darwin runner is in the ledger's coverage run | 🟡 |
 | `packages/env/daemon/src/scan.rs` | `durable/env/line_scan.go` (LineScanner; tests in env/daemon/scan_test.go) | ✅ |
 | `packages/env/daemon/src/sys/mod.rs` | `(Rust module barrel: Go selects sys_unix.go or sys_windows.go by build constraint)` | n/a |

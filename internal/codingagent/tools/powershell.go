@@ -112,9 +112,24 @@ type PowerShellOperations = BashOperations
 func NewLocalPowerShellOperations() *LocalShellOperations {
 	return &LocalShellOperations{
 		ShellName:    "PowerShell",
-		ResolveShell: GetPowerShellConfig,
+		ResolveShell: CacheShellConfig(GetPowerShellConfig),
 		WrapCommand:  powerShellCommand,
+		WrapEnv:      withPowerShellTelemetryOptOut,
 	}
+}
+
+// withPowerShellTelemetryOptOut sets POWERSHELL_TELEMETRY_OPTOUT=1 unless already present in env.
+// pwsh spends ~25 ms of every start on telemetry, and this starts one per command.
+func withPowerShellTelemetryOptOut(env []string) []string {
+	for _, entry := range env {
+		if k, _, ok := strings.Cut(entry, "="); ok && strings.EqualFold(k, "POWERSHELL_TELEMETRY_OPTOUT") {
+			return env
+		}
+	}
+	out := make([]string, len(env)+1)
+	copy(out, env)
+	out[len(env)] = "POWERSHELL_TELEMETRY_OPTOUT=1"
+	return out
 }
 
 type PowerShellTool struct {

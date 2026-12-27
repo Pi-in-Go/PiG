@@ -476,7 +476,8 @@ func TestConversationTranscriptLoads(t *testing.T) {
 		}
 		helper := newTranscript(t, load, 100)
 		helper.Merge(windowOf(all, 10, 19))
-		view := helper.Merge(windowOf(all, 40, 49))
+		// Leave a hole at `before` (all[40].Id - 1) so the first page's newest entry lies below `last` and the next page is empty.
+		view := helper.Merge(ConversationView{Conversation: transcriptConversation, Entries: all[40:50], Before: new(all[40].Id - 1)})
 		view = must(helper.FillGap(testContext, firstGap(t, view)))
 		// The first page held every missing entry; the next one is empty and closes the gap.
 		view = must(helper.FillGap(testContext, firstGap(t, view)))

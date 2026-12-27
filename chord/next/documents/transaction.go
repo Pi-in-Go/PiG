@@ -520,6 +520,11 @@ func (tx *Transaction) Commit() error {
 	})
 	if writes == nil {
 		tx.documents.Do(func() {
+			// Marked before the adoption: its flush may seal the attempt (a change of the caller's admission), and the call
+			// has passed the fence by then. One that changed nothing commits nothing.
+			if len(adoptions) > 0 || len(tx.staged) > 0 {
+				tx.documents.Committed(tx.ctx)
+			}
 			if err = tx.adopt(adoptions); err == nil {
 				tx.state = txCommitted
 			}
@@ -600,6 +605,7 @@ func (tx *Transaction) step(chordStore *store.ChordStore, staged []store.StagedW
 					return
 				}
 				tx.state = txStepping
+				tx.documents.Committed(tx.ctx)
 				admitted = true
 			})
 			return admitted

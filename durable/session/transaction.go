@@ -304,6 +304,8 @@ type Transaction struct {
 	plans                   []*documentPlan
 	documents               []*documentEntry
 	latestDocumentByAddress map[string]*documentEntry
+	// notes are values for the Session's note listeners (Note()), in staging order; nil until the first.
+	notes []any
 	// assembled are the writes settlement assembled, whose table records writeKeys keys.
 	assembled []durable.StorageWrite
 }
@@ -469,6 +471,47 @@ func (tx *Transaction) LatestEntryId(conversationId durable.ConversationId) (*du
 	return read(tx, "latestEntryId", func() (*durable.EntryId, error) {
 		return tx.host.latestEntryId(tx.ctx, conversationId)
 	})
+}
+
+// Tail is internal: the newest entry ID visible from conversationId, this transaction's own appends included. Not a
+// caller table read, so it works after the commit's first table write: the Session knows the tail from its own commits,
+// and the commit's appends are its own.
+func (tx *Transaction) Tail(conversationId durable.ConversationId) (*durable.EntryId, error) {
+	tx.mu.Lock()
+	if err := tx.assertOpenLocked(); err != nil {
+		tx.mu.Unlock()
+		return nil, err
+	}
+	for index := len(tx.writes) - 1; index >= 0; index-- {
+		if entryWrite, ok := tx.writes[index].(durable.EntryWrite); ok && entryWrite.Value.ConversationId == conversationId {
+			id := entryWrite.Value.Id
+			tx.mu.Unlock()
+			return &id, nil
+		}
+	}
+	tx.beginLocked()
+	tx.mu.Unlock()
+	defer tx.finish()
+	return tx.host.latestEntryId(tx.ctx, conversationId)
+}
+
+// Note is internal: hand value to the Session's note listeners (SessionImpl.FollowNotes) once this commit is published,
+// in the order it was noted; a commit that is never published hands on nothing.
+func (tx *Transaction) Note(value any) error {
+	tx.mu.Lock()
+	defer tx.mu.Unlock()
+	if err := tx.assertOpenLocked(); err != nil {
+		return err
+	}
+	tx.notes = append(tx.notes, value)
+	return nil
+}
+
+// Notes is internal: what this transaction noted (Note()), in order.
+func (tx *Transaction) Notes() []any {
+	tx.mu.Lock()
+	defer tx.mu.Unlock()
+	return tx.notes
 }
 
 // ScanTasks scans committed task records.

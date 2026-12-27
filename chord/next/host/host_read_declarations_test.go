@@ -111,6 +111,8 @@ func (f *rdReading) Start() state.WatchStart       { return state.NoneStart }
 func (f *rdReading) Subscribe(state.Subscriber)    {}
 func (f *rdReading) Unsubscribe(state.Subscriber)  {}
 func (f *rdReading) Deliver(context.Context) error { return nil }
+func (f *rdReading) Ended() bool                                   { return false }
+func (f *rdReading) NotifyFirstFailure(func(), context.Context)    {}
 func (f *rdReading) Detach(error)                  {}
 
 // rdWake is the dependent a parked attempt follows its readers with.

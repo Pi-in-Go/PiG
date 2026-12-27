@@ -14,9 +14,10 @@ import (
 // Ports packages/chord/src/data/errors.ts.
 
 // ProtocolVersion is the version of the error table below on links; adding or moving a code or reason bumps it.
-// 5 since ERNDL-1477 (`hold.rebind`: a relay's re-hold of a hold that had its first `bound`), 4 since D149 (D181: a
-// bound's granted indexes a version's ticks and the members they give), 3 since ERNDL-1242.
-const ProtocolVersion = 5
+// 6 since the `principal` message (`host.updatePrincipal`), 5 since ERNDL-1477 (`hold.rebind`: a relay's re-hold of a
+// hold that had its first `bound`), 4 since D149 (D181: a bound's granted indexes a version's ticks and the members
+// they give), 3 since ERNDL-1242.
+const ProtocolVersion = 6
 
 // ChordErrorCode is one of the codes of ChordErrorReasons.
 type ChordErrorCode string
@@ -113,11 +114,26 @@ type ChordError struct {
 	Details    delta.JsonValue
 	HasDetails bool
 	Cause      error
+	kept       bool
 }
 
 // NewChordError creates a ChordError: NewChordError(ChordErrorInit{Code: CodeInvalid, Reason: ReasonArgs, Message: m}, nil).
 func NewChordError(init ChordErrorInit, cause error) *ChordError {
 	return &ChordError{Code: init.Code, Reason: init.Reason, Message: init.Message, Details: init.Details, HasDetails: init.HasDetails, Cause: cause}
+}
+
+// Stackless creates a ChordError made where something ends or that describes a state rather than a throw. When cause is
+// nil, it is already inert (no frames and only its own JSON fields) and marked kept for KeptError.
+func Stackless(init ChordErrorInit, cause error) *ChordError {
+	return &ChordError{
+		Code:       init.Code,
+		Reason:     init.Reason,
+		Message:    init.Message,
+		Details:    init.Details,
+		HasDetails: init.HasDetails,
+		Cause:      cause,
+		kept:       cause == nil,
+	}
 }
 
 // Error returns the message.
@@ -171,6 +187,7 @@ type PluginError struct {
 	Message    string
 	Details    delta.JsonValue
 	HasDetails bool
+	kept       bool
 }
 
 // NewPluginError creates a PluginError; details is optional.
@@ -204,12 +221,29 @@ func Forbidden(message string, details ...delta.JsonValue) *ChordError {
 	return NewChordError(init, nil)
 }
 
+// ThrownMessage returns a thrown or returned value's message without panicking: an error's Error(), or any other value
+// formatted with fmt.Sprint. A value whose Error() or String() panics is named by its type alone.
+func ThrownMessage(value any) (msg string) {
+	if value == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			msg = fmt.Sprintf("[an unprintable %T]", value)
+		}
+	}()
+	if err, ok := value.(error); ok {
+		return err.Error()
+	}
+	return fmt.Sprint(value)
+}
+
 // AsChordError is err itself when it is a ChordError, otherwise an `unavailable` error naming label, with err as cause.
 func AsChordError(err error, label string) *ChordError {
 	if chordErr, ok := IsChordError(err); ok {
 		return chordErr
 	}
-	return NewChordError(ChordErrorInit{Code: CodeUnavailable, Message: label + ": " + err.Error()}, err)
+	return NewChordError(ChordErrorInit{Code: CodeUnavailable, Message: label + ": " + ThrownMessage(err)}, err)
 }
 
 var envelopeKeys = []string{"code", "reason", "message", "details"}
@@ -259,7 +293,7 @@ func ChordErrorFromJson(raw any) (*ChordError, error) {
 		return nil, envelopeError("message is not a string")
 	}
 	details, hasDetails := get("details")
-	return NewChordError(ChordErrorInit{Code: ChordErrorCode(code), Reason: ChordErrorReason(reason), Message: message, Details: details, HasDetails: hasDetails}, nil), nil
+	return Stackless(ChordErrorInit{Code: ChordErrorCode(code), Reason: ChordErrorReason(reason), Message: message, Details: details, HasDetails: hasDetails}, nil), nil
 }
 
 func envelopeError(problem string) error { return errors.New("Invalid ChordError JSON: " + problem) }

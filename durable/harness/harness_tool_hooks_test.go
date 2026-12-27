@@ -683,7 +683,7 @@ func TestAfterToolOnResultsRebuiltFromTheSlot(t *testing.T) {
 		if err := first.started.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		thExpectStatus(t, thWait(t, submission), durable.SubmissionUnanswered)
@@ -710,7 +710,7 @@ func TestAfterToolOnResultsRebuiltFromTheSlot(t *testing.T) {
 		if err := work.started.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		thExpectStatus(t, thWait(t, submission), durable.SubmissionUnanswered)
@@ -756,7 +756,7 @@ func TestAfterToolOnResultsRebuiltFromTheSlot(t *testing.T) {
 		}
 		taskId := thToolTaskId(t, opened.harness, opened.root, 0)
 		thStored()
-		go func() { _ = opened.root.Abort(context.Background(), nil) }()
+		go func() { _, _ = opened.root.Abort(context.Background(), nil) }()
 		if err := hanging.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
@@ -797,7 +797,7 @@ func TestAfterToolOnResultsRebuiltFromTheSlot(t *testing.T) {
 		if err := work.started.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := opened.root.Abort(testContext, nil); err != nil {
+		if _, err := opened.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		thExpectStatus(t, thWait(t, submission), durable.SubmissionUnanswered)
@@ -1125,7 +1125,7 @@ func TestCallsToToolsTheRequestDidNotOffer(t *testing.T) {
 		if err := started.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		thExpectStatus(t, thWait(t, submission), durable.SubmissionUnanswered)

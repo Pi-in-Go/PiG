@@ -587,7 +587,7 @@ func TestToolParksCancel(t *testing.T) {
 		harness.Resume()
 		submission := ownSubmit(t, root, ownInput("go"))
 		tpParkedTask(t, harness)
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if status := tpWait(t, submission); status != durable.SubmissionUnanswered {
@@ -616,7 +616,7 @@ func TestToolParksCancel(t *testing.T) {
 		harness, root := tpOpen(t, setup)
 		submission := ownSubmit(t, root, ownInput("go"))
 		id := tpParkedTask(t, harness)
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		tpWait(t, submission)
@@ -662,7 +662,7 @@ func TestToolParksCancel(t *testing.T) {
 		if err := running.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		tpWait(t, submission)
@@ -686,7 +686,7 @@ func TestToolParksCancel(t *testing.T) {
 		submission := ownSubmit(t, root, ownInput("go"))
 		tpParkedTask(t, harness)
 		installed.dispose()
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if status := tpWait(t, submission); status != durable.SubmissionUnanswered {
@@ -748,7 +748,7 @@ func TestToolParksCancel(t *testing.T) {
 		if cancelContextEnded.Load() {
 			t.Fatal("the cancel's context was already cancelled")
 		}
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		tpWait(t, submission)

@@ -28,6 +28,10 @@ func RegisterBuiltInImagesAPIProviders() {
 		API:            APIImagesOpenRouter,
 		GenerateImages: GenerateImagesOpenRouter,
 	})
+	RegisterImagesAPIProvider(ImagesAPIProvider{
+		API:            APIImagesPiImage,
+		GenerateImages: GenerateImagesPiImage,
+	})
 }
 
 // OpenRouterChatImagesAPI is the OpenRouter chat-completions image implementation a provider lists under APIImagesOpenRouterChat (api/openrouter-chat-images.lazy.ts openrouterChatImagesApi).

@@ -205,9 +205,9 @@ func TestThinkingSelectorDescribesEveryLevel(t *testing.T) {
 	useKeybindings(t, nil)
 	levels := []ai.ThinkingLevel{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 	want := map[string]string{
-		"off": "No reasoning", "minimal": "Very brief reasoning (~1k tokens)", "low": "Light reasoning (~2k tokens)",
-		"medium": "Moderate reasoning (~8k tokens)", "high": "Deep reasoning (~16k tokens)",
-		"xhigh": "Extra-high reasoning (~32k tokens)", "max": "Maximum reasoning",
+		"off": "No reasoning", "minimal": "Very brief reasoning", "low": "Light reasoning",
+		"medium": "Moderate reasoning", "high": "Deep reasoning",
+		"xhigh": "Extra-high reasoning", "max": "Maximum reasoning",
 	}
 	selector := NewThinkingSelectorComponent("xhigh", levels, func(ai.ThinkingLevel) {}, func() {}, nil, "medium")
 	rendered := stripANSI(strings.Join(selector.Render(100), "\n"))

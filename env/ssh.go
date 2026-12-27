@@ -37,6 +37,9 @@ type RemotePlatform struct {
 	Arch string
 	// Home is the remote home directory, in the remote system's own spelling.
 	Home string
+	// DataHome is, on Windows, the folder the user's local data is in (`LOCALAPPDATA`), when an absolute path.
+	// RemoteToolsDir places the daemon by it. Other systems report none: pi-env follows no `XDG_*` variable.
+	DataHome string
 	// Shell is, on Windows, the shell sshd runs commands with (DefaultShell): cmd or powershell.
 	Shell string
 	// Warnings are problems worth telling the owner about, such as Termux without termux-exec.
@@ -298,6 +301,7 @@ func runSsh(ctx context.Context, target SshTarget, command string, options sshRu
 	var failure func(diagnostics string) error
 	//nolint:gosec // G204 (class c): program is the ssh option of the user's SSH target (default ssh); args come from SshArguments, which validates host, user, port and alias, then the remote command PiG builds.
 	cmd := exec.CommandContext(ctx, sshProgram(target), append(slices.Clone(args), command)...)
+	hideWindow(cmd)
 	stop := func(why func(diagnostics string) error) {
 		stopMu.Lock()
 		if failure == nil {
@@ -413,6 +417,7 @@ func ScanHostKey(ctx context.Context, target SshTarget) (lines, fingerprints []s
 	}
 	//nolint:gosec // G204 (class a): program is the literal ssh-keygen; args are fixed -lf plus the temporary known-hosts scan file PiG wrote.
 	keygen := exec.CommandContext(ctx, "ssh-keygen", "-lf", scanned)
+	hideWindow(keygen)
 	output, keygenErr := keygen.Output()
 	if _, isExit := errors.AsType[*exec.ExitError](keygenErr); keygenErr != nil && !isExit {
 		return nil, nil, keygenErr

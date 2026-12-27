@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -94,12 +95,26 @@ type PluginsOptions struct {
 	PublicPath *string
 	// Install is how InstallDependencies runs npm.
 	Install InstallOptions
+	// HostExports is the host packages' names as the app's hosts load them: every build's ES imports of a host package
+	// are checked against them, so a name the package lacks fails the build. Nil: unchecked.
+	HostExports model.HostExportLookup
+	// Select chooses which discovered plugins load, after every discovery: excluded plugins move to
+	// PluginsDiscovery.Excluded and are never built; loaded ones take the chosen Required flag.
+	Select func(found model.Discovery, ctx context.Context) (map[string]model.PluginChoice, error)
 	// OnError gets the watcher's failure to watch (reported once) and the marks' watch listeners that failed; it runs in a
 	// section of the component's loop and must not block.
 	OnError func(PluginsError)
 	// Node is how the Node subprocesses that host the plugins are started (docs/plan/chord-plugins-node-evaluator.md).
 	Node NodeOptions
 }
+
+// AcceptInstall is whether an app accepts the install at install top top as done (Plugins.AcceptInstall), judged with
+// sharers, the plugins installing there (excluded ones too) as one discovery read them.
+type AcceptInstall func(top string, sharers []model.Plugin, ctx context.Context) (bool, error)
+
+// PackageHashOf returns the hash of what an install of a package reads: its package.json bytes (own), with its install
+// top's bytes (top) when that is another file (nil when same file).
+var PackageHashOf = model.PackageHashOf
 
 // Built is a build of some plugins, plain data (a copy of it reloads the same): every facet of each, the plugins as its
 // discovery saw them by name (what a reload evaluates with), and the plugins no longer discovered. Only the pointer Build
@@ -326,8 +341,9 @@ type Plugins struct {
 	// loop is where the state below and the watcher are touched: one section at a time.
 	loop    *host.Loop
 	watcher *pluginWatcher
-	// discovery is the last one; discovered whether there was one; discoverySeq increments on each discover().
+	// discovery is the last one; pluginsDiscovery includes Excluded and Choices; discovered whether there was one.
 	discovery         model.Discovery
+	pluginsDiscovery  model.PluginsDiscovery
 	discovered        bool
 	discoverySeq      uint64
 	installedListings map[int]model.Discovery
@@ -405,6 +421,13 @@ func (c *Plugins) Discovery() model.Discovery {
 	return discovery
 }
 
+// PluginsDiscovery is the last discovery including excluded plugins and select choices.
+func (c *Plugins) PluginsDiscovery() model.PluginsDiscovery {
+	var discovery model.PluginsDiscovery
+	c.section(func() { discovery = c.pluginsDiscovery })
+	return discovery
+}
+
 // WatchTree has the watcher watch the tree at dir as it watches a root's: dir and every directory under it but the ignored
 // ones (`node_modules`, `.git`). It returns the directories watched then, and false when the watcher watches nothing (it could
 // not watch, or the component is closed). A tree asked for stays watched across discoveries until the component closes, which
@@ -443,6 +466,13 @@ func (c *Plugins) ComparingBase() bool {
 // Build builds every facet of names (and of plugins discovered since the last build; discovery runs again first when the
 // plugin set changed, or when a named plugin is unknown to it or its files are gone before the watcher said so): plain data. It changes no current set: a rollout ships it.
 func (c *Plugins) Build(names []string, ctx context.Context) (*Built, error) {
+	return c.buildFiltered(names, nil, ctx)
+}
+
+// buildFiltered builds dirty/new/changed plugins (filtered by which when non-nil) and collects removed plugins
+// (filtered by which when non-nil, including any still running in a current set that are no longer chosen/found).
+func (c *Plugins) buildFiltered(names []string, which func(name string) bool, ctx context.Context) (*Built, error) {
+	take := func(name string) bool { return which == nil || which(name) }
 	var before []string
 	previous := map[string]model.Plugin{}
 	c.section(func() {
@@ -461,9 +491,26 @@ func (c *Plugins) Build(names []string, ctx context.Context) (*Built, error) {
 	var snapshot MarkSnapshot
 	c.section(func() {
 		plugins = c.discovery.Plugins
+		seenRemoved := map[string]struct{}{}
+		addRemoved := func(name string) {
+			if !take(name) {
+				return
+			}
+			if _, ok := seenRemoved[name]; ok {
+				return
+			}
+			if slices.ContainsFunc(plugins, func(plugin model.Plugin) bool { return plugin.Name == name }) {
+				return
+			}
+			seenRemoved[name] = struct{}{}
+			removed = append(removed, name)
+		}
 		for _, name := range before {
-			if !slices.ContainsFunc(plugins, func(plugin model.Plugin) bool { return plugin.Name == name }) {
-				removed = append(removed, name)
+			addRemoved(name)
+		}
+		for _, set := range c.current {
+			for _, name := range set.order {
+				addRemoved(name)
 			}
 		}
 		beforePlugins := make([]model.Plugin, 0, len(before))
@@ -474,6 +521,9 @@ func (c *Plugins) Build(names []string, ctx context.Context) (*Built, error) {
 		readers := c.watcher.markReaders(beforePlugins, plugins)
 		// A plugin that builds otherwise now (moved, or won by another root) is built again too (D207).
 		for _, plugin := range plugins {
+			if !take(plugin.Name) {
+				continue
+			}
 			prior, known := previous[plugin.Name]
 			if slices.Contains(names, plugin.Name) || slices.Contains(readers, plugin.Name) || !known || !model.SamePlugin(prior, plugin) {
 				wanted = append(wanted, plugin)
@@ -722,6 +772,19 @@ func (c *Plugins) Apply(steps []RolloutStep, ctx context.Context) (AppliedChange
 	return c.ApplyWith(steps, ctx, nil, nil)
 }
 
+// ApplyOnly is Apply scoped to the plugins whose Chord names which takes: queued with Apply, it sweeps, discovers
+// (select asked again), builds each taken plugin that is dirty, new or builds otherwise now, and removes each taken
+// name that still runs and is no longer chosen or found. Other plugins are neither built nor removed: their marks stay
+// for the next apply.
+func (c *Plugins) ApplyOnly(which func(name string) bool, steps []RolloutStep, ctx context.Context) (AppliedChanges, error) {
+	if which == nil {
+		return c.Apply(steps, ctx)
+	}
+	return c.ApplyWith(steps, ctx, func(names []string, ctx context.Context) (*Built, error) {
+		return c.buildFiltered(names, which, ctx)
+	}, nil)
+}
+
 // ApplyWith is Apply with optional build/rollout hooks (nil uses c.Build and c.Rollout), serialized on the same queue.
 func (c *Plugins) ApplyWith(
 	steps []RolloutStep,
@@ -874,6 +937,62 @@ func (c *Plugins) InstallDependencies(name string, ctx context.Context) error {
 	return nil
 }
 
+// AcceptInstall accepts installs someone else ran (e.g. an author's own `npm install` in their folder): one discovery,
+// then for each install top a plugin of it (chosen or excluded) installs at, calls accept(top, sharers, ctx). When
+// accept returns true, each sharer's install mark clears and it is marked dirty. Honours ctx cancellation.
+func (c *Plugins) AcceptInstall(accept AcceptInstall, ctx context.Context) error {
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if err := c.discover(ctx); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	var holders []model.Plugin
+	c.section(func() {
+		holders = model.NameHolders(c.pluginsDiscovery)
+	})
+	byTop := map[string][]model.Plugin{}
+	var tops []string
+	for _, plugin := range holders {
+		if plugin.Layout != model.LayoutDirectory {
+			continue
+		}
+		top := plugin.Dir
+		if _, ok := byTop[top]; !ok {
+			tops = append(tops, top)
+		}
+		byTop[top] = append(byTop[top], plugin)
+	}
+	slices.SortFunc(tops, model.CompareUTF16)
+	for _, top := range tops {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		sharers := byTop[top]
+		accepted, err := accept(top, sharers, ctx)
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		if !accepted {
+			continue
+		}
+		for _, plugin := range sharers {
+			var manifest string
+			if raw, err := os.ReadFile(filepath.Join(plugin.Dir, "package.json")); err == nil {
+				manifest = model.ContentHash(raw)
+			}
+			c.section(func() { c.watcher.installed(plugin.Name, manifest) })
+		}
+	}
+	return nil
+}
+
 // WatchBase adds a running base artifact's record (a base bundle's inputs, beside Base; see Recorder): `base` is set while one
 // of its files differs from the bytes it read or is gone; each is compared once now. Files under `node_modules` are never
 // watched.
@@ -932,34 +1051,68 @@ func (c *Plugins) discover(ctx context.Context) error {
 		seen = c.watcher.discoverySnapshot()
 		maps.Copy(cached, c.installedListings)
 	})
-	listings := make([]model.Discovery, len(c.options.Roots))
+	listings := make([]model.RootDiscovery, len(c.options.Roots))
 	newlyInstalled := map[int]model.Discovery{}
 	opts := model.DiscoveryOptions{Kinds: c.kindNames}
 	for i, root := range c.options.Roots {
+		var listed model.Discovery
 		if root.Installed {
 			if prev, ok := cached[i]; ok {
-				listings[i] = prev
-				continue
+				listed = prev
 			}
 		}
-		listed, err := model.ListPluginRoot(root, opts, ctx)
-		if err != nil {
-			return err
+		if !root.Installed || cached[i].Plugins == nil && cached[i].Problems == nil {
+			var err error
+			listed, err = model.ListPluginRoot(root, opts, ctx)
+			if err != nil {
+				return err
+			}
+			if root.Installed {
+				newlyInstalled[i] = listed
+			}
 		}
-		listings[i] = listed
-		if root.Installed {
-			newlyInstalled[i] = listed
+		var sel *model.Selection
+		if root.Only != nil {
+			names := make(map[string]struct{}, len(root.Only))
+			byRepo := make(map[string][]string)
+			for _, name := range root.Only {
+				names[name] = struct{}{}
+				parts := strings.Split(name, "/")
+				repo := parts[0]
+				if strings.HasPrefix(name, "@") && len(parts) >= 2 {
+					repo = parts[0] + "/" + parts[1]
+				}
+				byRepo[repo] = append(byRepo[repo], name)
+			}
+			sel = &model.Selection{Names: names, ByRepository: byRepo}
 		}
+		listings[i] = model.RootDiscovery{Discovery: listed, Stack: root.Stack, Selection: sel}
 	}
-	discovery := model.MergeRootListings(listings)
+	merged := model.MergeStackedListings(listings)
 	if c.ownCtx.Err() != nil {
 		return context.Cause(c.ownCtx)
 	}
+	pluginsDisc := model.PluginsDiscovery{Discovery: merged}
+	if c.options.Select != nil {
+		choices, err := c.options.Select(merged, ctx)
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		if c.ownCtx.Err() != nil {
+			return context.Cause(c.ownCtx)
+		}
+		pluginsDisc = model.ChooseAmong(merged, choices)
+	}
+	discovery := pluginsDisc.Discovery
 	if len(newlyInstalled) > 0 {
 		c.section(func() { maps.Copy(c.installedListings, newlyInstalled) })
 	}
 	c.section(func() {
 		c.discovery = discovery
+		c.pluginsDiscovery = pluginsDisc
 		c.discovered = true
 		c.discoverySeq++
 		// A facet no longer discovered (its plugin gone, or only its file) loses its builds, those under way too (ERNDL-1292/1305).
@@ -1124,7 +1277,7 @@ func (c *Plugins) buildOne(plugin model.Plugin, kind string, plugins []model.Plu
 	definition := c.kinds[kind]
 	options := model.BuildOptions{
 		HostPackages: definition.HostPackages, Platform: definition.Platform, Kinds: c.kindNames, Plugins: plugins,
-		Api: c.options.Api, PublicPath: c.options.PublicPath, Mappings: c.mappings,
+		Api: c.options.Api, PublicPath: c.options.PublicPath, Mappings: c.mappings, HostExports: c.options.HostExports,
 	}
 	key := buildKey(plugin.Name, kind)
 	var seq uint64

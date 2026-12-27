@@ -16,6 +16,8 @@ package tools
 
 import (
 	"fmt"
+	"runtime"
+	"sync"
 
 	"github.com/Pi-in-Go/PiG/internal/nodefs"
 	"github.com/Pi-in-Go/PiG/internal/shellconfig"
@@ -67,3 +69,35 @@ func resolveShellConfig(settings SettingsView) (ShellConfig, error) {
 
 // defaultShellConfig is upstream getShellConfig's platform default.
 func defaultShellConfig() (ShellConfig, error) { return shellconfig.Default() }
+
+// CacheShellConfig wraps a shell lookup on Windows so it runs again only when the shell it found
+// is gone; elsewhere returns it unchanged. A failed lookup is not cached.
+//
+// upstream: utils/shell.ts cacheShellConfig
+func CacheShellConfig(resolve func() (ShellConfig, error)) func() (ShellConfig, error) {
+	return cacheShellConfigFor(runtime.GOOS, resolve, nodefs.Access)
+}
+
+func cacheShellConfigFor(goos string, resolve func() (ShellConfig, error), exists func(string) bool) func() (ShellConfig, error) {
+	if goos != "windows" {
+		return resolve
+	}
+	var (
+		mu        sync.Mutex
+		cached    ShellConfig
+		hasCached bool
+	)
+	return func() (ShellConfig, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !hasCached || !exists(cached.Path) {
+			resolved, err := resolve()
+			if err != nil {
+				return ShellConfig{}, err
+			}
+			cached = resolved
+			hasCached = true
+		}
+		return cached, nil
+	}
+}

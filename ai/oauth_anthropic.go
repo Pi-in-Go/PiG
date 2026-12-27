@@ -326,6 +326,7 @@ func (AnthropicOAuthProvider) LoginMethodPrompt() OAuthSelectPrompt {
 			{ID: AnthropicBrowserLoginMethod, Label: "Browser login (default)"},
 			{ID: AnthropicCopyCodeLoginMethod, Label: "Copy code login (headless)"},
 		},
+		Default: AnthropicBrowserLoginMethod,
 	}
 }
 

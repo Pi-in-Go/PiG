@@ -66,11 +66,9 @@ class App:
 
 
 APPS = (
-    App("apps/p2"),
-    App("apps/p2-mac"),
-    App("apps/p4", port_map="PORT_MAP_P4.md"),
-    App("apps/p4-mac"),
-    App("apps/p4-windows"),
+    App("apps/roam"),
+    App("apps/roam-mac"),
+    App("apps/roam-windows"),
 )
 APPS_RECORD = 'docs/parity/PORT_MAP.md "Package scope" and APPS in automation/ci/check-port-map-drift.py'
 

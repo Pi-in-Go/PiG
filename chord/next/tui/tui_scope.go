@@ -262,8 +262,25 @@ func WatchMember(s *TuiScope, member *host.ReferenceMember) func() (delta.JsonVa
 	})
 }
 
-// Registry is registry R's composed value, followed until Dispose; a reader, false until it is usable.
+// Registry is registry R's composed value, followed until Dispose; a reader, false until it is usable. A value usable
+// now (host.UsableRegistry) is read at once, so the first draw has it; otherwise it comes once usable (host.Registry).
 func Registry[C, V any](s *TuiScope, token registries.Registry[C, V]) func() (V, bool) {
+	if usable, ok := s.host.(interface {
+		UsableRegistry(r registries.Registry[any, any]) *registries.RegistryValueSource
+	}); ok {
+		if now := usable.UsableRegistry(registries.Registry[any, any](token)); now != nil {
+			typed := WatchNative(s, chord.NativeWatchable[any](now))
+			return func() (V, bool) {
+				current, ok := typed()
+				if !ok {
+					var zero V
+					return zero, false
+				}
+				v, ok := current.(V)
+				return v, ok
+			}
+		}
+	}
 	var mu sync.Mutex
 	read := func() (V, bool) { var zero V; return zero, false }
 	go func() {
@@ -398,18 +415,17 @@ func PageState[T any](s *TuiScope, key string, initial T) surfaces.PageState[T] 
 // BoundMessages is a plugin's messages in the host's language as it is at each call (the first catalog before the host
 // follows one).
 type BoundMessages struct {
-	messages *surfaces.Messages
-	language surfaces.PageState[*surfaces.Language]
+	translator *surfaces.Translator
 }
 
 // T renders the message key with its arguments in the host's language now.
 func (b *BoundMessages) T(key string, args ...any) (string, error) {
-	return b.messages.In(b.language.Read()).T(key, args...)
+	return b.translator.T(key, args...)
 }
 
 // Render renders a message as data in the host's language now.
 func (b *BoundMessages) Render(message surfaces.MessageData) string {
-	return b.messages.In(b.language.Read()).Render(message)
+	return b.translator.Render(message)
 }
 
 // Messages is messages in the host's language as it is at each call; a change of the locale or a translation calls
@@ -417,7 +433,7 @@ func (b *BoundMessages) Render(message surfaces.MessageData) string {
 func (s *TuiScope) Messages(messages *surfaces.Messages) *BoundMessages {
 	language := surfaces.HostLanguage(s.host)
 	s.release(language.Subscribe(func() { s.redraw() }))
-	return &BoundMessages{messages: messages, language: language}
+	return &BoundMessages{translator: messages.Reading(language.Read)}
 }
 
 // othersDelivering says a delivery runs on a goroutine other than id that Dispose on id must wait for: any, unless id is itself

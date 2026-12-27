@@ -590,7 +590,7 @@ func TestManualCompaction(t *testing.T) {
 		if !regexp.MustCompile(`^<conversation>\n\[User\]: u1 `).MatchString(prompt) || !strings.Contains(prompt, "[Assistant]: a2 ") || strings.Contains(prompt, "u3 ") || !strings.Contains(prompt, "## Goal") || !strings.HasSuffix(prompt, "\n\nAdditional focus: focus on files") {
 			t.Fatalf("prompt = %q", prompt)
 		}
-		if request.options.CacheRetention != ai.CacheRetentionNone || request.options.MaxTokens != 800 || request.options.Deferred != nil || request.options.SessionID != providerSessionId(t, chat.harness, chat.root.Id()) {
+		if request.options.CacheRetention != ai.CacheRetentionNone || request.options.MaxTokens != 0 || request.options.Deferred != nil || request.options.SessionID != providerSessionId(t, chat.harness, chat.root.Id()) {
 			t.Fatalf("options = %+v", request.options)
 		}
 
@@ -910,7 +910,7 @@ func TestManualCompactionConcurrency(t *testing.T) {
 		if compactions := chat.live(t).Compactions; len(compactions) != 1 {
 			t.Fatalf("compactions = %v", compactions)
 		}
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if outcome := chat.outcome(t, id); outcome.Status != durable.OutcomeAborted {
@@ -930,7 +930,7 @@ func TestManualCompactionConcurrency(t *testing.T) {
 		awaitGate(t, busy)
 		chat.faux.pushSummary(scriptSummary())
 		submission := chat.summarySubmission(t, chat.outcome(t, chat.compact(t, nil)))
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if record := must(submission.Status(testContext)); record.Status != durable.SubmissionQueued {
@@ -1172,8 +1172,8 @@ func TestCompactionOutcomes(t *testing.T) {
 		chat.faux.pushSummary(scriptSummary())
 		chat.outcome(t, chat.compact(t, nil))
 		request := chat.faux.summaryRequestsCopy()[0]
-		// 0.8 * 2000 = 1600, above the model's 900.
-		if request.options.MaxTokens != 900 || len(request.messages) != 2 {
+		// No maxTokens cap: the provider sizes output from the model's limit and request context (#13546).
+		if request.options.MaxTokens != 0 || len(request.messages) != 2 {
 			t.Fatalf("maxTokens = %d, messages = %d", request.options.MaxTokens, len(request.messages))
 		}
 		for _, message := range request.messages {
@@ -1264,7 +1264,7 @@ func TestBackgroundThresholdCompaction(t *testing.T) {
 		if err := chat.root.WaitForIdle(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if status := must(chat.harness.GetTask(testContext, task.Id)).State.Status; status != durable.TaskRunning {
@@ -1344,7 +1344,7 @@ func TestBackgroundThresholdCompaction(t *testing.T) {
 			task := chat.compactionTasks(t)[0]
 			if stop == "task" {
 				must(chat.harness.AbortTask(testContext, task.Id))
-			} else if err := chat.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
+			} else if _, err := chat.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
 				t.Fatal(err)
 			}
 			if outcome := chat.outcome(t, task.Id); outcome.Status != durable.OutcomeAborted || chat.live(t).Compactions != nil {
@@ -1508,7 +1508,7 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 		input := submitInput(t, chat.root, sized("u4", 200))
 		awaitGate(t, reached)
 		child := chat.compactionTasks(t)[0]
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(input.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -2098,7 +2098,7 @@ func TestCompactionLiveStatus(t *testing.T) {
 			ids = append(ids, status.TaskId)
 		}
 		expectEqualJSON(t, ids, jsonText(t, []durable.TaskId{a, b}))
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if chat.live(t).Compactions != nil {
@@ -2894,7 +2894,7 @@ func TestBlockingAndManualCompaction(t *testing.T) {
 			blocking = append(blocking, status.Blocking)
 		}
 		expectEqualJSON(t, blocking, `[true,false]`)
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(run.input.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -2917,7 +2917,7 @@ func TestBlockingAndManualCompaction(t *testing.T) {
 		busy := submitInput(t, chat.root, "busy")
 		awaitGate(t, reached)
 		submission := chat.queuedSummary(t)
-		if err := chat.root.Abort(testContext, nil); err != nil {
+		if _, err := chat.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectSettled(t, must(busy.Wait(testContext)), durable.SubmissionUnanswered, "aborted")
@@ -3190,9 +3190,9 @@ func TestPerModelCompactionOverrides(t *testing.T) {
 		if outcome := chat.outcome(t, chat.compact(t, nil)); outcome.Status != durable.OutcomeCompleted {
 			t.Fatalf("outcome %s", jsonText(t, outcome))
 		}
-		// 0.8 * 500 from the override, below the model's 900.
-		if got := chat.faux.summaryRequestsCopy()[0].options.MaxTokens; got != 400 {
-			t.Fatalf("summary maxTokens %d, want 400", got)
+		// No maxTokens cap (#13546): provider sizes output from model limit and request context.
+		if got := chat.faux.summaryRequestsCopy()[0].options.MaxTokens; got != 0 {
+			t.Fatalf("summary maxTokens %d, want 0", got)
 		}
 		var texts []string
 		for _, message := range must(chat.root.Context(testContext, nil)).Messages[1:] {
@@ -3237,8 +3237,9 @@ func TestPerConversationCompactionSettings(t *testing.T) {
 			if outcome := chat.outcome(t, chat.compact(t, nil)); outcome.Status != durable.OutcomeCompleted {
 				t.Fatalf("outcome %s", jsonText(t, outcome))
 			}
-			if got := chat.faux.summaryRequestsCopy()[0].options.MaxTokens; got != c.maxTokens {
-				t.Fatalf("summary maxTokens %d, want %d", got, c.maxTokens)
+			// No maxTokens cap (#13546).
+			if got := chat.faux.summaryRequestsCopy()[0].options.MaxTokens; got != 0 {
+				t.Fatalf("summary maxTokens %d, want 0", got)
 			}
 			chat.close(t)
 		}

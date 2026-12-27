@@ -114,6 +114,56 @@ func serving(t *testing.T, workers map[string]string, who func(data.Principal) t
 	return server{host: h, telemetry: memory, batches: batches}
 }
 
+func TestPageTelemetryStampsUpdatedPrincipal(t *testing.T) {
+	t.Parallel()
+	address := serverKind.Address(nil)
+	memory := telemetry.NewInMemoryTelemetryContext()
+	batches := &collector{}
+	h, err := host.CreateHost(host.HostOptions{
+		Address:      &address,
+		Principal:    principalOf("server"),
+		PrincipalKey: data.NewPrincipalKeyFunction(func(p data.Principal) string { k, _ := p.Value("kind").(string); return k }),
+		Telemetry:    memory,
+		OnError:      func(host.HostError) {},
+	})
+	must(t, err)
+	t.Cleanup(func() { _ = h.Close(background) })
+	facet := telemetryingest.IngestFacet(telemetryingest.IngestOptions{
+		Target: batches,
+		Admit:  func(data.Principal) bool { return true },
+		WorkerHost: func(data.Principal) (string, bool) {
+			return "", false
+		},
+		PrincipalAttributes: func(who data.Principal) telemetry.SpanAttributes {
+			name, _ := who.Value("name").(string)
+			return telemetry.SpanAttributes{telemetry.Attr("user.name", name)}
+		},
+	})
+	_, err = h.Load([]host.HostFacet{{Name: "chord.telemetry", Facet: facet}}, background)
+	must(t, err)
+	s := server{host: h, telemetry: memory, batches: batches}
+	client, _ := clientOf(t, s, principalOf("owner", "name", "Ann"), host.HostOptions{})
+	page, err := client.Get(background, telemetryingest.PageTelemetry, delta.NewJsonObject(0), host.GetOptions{})
+	must(t, err)
+	t.Cleanup(page.Release)
+	_, err = page.Call("ingest", delta.JsonObjectOf("spans", []any{spanRow(client.Incarnation(), 1, nil)}), background)
+	must(t, err)
+	must(t, h.UpdatePrincipal(func(who data.Principal) data.Principal {
+		return principalOf("owner", "name", "Lee")
+	}, background))
+	_, err = page.Call("ingest", delta.JsonObjectOf("spans", []any{spanRow(client.Incarnation(), 2, nil)}), background)
+	must(t, err)
+	got := batches.taken()
+	if len(got) != 2 {
+		t.Fatalf("batches = %d, want 2", len(got))
+	}
+	v1, _ := got[0].Spans[0].Attributes.Get("user.name")
+	v2, _ := got[1].Spans[0].Attributes.Get("user.name")
+	if v1 != "Ann" || v2 != "Lee" {
+		t.Fatalf("user.name = [%v, %v], want [Ann, Lee]", v1, v2)
+	}
+}
+
 func principalJSON(principal data.Principal) string {
 	encoded, _ := principal.MarshalJSON()
 	return string(encoded)

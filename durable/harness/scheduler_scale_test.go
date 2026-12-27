@@ -126,7 +126,7 @@ func TestSchedulerScaling(t *testing.T) {
 		fixtures.open("b", "completed")
 		fixtures.open("a", "completed")
 		ownExpectOutcome(t, opened.harness, tree.a, durable.OutcomeCompleted)
-		if err := opened.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
+		if _, err := opened.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range []durable.TaskId{tree.c, tree.d} {

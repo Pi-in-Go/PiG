@@ -153,12 +153,18 @@ func NewPluginError(required []host.PluginFailure, failed []host.PluginFailure, 
 func (e *PluginError) Error() string {
 	named := make([]string, 0, len(e.Required)+len(e.Problems))
 	for _, failure := range e.Required {
-		named = append(named, `"`+failure.Plugin+`": `+failure.Error.Error())
+		named = append(named, `"`+failure.Plugin+`": `+data.ThrownMessage(failure.Error))
 	}
 	for _, problem := range e.Problems {
 		named = append(named, problem.Path+": "+problem.Error)
 	}
 	return "required plugin failed at load: " + strings.Join(named, "; ")
+}
+
+// BuildFailure is the error a load reports for a facet whose build failed: the plugin, its facet, then each of the
+// build's errors.
+func BuildFailure(built model.BuiltFacet) error {
+	return fmt.Errorf("plugin %q: its %s facet failed to build:\n%s", built.Plugin, built.Facet, strings.Join(built.Errors, "\n"))
 }
 
 // pig divergence (D607): Pi's runtime is handed a Host and evaluates in its own process; this one starts the Node subprocess that does.

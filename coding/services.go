@@ -382,6 +382,9 @@ type ModelRuntime struct {
 	availability        modelAvailability
 	virtuals            virtualModelStore
 	prepare             func(context.Context, *ai.Model, ai.StreamOptions) (*ai.Model, ai.Provider, ai.StreamOptions, error)
+	// lifetimeCtx is canceled by Dispose(), so a replaced runtime starts no new OAuth refresh.
+	lifetimeCtx    context.Context
+	lifetimeCancel context.CancelFunc
 }
 
 // NewModelRuntime constructs a runtime backed by services model configuration
@@ -390,7 +393,13 @@ func NewModelRuntime(services *AgentSessionServices) (*ModelRuntime, error) {
 	if services == nil {
 		return nil, ErrNoServices
 	}
-	runtime := &ModelRuntime{services: services, modelNetworkEnabled: icodingagent.ModelNetworkEnabled()}
+	lifetimeCtx, lifetimeCancel := context.WithCancel(context.Background())
+	runtime := &ModelRuntime{
+		services:            services,
+		modelNetworkEnabled: icodingagent.ModelNetworkEnabled(),
+		lifetimeCtx:         lifetimeCtx,
+		lifetimeCancel:      lifetimeCancel,
+	}
 	runtime.prepare = runtime.prepareRequest
 	services.Registry().SetAPIStream(runtime.builtinStream)
 	services.Registry().SetAPISimpleStream(runtime.builtinStreamSimple)
@@ -417,6 +426,43 @@ func (runtime *ModelRuntime) SettleCredentialWrites(ctx context.Context) error {
 		return nil
 	}
 	return runtime.services.Registry().SettleCredentialWrites(ctx)
+}
+
+// Dispose retires this runtime when a session replaces it: its catalog refreshes and auth
+// resolution stop, so it starts no new OAuth refresh. The returned channel closes once
+// credential writes in progress have finished.
+//
+// upstream: model-runtime.ts dispose()
+func (runtime *ModelRuntime) Dispose() <-chan struct{} {
+	done := make(chan struct{})
+	if runtime == nil {
+		close(done)
+		return done
+	}
+	if runtime.lifetimeCancel != nil {
+		runtime.lifetimeCancel()
+	}
+	go func() {
+		defer close(done)
+		//portlint:allow ctxbackground Pi's dispose() awaits credentials.settled() with no signal so a started OAuth refresh can finish saving (#11692)
+		_ = runtime.SettleCredentialWrites(context.Background())
+	}()
+	return done
+}
+
+func (runtime *ModelRuntime) withLifetime(ctx context.Context) (context.Context, context.CancelFunc) {
+	if runtime == nil || runtime.lifetimeCtx == nil {
+		return ctx, func() {}
+	}
+	if ctx == nil {
+		return runtime.lifetimeCtx, func() {}
+	}
+	merged, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(runtime.lifetimeCtx, cancel)
+	return merged, func() {
+		stop()
+		cancel()
+	}
 }
 
 // startBackground schedules maintenance under the same owner used by availability siblings.

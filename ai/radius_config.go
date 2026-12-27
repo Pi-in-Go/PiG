@@ -71,10 +71,11 @@ type RadiusGatewayImageModel struct {
 
 // RadiusGatewayConfig is the sanitized /v1/config document of a gateway.
 type RadiusGatewayConfig struct {
-	BaseURL  string                         `json:"baseUrl"`
-	Models   []RadiusGatewayModel           `json:"models"`
-	Decision []RadiusGatewayClassifierModel `json:"decision,omitempty"` //portlint:allow emptydrop decoded from Radius /v1/config; omitted when gateway advertises no decision models
-	Images   []RadiusGatewayImageModel      `json:"images,omitempty"`   //portlint:allow emptydrop decoded from Radius /v1/config; omitted when gateway advertises no image models
+	BaseURL      string                         `json:"baseUrl"`
+	Models       []RadiusGatewayModel           `json:"models"`
+	DefaultModel string                         `json:"defaultModel,omitempty"`
+	Decision     []RadiusGatewayClassifierModel `json:"decision,omitempty"` //portlint:allow emptydrop decoded from Radius /v1/config; omitted when gateway advertises no decision models
+	Images       []RadiusGatewayImageModel      `json:"images,omitempty"`   //portlint:allow emptydrop decoded from Radius /v1/config; omitted when gateway advertises no image models
 }
 
 var radiusClassifierModelFields = []struct {
@@ -303,6 +304,9 @@ func sanitizeRadiusGatewayConfig(raw json.RawMessage) (RadiusGatewayConfig, bool
 	if json.Unmarshal(fields["baseUrl"], &config.BaseURL) != nil {
 		return RadiusGatewayConfig{}, false
 	}
+	if jsonKind(fields["defaultModel"]) == '"' {
+		_ = json.Unmarshal(fields["defaultModel"], &config.DefaultModel)
+	}
 	for _, candidate := range candidates {
 		if model, ok := decodeRadiusGatewayModel(candidate); ok {
 			config.Models = append(config.Models, model)
@@ -340,6 +344,41 @@ func NormalizeRadiusGatewayURL(value string) string {
 		value = "https://" + value
 	}
 	return strings.TrimRight(value, "/")
+}
+
+// radiusGatewayOrigin returns `new URL(gateway).origin`.
+func radiusGatewayOrigin(gateway string) string {
+	parsed, err := nodeurl.ParseURL(gateway)
+	if err != nil {
+		return ""
+	}
+	return parsed.Origin()
+}
+
+// AssertRadiusCredentialGateway returns an error when another gateway than gateway issued credential,
+// so its tokens are never sent to this one. A credential without a recorded gateway passes: it predates the record.
+// Ports packages/ai/src/providers/radius-config.ts:assertRadiusCredentialGateway.
+func AssertRadiusCredentialGateway(credential Credential, gateway string) error {
+	return assertRadiusExtraGateway(credential.Extra, gateway)
+}
+
+func assertRadiusExtraGateway(extra map[string]json.RawMessage, gateway string) error {
+	if len(extra) == 0 {
+		return nil
+	}
+	raw, ok := extra["gateway"]
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	var issuer string
+	if json.Unmarshal(raw, &issuer) != nil {
+		return nil
+	}
+	origin := radiusGatewayOrigin(gateway)
+	if issuer != origin {
+		return fmt.Errorf("This Radius sign-in is from %s, not %s. Sign in to Radius again.", issuer, origin)
+	}
+	return nil
 }
 
 // hasRadiusScheme is radius-config.ts's /^https?:\/\//iu.test(value): each pattern character matches the characters in its simple case-folding orbit, so ſ matches s. It is not a regular expression because the OAuth registry normalizes the default gateway while the package initializes.

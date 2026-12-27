@@ -19,6 +19,8 @@ type HookApi interface {
 	ConversationId() durable.ConversationId
 	// Models is HarnessOptions.models.
 	Models() durable.Models
+	// Agent is the conversation's agent as the asking task's phase resolved it, as TaskRuntime.Agent().
+	Agent(ctx context.Context) (durable.Agent, error)
 	// Memo reads a memo; ok is false when absent.
 	Memo(ctx context.Context, name string) (value durable.JsonValue, ok bool, err error)
 	// MemoCandidate stores candidate unless a memo already exists and returns the durable winner.
@@ -119,6 +121,9 @@ type GenerationHooks struct {
 	// busy, until they are terminal; then queued items are placed and the run ends (spec §8.3). A crash before they are
 	// created asks again; once created, never again for this run.
 	AfterRun func(ctx context.Context, run RunSummary, api HookApi) (*HookTasks, error)
+	// OnRunEnd is observe-only: every run's end, however it ended, once, after the commit that ended it (spec §8.8).
+	// Called by no task, after that commit's publication; never awaited, its error reported.
+	OnRunEnd func(ctx context.Context, end RunEnd, api RunEndApi) error
 }
 
 // RunEndReason is how a run ended, for afterRun hooks.
@@ -154,6 +159,68 @@ func (run RunSummary) MarshalJSON() ([]byte, error) {
 		Last   durable.EntryId `json:"last"`
 		First  durable.EntryId `json:"first"`
 	}{run.Reason, run.Answer, run.Last, run.First})
+}
+
+// RunEndKind distinguishes an answered run end from an unanswered one.
+type RunEndKind string
+
+const (
+	RunEndKindAnswered   RunEndKind = "answered"
+	RunEndKindUnanswered RunEndKind = "unanswered"
+)
+
+// RunCut is how the after-answer tasks of a run that answered were cut short (RunEnd.Cut).
+type RunCut string
+
+const (
+	RunCutAborted      RunCut = "aborted"
+	RunCutFaulted      RunCut = "faulted"
+	RunCutOrphaned     RunCut = "orphaned"
+	RunCutRestartLimit RunCut = "restart_limit"
+)
+
+// RunEnd is how a run ended, for onRunEnd hooks: with an answer (Kind == RunEndKindAnswered) or without one
+// (Kind == RunEndKindUnanswered).
+type RunEnd struct {
+	Kind   RunEndKind     `json:"kind"`
+	TaskId durable.TaskId `json:"taskId"`
+	// Answered fields (when Kind == RunEndKindAnswered):
+	Reason RunEndReason     `json:"reason,omitempty"`
+	Answer *durable.EntryId `json:"answer,omitempty"`
+	Cut    RunCut           `json:"cut,omitempty"`
+	// Unanswered fields (when Kind == RunEndKindUnanswered):
+	FailureReason RunFailureReason `json:"-"`
+	Detail        string           `json:"detail,omitempty"`
+	// Shared bounds:
+	// First is the run's first entry; always set for answered runs, optional for unanswered runs.
+	First *durable.EntryId `json:"first,omitempty"`
+	// Last is the run's last entry; always set for answered runs, optional for unanswered runs.
+	Last *durable.EntryId `json:"last,omitempty"`
+}
+
+// RunEndApi is what an onRunEnd hook may use: committed reads of the run's conversation. No task runs the hook, so it
+// has no task ID, memos, or signals.
+type RunEndApi interface {
+	durable.DocumentReader
+	ConversationId() durable.ConversationId
+	// Models is the current HarnessOptions.Models, read at each access.
+	Models() durable.Models
+	// Now is the Harness clock.
+	Now() float64
+	// Entry is a committed entry visible from the conversation, as HookApi.Entry.
+	Entry(ctx context.Context, id durable.EntryId) (*durable.EntryRecord, error)
+	// Entries is committed raw history of the conversation, as HookApi.Entries.
+	Entries(ctx context.Context, query durable.EntryQuery, limit int, cursor durable.Cursor) (durable.Page[durable.EntryRecord, durable.Cursor], error)
+}
+
+// RunEndEntry is the typed overload of RunEndApi.Entry: the committed entry visible from the conversation when it is
+// present and has the token's kind, nil otherwise.
+func RunEndEntry[D any](ctx context.Context, api RunEndApi, token durable.Entry[D], id durable.EntryId) (*durable.TypedEntry[D], error) {
+	entry, err := api.Entry(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return token.As(entry)
 }
 
 // HookTask is a task a hook (afterTools, onYield, afterRun) asks for, built by HookTaskOf. Input is JSON.
@@ -412,8 +479,8 @@ type Conversation interface {
 	// query.ConversationId is ignored.
 	Entries(ctx context.Context, query durable.EntryQuery, limit int, cursor durable.Cursor) (durable.Page[durable.EntryRecord, durable.Cursor], error)
 	Fork(ctx context.Context, at durable.EntryId, options ConversationCreateOptions) (Conversation, error)
-	// Abort withdraws queued inputs (queued writes stay), marks every live non-background task of the ordinary ownership scope, signals them, and returns once the scope is idle. Background subtrees survive unless options.Background is set.
-	Abort(ctx context.Context, options *durable.ConversationAbortOptions) error
+	// Abort withdraws queued inputs (queued writes stay), marks every live non-background task of the ordinary ownership scope, signals them, and returns once the scope is idle, with the inputs it withdrew. Background subtrees survive unless options.Background is set.
+	Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error)
 	// WaitForIdle returns when the ordinary ownership scope has no live non-background task.
 	WaitForIdle(ctx context.Context) error
 	// Watch returns the structural view (spec §9.3) as a serialized watch; commits made while its listener runs arrive folded.
@@ -473,7 +540,7 @@ type Harness interface {
 }
 
 // DefaultHarnessIdentity is the request identity of a Harness's model requests: the ai package's defaults with provider attribution to PiG.
-var DefaultHarnessIdentity = ai.ClientIdentity{Attribution: new(ai.PiAttribution)}
+var DefaultHarnessIdentity = ai.ClientIdentity{Attribution: new(ai.PiAttribution), Client: new("pi-durable")}
 
 // WithModelsView returns the options with a plain Models wrapped once with Identity applied over DefaultHarnessIdentity, so every CurrentModels returns the same view (harness.ts currentModels: "A plain Models is wrapped once; a function's result is wrapped at each call").
 func (options HarnessOptions) WithModelsView() HarnessOptions {

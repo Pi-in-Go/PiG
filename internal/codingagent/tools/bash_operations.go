@@ -66,6 +66,8 @@ type LocalShellOperations struct {
 	// WrapCommand, when set, rewrites the command for the shell ResolveShell returned. The shell is resolved before the timeout and the abort are
 	// checked (createLocalPowerShellOperations calls getPowerShellConfig first), so a missing shell is the error.
 	WrapCommand func(command string, shell ShellConfig) string
+	// WrapEnv, when set, adjusts the resolved process environment before spawning (e.g. PowerShell telemetry opt-out).
+	WrapEnv func(env []string) []string
 	// BinDir is prepended to PATH when the caller passes no environment
 	// (upstream getShellEnv's getBinDir).
 	BinDir string
@@ -89,7 +91,7 @@ func CreateLocalBashOperations(options *LocalBashOptions) *LocalShellOperations 
 	return &LocalShellOperations{
 		ShellName:    "bash",
 		BinDir:       resolved.BinDir,
-		ResolveShell: func() (ShellConfig, error) { return GetShellConfig(resolved.ShellPath) },
+		ResolveShell: CacheShellConfig(func() (ShellConfig, error) { return GetShellConfig(resolved.ShellPath) }),
 	}
 }
 
@@ -127,6 +129,9 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 	env := opts.Env
 	if env == nil {
 		env = GetShellEnv(o.BinDir)
+	}
+	if o.WrapEnv != nil {
+		env = o.WrapEnv(env)
 	}
 
 	transport := shell.CommandTransport
@@ -198,6 +203,10 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 		}
 		return BashOperationsResult{}, &shellSpawnError{path: shell.Path, cause: err}
 	}
+	// The shell runs once spawn() returns: its run time and the deadline count from here, not from after the
+	// setup below, and not the work of spawn() itself.
+	//portlint:allow clock the shell's run time is wall time, not the update scheduler's throttle; shellUpdateTime is that scheduler's clock, which tests freeze and count to prove no scheduler ran
+	startedAt := time.Now()
 	defer releaseProcessGroup(cmd.Process)
 	defer UntrackDetachedChild(cmd.Process)
 	// os/exec copies a reader to the child's stdin the same way, and Wait
@@ -211,8 +220,6 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 		})
 	}
 
-	//portlint:allow clock the shell's run time is wall time, not the update scheduler's throttle; shellUpdateTime is that scheduler's clock, which tests freeze and count to prove no scheduler ran
-	startedAt := time.Now()
 	var (
 		killOnce sync.Once
 		timedOut bool
@@ -226,7 +233,11 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 	var timer <-chan time.Time
 	if hasTimeout {
 		var stopTimer func()
-		timer, stopTimer = newTimeoutTimer(timeout)
+		remaining := timeout - time.Since(startedAt)
+		if remaining < 0 {
+			remaining = 0
+		}
+		timer, stopTimer = newTimeoutTimer(remaining)
 		defer stopTimer()
 	}
 	stopWatch := make(chan struct{})

@@ -9,12 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
-	"time"
 
 	durableenv "github.com/Pi-in-Go/PiG/durable/env"
 
@@ -450,14 +447,11 @@ type RemoteExecutionEnv struct {
 	Connection *Connection
 
 	id           string
-	shellPath    string
-	shellEnv     map[string]string
 	watchOptions RemoteWatchOptions
+	commands     *DaemonCommands
 
 	mu  sync.Mutex
 	cwd string
-	// running maps the commands this environment started to their sessions, for Cleanup.
-	running map[uint32]int
 }
 
 var _ durableenv.ExecutionEnv = (*RemoteExecutionEnv)(nil)
@@ -465,8 +459,14 @@ var _ durableenv.ExecutionEnv = (*RemoteExecutionEnv)(nil)
 // NewRemoteExecutionEnv returns an environment that works on the machine options.Connection reaches.
 func NewRemoteExecutionEnv(options RemoteExecutionEnvOptions) *RemoteExecutionEnv {
 	return &RemoteExecutionEnv{
-		Connection: options.Connection, id: options.ID, cwd: options.Cwd, shellPath: options.ShellPath,
-		shellEnv: options.ShellEnv, watchOptions: options.Watch, running: map[uint32]int{},
+		Connection:   options.Connection,
+		id:           options.ID,
+		cwd:          options.Cwd,
+		watchOptions: options.Watch,
+		commands: NewDaemonCommands(options.Connection, DaemonCommandsOptions{
+			ShellPath: options.ShellPath,
+			ShellEnv:  options.ShellEnv,
+		}),
 	}
 }
 
@@ -732,8 +732,11 @@ func (e *RemoteExecutionEnv) ReadTextLines(ctx context.Context, path string, opt
 	return lines, nil
 }
 
-// write is Node's writeFile (abort checked before each 512 KiB write) or appendFile (no checks, one after): the first
-// request creates parents, opens, and writes the first chunk; later chunks go to the same open file.
+// write is Node's writeFile (abort checked before each 512 KiB write) or appendFile (no checks, one after). Content of
+// one chunk goes in one request, which the daemon writes only once it has all of it. Larger content of writeFile is
+// staged (feature `stagedWrite`): the daemon keeps the chunks and writes the file at `commit`, so a connection lost or
+// a write aborted midway leaves the file as it was. Otherwise, and for appendFile, the first request creates parents,
+// opens, and writes the first chunk; later chunks go to the same open file.
 func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any, appendMode bool) error {
 	var bytes []byte
 	switch typed := content.(type) {
@@ -751,14 +754,32 @@ func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any
 	}
 	_, err := fileOp(ctx, e, path, appendMode, func(resolved string) (struct{}, error) {
 		first := bytes[:min(len(bytes), writeChunk)]
-		keep := len(bytes) > writeChunk
-		reply, err := e.Connection.Request(ctx, "write", Json{"path": resolved, "append": appendMode, "keep": keep}, RequestOptions{Payload: first})
-		if err != nil || !keep {
+		if len(bytes) <= writeChunk {
+			_, err := e.Connection.Request(ctx, "write", Json{"path": resolved, "append": appendMode}, RequestOptions{Payload: first})
+			return struct{}{}, err
+		}
+		stage := false
+		if !appendMode {
+			info, err := e.Connection.Info(signal)
+			if err != nil {
+				return struct{}{}, err
+			}
+			stage = slices.Contains(info.Features, "stagedWrite")
+		}
+		var openBody Json
+		if stage {
+			openBody = Json{"path": resolved, "stage": true, "size": len(bytes)}
+		} else {
+			openBody = Json{"path": resolved, "append": appendMode, "keep": true}
+		}
+		reply, err := e.Connection.Request(ctx, "write", openBody, RequestOptions{Payload: first})
+		if err != nil {
 			return struct{}{}, err
 		}
 		id, _ := reply.JSON["handle"].(float64)
 		file := &handle{env: e, id: id, session: reply.Session, path: resolved}
 		var inFlight []*Call
+		committed := false
 		settleAll := func() error {
 			var first error
 			for _, call := range inFlight {
@@ -771,7 +792,9 @@ func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any
 		}
 		defer func() {
 			_ = settleAll()
-			file.close()
+			if !committed {
+				file.close()
+			}
 		}()
 		for offset := writeChunk; offset < len(bytes); offset += writeChunk {
 			if signal.Err() != nil {
@@ -781,7 +804,15 @@ func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any
 				}
 				return struct{}{}, durableenv.NewFileError(durableenv.FileErrorAborted, "The operation was aborted", resolved, nil)
 			}
-			inFlight = append(inFlight, file.start(context.Background(), "writeChunk", nil, bytes[offset:min(len(bytes), offset+writeChunk)]))
+			payload := bytes[offset:min(len(bytes), offset+writeChunk)]
+			// Staged chunks carry their offset, so the daemon may place them in any order.
+			var written *Call
+			if stage {
+				written = file.start(context.Background(), "stageChunk", Json{"offset": offset}, payload)
+			} else {
+				written = file.start(context.Background(), "writeChunk", nil, payload)
+			}
+			inFlight = append(inFlight, written)
 			if len(inFlight) >= writeDepth {
 				head := inFlight[0]
 				inFlight = inFlight[1:]
@@ -790,11 +821,19 @@ func (e *RemoteExecutionEnv) write(ctx context.Context, path string, content any
 				}
 			}
 		}
-		// The first failure; later chunks are refused by the daemon, so the file has no gaps.
+		// The first failure. Unstaged, the daemon refuses later chunks, so the file has no gaps; staged, the write ends
+		// before `commit` and the file stays as it was.
 		for len(inFlight) > 0 {
 			head := inFlight[0]
 			inFlight = inFlight[1:]
 			if _, err := head.Wait(); err != nil {
+				return struct{}{}, err
+			}
+		}
+		if stage {
+			// The daemon drops the handle at `commit`, also when the write fails.
+			committed = true
+			if _, err := file.request(context.Background(), "commit", nil, nil); err != nil {
 				return struct{}{}, err
 			}
 		}
@@ -1118,222 +1157,22 @@ func (e *RemoteExecutionEnv) Watch(ctx context.Context, targets []durableenv.Wat
 // Exec runs a command on the remote machine. A string runs through its shell; a []string runs its first element
 // directly with the rest as its arguments.
 func (e *RemoteExecutionEnv) Exec(ctx context.Context, command any, options *durableenv.ShellExecOptions) (durableenv.ShellExecResult, error) {
-	if ctx.Err() != nil {
-		return durableenv.ShellExecResult{}, durableenv.NewExecutionError(durableenv.ExecutionErrorAborted, "aborted", nil)
+	var cwdOpt string
+	if options != nil {
+		cwdOpt = options.Cwd
 	}
-	if options == nil {
-		options = &durableenv.ShellExecOptions{}
-	}
-	if timeout := options.Timeout; timeout != nil {
-		if math.IsNaN(*timeout) || math.IsInf(*timeout, 0) || *timeout <= 0 {
-			return durableenv.ShellExecResult{}, durableenv.NewExecutionError(durableenv.ExecutionErrorTimeout, "Invalid timeout: must be a finite number of seconds", nil)
+	return e.commands.Exec(ctx, command, options, func(resolveCtx context.Context) (string, error) {
+		if cwdOpt != "" {
+			return e.resolvePath(resolveCtx, cwdOpt)
 		}
-		if *timeout*1000 > maxTimeoutMs {
-			return durableenv.ShellExecResult{}, durableenv.NewExecutionError(durableenv.ExecutionErrorTimeout, "Invalid timeout: maximum is "+jsnumber.String(maxTimeoutSeconds)+" seconds", nil)
-		}
-	}
-	inheritEnv := options.InheritEnv == nil || *options.InheritEnv
-	environment := Json{}
-	if inheritEnv {
-		for key, value := range e.shellEnv {
-			environment[key] = value
-		}
-	}
-	for key, value := range options.Env {
-		environment[key] = value
-	}
-	request := Json{"env": environment, "inheritEnv": inheritEnv}
-	switch typed := command.(type) {
-	case string:
-		request["command"] = typed
-	case []string:
-		request["argv"] = slices.Clone(typed)
-	default:
-		return durableenv.ShellExecResult{}, durableenv.NewExecutionError(durableenv.ExecutionErrorSpawnError, fmt.Sprintf("command must be a string or []string, not %T", command), nil)
-	}
-	if e.shellPath != "" {
-		request["shellPath"] = e.shellPath
-	}
-	if options.Timeout != nil {
-		request["timeoutMs"] = *options.Timeout * 1000
-	}
-	if options.Spill != nil {
-		request["spill"] = Json{"afterBytes": options.Spill.AfterBytes, "afterLines": options.Spill.AfterLines}
-	}
-	if window := options.Window; window != nil {
-		request["window"] = Json{"maxBytes": window.MaxBytes, "maxLines": window.MaxLines, "minIntervalMs": window.MinIntervalMs, "bytesPerSecond": window.BytesPerSecond}
-	}
-
-	var (
-		stateMu       sync.Mutex
-		callbackError *durableenv.ExecutionError
-		settled       bool
-		running       uint32
-		hasRunning    bool
-	)
-	// The request's own context: cancelled by the caller's, or by a failing callback.
-	//portlint:allow ctxmapping the request's own controller, aborted by the caller's signal or a failing callback (remote-env.ts:867-869)
-	requestContext, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	stopForwarding := context.AfterFunc(ctx, cancel)
-	defer stopForwarding()
-	// the daemon enforces the timeout once it runs the command. This timer also covers starting the connection and a daemon that
-	// stopped answering (a rebooting host), so the call ends on time whatever the remote host does (Pi main c96e368e2).
-	var timedOut atomic.Bool
-	if options.Timeout != nil {
-		//portlint:allow numbers the timeout was validated above as a finite, positive number of seconds within maxTimeoutMs, so the Duration conversion cannot overflow (remote-env.ts exec: timeout * 1000)
-		timer := time.AfterFunc(time.Duration(*options.Timeout*float64(time.Second)), func() {
-			if requestContext.Err() != nil {
-				return
-			}
-			timedOut.Store(true)
-			cancel()
-		})
-		defer timer.Stop()
-	}
-	stopped := func() *durableenv.ExecutionError {
-		if timedOut.Load() {
-			return execTimeout(options.Timeout)
-		}
-		return durableenv.NewExecutionError(durableenv.ExecutionErrorAborted, "aborted", nil)
-	}
-	cwd := e.Cwd()
-	if options.Cwd != "" {
-		resolved, err := e.resolvePath(requestContext, options.Cwd)
-		if err != nil {
-			if requestContext.Err() != nil {
-				return durableenv.ShellExecResult{}, stopped()
-			}
-			return durableenv.ShellExecResult{}, durableenv.NewExecutionError(durableenv.ExecutionErrorUnknown, err.Error(), nil)
-		}
-		cwd = resolved
-	}
-	// Pi reads controller.signal.aborted here; a caller's context that ended is forwarded to requestContext by its AfterFunc, which may not have run yet.
-	if requestContext.Err() != nil || ctx.Err() != nil {
-		return durableenv.ShellExecResult{}, stopped()
-	}
-	request["cwd"] = cwd
-	onEvent := func(event Json, payload []byte) {
-		stateMu.Lock()
-		skip := settled || callbackError != nil
-		stateMu.Unlock()
-		if skip || event["kind"] != "output" {
-			return
-		}
-		text := jsstring.FromUTF8(payload)
-		if text == "" || options.OnOutput == nil {
-			return
-		}
-		info := durableenv.ShellOutputInfo{Stream: durableenv.ShellStdout}
-		if event["stream"] == "stderr" {
-			info.Stream = durableenv.ShellStderr
-		}
-		if skipped, ok := event["skipped"].(Json); ok {
-			bytes, _ := skipped["bytes"].(float64)
-			newlines, _ := skipped["newlines"].(float64)
-			//portlint:allow numbers skipped counts are the daemon's u64 integers (daemon/src/window.rs:188-189); remote-env.ts:894 passes them through
-			info.Skipped = &durableenv.ShellOutputSkip{Bytes: int(bytes), Newlines: int(newlines), EndsWithNewline: skipped["endsWithNewline"] == true}
-		}
-		if err := callOnOutput(options.OnOutput, ctx, text, info); err != nil {
-			stateMu.Lock()
-			callbackError = durableenv.NewExecutionError(durableenv.ExecutionErrorCallbackError, err.Error(), err)
-			stateMu.Unlock()
-			cancel()
-		}
-	}
-	defer func() {
-		stateMu.Lock()
-		settled = true
-		current, started := running, hasRunning
-		stateMu.Unlock()
-		if started {
-			e.mu.Lock()
-			delete(e.running, current)
-			e.mu.Unlock()
-		}
-	}()
-	reply, err := e.Connection.Request(requestContext, "exec", request, RequestOptions{
-		OnEvent: onEvent,
-		OnStart: func(id uint32, session int) {
-			stateMu.Lock()
-			running, hasRunning = id, true
-			stateMu.Unlock()
-			e.mu.Lock()
-			e.running[id] = session
-			e.mu.Unlock()
-		},
+		return e.Cwd(), nil
 	})
-	stateMu.Lock()
-	failedCallback := callbackError
-	stateMu.Unlock()
-	if failedCallback != nil {
-		return durableenv.ShellExecResult{}, failedCallback
-	}
-	if err != nil {
-		return durableenv.ShellExecResult{}, execFailure(err, options.Timeout, stopped)
-	}
-	exitCode, _ := reply.JSON["exitCode"].(float64)
-	//portlint:allow numbers exitCode is the daemon's i64 exit_code (daemon/src/sys/unix.rs:298-304); remote-env.ts:907 passes it through
-	result := durableenv.ShellExecResult{ExitCode: int(exitCode)}
-	if spill, ok := reply.JSON["spillPath"].(string); ok {
-		result.SpillPath = spill
-	}
-	return result, nil
-}
-
-// callOnOutput delivers text to the caller's callback; a panic is what a throw is upstream.
-func callOnOutput(onOutput func(context.Context, string, durableenv.ShellOutputInfo), ctx context.Context, text string, info durableenv.ShellOutputInfo) (err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = durableenv.ToError(recovered)
-		}
-	}()
-	onOutput(ctx, text, info)
-	return nil
-}
-
-// execFailure maps the daemon's error of a command to an ExecutionError.
-func execFailure(err error, timeout *float64, stopped func() *durableenv.ExecutionError) *durableenv.ExecutionError {
-	remote, ok := errors.AsType[*RemoteError](err)
-	if !ok {
-		return durableenv.NewExecutionError(durableenv.ExecutionErrorUnknown, err.Error(), nil)
-	}
-	var failure *durableenv.ExecutionError
-	switch remote.Code {
-	case "timeout":
-		failure = execTimeout(timeout)
-	case "aborted":
-		failure = stopped()
-	case "shell_unavailable", "spawn_error":
-		failure = durableenv.NewExecutionError(durableenv.ExecutionErrorCode(remote.Code), remote.Message, nil)
-	default:
-		failure = durableenv.NewExecutionError(durableenv.ExecutionErrorUnknown, remote.Message, nil)
-	}
-	if spill, ok := remote.Fields["spillPath"].(string); ok {
-		failure.SpillPath = spill
-	}
-	return failure
-}
-
-// execTimeout is the error of a command that ran past its timeout.
-func execTimeout(timeout *float64) *durableenv.ExecutionError {
-	seconds := "undefined"
-	if timeout != nil {
-		seconds = jsnumber.String(*timeout)
-	}
-	return durableenv.NewExecutionError(durableenv.ExecutionErrorTimeout, "timeout:"+seconds, nil)
 }
 
 // Cleanup kills the commands this environment started without aborting them, so they settle with their killed status,
 // as NodeExecutionEnv does.
 func (e *RemoteExecutionEnv) Cleanup(context.Context) error {
-	e.mu.Lock()
-	running := e.running
-	e.running = map[uint32]int{}
-	e.mu.Unlock()
-	for id, session := range running {
-		e.Connection.Kill(id, session)
-	}
+	e.commands.Cleanup()
 	return nil
 }
 

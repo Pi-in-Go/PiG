@@ -15,9 +15,11 @@ import (
 func (c *LlamaProviderController) ModelsProvider() *ai.ModelsProvider {
 	provider := c.Provider
 	return &ai.ModelsProvider{
-		ID:      provider.ID,
-		Name:    provider.Name,
-		BaseURL: provider.BaseURL,
+		ID:             provider.ID,
+		Name:           provider.Name,
+		BaseURL:        provider.BaseURL,
+		ChatAPIs:       []ai.API{ai.APIOpenAICompletions},
+		ClassifierAPIs: []ai.ClassifierAPI{ai.ClassifierAPITypesafeSystemOne, ai.ClassifierAPILlamaCppClassify},
 		Auth: ai.ProviderAuth{APIKey: &ai.APIKeyAuth{
 			Name: provider.APIKey.Name,
 			Login: func(ctx context.Context, interaction ai.AuthInteraction) (ai.Credential, error) {

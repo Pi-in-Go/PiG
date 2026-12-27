@@ -76,6 +76,8 @@ type TestPluginOptions struct {
 	Principal data.Principal
 	// Address is the plugin host's address, as the kind's production host has one.
 	Address *contracts.Address
+	// HostExports is the host packages' names its build checks ES imports against; nil: unchecked.
+	HostExports model.HostExportLookup
 	// Node are the Node subprocess's options (its CacheDir, ...); its OnError also gets what the host reports.
 	Node NodeOptions
 }
@@ -165,6 +167,7 @@ func TestPlugin(dir string, options TestPluginOptions, ctx context.Context) (*Te
 	defer mappings.close()
 	built, err := options.Build(found, options.Kind, model.BuildOptions{
 		HostPackages: modules, Platform: platform, Kinds: kinds, Plugins: others, Api: options.Api, Mappings: mappings,
+		HostExports: options.HostExports,
 	}, ctx)
 	if err != nil {
 		return nil, err

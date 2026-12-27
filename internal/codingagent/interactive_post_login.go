@@ -63,11 +63,18 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 	}
 	defaultID, hasDefault := m.opts.DefaultModelPerProvider[providerID]
 	isLlamaCpp := providerID == "llama.cpp"
-	deferSelection := isUnknownModel(previousModel) && (isLlamaCpp || (hasDefault && !slices.ContainsFunc(m.availableModelItems(), func(model tui.ModelSelectorItem) bool {
-		return model.Provider == providerID && model.ID == defaultID
-	})))
 	session, handle := m.currentSession(), m.opts.SessionHandle
 	registry := m.opts.ModelRegistry
+	var provider *ai.ModelsProvider
+	if registry != nil {
+		provider = registry.GetProvider(providerID)
+	}
+	accountDefault := provider != nil && provider.GetDefaultModelID != nil
+	deferSelection := isUnknownModel(previousModel) && (isLlamaCpp ||
+		(accountDefault && provider.RefreshModels != nil) ||
+		(hasDefault && !slices.ContainsFunc(m.availableModelItems(), func(model tui.ModelSelectorItem) bool {
+			return model.Provider == providerID && model.ID == defaultID
+		})))
 	refresh := func() {
 		ctx := m.backgroundCtx
 		if ctx == nil {
@@ -86,13 +93,14 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 				result = registry.RefreshCatalogs(refreshCtx, CatalogRefreshOptions{AllowNetwork: ModelNetworkEnabled(), Providers: []string{providerID}})
 			}
 			m.runOnMain(ownerCtx, func() {
-				if ctx.Err() != nil {
+				// A session replacement retires the runtime and aborts its refresh; that is not a timeout.
+				if ctx.Err() != nil || m.currentSession() != session || m.opts.SessionHandle != handle {
 					return
 				}
 				if warning := catalogRefreshWarning(actionLabel, result); warning != "" {
 					m.showWarning(redact(warning))
 				}
-				if deferSelection && m.modelSelectionGeneration == generation && m.currentSession() == session && m.opts.SessionHandle == handle && m.opts.Model == previousModel {
+				if deferSelection && m.modelSelectionGeneration == generation && m.opts.Model == previousModel {
 					m.finishProviderAuthentication(providerID, actionLabel, previousModel, authPath, redact, nil)
 				}
 				m.updateProviderInfo()
@@ -119,23 +127,34 @@ func (m *InteractiveMode) oauthSignedInLabel(providerID, providerName string) st
 
 // postLoginModel selects only within the authenticated provider, preserving catalog order for Radius accounts without balanced.
 func postLoginModel(providerID, actionLabel, defaultID string, models []tui.ModelSelectorItem) (modelID, selectionStatus, selectionError string) {
+	return postLoginModelWithRecommendation(providerID, actionLabel, defaultID, "", false, models)
+}
+
+func postLoginModelWithRecommendation(providerID, actionLabel, defaultID, recommendedID string, accountDefault bool, models []tui.ModelSelectorItem) (modelID, selectionStatus, selectionError string) {
 	providerModels := slices.DeleteFunc(slices.Clone(models), func(model tui.ModelSelectorItem) bool { return model.Provider != providerID })
 	hasDefault := defaultID != ""
 	switch {
 	case providerID == "llama.cpp":
 		status, errMsg := llamaCppPostLoginGuidance(actionLabel, len(providerModels))
 		return "", status, errMsg
-	case !hasDefault:
+	case !hasDefault && !accountDefault:
 		return "", "", fmt.Sprintf(`%s, but no default model is configured for provider "%s". Use /model to select a model.`, actionLabel, providerID)
 	case len(providerModels) == 0:
 		return "", "", actionLabel + ", but no models are available for that provider. Use /model to select a model."
+	}
+	if recommendedID != "" {
+		for _, model := range providerModels {
+			if model.ID == recommendedID {
+				return model.ID, "", ""
+			}
+		}
 	}
 	for _, model := range providerModels {
 		if model.ID == defaultID {
 			return model.ID, "", ""
 		}
 	}
-	if providerID == "radius" {
+	if accountDefault || providerID == "radius" {
 		return providerModels[0].ID, "", ""
 	}
 	return "", "", fmt.Sprintf(`%s, but its default model "%s" is not available. Use /model to select a model.`, actionLabel, defaultID)
@@ -145,9 +164,31 @@ var errPostLoginSelectionSuperseded = errors.New("post-login model selection sup
 
 func (m *InteractiveMode) finishProviderAuthentication(providerID, actionLabel string, previousModel *ai.Model, authPath string, redact func(string) string, after func()) {
 	var modelID, selectionStatus, selectionError string
+	var accountDefault bool
 	if isUnknownModel(previousModel) {
-		modelID, selectionStatus, selectionError = postLoginModel(providerID, actionLabel, m.opts.DefaultModelPerProvider[providerID], m.availableModelItems())
+		var recommendedID string
+		if m.opts.ModelRegistry != nil {
+			if provider := m.opts.ModelRegistry.GetProvider(providerID); provider != nil && provider.GetDefaultModelID != nil {
+				accountDefault = true
+				func() {
+					defer func() { _ = recover() }()
+					recommendedID = provider.GetDefaultModelID()
+				}()
+			}
+		}
+		available := m.availableModelItems()
+		if accountDefault {
+			if m.opts.SettingsManager != nil && m.opts.SettingsManager.GetDefaultProvider() == providerID {
+				if savedID := m.opts.SettingsManager.GetDefaultModel(); savedID != "" && slices.ContainsFunc(available, func(item tui.ModelSelectorItem) bool {
+					return item.Provider == providerID && item.ID == savedID
+				}) {
+					recommendedID = savedID
+				}
+			}
+		}
+		modelID, selectionStatus, selectionError = postLoginModelWithRecommendation(providerID, actionLabel, m.opts.DefaultModelPerProvider[providerID], recommendedID, accountDefault, available)
 	}
+	_ = accountDefault
 	finish := func(selected *ai.Model, err error) {
 		if err != nil {
 			selectionError = fmt.Sprintf("%s, but selecting its default model failed: %s. Use /model to select a model.", actionLabel, err)

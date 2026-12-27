@@ -156,11 +156,17 @@ func (m *Messages) Message(key string, params ...any) MessageData {
 // Translator renders the messages of one namespace in one language.
 type Translator struct {
 	messages *Messages
-	language *Language
+	language func() *Language
 }
 
 // In is `t` in language (nil: the first catalog).
 func (m *Messages) In(language *Language) *Translator {
+	return &Translator{messages: m, language: func() *Language { return language }}
+}
+
+// Reading is `t` in the language read returns at each call (T and Render): a translator kept past a language change
+// renders the current one and keeps none.
+func (m *Messages) Reading(language func() *Language) *Translator {
 	return &Translator{messages: m, language: language}
 }
 
@@ -171,13 +177,13 @@ func (m *Messages) InScope(ctx context.Context) *Translator { return m.In(Curren
 // T renders the message key with its arguments: down the language's chain, at each locale the host's contributed
 // catalog, then the plugin's own; else the first catalog. A key the first catalog lacks is an error.
 func (t *Translator) T(key string, args ...any) (string, error) {
-	return renderKey(t.messages.source, t.language, key, args)
+	return renderKey(t.messages.source, t.language(), key, args)
 }
 
 // Render renders a message as data. Checked first (wire input: the message crossed a link as state): another
 // namespace, a key the first catalog lacks or params that fit no message show the key, reported.
 func (t *Translator) Render(message MessageData) string {
-	return renderData(t.messages.source, t.language, message)
+	return renderData(t.messages.source, t.language(), message)
 }
 
 // RenderMessage renders a message of any namespace as data in language, as its plugin's t.Render renders it: from the

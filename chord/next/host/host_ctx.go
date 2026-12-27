@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/internal/parking"
@@ -46,6 +47,10 @@ type Ctx interface {
 	Principal() data.Principal
 	// Incarnation is the calling host's incarnation over a link, this host's otherwise (R20).
 	Incarnation() string
+	// AdmittedOrigin is the web origin an entry point admitted the link this call arrived on from (Accept's
+	// AdmittedOrigin: the HTTP links endpoint's request.origin); empty for any other call: this host's own, a local
+	// object's handler, over a parent or route link, a hold relayed from another host, a root, a routine.
+	AdmittedOrigin() string
 	// Get takes a reference as the caller (Principal) sees it, released when the handler settles; afterwards Get returns
 	// `released`. It blocks until the reference is acquired.
 	Get(Type *contracts.Contract, params any, options GetOptions) (*Reference, error)
@@ -56,18 +61,23 @@ type Ctx interface {
 	Trace(name string, attributes telemetry.SpanAttributes, fn func(ctx Ctx) (any, error)) (any, error)
 }
 
-// caller is who makes a call: the principal it acts as and its host's incarnation.
+// caller is who makes a call: the principal it acts as, its host's incarnation, and the web origin its link was
+// admitted from (only for a hold arriving on an accepted link: never sent, never part of a sharing key).
 type caller struct {
-	principal   data.Principal
-	incarnation string
+	principal      data.Principal
+	incarnation    string
+	admittedOrigin string
 }
 
 // callContext is the ctx of one handler run (or root scope): its references are released by settle when it settled.
 type callContext struct {
 	context.Context
-	principal   data.Principal
-	incarnation string
-	host        *chordHost
+	principal      data.Principal
+	incarnation    string
+	admittedOrigin string
+	host           *chordHost
+	// committedFlag is set once a commit under this call passed the seal fence (commit).
+	committedFlag atomic.Bool
 	// settledOnce is set once the handler settled (Pi's `#references` being undefined).
 	settledOnce bool
 	// references are the references taken with Get; nil once the handler settled.
@@ -91,7 +101,7 @@ var (
 // newCallContext is the ctx of a handler run: a method call's is its own node of the call chain (on: the attempt it runs on,
 // as the chain's `CallNode`), so the chain costs no allocation; a root scope, a routine or a job run has none (on is nil).
 func newCallContext(ctx context.Context, from caller, host *chordHost, on oldWorkSource) *callContext {
-	return &callContext{Context: ctx, principal: from.principal, incarnation: from.incarnation, host: host, attempt: on}
+	return &callContext{Context: ctx, principal: from.principal, incarnation: from.incarnation, admittedOrigin: from.admittedOrigin, host: host, attempt: on}
 }
 
 // Value answers the call's parking signal under parking.Key, itself under the call chain's key when it is a method call's,
@@ -111,6 +121,21 @@ func (c *callContext) on() oldWorkSource { return c.attempt }
 
 // up is the chain of the call that made this one.
 func (c *callContext) up() callNode { return chainOf(c.Context) }
+
+// commit: a commit under this call passed the seal fence: this call and the calls above it on this host are committed,
+// so a change of their objects' admission answers them with their results (§6, "Admission"). Stops at a call marked
+// already: the calls above it were marked with it.
+func (c *callContext) commit() {
+	if !c.committedFlag.CompareAndSwap(false, true) {
+		return
+	}
+	if up := c.up(); up != nil {
+		up.commit()
+	}
+}
+
+// committed reports whether a commit under this call passed the seal fence.
+func (c *callContext) committed() bool { return c.committedFlag.Load() }
 
 // chained is c's context with c's own call chain node: what a getter made through Get belongs to (old work during a
 // reload), without the call's other values (its parking signal).
@@ -134,6 +159,9 @@ func (c *callContext) Principal() data.Principal { return c.principal }
 
 // Incarnation implements Ctx.
 func (c *callContext) Incarnation() string { return c.incarnation }
+
+// AdmittedOrigin implements Ctx.
+func (c *callContext) AdmittedOrigin() string { return c.admittedOrigin }
 
 // String is Pi's toString.
 func (c *callContext) String() string { return fmt.Sprint(c.Context) + ".Ctx" }
@@ -290,6 +318,51 @@ func withLinkedAbortSignal(signal context.Context, ctx context.Context) linkedAb
 		release()
 	}
 	return linkedAbort{context: linked, release: release, sources: sources}
+}
+
+// ownAbort is withOwnAbortSignal's result: the child context, its own cancel function, and the release that detaches
+// the caller's signal.
+type ownAbort struct {
+	context context.Context
+	cancel  func(cause error)
+	release func()
+}
+
+// withOwnAbortSignal is a child of ctx aborted by its own cancel and by the caller's signal until release(), which the
+// call runs when its answer settles. A call on an admitted attempt: the attempt aborts each such call itself, so a
+// change of its admission can pass by the calls that committed.
+func withOwnAbortSignal(ctx context.Context) ownAbort {
+	if ctx.Done() == nil {
+		linked, cancel := chordctx.WithCancel(ctx)
+		return ownAbort{context: linked, cancel: cancel, release: func() {}}
+	}
+	linked, cancel := chordctx.WithCancel(chordctx.WithoutAbortSignal(ctx))
+	var mu sync.Mutex
+	var stop func() bool
+	release := func() {
+		mu.Lock()
+		s := stop
+		stop = nil
+		mu.Unlock()
+		if s != nil {
+			s()
+		}
+	}
+	if ctx.Err() != nil {
+		cancel(context.Cause(ctx))
+		return ownAbort{context: linked, cancel: cancel, release: release}
+	}
+	registered := onAbortNow(ctx, func() {
+		release()
+		cancel(context.Cause(ctx))
+	})
+	mu.Lock()
+	stop = registered
+	mu.Unlock()
+	if linked.Err() != nil {
+		release()
+	}
+	return ownAbort{context: linked, cancel: cancel, release: release}
 }
 
 // linkedCause is the reason of the source that aborted first (`AbortSignal.any`): two sources can abort at the same time on

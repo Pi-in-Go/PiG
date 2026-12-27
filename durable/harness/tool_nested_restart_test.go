@@ -710,7 +710,7 @@ func TestAnAbandonedTaskWhoseDefinitionIsMissingIsOrphanedOnceAnAbortIsRequested
 		record := must(harness.GetTask(testContext, worker.taskId()))
 		return record != nil && record.AbortReason == durable.AbortedByRestart
 	})
-	if err := root.Abort(testContext, nil); err != nil {
+	if _, err := root.Abort(testContext, nil); err != nil {
 		t.Fatal(err)
 	}
 	record := must(harness.GetTask(testContext, worker.taskId()))

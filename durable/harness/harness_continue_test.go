@@ -192,7 +192,7 @@ func TestContinue(t *testing.T) {
 		if err := started.wait(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if settled := must(first.Wait(testContext)); settled.Status != durable.SubmissionUnanswered || *settled.Reason != "aborted" {

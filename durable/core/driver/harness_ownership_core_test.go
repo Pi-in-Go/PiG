@@ -387,7 +387,7 @@ func TestCoreOwnershipStopsIdleTraversalAtABackgroundOwner(t *testing.T) {
 	child := o.conversation(t, tree.child)
 	idle := o.wait(t, child.WaitForIdle)
 	idle.release()
-	if err := child.Abort(t.Context(), nil); err != nil {
+	if _, err := child.Abort(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := idle.result(t); err != nil {
@@ -453,7 +453,7 @@ func TestCoreOwnershipAbortsAConversationWithQueuedInputsWithdrawnWritesKeptFore
 	o.busy(t, o.root, foreground.owner)
 	input := ownSubmit(t, o.root, ownInput("later"))
 	write := ownSubmit(t, o.root, ownNote())
-	if err := o.root.Abort(t.Context(), nil); err != nil {
+	if _, err := o.root.Abort(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []durable.TaskId{foreground.owner, foreground.inner} {
@@ -778,7 +778,7 @@ func TestCoreOwnershipCancelsOnlyTheCallersWaitNeverTheSharedWork(t *testing.T) 
 	slow := ownedChild(t, f, o.root, "slow", ownOptions{slowOwner: true})
 	aborting, stopAborting := context.WithCancelCause(t.Context())
 	abortDone := make(chan error, 1)
-	go func() { abortDone <- o.root.Abort(aborting, nil) }()
+	go func() { _, err := o.root.Abort(aborting, nil); abortDone <- err }()
 	pollUntil(t, "the slow owner's abort mark", func() bool { return o.record(t, slow.owner).AbortRequested })
 	stopAborting(errors.New("stop aborting"))
 	ownErrorContains(t, awaitChan(t, "the cancelled abort", abortDone), "stop aborting")

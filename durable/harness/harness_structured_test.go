@@ -1495,7 +1495,7 @@ func TestBoundaries(t *testing.T) {
 		backgroundOptions.Background = true
 		background := startNode(t, root, "background", backgroundOptions)
 		waitFor(t, func() bool { return logged("run:below") && logged("run:child") })
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectTaskOutcomeKind(t, harness, foreground, "aborted")
@@ -1505,7 +1505,7 @@ func TestBoundaries(t *testing.T) {
 				t.Fatalf("background work %d ended", id)
 			}
 		}
-		if err := root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
+		if _, err := root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range ids {
@@ -2209,7 +2209,7 @@ func TestConversationAbortAndBoundaries(t *testing.T) {
 		child := spawnAndFinish("held", "child")
 		held := startNode(t, root, "held")
 		waitFor(t, statusIs(t, harness, held, durable.TaskCompleting))
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		expectTaskOutcomeKind(t, harness, child.all()[0], "aborted")
@@ -2229,7 +2229,7 @@ func TestConversationAbortAndBoundaries(t *testing.T) {
 		first := startNode(t, root, "first", background)
 		waitFor(t, func() bool { return logged("run:first") })
 		aborting := make(chan error, 1)
-		go func() { aborting <- root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}) }()
+		go func() { _, err := root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); aborting <- err }()
 		waitFor(t, func() bool { return abortRequested(t, harness, first) })
 		later := startNode(t, root, "later", background)
 		openGate("abort.first")
@@ -2444,13 +2444,13 @@ func TestRecoveryThroughOwnershipEdges(t *testing.T) {
 		if err := opened.root.WaitForIdle(testContext); err != nil {
 			t.Fatal(err)
 		}
-		if err := opened.root.Abort(testContext, nil); err != nil {
+		if _, err := opened.root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		if status := taskState(t, opened.harness, below).Status; status != durable.TaskRunning {
 			t.Fatalf("below = %s, want running", status)
 		}
-		if err := opened.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
+		if _, err := opened.root.Abort(testContext, &durable.ConversationAbortOptions{Background: true}); err != nil {
 			t.Fatal(err)
 		}
 		expectTaskOutcomeKind(t, opened.harness, below, "aborted")

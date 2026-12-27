@@ -286,9 +286,18 @@ func CheckProviderAuth(ctx context.Context, providerID string, auth ProviderAuth
 		}
 		return check, nil
 	}
-	resolution, err := ResolveProviderAuth(ctx, providerID, auth, credentials, authContext, AuthResolutionOverrides{})
-	if err != nil || resolution == nil {
-		return nil, err
+	// Resolve with the credential read above. Reading it again could find an expired OAuth
+	// credential written meanwhile and refresh it, which checking auth must never do (#11692).
+	input := APIKeyAuthInput{Ctx: authContext}
+	if credential != nil && credential.Type == CredentialAPIKey {
+		input.Credential = credential
+	}
+	resolution, err := auth.APIKey.Resolve(ctx, input)
+	if err != nil {
+		return nil, NewModelsError(ModelsErrorAuth, fmt.Sprintf("API key auth failed for provider %s", providerID), err)
+	}
+	if resolution == nil {
+		return nil, nil
 	}
 	return &AuthCheck{Source: resolution.Source, Type: CredentialAPIKey}, nil
 }

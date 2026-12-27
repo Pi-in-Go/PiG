@@ -115,5 +115,6 @@ type durableConvAbort struct {
 }
 
 func (c durableConvAbort) Abort(ctx context.Context) error {
-	return c.conv.Abort(ctx, nil)
+	_, err := c.conv.Abort(ctx, nil)
+	return err
 }

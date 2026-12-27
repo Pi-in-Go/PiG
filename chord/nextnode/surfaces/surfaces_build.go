@@ -160,7 +160,7 @@ func (b *surfaceBuild) ready(ctx context.Context) (*buildOutcome, error) {
 	}
 }
 
-func (b *surfaceBuild) file(path string, ctx context.Context) (http.HttpResponse, error) {
+func (b *surfaceBuild) file(path, accepts string, ctx context.Context) (http.HttpResponse, error) {
 	outcome, err := b.ready(ctx)
 	if err != nil {
 		return http.HttpResponse{}, err
@@ -169,9 +169,19 @@ func (b *surfaceBuild) file(path string, ctx context.Context) (http.HttpResponse
 		return http.HttpResponse{Kind: http.KindError, Status: 503}, nil
 	}
 	if found, ok := outcome.base.Files[path]; ok {
-		return Served(&found), nil
+		return Served(&found, accepts), nil
 	}
-	return Served(outcome.published.File(path)), nil
+	return Served(outcome.published.File(path), accepts), nil
+}
+
+func (b *surfaceBuild) pagePosition(rawURL string, line, column int, fn string) (PagePosition, bool) {
+	b.mu.Lock()
+	outcome := b.outcome
+	b.mu.Unlock()
+	if outcome == nil || outcome.err != nil || outcome.published == nil {
+		return PagePosition{}, false
+	}
+	return outcome.published.PagePosition(rawURL, line, column, fn)
 }
 
 func (b *surfaceBuild) parts(ctx context.Context) (*buildOutcome, error) {

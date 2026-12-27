@@ -156,7 +156,8 @@ func TestOwnedConversationsFromTools(t *testing.T) {
 		_, submitErr := bound.Submit(testContext, ownInput("again"))
 		tkContainsError(t, submitErr, "invocation has ended")
 		tkContainsError(t, bound.WaitForIdle(testContext), "invocation has ended")
-		tkContainsError(t, bound.Abort(testContext, nil), "invocation has ended")
+		_, abortErr := bound.Abort(testContext, nil)
+		tkContainsError(t, abortErr, "invocation has ended")
 		submitted, _ := submission.get()
 		_, waitErr := submitted.Wait(testContext)
 		tkContainsError(t, waitErr, "invocation has ended")
@@ -443,7 +444,7 @@ func TestOwnedConversationsFromTools(t *testing.T) {
 			defer waiters.mu.Unlock()
 			return ok && len(waiters.sets[id]) > 0
 		})
-		if err := root.Abort(testContext, nil); err != nil {
+		if _, err := root.Abort(testContext, nil); err != nil {
 			t.Fatal(err)
 		}
 		settled, err := input.Wait(testContext)
@@ -492,7 +493,7 @@ func TestOwnedConversationsFromTools(t *testing.T) {
 			if err := childRun.reached.wait(ctx); err != nil {
 				return durable.ToolExecutionResult{}, err
 			}
-			if err := bound.Abort(ctx, nil); err != nil {
+			if _, err := bound.Abort(ctx, nil); err != nil {
 				return durable.ToolExecutionResult{}, err
 			}
 			settledChild, err := submitted.Wait(ctx)

@@ -108,8 +108,10 @@ type providerConfig struct {
 	headerEntries  []orderedHeaderEntry
 	Compat         *providerCompat              `json:"compat,omitempty"`
 	AuthHeader     *bool                        `json:"authHeader,omitempty"`
-	Models         []modelDefinition            `json:"models,omitempty"`
-	ModelOverrides map[string]modelOverrideJSON `json:"modelOverrides,omitempty"`
+	Models                   []modelDefinition                      `json:"models,omitempty"`
+	ModelOverrides           map[string]modelOverrideJSON           `json:"modelOverrides,omitempty"`
+	ImageModelOverrides      map[string]imageModelOverrideJSON      `json:"imageModelOverrides,omitempty"`
+	ClassifierModelOverrides map[string]classifierModelOverrideJSON `json:"classifierModelOverrides,omitempty"`
 	// OAuth is the serializable discovery metadata; oauthCallbacks retains native callback values while this legacy registration owns the namespace.
 	OAuth          *oauthProviderConfig `json:"oauth,omitempty"`
 	oauthCallbacks *extension.ProviderOAuth
@@ -216,6 +218,27 @@ type modelOverrideJSON struct {
 	// JSON this was decoded from, where it is not the sorted one (decodeSamplingOrder).
 	samplingOrder      []string
 	samplingLevelOrder map[ai.ModelThinkingLevel][]string
+}
+
+type imageModelOverrideJSON struct {
+	Name          string                 `json:"name,omitempty"`
+	Input         *[]string              `json:"input,omitempty"`
+	InputLimits   *ai.ModelInputLimits   `json:"inputLimits,omitempty"`
+	Cost          *modelCostOverrideJSON `json:"cost,omitempty"`
+	Output        *[]string              `json:"output,omitempty"`
+	Headers       map[string]*string     `json:"headers,omitempty"`
+	headerEntries []orderedHeaderEntry
+}
+
+type classifierModelOverrideJSON struct {
+	Name          string                 `json:"name,omitempty"`
+	Input         *[]string              `json:"input,omitempty"`
+	InputLimits   *ai.ModelInputLimits   `json:"inputLimits,omitempty"`
+	Cost          *modelCostOverrideJSON `json:"cost,omitempty"`
+	ContextWindow *int                   `json:"contextWindow,omitempty"`
+	Compat        *ai.SystemOneCompat    `json:"compat,omitempty"`
+	Headers       map[string]*string     `json:"headers,omitempty"`
+	headerEntries []orderedHeaderEntry
 }
 
 type orderedHeaderEntry struct {

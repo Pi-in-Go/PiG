@@ -8,8 +8,8 @@ import (
 )
 
 func TestGoogleAIUltraCodingAgentWiring(t *testing.T) {
-	if got := DefaultModelPerProvider()["google-ai-ultra"]; got != "gemini-4-hydrogen" {
-		t.Fatalf("DefaultModelPerProvider()[google-ai-ultra] = %q, want gemini-4-hydrogen", got)
+	if got := DefaultModelPerProvider()["google-ai-ultra"]; got != "gemini-helium" {
+		t.Fatalf("DefaultModelPerProvider()[google-ai-ultra] = %q, want gemini-helium", got)
 	}
 
 	t.Run("unconfigured by default (D26: no hardcoded Pi client)", func(t *testing.T) {

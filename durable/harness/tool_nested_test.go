@@ -677,7 +677,7 @@ func TestNestedCallsAreAbortedWithTheirCaller(t *testing.T) {
 	harness, root := openChat(t, storage.NewMemoryStorage(), setup)
 	submission := ownSubmit(t, root, ownInput("go"))
 	<-running
-	if err := root.Abort(testContext, nil); err != nil {
+	if _, err := root.Abort(testContext, nil); err != nil {
 		t.Fatal(err)
 	}
 	settled, err := submission.Wait(testContext)

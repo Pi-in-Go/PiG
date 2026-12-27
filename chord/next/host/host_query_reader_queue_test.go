@@ -50,6 +50,8 @@ type qqReading struct {
 
 func (f *qqReading) Ready() bool    { return true }
 func (f *qqReading) Failure() error { return nil }
+func (f *qqReading) Ended() bool                                { return f.detached.Load() != nil }
+func (f *qqReading) NotifyFirstFailure(func(), context.Context) {}
 
 func (f *qqReading) Open(target any, _ context.Context) func() {
 	f.opens.Add(1)

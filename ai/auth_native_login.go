@@ -26,7 +26,7 @@ func oauthNativeLogin(provider OAuthProviderInterface) func(context.Context, Aut
 			for _, option := range prompt.Options {
 				options = append(options, AuthSelectOption{ID: option.ID, Label: option.Label})
 			}
-			return interaction.Prompt(promptCtx, AuthSelectPrompt{Message: prompt.Message, Options: options})
+			return interaction.Prompt(promptCtx, AuthSelectPrompt{Message: prompt.Message, Options: options, Default: prompt.Default})
 		}
 		var promptMu sync.Mutex
 		placeholder := ""
@@ -54,7 +54,7 @@ func oauthNativeLogin(provider OAuthProviderInterface) func(context.Context, Aut
 				notify(AuthURLEvent(info))
 			},
 			OnDeviceCode: func(info OAuthDeviceCodeInfo) {
-				notify(AuthDeviceCodeEvent{UserCode: info.UserCode, VerificationURI: info.VerificationURI, IntervalSeconds: new(info.IntervalSeconds), ExpiresInSeconds: new(info.ExpiresInSeconds)})
+				notify(AuthDeviceCodeEvent{UserCode: info.UserCode, VerificationURI: info.VerificationURI, VerificationURIComplete: info.VerificationURIComplete, IntervalSeconds: new(info.IntervalSeconds), ExpiresInSeconds: new(info.ExpiresInSeconds)})
 			},
 			OnProgress: func(message string) { notify(AuthProgressEvent{Message: message}) },
 			OnPrompt:   func(value OAuthPrompt) (string, error) { return prompt(ctx, value) }, OnPromptContext: prompt,
@@ -63,8 +63,9 @@ func oauthNativeLogin(provider OAuthProviderInterface) func(context.Context, Aut
 			OnManualCodePromptContext: func(promptCtx context.Context, prompt AuthManualCodePrompt) (string, error) {
 				return interaction.Prompt(promptCtx, prompt)
 			},
-			GetDeviceID: options.GetDeviceID,
-			AgentName:   options.AgentName,
+			GetDeviceID:   options.GetDeviceID,
+			AgentName:     options.AgentName,
+			CatchRedirect: interaction.CatchRedirect,
 		}
 		var credential OAuthCredentials
 		var err error

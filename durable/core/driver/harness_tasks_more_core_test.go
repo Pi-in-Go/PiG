@@ -383,7 +383,7 @@ func TestCoreTaskRejectsACancelledWaitWithItsReasonAndPendingWaitsOnClose(t *tes
 		"conversation.waitForIdle": func() error { return root.WaitForIdle(t.Context()) },
 		"waitForTask":              func() error { _, err := h.WaitForTask(t.Context(), id); return err },
 		"abortTask":                func() error { _, err := h.AbortTask(t.Context(), id); return err },
-		"conversation.abort":       func() error { return root.Abort(t.Context(), nil) },
+		"conversation.abort":       func() error { _, err := root.Abort(t.Context(), nil); return err },
 	} {
 		if err := call(); err == nil || !strings.Contains(err.Error(), "closed") {
 			t.Fatalf("%s after close = %v", name, err)

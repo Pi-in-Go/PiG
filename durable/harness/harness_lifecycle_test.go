@@ -780,7 +780,7 @@ func TestHarnessClose(t *testing.T) {
 			}},
 			{"compact", func() error { _, err := root.Compact(testContext, nil); return err }},
 			{"reset", func() error { return root.Reset(testContext, nil) }},
-			{"abort", func() error { return root.Abort(testContext, nil) }},
+			{"abort", func() error { _, err := root.Abort(testContext, nil); return err }},
 			{"conversationIdle", func() error { return root.WaitForIdle(testContext) }},
 			{"watch", func() error { _, err := root.Watch(testContext, nil); return err }},
 			{"watchTaskGraph", func() error { _, err := harness.WatchTaskGraph(testContext); return err }},
@@ -1050,7 +1050,7 @@ func TestSchedulingOnAPausedHarness(t *testing.T) {
 				return err
 			}},
 			{"compact", func(opened pausedHarness) error { _, err := opened.root.Compact(testContext, nil); return err }},
-			{"abort", func(opened pausedHarness) error { return opened.root.Abort(testContext, nil) }},
+			{"abort", func(opened pausedHarness) error { _, err := opened.root.Abort(testContext, nil); return err }},
 			{"conversationIdle", func(opened pausedHarness) error { return opened.root.WaitForIdle(testContext) }},
 			{"submissionWait", func(opened pausedHarness) error {
 				submission, err := opened.harness.Submission(testContext, opened.submissionId)

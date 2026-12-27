@@ -21,8 +21,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,12 +49,7 @@ const (
 )
 
 const (
-	maxFrame     = 16 * 1024 * 1024
-	pingInterval = 5 * time.Second
-	// silenceLimit: the daemon pings every five seconds; this much silence means the connection is gone.
-	silenceLimit = 30 * time.Second
-	// startTimeout is how long starting the daemon and its `hello` may take.
-	startTimeout = 60 * time.Second
+	maxFrame = 16 * 1024 * 1024
 	// abortGrace is how long an aborted request waits for the daemon's answer to its cancel before it settles as aborted on its
 	// own. A live daemon answers within a round trip, with its own result (an `exec`'s spill file); a connection that died
 	// unnoticed (a rebooting host) would otherwise hold the request until the keepalive gives up.
@@ -62,6 +59,19 @@ const (
 	// stderrTailChars is how much stderr a startup error shows: short, because a tool error can reach the model.
 	stderrTailChars = 2000
 	stderrTailLines = 20
+)
+
+var (
+	pingInterval = 5 * time.Second
+	// silenceLimit: the daemon pings every five seconds; this much silence after its `hello` means the connection is
+	// gone. Before `hello`, only startTimeout applies: a daemon may take longer than this to start (a VM booting
+	// without KVM, say).
+	silenceLimit = 30 * time.Second
+	// startTimeout is how long starting the daemon and its `hello` may take.
+	startTimeout = 60 * time.Second
+	// stopGrace is how long a closed connection's daemon has on Windows to end what its commands started and exit
+	// before it is terminated. Elsewhere kill sends SIGTERM, on which the daemon does the same; Windows has no such signal.
+	stopGrace = 2 * time.Second
 )
 
 // Json is a JSON object.
@@ -106,6 +116,9 @@ type RemoteInfo struct {
 	OS   string
 	Arch string
 	Home string
+	// DataHome is, on Windows, the folder the user's local data is in (`LOCALAPPDATA`), as the daemon's environment
+	// says; empty on other systems and from older daemons (RemoteUploadsDir then takes the default).
+	DataHome string
 	// Tmpdir follows the remote Node's os.tmpdir() rules.
 	Tmpdir string
 	// Separator is the path separator: `/`, or `\` on Windows.
@@ -115,6 +128,8 @@ type RemoteInfo struct {
 	// DriveCwds are Windows' per-drive working directories (`C:` to `C:\work`) of the `=C:` variables.
 	DriveCwds map[string]string
 	Pid       int
+	// Exe is the daemon binary's full path, which starts its other modes (OpenHttp); empty from older daemons.
+	Exe string
 	// Features are the operations added to protocol 1 that this daemon supports, such as `listFiles`; nil for older daemons, which omit the field.
 	Features []string
 }
@@ -156,8 +171,8 @@ func parseInfo(fields Json) RemoteInfo {
 	}
 	info := RemoteInfo{
 		Protocol: number("protocol"), Version: text("version"), OS: text("os"), Arch: text("arch"), Home: text("home"),
-		Tmpdir: text("tmpdir"), Separator: text("separator"), Cwd: text("cwd"), Pid: number("pid"),
-		DriveCwds: map[string]string{},
+		DataHome: text("dataHome"), Tmpdir: text("tmpdir"), Separator: text("separator"), Cwd: text("cwd"),
+		Pid: number("pid"), Exe: text("exe"), DriveCwds: map[string]string{},
 	}
 	if features, ok := fields["features"].([]any); ok {
 		for _, feature := range features {
@@ -192,8 +207,8 @@ type TransportEvents struct {
 type Transport interface {
 	// Write sends bytes to the daemon: frames, as on its stdin.
 	Write(data []byte)
-	// Close ends the stream; the daemon then kills everything it started for it, as on stdin EOF. Returning once the
-	// stream is gone (a daemon's process exited, say) lets Connection.Close wait for it.
+	// Close ends the stream, as on stdin EOF. Kept terminals detach; other programs stop. Returning once the stream is
+	// gone (a daemon's process exited, say) lets Connection.Close wait for it.
 	Close()
 }
 
@@ -564,8 +579,8 @@ func (c *Connection) Start(ctx context.Context, op string, request Json, options
 	return c.send(ctx, ready.session, op, request, options)
 }
 
-// Close stops the daemon; it kills everything it started. It returns once a start in flight has stopped (via
-// CommandFunc's and Transport's context) and every transport or spawned daemon the connection opened is gone.
+// Close stops the daemon. Kept terminals detach; use CloseTerminal to end them. It returns once a start in flight has
+// stopped (via CommandFunc's and Transport's context) and every transport or spawned daemon the connection opened is gone.
 func (c *Connection) Close() {
 	c.mu.Lock()
 	c.closed = true
@@ -776,6 +791,8 @@ func (c *Connection) start() (RemoteInfo, *session, error) {
 	token := hex.EncodeToString(tokenBytes[:])
 	//nolint:gosec // G204 (class c): program and leading args are the daemon command the user configured for the remote or container environment; PiG appends only serve --token plus a random token.
 	cmd := exec.Command(command[0], append(append([]string{}, command[1:]...), "serve", "--token", token)...)
+	// Without CREATE_NO_WINDOW a daemon started by a process without a console gets a console window on Windows.
+	hideWindow(cmd)
 	stdin, stdinErr := cmd.StdinPipe()
 	stdout, stdoutErr := cmd.StdoutPipe()
 	stderr, stderrErr := cmd.StderrPipe()
@@ -1109,11 +1126,11 @@ func (c *Connection) pingLoop(s *session) {
 			return
 		case <-ticker.C:
 		}
-		if time.Since(time.UnixMilli(s.lastSeen.Load())) > silenceLimit {
+		c.writeControl(s, framePing, 0, Json{})
+		if s.isReady() && time.Since(time.UnixMilli(s.lastSeen.Load())) > silenceLimit {
 			c.teardown(s, lost("pi-env connection timed out"))
 			return
 		}
-		c.writeControl(s, framePing, 0, Json{})
 	}
 }
 
@@ -1145,9 +1162,23 @@ func (c *Connection) teardown(s *session, err error) {
 	if s.transport != nil {
 		c.finishTransportClose(s.transport)
 	} else {
+		// The end of its input stops the daemon as SIGTERM does.
 		_ = s.stdin.Close()
-		// child.kill() is Node's SIGTERM (connection.ts:316).
-		_ = terminateProcess(s.cmd.Process)
+		if runtime.GOOS == "windows" {
+			//portlint:allow golifetime ends when the daemon exits or stopGrace elapses
+			go func(exited <-chan struct{}, proc *os.Process) {
+				timer := time.NewTimer(stopGrace)
+				defer timer.Stop()
+				select {
+				case <-exited:
+				case <-timer.C:
+					_ = terminateProcess(proc)
+				}
+			}(s.exited, s.cmd.Process)
+		} else {
+			// child.kill() is Node's SIGTERM (connection.ts:316).
+			_ = terminateProcess(s.cmd.Process)
+		}
 	}
 	for _, call := range pending {
 		call.call.finish(Reply{}, err)

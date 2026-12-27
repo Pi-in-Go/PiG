@@ -40,7 +40,9 @@ func TestBuiltinModelsRadiusIsRadiusProvider(t *testing.T) {
 func TestRadiusProviderModelsRestoreCachedCatalogOffline(t *testing.T) {
 	routeRadiusGateway(t, func(http.ResponseWriter, *http.Request) { t.Error("offline refresh contacted the gateway") })
 	store := NewInMemoryModelsStore()
-	if err := store.Write(context.Background(), "radius", *radiusStoreEntry(GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t)))); err != nil {
+	entry := radiusStoreEntry(GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t)))
+	entry.Source = radiusGatewayOrigin(DefaultRadiusGateway)
+	if err := store.Write(context.Background(), "radius", *entry); err != nil {
 		t.Fatal(err)
 	}
 	models := CreateModels(CreateModelsOptions{ModelsStore: store})
@@ -84,7 +86,12 @@ func TestRadiusProviderAbortedRefreshSkipsTheGateway(t *testing.T) {
 	signal, cancel := context.WithCancel(context.Background())
 	cancel()
 	err := provider.RefreshModels(RefreshModelsContext{Credential: &Credential{Type: CredentialAPIKey, Key: "k"}, AllowNetwork: true, Signal: signal,
-		Publish: func(ModelsPublication) (bool, error) { t.Error("aborted refresh published"); return true, nil }})
+		Publish: func(pub ModelsPublication) (bool, error) {
+			if pub.Persist != nil {
+				t.Error("aborted refresh persisted")
+			}
+			return true, nil
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,8 +109,10 @@ func TestRadiusProviderRefreshAbortedDuringLoadDoesNotPublish(t *testing.T) {
 	t.Cleanup(func() { radiusHTTPClient = original })
 	provider := NewRadiusProvider(RadiusProviderOptions{})
 	err := provider.RefreshModels(RefreshModelsContext{Credential: &Credential{Type: CredentialAPIKey, Key: "k"}, AllowNetwork: true, Signal: signal,
-		Publish: func(ModelsPublication) (bool, error) {
-			t.Error("refresh aborted during load published")
+		Publish: func(pub ModelsPublication) (bool, error) {
+			if pub.Persist != nil {
+				t.Error("refresh aborted during load persisted")
+			}
 			return true, nil
 		}})
 	if err != nil {

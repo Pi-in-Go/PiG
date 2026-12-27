@@ -158,7 +158,7 @@ func (h handle) Submit(ctx context.Context, draft durable.SubmissionDraft) (dura
 func (h handle) Admit(tx durable.Tx, draft durable.SubmissionDraft) (durable.SubmissionId, error) {
 	return h.c.Admit(tx, draft)
 }
-func (h handle) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+func (h handle) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	return h.c.Abort(ctx, options)
 }
 func (h handle) WaitForIdle(ctx context.Context) error { return h.c.WaitForIdle(ctx) }
@@ -870,18 +870,21 @@ func (c *conversation) Fork(ctx context.Context, at durable.EntryId, options har
 	return &conversation{s: c.s, id: id}, nil
 }
 
-func (c *conversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+func (c *conversation) Abort(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := c.s.kick(); err != nil {
-		return err
+		return durable.ConversationAbortResult{}, err
 	}
 	body := map[string]any{"conversationId": c.id}
 	if options != nil && options.Background {
 		body["background"] = true
 	}
 	if _, err := c.s.client.Abort(ctx, body); err != nil {
-		return err
+		return durable.ConversationAbortResult{}, err
 	}
-	return c.s.idle(ctx, &c.id)
+	if err := c.s.idle(ctx, &c.id); err != nil {
+		return durable.ConversationAbortResult{}, err
+	}
+	return durable.ConversationAbortResult{Withdrawn: []durable.WithdrawnInput{}}, nil
 }
 
 func (c *conversation) WaitForIdle(ctx context.Context) error {

@@ -35,7 +35,7 @@ var (
 	accessFirstCredentialMembers  = []string{"type", "access", "refresh", "expires"}
 	codexCredentialMembers        = append(slices.Clone(accessFirstCredentialMembers), "accountId")
 	chatgptCredentialMembers      = append(slices.Clone(accessFirstCredentialMembers), "clientId", "scopes")
-	radiusCredentialMembers       = append(slices.Clone(accessFirstCredentialMembers), "scope")
+	radiusCredentialMembers       = append(slices.Clone(accessFirstCredentialMembers), "scope", "gateway")
 )
 
 // OAuthPrompt describes an interactive prompt during the OAuth flow.
@@ -57,6 +57,8 @@ type OAuthAuthInfo struct {
 type OAuthDeviceCodeInfo struct {
 	UserCode        string
 	VerificationURI string
+	// VerificationURIComplete is VerificationURI with the code filled in, when the provider names one.
+	VerificationURIComplete string
 	// OpenBrowserOnConfirm offers best-effort browser opening on user confirmation; nil (Pi's undefined) means true, and clients may ignore it.
 	OpenBrowserOnConfirm *bool
 	// CopyCodeOnConfirm offers copying UserCode on user confirmation, replacing the clipboard; nil (Pi's undefined) means true.
@@ -75,6 +77,7 @@ type OAuthSelectOption struct {
 type OAuthSelectPrompt struct {
 	Message string
 	Options []OAuthSelectOption
+	Default string
 }
 
 // OAuthLoginCallbacks groups the callbacks used during an OAuth login flow.
@@ -95,6 +98,8 @@ type OAuthLoginCallbacks struct {
 	GetDeviceID func() string
 	// AgentName comes from LoginOptions.AgentName; nil means the flow's own default name.
 	AgentName *string
+	// CatchRedirect comes from AuthInteraction.CatchRedirect; nil means the app does not catch redirects.
+	CatchRedirect func(ctx context.Context, request AuthRedirectRequest) (*AuthRedirect, error)
 }
 
 // OAuthCredentialStatus describes a stored credential owned by a registered

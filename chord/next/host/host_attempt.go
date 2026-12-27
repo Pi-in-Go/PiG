@@ -288,10 +288,37 @@ type routineRun struct {
 	calls *workSet
 }
 
-// reloaded is what a reload did to an attempt: `started` (a reload started it), `callsDrained` (a restart drains its calls:
-// old work runs on it until its seal, and its end's drain does not wait for them again), `routinesStopped` (its routines
-// stopped, and do not start late).
-type reloaded struct{ started, callsDrained, routinesStopped bool }
+// reloaded is what a reload did to an attempt: `started` (a reload started it), `draining` (a restart routes old work
+// to it until its seal), `callsDrained` (the restart's drain waited for its calls, or for its bound: its end's drain
+// does not wait for them again), `routinesStopped` (its routines stopped, and do not start late).
+type reloaded struct{ started, draining, callsDrained, routinesStopped bool }
+
+// retirementKind is where a reload's retirement of spared calls stands (attempt.retire).
+type retirementKind uint8
+
+const (
+	retirementNone retirementKind = iota
+	retirementRetired
+	retirementDrained
+)
+
+type retirementState struct {
+	kind retirementKind
+	err  *data.ChordError
+}
+
+func everyCall(*callContext) bool       { return true }
+func uncommittedCall(c *callContext) bool { return !c.committed() }
+
+func keptOutcome(outcome activation) activation {
+	if outcome.kind == activationFailed {
+		return activation{kind: activationFailed, cause: data.KeptCause(outcome.cause)}
+	}
+	if outcome.kind == activationEnded {
+		return activation{kind: activationEnded, err: data.KeptChordError(outcome.err)}
+	}
+	return outcome
+}
 
 // firstCheck is its first dependency check, for a reload (its report, a swap's handover): waited for by someone (waiting),
 // or done (done) with why it parked (cause; nil: it did not). Made by the first who asks or by the check.
@@ -344,6 +371,12 @@ type attempt struct {
 	token *documents.SealToken
 	// routineRun is its routines once they started (most attempts have none); nil is Pi's undefined.
 	routineRun *routineRun
+	// calls is an admitted attempt's calls whose answers have not settled, each with the abort it ends them with
+	// (withOwnAbortSignal): its end aborts them all, a change of its admission only the ones that did not commit
+	// (sealReadmitted), and a later seal the ones that change spared.
+	calls map[*callContext]ownAbort
+	// retirement is its spared calls' end once a reload replaced their code (retire).
+	retirement retirementState
 	// declared are the documents it declared, in declaration order ("declared twice" is per attempt).
 	declared      []documents.AnyDefinition
 	declaredNames map[string]struct{}
@@ -1090,20 +1123,26 @@ func (a *attempt) activate(ending *keyedPromise[struct{}]) *keyedPromise[activat
 	return result
 }
 
-// abandon abandons the activation with outcome (once): its waits stop and the openers' contexts are aborted.
+// abandon abandons the activation with outcome (once): its waits stop and the openers' and calls' contexts are aborted.
 func (a *attempt) abandon(outcome activation) {
+	a.abandonWith(outcome, keptOutcome(outcome), everyCall)
+}
+
+func (a *attempt) abandonWith(outcome, kept activation, ends func(*callContext) bool) {
 	if a.abandoned != nil {
 		return
 	}
-	a.abandoned = &outcome
+	a.abandoned = &kept
+	a.settleCheck(nil)
 	var reason error
 	if outcome.kind == activationEnded {
-		reason = outcome.err
+		reason = data.HandedOut(outcome.err)
 	} else {
-		reason = outcome.cause.Error
+		reason = data.HandedOut(outcome.cause.Error)
 	}
 	a.token.EndsWith(a.opening)
 	a.abort(reason)
+	a.endCalls(reason, ends)
 	a.stopRoutinesWith(reason)
 	a.endFacade()
 }
@@ -1193,15 +1232,15 @@ func (a *attempt) stopRoutines() {
 }
 
 // beginDrain: a restart drains it: from now on it serves old work (calls caused by calls on old attempts, routed by its
-// object) until its seal, counted as the host's old work.
+// object) until its seal, counted as the host's old work. Its calls are waited for by drainCalls, or by its end's drain.
 func (a *attempt) beginDrain() {
-	a.reload().callsDrained = true
+	a.reload().draining = true
 	a.object.host.oldWork.open()
 }
 
 // draining is whether a restart drains it and it is not sealed yet: old work runs on it.
 func (a *attempt) draining() bool {
-	return a.reloaded != nil && a.reloaded.callsDrained && a.abandoned == nil
+	return a.reloaded != nil && a.reloaded.draining && a.abandoned == nil
 }
 
 // drainCalls waits until no call or routine call runs on it, routed old work included (it joins while the drain runs), or
@@ -1211,6 +1250,10 @@ func (a *attempt) drainCalls(due int64) *keyedPromise[struct{}] {
 	host := a.object.host
 	loop := host.loop()
 	result := newKeyedPromise[struct{}](loop)
+	done := func() {
+		a.reload().callsDrained = true
+		result.resolve(struct{}{})
+	}
 	var round func()
 	round = func() {
 		calls := a.running.works()
@@ -1218,19 +1261,19 @@ func (a *attempt) drainCalls(due int64) *keyedPromise[struct{}] {
 			calls = append(calls, a.routineRun.calls.works()...)
 		}
 		if len(calls) == 0 {
-			result.resolve(struct{}{})
+			done()
 			return
 		}
 		left := due - loop.Now()
 		if left <= 0 {
 			host.report(HostError{Kind: ErrDrainTimeout, Object: a.object.text})
-			result.resolve(struct{}{})
+			done()
 			return
 		}
 		a.drainedWithin(calls, time.Duration(left)*time.Millisecond).then(func(outcome withinResult, _ error) {
 			if outcome == withinTimeout {
 				host.report(HostError{Kind: ErrDrainTimeout, Object: a.object.text})
-				result.resolve(struct{}{})
+				done()
 				return
 			}
 			round()
@@ -1298,9 +1341,21 @@ func (a *attempt) settleCheck(cause *data.FailureCause) {
 	if check != nil && check.done {
 		return
 	}
-	a.check = &firstCheck{done: true, cause: cause}
+	var kept *data.FailureCause
+	if cause != nil {
+		c := data.KeptCause(*cause)
+		kept = &c
+	}
+	a.check = &firstCheck{done: true, cause: kept}
 	if check != nil {
-		check.waiting.resolve(cause)
+		check.waiting.resolve(kept)
+	}
+}
+
+// parkOver: its park is over: its first check keeps no cause from now on (whoever asked meanwhile has it).
+func (a *attempt) parkOver() {
+	if a.check != nil && a.check.done {
+		a.check = &firstCheck{done: true}
 	}
 }
 
@@ -1348,13 +1403,13 @@ func (a *attempt) call(method string, args any, ctx context.Context, parent tele
 			refused = !contracts.GrantedAt(entry.contract, version, a.grantedSet())[method]
 		}
 		if at != nil && refused {
-			result.settle(nil, lacking(object.text, entry.contract, method, "method", at))
+			result.settle(nil, data.HandedOut(lacking(object.text, at, method, "method")))
 			return result
 		}
 	}
 	checked, err := data.CheckArgs(entry.provider, method, args, version, ctx)
 	if err != nil {
-		result.settle(nil, err)
+		result.settle(nil, data.HandedOut(err))
 		return result
 	}
 	handler := own
@@ -1365,11 +1420,21 @@ func (a *attempt) call(method string, args any, ctx context.Context, parent tele
 			return call(callArgs, ctx, current)
 		}
 	} else if !hasOwn {
-		result.settle(nil, lacking(object.text, entry.contract, method, "method", nil))
+		curVer, _ := contracts.CurrentVersion(entry.contract)
+		result.settle(nil, data.HandedOut(lacking(object.text, curVer, method, "method")))
 		return result
 	}
-	linked := withLinkedAbortSignal(a.opening, ctx)
-	callContext := linked.context
+	admitted := a.decision != nil
+	var linked linkedAbort
+	var ownAb ownAbort
+	var callContext context.Context
+	if admitted {
+		ownAb = withOwnAbortSignal(ctx)
+		callContext = ownAb.context
+	} else {
+		linked = withLinkedAbortSignal(a.opening, ctx)
+		callContext = linked.context
+	}
 	// A local object's handlers act as the host, its principal and its incarnation (§4); a remote one's as their caller.
 	// The caller stays the reference's (presence, §19).
 	acting := caller{principal: host.principal, incarnation: host.incarnation}
@@ -1386,14 +1451,32 @@ func (a *attempt) call(method string, args any, ctx context.Context, parent tele
 	// Admitted to the drain before the handler runs: the handler may end its own object before it returns.
 	host.count(activityCalls, 1)
 	host.metrics.UpDownCounter("chord.calls.in_flight").Add(1, nil)
+	if admitted {
+		a.trackCall(handlerCtx, ownAb)
+	}
 	settle := a.admit(func() {
 		host.count(activityCalls, -1)
 		host.metrics.UpDownCounter("chord.calls.in_flight").Add(-1, nil)
-		linked.release()
+		// An admitted call's link to its caller goes with its answer (below): its caller can still cancel a call a
+		// readmission spared whose handler outlasts the drain.
+		if !admitted {
+			linked.release()
+		}
 		handlerCtx.settle()
 	})
+	answeredOnce := false
+	settleAnswer := func(value any, err error) {
+		if answeredOnce {
+			return
+		}
+		answeredOnce = true
+		if admitted {
+			a.answered(handlerCtx, ownAb.release)
+		}
+		result.settle(value, err)
+	}
 	// The caller's wait ends at once when the call's context is aborted: awaitWithContext(running, callContext).
-	stopWait := onAbort(host.loop(), callContext, func() { result.settle(nil, context.Cause(callContext)) })
+	stopWait := onAbort(host.loop(), callContext, func() { settleAnswer(nil, context.Cause(callContext)) })
 	loop := host.loop()
 	// The handler's synchronous part runs inside this section, as Pi's does: the section is lent to it (Loop.Lend) until it
 	// returns or parks (Park of its ctx, at the first wait for something that is not a section of the host).
@@ -1424,8 +1507,18 @@ func (a *attempt) call(method string, args any, ctx context.Context, parent tele
 			// (onAbort) queues its settlement at the abort, a microtask, which may not have run yet.
 			// The child context follows a source of another package (a deadline) on a goroutine of its own, so the sources are read
 			// at once: an abort of the attempt (a followed Session that closed) that came before the handler returned is already one here.
-			if cause := linked.aborted(); cause != nil {
-				result.settle(nil, cause)
+			var aborted error
+			if admitted {
+				if callContext.Err() != nil {
+					aborted = context.Cause(callContext)
+				} else if ctx.Err() != nil {
+					aborted = context.Cause(ctx)
+				}
+			} else {
+				aborted = linked.aborted()
+			}
+			if aborted != nil {
+				settleAnswer(nil, aborted)
 				return
 			}
 			// The handler's result is the current version's: its mapping back is the provider's (results are not validated).
@@ -1433,7 +1526,10 @@ func (a *attempt) call(method string, args any, ctx context.Context, parent tele
 				back := checked.Result
 				value, err = tryPlugin(func() (any, error) { return back(value) })
 			}
-			result.settle(value, err)
+			if err != nil {
+				err = data.HandedOut(err)
+			}
+			settleAnswer(value, err)
 		})
 	})
 	return result
@@ -1668,7 +1764,8 @@ func (a *attempt) attachedGranted() map[string]bool {
 func (a *attempt) member(member string) (state.DeriveSource, error) {
 	source, found := a.members.state.Get(member)
 	if !found {
-		return nil, lacking(a.object.text, a.served.contract, member, "state member", nil)
+		curVer, _ := contracts.CurrentVersion(a.served.contract)
+		return nil, lacking(a.object.text, curVer, member, "state member")
 	}
 	return source, nil
 }
@@ -1677,14 +1774,82 @@ func (a *attempt) member(member string) (state.DeriveSource, error) {
 // it), its transactions refused and the one holding the line discarded, its job invocations cut off (an in-memory run ends
 // `aborted` with runs as its reason: `reload` for a native restart, slice 7b §8); documents stay readable.
 func (a *attempt) seal(err *data.ChordError, runs cutReason) {
+	a.sealWith(err, data.KeptChordError(err), runs, everyCall)
+}
+
+// sealReadmitted seals it for a change of its admission (err: `unavailable`, `forbidden/revoked` for a denial): as
+// seal, but a call that committed (a commit under it passed the seal fence) is not cut. Its write stands, so it answers
+// with what its handler returns, under its caller's signal; its own transactions are refused from here on, as any on a
+// sealed attempt, and the drain at its end waits for it.
+func (a *attempt) sealReadmitted(err *data.ChordError) {
+	a.sealWith(err, data.KeptChordError(err), cutRestart, uncommittedCall)
+}
+
+func (a *attempt) sealWith(err, kept *data.ChordError, runs cutReason, ends func(*callContext) bool) {
 	// A drained old attempt stops counting as old work at its seal (once: an abandoned attempt is not draining).
 	if a.draining() {
 		a.object.host.oldWork.close()
 	}
-	a.abandon(activation{kind: activationEnded, err: err})
+	if a.abandoned == nil {
+		a.abandonWith(activation{kind: activationEnded, err: err}, activation{kind: activationEnded, err: kept}, ends)
+	} else if a.answering() {
+		a.endCalls(data.HandedOut(err), ends)
+	}
 	a.object.documents.Fence(a.token)
 	for _, each := range a.jobs {
-		each.seal(err, runs)
+		each.seal(kept, runs)
+	}
+}
+
+// retire: new code replaced the code its spared calls run on (err, a reload's): they end once its drain is over, so a
+// call that finishes within the drain still answers with its result; at once when the drain is over already.
+func (a *attempt) retire(err *data.ChordError) {
+	if a.retirement.kind == retirementDrained {
+		a.seal(err, cutRestart)
+		return
+	}
+	if a.retirement.kind == retirementNone {
+		a.retirement = retirementState{kind: retirementRetired, err: err}
+	}
+}
+
+// drainOver: its drain at its end is over: spared calls that outlived it end now if a reload retired them, else at retire.
+func (a *attempt) drainOver() {
+	if len(a.calls) == 0 {
+		return
+	}
+	retirement := a.retirement
+	a.retirement = retirementState{kind: retirementDrained}
+	if retirement.kind == retirementRetired {
+		a.seal(retirement.err, cutRestart)
+	}
+}
+
+// answering reports whether admitted calls of its have answers still to settle (a sealed one's: spared by a readmission).
+func (a *attempt) answering() bool { return len(a.calls) > 0 }
+
+// endCalls aborts the admitted calls ends selects with reason, marking each context as ended by this attempt's own end.
+func (a *attempt) endCalls(reason error, ends func(*callContext) bool) {
+	for call, abort := range a.calls {
+		if ends(call) && abort.context.Err() == nil {
+			a.token.EndsWith(abort.context)
+			abort.cancel(reason)
+		}
+	}
+}
+
+func (a *attempt) trackCall(ctx *callContext, own ownAbort) {
+	if a.calls == nil {
+		a.calls = map[*callContext]ownAbort{}
+	}
+	a.calls[ctx] = own
+}
+
+func (a *attempt) answered(ctx *callContext, release func()) {
+	release()
+	delete(a.calls, ctx)
+	if len(a.calls) == 0 && a.token.Sealed() {
+		a.object.answered(a)
 	}
 }
 
@@ -1698,6 +1863,7 @@ func (a *attempt) close(reason NativeCloseReason) []*closeFailed {
 	if drained(host.loop(), drain, host.timeouts.close) == withinTimeout {
 		host.enter(func() { host.report(HostError{Kind: ErrDrainTimeout, Object: a.object.text}) })
 	}
+	host.enter(func() { a.drainOver() })
 	// The close writer: the persisted runs the seal stopped, and the held state changes (slice 6b §4.2).
 	for _, each := range a.jobs {
 		each.writeAtClose(a.ctx)
@@ -1840,6 +2006,8 @@ func (a *attempt) activateSteps(dl *deadline, finish func(activation)) {
 				return err
 			}
 		}
+		// Its own requests bound: the holds a reload kept for it may go.
+		object.dependenciesTaken(a)
 		for _, each := range a.references {
 			if goal := each.binding.target(); goal != nil {
 				if err := object.assertNoCycle(goal, a.opening); err != nil {
@@ -2054,6 +2222,7 @@ func (a *attempt) park(dependencies []dependency, step func(long *parkedLong, se
 	long := newParkedLong(a.loop(), object)
 	finished := func(outcome *activation) {
 		a.parkEnded()
+		a.parkOver()
 		long.stop()
 		for _, release := range waits {
 			release()

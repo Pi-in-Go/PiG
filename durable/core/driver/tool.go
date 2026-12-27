@@ -181,6 +181,7 @@ func (a *toolAPI) live() {
 func (a *toolAPI) TaskId() durable.TaskId                 { return a.info.TaskID }
 func (a *toolAPI) ConversationId() durable.ConversationId { return a.info.ConversationID }
 func (a *toolAPI) CallId() string                         { return a.info.CallID }
+func (a *toolAPI) Caller() durable.ToolCaller             { return durable.CallerModel }
 func (a *toolAPI) OutputWindow() *env.ShellOutputWindow   { return a.window }
 
 func (a *toolAPI) Output(chunk any, skipped ...env.ShellOutputSkip) {

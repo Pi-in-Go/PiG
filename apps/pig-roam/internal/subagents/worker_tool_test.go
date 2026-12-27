@@ -1389,6 +1389,6 @@ func TestWorkerPersonStopReportedOnceAndAnswerWorking(t *testing.T) {
 	if !strings.Contains(ansText, `"state":"working"`) || strings.Contains(ansText, "middle, not final") {
 		t.Fatalf("expected working without middle text, got %s", ansText)
 	}
-	_ = racerConv.Abort(context.Background(), nil)
+	_, _ = racerConv.Abort(context.Background(), nil)
 	w.waitCarriersDone()
 }

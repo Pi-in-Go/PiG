@@ -121,18 +121,38 @@ func TestFramedSource(t *testing.T) {
 		requireCalls(t, "watch", calls, failedCall(boom))
 	})
 
-	t.Run("a failure before its first value leaves a watch nothing to start at; Quiet leaves that failure unreported", func(t *testing.T) {
+	t.Run("a failure before its first value leaves OpenWatch nothing to start at while Watch waits for the first value; Quiet leaves that failure unreported", func(t *testing.T) {
 		h := newHarness(t, nil)
+		withMutexSection(h)
 		owner := &framedOwner{}
 		rows := newRows(h, owner)
 		boom := errors.New("boom")
 		rows.Quiet()
-		rows.feed(t, h, func() { rows.FailWith(boom) })
+		h.batch.Section(func() { rows.feed(t, h, func() { rows.FailWith(boom) }) })
 		if got := owner.reported(); len(got) != 0 {
 			t.Fatalf("reports = %v, want none after Quiet", got)
 		}
-		if _, err := rows.Watch(background); !errors.Is(err, boom) {
-			t.Fatalf("Watch error = %v, want boom", err)
+		if _, err := rows.OpenWatch(background); !errors.Is(err, boom) {
+			t.Fatalf("OpenWatch error = %v, want boom", err)
+		}
+		opened := make(chan chord.WatchHandle[delta.JsonValue], 1)
+		go func() {
+			w, err := rows.Watch(background)
+			if err != nil {
+				t.Errorf("Watch error = %v", err)
+				return
+			}
+			opened <- w
+		}()
+		for rows.Followers() == 0 {
+			// wait for Watch to subscribe
+		}
+		want := num(42)
+		h.batch.Section(func() { rows.feed(t, h, func() { rows.Set(want) }) })
+		w := <-opened
+		defer w.Stop()
+		if got := w.Value(); !state.Identical[any](got, want) {
+			t.Fatalf("Watch opened at %v, want %v", got, want)
 		}
 	})
 

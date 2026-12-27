@@ -121,10 +121,23 @@ func NewWebSurface(options WebSurfaceOptions, ctx context.Context) *WebSurface {
 	return &WebSurface{Facet: facet, Scripts: ScriptsFacet(Web, building.source.Attach), building: building}
 }
 
-// File is a file of the surface (path under WebPrefix), served forever; 404 for none, 503 when the build failed (the build is
-// started when nothing did, and awaited as long as ctx lasts).
-func (s *WebSurface) File(path string, ctx context.Context) (http.HttpResponse, error) {
-	return s.building.file(path, ctx)
+// File is a file of the surface (path under WebPrefix), served forever and encoded as accepts (the request's
+// Accept-Encoding) allows; 404 for none, 503 when the build failed (the build is started when nothing did, and awaited
+// as long as ctx lasts).
+func (s *WebSurface) File(path string, ctx context.Context, accepts ...string) (http.HttpResponse, error) {
+	acceptHeader := ""
+	if len(accepts) > 0 {
+		acceptHeader = accepts[0]
+	}
+	return s.building.file(path, acceptHeader, ctx)
+}
+
+// PagePosition is where position line:column (from 1, as a page's stack names them) of a plugin script or combined file
+// of the last few published sets (rawURL as the page loaded it) is in its plugin's sources, through the script's source
+// map; fn, the frame's function as the stack names it (minified), is named by the map too. Read only; returns false for
+// any other file, a position the map covers with no source, and before the build published its first set.
+func (s *WebSurface) PagePosition(rawURL string, line, column int, fn string) (PagePosition, bool) {
+	return s.building.pagePosition(rawURL, line, column, fn)
 }
 
 // PageAssets is what a page includes now (its bootstrap, scripts and stylesheets); nil when the build failed.
@@ -150,7 +163,7 @@ func (s *WebSurface) Base(ctx context.Context) (string, error) {
 // base hash (public), and the page.
 func webRoutes(options WebSurfaceOptions, building *surfaceBuild) []http.HttpRouteEntry {
 	serve := func(request http.HttpRequest, ctx host.Ctx) (http.HttpResponse, error) {
-		return building.file(request.Path(), ctx)
+		return building.file(request.Path(), request.Headers().Get("accept-encoding"), ctx)
 	}
 	routes := []http.HttpRouteEntry{
 		{Key: "GET " + WebPrefix + ":file", Route: http.HttpRouteOptions{Public: options.Public, Handler: serve}},
