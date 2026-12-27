@@ -79,8 +79,10 @@ type Editor struct {
 	// ui is the TUI the editor owns (editor.ts `tui`); nil for the host-driven form.
 	ui                            TUI
 	autocompleteRequestID         uint64
-	autocompleteCursor            int    // selected row index
-	autocompletePrefix            string // buffer slice the popup is matching against
+	autocompleteCursor            int                // selected row index
+	autocompletePrefix            string             // buffer slice the popup is matching against
+	autocompleteToken             *autocompleteToken // token the open list was computed for
+	removedTrigger                *removedTrigger    // trigger removed from text when completion was applied
 	autocompleteMousePressedIndex *int
 	// autocompleteQueryCursor is the text cursor at the moment
 	// autocompleteItems/autocompletePrefix were last populated. A remote
@@ -141,8 +143,8 @@ type Editor struct {
 	wrapCacheLines    []string
 	wrapCacheChunks   [][]textChunk
 	wrapCachePasteIDs map[int]bool
-	// visualMap backs the last visual line map; its callers use a map only while they run.
-	visualMap []editorVisualLine
+	// visualLayout caches wrapped visual rows and per-line chunk maps across cursor moves and renders.
+	visualLayout *editorVisualLayout
 	// layoutScratch and visualScratch are Render's per-frame working lists; nothing retains them past the frame.
 	layoutScratch []layoutLine
 	visualScratch []string
@@ -192,6 +194,16 @@ type editorVisualLine struct {
 	logicalLine int
 	startCol    int
 	length      int
+	text        string
+}
+
+type editorVisualLayout struct {
+	width     int
+	lines     []string
+	pasteIDs  map[int]bool
+	chunks    map[string][]textChunk
+	rows      []editorVisualLine
+	firstRows []int
 }
 
 type textChunk struct {
@@ -365,6 +377,7 @@ func (e *Editor) SetText(text string) {
 		return
 	}
 	e.AutocompleteCancel()
+	e.removedTrigger = nil
 	e.lastAction = ""
 	e.inputHistIdx = -1
 	e.inputHistSaved = nil
@@ -400,6 +413,8 @@ func (e *Editor) Clear() {
 	e.preferredVisualCol = nil
 	e.snappedFromCursorCol = nil
 	e.AutocompleteCancel()
+	e.removedTrigger = nil
+	e.visualLayout = nil
 	e.inputHistIdx = -1 // exit history browsing mode on clear
 	e.inputHistSaved = nil
 	e.pastes = nil
@@ -518,6 +533,7 @@ func (e *Editor) notifyChange() {
 // setTextNoHistReset sets text without touching inputHistIdx: used by
 // navigateHistory so undo-history undo doesn't interfere with browse state.
 func (e *Editor) setTextNoHistReset(text string, cursorAtStart bool) {
+	e.removedTrigger = nil
 	e.lines = strings.Split(text, "\n")
 	if len(e.lines) == 0 {
 		e.lines = []string{""}
@@ -634,6 +650,11 @@ func (e *Editor) saveHistory() {
 		pasteCounter: e.pasteCounter,
 	}
 	copy(state.lines, e.lines)
+	if len(e.history) >= UndoStackLimit {
+		copy(e.history, e.history[1:])
+		e.history[len(e.history)-1] = state
+		return
+	}
 	e.history = append(e.history, state)
 }
 
@@ -712,54 +733,88 @@ func (e *Editor) wrapLine(line string, width int) []textChunk {
 	return wordWrapLine(line, width, e.segmentLine(line))
 }
 
-// layoutText walks logical lines through the word-wrap cache and applies the
-// cursor decoration to the appropriate visual chunk, returning the flat list
-// of visual lines that Render emits between the top and bottom borders, before
-// scroll-windowing. Mirrors upstream editor.ts::layoutText (line 823) folded
-// with the cursor-splice loop in render (line 467-510).
-func (e *Editor) layoutText(contentWidth int) []layoutLine {
-	if len(e.lines) == 0 || (len(e.lines) == 1 && e.lines[0] == "") {
-		return []layoutLine{{text: "", hasCursor: true, cursorPos: 0}}
+// getVisualLayout returns the visual rows of the text at width, reusing the previous layout while
+// the text, width, and paste IDs are unchanged, or reusing per-line wrapped chunks for unchanged lines.
+func (e *Editor) getVisualLayout(width int) *editorVisualLayout {
+	if width < 1 {
+		width = 1
+	}
+	lines := e.lines
+	if len(lines) == 0 {
+		lines = []string{""}
+	}
+	previous := e.visualLayout
+	reusable := previous != nil && previous.width == width && len(previous.pasteIDs) == len(e.pastes)
+	if reusable {
+		for id := range e.pastes {
+			if !previous.pasteIDs[id] {
+				reusable = false
+				break
+			}
+		}
+	}
+	if reusable && slices.Equal(previous.lines, lines) {
+		return previous
 	}
 
-	// wordWrapLine returns a single chunk (startIndex 0) for a line that fits,
-	// so the chunk loop below reproduces the former short-line fast path
-	// exactly while letting wrappedChunks memoize the expensive wrapping.
-	layoutLines := e.layoutScratch[:0]
-	defer func() { e.layoutScratch = layoutLines[:0] }()
-	for i, chunks := range e.wrappedChunks(contentWidth) {
-		isCurrentLine := i == e.cursor[0]
-		for ci, chunk := range chunks {
-			cursorPos := e.cursor[1]
-			isLastChunk := ci == len(chunks)-1
-			hasCursorInChunk := false
-			adjustedCursorPos := 0
-			if isCurrentLine {
-				if isLastChunk {
-					hasCursorInChunk = cursorPos >= chunk.startIndex
-					adjustedCursorPos = cursorPos - chunk.startIndex
-				} else {
-					hasCursorInChunk = cursorPos >= chunk.startIndex && cursorPos < chunk.endIndex
-					if hasCursorInChunk {
-						adjustedCursorPos = min(cursorPos-chunk.startIndex, jsstring.Length(chunk.text))
-					}
-				}
-			}
-			layoutLines = append(layoutLines, layoutLine{text: chunk.text, hasCursor: hasCursorInChunk, cursorPos: adjustedCursorPos})
+	pasteIDs := e.validPasteIDs()
+	chunks := make(map[string][]textChunk, len(lines))
+	rows := make([]editorVisualLine, 0, len(lines))
+	firstRows := make([]int, len(lines))
+	for i, line := range lines {
+		lineChunks, ok := chunks[line]
+		if !ok && reusable {
+			lineChunks, ok = previous.chunks[line]
+		}
+		if !ok {
+			lineChunks = e.wrapLine(line, width)
+		}
+		chunks[line] = lineChunks
+		firstRows[i] = len(rows)
+		for _, chunk := range lineChunks {
+			rows = append(rows, editorVisualLine{
+				logicalLine: i,
+				startCol:    chunk.startIndex,
+				length:      chunk.endIndex - chunk.startIndex,
+				text:        chunk.text,
+			})
 		}
 	}
 
+	e.visualLayout = &editorVisualLayout{
+		width:     width,
+		lines:     slices.Clone(lines),
+		pasteIDs:  pasteIDs,
+		chunks:    chunks,
+		rows:      rows,
+		firstRows: firstRows,
+	}
+	return e.visualLayout
+}
+
+// layoutRows returns layout lines for rows [start, end) of layout, decorating the cursor on cursorRow.
+func (e *Editor) layoutRows(layout *editorVisualLayout, start, end, cursorRow int) []layoutLine {
+	limit := min(end, len(layout.rows))
+	layoutLines := e.layoutScratch[:0]
+	for index := start; index < limit; index++ {
+		row := layout.rows[index]
+		if index != cursorRow {
+			layoutLines = append(layoutLines, layoutLine{text: row.text, hasCursor: false})
+			continue
+		}
+		// A cursor column outside the row (a provider may set one past the line end) is drawn at the row edge.
+		cursorPos := max(0, min(e.cursor[1]-row.startCol, jsstring.Length(row.text)))
+		layoutLines = append(layoutLines, layoutLine{text: row.text, hasCursor: true, cursorPos: cursorPos})
+	}
+	e.layoutScratch = layoutLines[:0]
 	return layoutLines
 }
 
-// buildVisualLines lays out the text at width and decorates the cursor.
-// rowWidth is the most cells a row may take: the content width plus the one
-// right-padding cell upstream's cursorInPadding lets the cursor use.
-func (e *Editor) buildVisualLines(width, rowWidth int) []string {
+// renderLayoutLines decorates the visible layout lines with the cursor.
+func (e *Editor) renderLayoutLines(lines []layoutLine, rowWidth int) []string {
 	out := e.visualScratch[:0]
-	defer func() { e.visualScratch = out[:0] }()
-	emitCursorMarker := e.Focused // upstream editor.ts: const emitCursorMarker = this.focused; the hardware cursor stays on the text while the autocomplete popup is open
-	for _, line := range e.layoutText(width) {
+	emitCursorMarker := e.Focused
+	for _, line := range lines {
 		if !line.hasCursor {
 			out = append(out, line.text)
 			continue
@@ -780,76 +835,48 @@ func (e *Editor) buildVisualLines(width, rowWidth int) []string {
 		}
 		out = append(out, e.renderCursorAt(line.text, line.cursorPos, emitCursorMarker))
 	}
+	e.visualScratch = out[:0]
 	return out
+}
+
+func (e *Editor) layoutText(contentWidth int) []layoutLine {
+	layout := e.getVisualLayout(contentWidth)
+	return e.layoutRows(layout, 0, len(layout.rows), e.findCurrentVisualLine(layout))
+}
+
+func (e *Editor) buildVisualLines(width, rowWidth int) []string {
+	return e.renderLayoutLines(e.layoutText(width), rowWidth)
 }
 
 func (e *Editor) buildVisualLineMap(width int) []editorVisualLine {
-	if width < 1 {
-		width = 1
-	}
-	if len(e.lines) == 0 {
-		return []editorVisualLine{{logicalLine: 0, startCol: 0, length: 0}}
-	}
-	chunked := e.wrappedChunks(width)
-	count := 0
-	for _, chunks := range chunked {
-		count += len(chunks)
-	}
-	if count == 0 {
-		return []editorVisualLine{{logicalLine: 0, startCol: 0, length: 0}}
-	}
-	out := e.visualMap[:0]
-	if cap(out) < count {
-		out = make([]editorVisualLine, 0, count)
-	}
-	for i, chunks := range chunked {
-		for _, chunk := range chunks {
-			out = append(out, editorVisualLine{logicalLine: i, startCol: chunk.startIndex, length: jsstring.Length(chunk.text)})
-		}
-	}
-	e.visualMap = out
-	return out
+	return e.getVisualLayout(width).rows
 }
 
-func (e *Editor) findVisualLineAt(visual []editorVisualLine, line, col int) int {
-	for i, vl := range visual {
-		if vl.logicalLine != line {
-			continue
-		}
-		offset := col - vl.startCol
-		isLastSegment := i == len(visual)-1 || visual[i+1].logicalLine != vl.logicalLine
-		if offset >= 0 && (offset < vl.length || (isLastSegment && offset == vl.length)) {
-			return i
-		}
+func (e *Editor) findVisualLineAt(layout *editorVisualLayout, line, col int) int {
+	visualLines := layout.rows
+	if line < 0 || line >= len(layout.firstRows) {
+		return max(0, len(visualLines)-1)
 	}
-	return max(0, len(visual)-1)
+	// Rows of a line are contiguous: a row holds columns from its start to the next row's start,
+	// and the last row also holds the end of the line (and any column past the end).
+	row := layout.firstRows[line]
+	for row+1 < len(visualLines) && visualLines[row+1].logicalLine == line && visualLines[row+1].startCol <= col {
+		row++
+	}
+	return row
 }
 
-func (e *Editor) findCurrentVisualLine(visual []editorVisualLine) int {
-	return e.findVisualLineAt(visual, e.cursor[0], e.cursor[1])
+func (e *Editor) findCurrentVisualLine(layout *editorVisualLayout) int {
+	return e.findVisualLineAt(layout, e.cursor[0], e.cursor[1])
 }
 
 func (e *Editor) isOnFirstVisualLine() bool {
-	visual := e.buildVisualLineMap(e.renderWidth)
-	return e.findCurrentVisualLine(visual) == 0
+	return e.findCurrentVisualLine(e.getVisualLayout(e.renderWidth)) == 0
 }
 
 func (e *Editor) isOnLastVisualLine() bool {
-	visual := e.buildVisualLineMap(e.renderWidth)
-	return e.findCurrentVisualLine(visual) == len(visual)-1
-}
-
-// findCursorVisualLine returns the index in visual[] that corresponds to
-// the cursor's logical position. Returns 0 when no chunk is decorated
-// with the cursor (matches upstream `findIndex(hasCursor)` returning 0
-// on -1).
-func (e *Editor) findCursorVisualLine(visual []string) int {
-	mapping := e.buildVisualLineMap(e.renderWidth)
-	idx := e.findCurrentVisualLine(mapping)
-	if idx >= len(visual) {
-		return max(0, len(visual)-1)
-	}
-	return idx
+	layout := e.getVisualLayout(e.renderWidth)
+	return e.findCurrentVisualLine(layout) == len(layout.rows)-1
 }
 
 // borderSGR returns the application-derived default border foreground.
@@ -990,8 +1017,9 @@ func (e *Editor) Render(width int) []string {
 		layoutWidth = max(1, contentWidth-1)
 	}
 	e.renderWidth = layoutWidth
-	visual := e.buildVisualLines(layoutWidth, contentWidth+min(paddingX, 1))
-	cursorVisualIdx := e.findCursorVisualLine(visual)
+	layout := e.getVisualLayout(layoutWidth)
+	rowCount := len(layout.rows)
+	cursorVisualIdx := e.findCurrentVisualLine(layout)
 
 	maxVis := e.visibleLineLimit()
 	if cursorVisualIdx >= 0 {
@@ -1001,7 +1029,7 @@ func (e *Editor) Render(width int) []string {
 			e.scrollOffset = cursorVisualIdx - maxVis + 1
 		}
 	}
-	maxOffset := max(0, len(visual)-maxVis)
+	maxOffset := max(0, rowCount-maxVis)
 	if e.scrollOffset > maxOffset {
 		e.scrollOffset = maxOffset
 	}
@@ -1009,8 +1037,9 @@ func (e *Editor) Render(width int) []string {
 		e.scrollOffset = 0
 	}
 
-	end := min(e.scrollOffset+maxVis, len(visual))
-	visible := visual[e.scrollOffset:end]
+	end := min(e.scrollOffset+maxVis, rowCount)
+	visibleLayout := e.layoutRows(layout, e.scrollOffset, end, cursorVisualIdx)
+	visible := e.renderLayoutLines(visibleLayout, contentWidth+min(paddingX, 1))
 	e.renderedVisibleLineCount = len(visible)
 	// Mirrors upstream editor.ts render: every content row is padded to the
 	// content width, padding or not. The trailing cells matter beyond looks:
@@ -1032,7 +1061,7 @@ func (e *Editor) Render(width int) []string {
 	out = append(out, visible...)
 
 	// Bottom border (with "↓ N more" indicator if more content below).
-	linesBelow := len(visual) - end
+	linesBelow := rowCount - end
 	out = append(out, e.renderBottomBorder(width, linesBelow))
 
 	// Render slash-autocomplete popup as additional rows
@@ -1221,6 +1250,7 @@ func (e *Editor) SetAsyncApply(schedule func(func())) { e.scheduleAsyncApply = s
 // SetAutocomplete replaces the provider and cancels pending completion without querying. The host rebuilds extension wrappers through its change callback.
 func (e *Editor) SetAutocomplete(p AutocompleteProvider) {
 	e.AutocompleteCancel()
+	e.removedTrigger = nil
 	e.autocomplete = p
 	if e.autocompleteChanged != nil {
 		e.AutocompleteCancel()
@@ -1271,7 +1301,36 @@ func (e *Editor) AutocompleteCancel() {
 	e.setAutocompleteItems(nil)
 	e.autocompleteCursor = 0
 	e.autocompletePrefix = ""
+	e.autocompleteToken = nil
 	e.Invalidate()
+}
+
+// applySelectedCompletion inserts the selected autocomplete suggestion and closes the menu.
+// Returns "none" if nothing was selected, "stale" if the list no longer fits the text (closed without a change),
+// or "applied" if the completion was inserted.
+func (e *Editor) applySelectedCompletion() string {
+	e.autocompleteMousePressedIndex = nil
+	if len(e.autocompleteItems) == 0 || e.autocomplete == nil {
+		return "none"
+	}
+	if e.pendingAutocompleteApply != nil {
+		apply := e.pendingAutocompleteApply
+		e.pendingAutocompleteApply = nil
+		apply()
+	}
+	if len(e.autocompleteItems) == 0 {
+		return "none"
+	}
+	item := e.autocompleteItems[e.autocompleteCursor]
+	prefix, ok := e.currentAutocompletePrefix()
+	if ok {
+		e.insertCompletion(item, prefix)
+	}
+	e.AutocompleteCancel()
+	if !ok {
+		return "stale"
+	}
+	return "applied"
 }
 
 // AutocompleteAccept applies the currently-selected suggestion.
@@ -1283,35 +1342,17 @@ func (e *Editor) AutocompleteAccept() (submit bool) {
 		e.acceptAsyncAutocomplete(nil)
 		return false
 	}
-	e.autocompleteMousePressedIndex = nil
 	if len(e.autocompleteItems) == 0 || e.autocomplete == nil {
 		return false
 	}
-	// The popup the editor last published is applied as it stands: Pi's confirm handler does not query the provider again,
-	// so an edit that does not refresh the popup leaves its suggestion applied at the new cursor. A result the host has not
-	// yet published is published first, the way Pi's awaited result lands before the next terminal read.
-	if e.pendingAutocompleteApply != nil {
-		apply := e.pendingAutocompleteApply
-		e.pendingAutocompleteApply = nil
-		apply()
-	}
-	if len(e.autocompleteItems) == 0 {
-		return false
-	}
-	item := e.autocompleteItems[e.autocompleteCursor]
-	prefix := e.autocompletePrefix
 	// Enter runs a command only from the command-name menu (editor.ts tui.select.confirm, Pi 9a7cfba47). Path and argument
 	// menus can also have a "/" prefix ("look at /tmp/fi", "/open /tm"), so the prefix alone does not identify the menu. Read
 	// the context before applying the completion: the completed "/model " already has a space.
-	submitsCommand := strings.HasPrefix(prefix, "/") && e.inSlashCommandNameContext()
-	e.saveHistory()
-	e.lastAction = ""
-	lines, row, byteCol := e.autocompleteView()
-	newLines, nl, nc := e.autocomplete.ApplyCompletion(lines, row, byteCol, item, prefix)
-	e.applyAutocompleteState(newLines, nl, nc)
-	// A slash command name falls through to submit; anything else (an argument or a path completion) does not (upstream
-	// editor.ts tui.select.confirm).
-	e.AutocompleteCancel()
+	submitsCommand := strings.HasPrefix(e.autocompletePrefix, "/") && e.inSlashCommandNameContext()
+	applied := e.applySelectedCompletion()
+	if applied != "applied" {
+		return false
+	}
 	if !submitsCommand && e.OnChange != nil {
 		e.OnChange(e.Text())
 	}
@@ -1337,7 +1378,7 @@ func (e *Editor) inSlashCommandNameContext() bool {
 	if e.cursor[0] != 0 || e.cursor[0] >= len(e.lines) {
 		return false
 	}
-	before := jsstring.Slice(e.lines[0], 0, e.cursor[1])
+	before := e.completionTextBeforeCursor()
 	return strings.HasPrefix(widthx.JSTrim(before), "/") && !strings.Contains(strings.TrimLeftFunc(before, widthx.IsJSSpace), " ")
 }
 
@@ -1370,7 +1411,7 @@ func (e *Editor) AutocompleteMove(delta int) {
 // (.upstream/current/packages/tui/src/components/editor.ts:2102).
 func (e *Editor) forceFileAutocomplete() bool {
 	if e.asyncAutocomplete != nil {
-		before := jsstring.Slice(e.lines[e.cursor[0]], 0, e.cursor[1])
+		before := e.completionTextBeforeCursor()
 		force := !strings.HasPrefix(strings.TrimLeft(before, " \t"), "/") || strings.Contains(strings.TrimLeft(before, " \t"), " ")
 		e.requestAsyncAutocomplete(force, true)
 		return true
@@ -1398,6 +1439,7 @@ func (e *Editor) forceFileAutocomplete() bool {
 	e.autocompleteForced = true
 	e.setAutocompleteItems(res.Items)
 	e.autocompletePrefix = res.Prefix
+	e.recordAutocompleteToken(res.Prefix)
 	e.autocompleteQueryCursor = e.cursor
 	e.autocompleteCursor = bestAutocompleteMatchIndex(res.Items, res.Prefix)
 	e.Invalidate()
@@ -1410,15 +1452,12 @@ func (e *Editor) getAutocompleteSuggestions(force bool) *AutocompleteSuggestions
 }
 
 func (e *Editor) applySingleForcedCompletion(item AutocompleteItem, prefix string) {
-	e.saveHistory()
-	e.lastAction = ""
-	lines, row, byteCol := e.autocompleteView()
-	newLines, row, col := e.autocomplete.ApplyCompletion(lines, row, byteCol, item, prefix)
-	e.applyAutocompleteState(newLines, row, col)
+	e.insertCompletion(item, prefix)
 	e.autocompleteForced = false
 	e.setAutocompleteItems(nil)
 	e.autocompleteCursor = 0
 	e.autocompletePrefix = ""
+	e.autocompleteToken = nil
 	e.Invalidate()
 	if e.OnChange != nil {
 		e.OnChange(e.Text())
@@ -1430,8 +1469,7 @@ func (e *Editor) naturalAutocompleteContext() bool {
 	if e.cursor[0] < 0 || e.cursor[0] >= len(e.lines) {
 		return false
 	}
-	line := e.lines[e.cursor[0]]
-	before := jsstring.Slice(line, 0, e.cursor[1])
+	before := e.completionTextBeforeCursor()
 	if e.cursor[0] == 0 && strings.HasPrefix(widthx.JSTrim(before), "/") {
 		return true
 	}
@@ -1504,6 +1542,7 @@ func (e *Editor) refreshAutocomplete() {
 			e.setAutocompleteItems(nil)
 			e.autocompleteCursor = 0
 			e.autocompletePrefix = ""
+			e.autocompleteToken = nil
 			e.Invalidate()
 		}
 		return
@@ -1516,6 +1555,7 @@ func (e *Editor) refreshAutocomplete() {
 			e.setAutocompleteItems(nil)
 			e.autocompleteCursor = 0
 			e.autocompletePrefix = ""
+			e.autocompleteToken = nil
 			e.Invalidate()
 		}
 		// Complete a deferred filesystem answer if the local provider has one.
@@ -1530,6 +1570,7 @@ func (e *Editor) refreshAutocomplete() {
 		e.autocompleteMousePressedIndex = nil
 		e.setAutocompleteItems(res.Items)
 		e.autocompletePrefix = res.Prefix
+		e.recordAutocompleteToken(res.Prefix)
 		e.autocompleteQueryCursor = cursor
 		e.autocompleteCursor = bestAutocompleteMatchIndex(res.Items, res.Prefix)
 		e.autocompleteForced = force
@@ -1595,6 +1636,7 @@ func (e *Editor) kickFileAutocomplete(baseRes *AutocompleteSuggestions, fileTask
 		e.autocompleteMousePressedIndex = nil
 		e.setAutocompleteItems(final)
 		e.autocompletePrefix = prefix
+		e.recordAutocompleteToken(prefix)
 		e.autocompleteQueryCursor = cursor
 		if e.autocompleteCursor >= len(final) {
 			e.autocompleteCursor = 0
@@ -2098,9 +2140,9 @@ func (e *Editor) typedCharacterOpensAutocomplete(char string) bool {
 	case char == "/" && row == 0 && (widthx.JSTrim(before) == "" || widthx.JSTrim(before) == "/"):
 		return true
 	case isAutocompleteTriggerCharacter(char, triggers):
-		return autocompleteTriggeredBy(before, triggers)
+		return autocompleteTriggeredBy(e.completionTextBeforeCursor(), triggers)
 	case strings.ContainsFunc(char, autocompleteWordCharacter) || widthx.IsCJKBreak(char):
-		return row == 0 && strings.HasPrefix(strings.TrimLeftFunc(before, widthx.IsJSSpace), "/") || autocompleteTriggeredBy(before, triggers)
+		return row == 0 && strings.HasPrefix(strings.TrimLeftFunc(before, widthx.IsJSSpace), "/") || autocompleteTriggeredBy(e.completionTextBeforeCursor(), triggers)
 	}
 	return false
 }
@@ -2150,6 +2192,8 @@ func (e *Editor) shouldSubmitOnBackslashEnter(data string, kb *TUIKeybindingsMan
 
 func (e *Editor) submitValue() {
 	e.AutocompleteCancel()
+	e.removedTrigger = nil
+	e.visualLayout = nil
 	result := widthx.JSTrim(e.GetExpandedText())
 	e.lines = []string{""}
 	e.cursor = [2]int{0, 0}
@@ -2383,7 +2427,8 @@ func (e *Editor) forwardDelete() {
 	e.Invalidate()
 }
 
-func (e *Editor) moveToVisualLine(visual []editorVisualLine, currentVisualLine, targetVisualLine int) {
+func (e *Editor) moveToVisualLine(layout *editorVisualLayout, currentVisualLine, targetVisualLine int) {
+	visual := layout.rows
 	if currentVisualLine < 0 || currentVisualLine >= len(visual) || targetVisualLine < 0 || targetVisualLine >= len(visual) {
 		return
 	}
@@ -2391,7 +2436,7 @@ func (e *Editor) moveToVisualLine(visual []editorVisualLine, currentVisualLine, 
 	targetVL := visual[targetVisualLine]
 	currentVisualCol := e.cursor[1] - currentVL.startCol
 	if e.snappedFromCursorCol != nil {
-		vlIndex := e.findVisualLineAt(visual, currentVL.logicalLine, *e.snappedFromCursorCol)
+		vlIndex := e.findVisualLineAt(layout, currentVL.logicalLine, *e.snappedFromCursorCol)
 		currentVisualCol = *e.snappedFromCursorCol - visual[vlIndex].startCol
 	}
 
@@ -2425,7 +2470,7 @@ func (e *Editor) moveToVisualLine(visual []editorVisualLine, currentVisualLine, 
 					next++
 				}
 				if next < len(visual) {
-					e.moveToVisualLine(visual, currentVisualLine, next)
+					e.moveToVisualLine(layout, currentVisualLine, next)
 					return
 				}
 			}
@@ -2470,13 +2515,14 @@ func (e *Editor) moveCursor(deltaLine, deltaCol int) {
 		}
 	}()
 	e.lastAction = ""
-	visual := e.buildVisualLineMap(e.renderWidth)
-	currentVisualLine := e.findCurrentVisualLine(visual)
+	layout := e.getVisualLayout(e.renderWidth)
+	visual := layout.rows
+	currentVisualLine := e.findCurrentVisualLine(layout)
 
 	if deltaLine != 0 {
 		targetVisualLine := currentVisualLine + deltaLine
 		if targetVisualLine >= 0 && targetVisualLine < len(visual) {
-			e.moveToVisualLine(visual, currentVisualLine, targetVisualLine)
+			e.moveToVisualLine(layout, currentVisualLine, targetVisualLine)
 		}
 	}
 
@@ -2509,12 +2555,12 @@ func (e *Editor) moveCursor(deltaLine, deltaCol int) {
 
 func (e *Editor) pageScroll(direction int) {
 	e.lastAction = ""
-	visual := e.buildVisualLineMap(e.renderWidth)
-	currentVisualLine := e.findCurrentVisualLine(visual)
+	layout := e.getVisualLayout(e.renderWidth)
+	currentVisualLine := e.findCurrentVisualLine(layout)
 	pageSize := max(5, e.visibleLineLimit())
 	targetVisualLine := currentVisualLine + direction*pageSize
-	targetVisualLine = max(0, min(len(visual)-1, targetVisualLine))
-	e.moveToVisualLine(visual, currentVisualLine, targetVisualLine)
+	targetVisualLine = max(0, min(len(layout.rows)-1, targetVisualLine))
+	e.moveToVisualLine(layout, currentVisualLine, targetVisualLine)
 }
 
 func (e *Editor) jumpToChar(char, direction string) {
@@ -2562,6 +2608,7 @@ func (e *Editor) undo() {
 	state := e.history[last]
 	e.history[last] = editorState{}
 	e.history = e.history[:last]
+	e.removedTrigger = nil
 	e.lines = state.lines
 	e.cursor = state.cursor
 	e.pastes = state.pastes

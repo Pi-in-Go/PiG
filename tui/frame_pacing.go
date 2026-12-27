@@ -30,6 +30,12 @@ const emptyFrameWait = time.Millisecond
 // pig additive (D625): Pi's interval does not depend on what a frame cost.
 const frameCostFactor = 4
 
+// Upstream TuiBase adaptive content-frame throttling constants (tui.ts MAX_RENDER_INTERVAL_MS, FRAME_COST_SAMPLES).
+const (
+	maxRenderInterval = 100 * time.Millisecond
+	frameCostSamples  = 5
+)
+
 // NewAdaptiveFramePacing returns the adaptive policy for the terminal the process runs in. allowed is the caller's gate: the policy answers with Pi's constant whenever it is false.
 func NewAdaptiveFramePacing(allowed *atomic.Bool) *FramePacing {
 	return &FramePacing{terminalTrusted: synchronizedUpdatesTrusted(), allowed: allowed}
@@ -89,10 +95,34 @@ func (t *tuiBase) framePacingActiveLocked() bool {
 	return ok && terminal.ScreenWriterActive()
 }
 
-// frameIntervalLocked is how long after a throttled frame began the next one may begin (tui.ts scheduleRender, MIN_RENDER_INTERVAL_MS). mu must be held. It takes no lock, starts nothing and allocates nothing.
-func (t *tuiBase) frameIntervalLocked() time.Duration {
-	if !t.framePacingActiveLocked() {
+// contentRenderIntervalLocked mirrors upstream TuiBase.getRenderInterval(): frames that change content wait twice the
+// median cost of the last five content frames, clamped to [minRenderInterval, maxRenderInterval]; view-only changes
+// always render at minRenderInterval. mu must be held. Zero allocations.
+func (t *tuiBase) contentRenderIntervalLocked() time.Duration {
+	if t.viewChangeRequested || t.frameCostCount == 0 {
 		return minRenderInterval
+	}
+	var sorted [frameCostSamples]time.Duration
+	n := t.frameCostCount
+	copy(sorted[:n], t.frameCosts[:n])
+	for i := 1; i < n; i++ {
+		v := sorted[i]
+		j := i - 1
+		for j >= 0 && sorted[j] > v {
+			sorted[j+1] = sorted[j]
+			j--
+		}
+		sorted[j+1] = v
+	}
+	interval := 2 * sorted[n/2]
+	return min(maxRenderInterval, max(minRenderInterval, interval))
+}
+
+// frameIntervalLocked is how long after a throttled frame began the next one may begin (tui.ts scheduleRender, getRenderInterval). mu must be held. It takes no lock, starts nothing and allocates nothing.
+func (t *tuiBase) frameIntervalLocked() time.Duration {
+	base := t.contentRenderIntervalLocked()
+	if !t.framePacingActiveLocked() || base > minRenderInterval {
+		return base
 	}
 	// pig additive (D625): with the policy installed, the terminal trusted with synchronized updates, the screen writer active and the owner's gate open, the interval follows the last frame's cost between the floor and Pi's constant.
 	if t.quietRun == 0 || !t.quietAt.Equal(t.lastRenderAt) {

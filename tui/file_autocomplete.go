@@ -130,14 +130,11 @@ func (p *CombinedProvider) getSuggestions(ctx context.Context, lines []string, c
 		return nil
 	}
 	raw, isQuoted := parsePathOnlyPrefix(pathPrefix)
-	items := p.readdirFileSuggestions(raw, isQuoted)
+	items := p.readdirFileSuggestionsWithPrefix(raw, false, isQuoted)
 	if len(items) == 0 {
 		return nil
 	}
-	// Strip the leading "@" buildCompletionValue added so naked path
-	// completions don't accidentally turn a `./` into `@./`.
 	for i := range items {
-		items[i].Value = strings.TrimPrefix(items[i].Value, "@")
 		items[i].Description = ""
 	}
 	return &AutocompleteSuggestions{Items: items, Prefix: pathPrefix}
@@ -358,18 +355,38 @@ func parseAtPrefix(prefix string) (raw string, isQuoted bool) {
 	return prefix, false
 }
 
+// atTrigger is the `@` that opens a file search; file items mark it as their Trigger so Editor keeps it out of the text (#12758).
+const atTrigger = "@"
+
+// isSingleSegmentAbsolutePath reports whether path is a file directly under `/` (e.g. `/export`),
+// the only absolute path a slash command could take for its name.
+func isSingleSegmentAbsolutePath(path string) bool {
+	return len(path) > 1 && path[0] == '/' && !strings.Contains(path[1:], "/")
+}
+
 // buildCompletionValue builds the value string for an @ completion.
-// Handles quoting for paths with spaces. Mirrors upstream
-// buildCompletionValue (autocomplete.ts:109-122).
+// Handles quoting for paths with spaces. Mirrors upstream buildCompletionValue.
 func buildCompletionValue(path string, isDirectory, isQuoted bool) string {
-	needsQuotes := isQuoted || strings.ContainsFunc(path, autocompleteSeparator)
+	return buildCompletionValueForPrefix(path, isDirectory, true, isQuoted)
+}
+
+func buildCompletionValueForPrefix(path string, isDirectory, isAtPrefix, isQuoted bool) string {
+	prefix := ""
+	if isAtPrefix {
+		prefix = atTrigger
+	}
+	// Without its `@` (the Editor removes the trigger), a path that starts a prompt must not read as a command:
+	// `!date` would run a shell command and `/export` a slash command. Written as `./!date` and `"/export"`,
+	// the text itself says it is a path, so nothing has to remember where it came from.
+	text := path
+	if isAtPrefix && strings.HasPrefix(text, "!") {
+		text = "./" + text
+	}
+	needsQuotes := isQuoted || strings.ContainsFunc(text, autocompleteSeparator) || (isAtPrefix && isSingleSegmentAbsolutePath(text))
 	if !needsQuotes {
-		return "@" + path
+		return prefix + text
 	}
-	if isDirectory {
-		return `@"` + path + `"`
-	}
-	return `@"` + path + `"`
+	return prefix + `"` + text + `"`
 }
 
 // getFileSuggestions returns fd-backed attachment suggestions, or none when fd is unavailable.
@@ -532,9 +549,10 @@ func (p *CombinedProvider) fdFileSuggestionsCtx(ctx context.Context, rawQuery st
 			completionPath += "/"
 		}
 		items = append(items, AutocompleteItem{
-			Value:       buildCompletionValue(completionPath, entry.isDirectory, isQuoted),
+			Value:       buildCompletionValueForPrefix(completionPath, entry.isDirectory, true, isQuoted),
 			Label:       label,
 			Description: displayPath,
+			Trigger:     atTrigger,
 		})
 	}
 	return items
@@ -620,8 +638,13 @@ func utf16Length(s string) int {
 	return length
 }
 
-// readdirFileSuggestions lists direct path matches, including .git, with directories first and request-owned collation state.
+// readdirFileSuggestions lists direct path matches with an `@` prefix.
 func (p *CombinedProvider) readdirFileSuggestions(rawQuery string, isQuoted bool) []AutocompleteItem {
+	return p.readdirFileSuggestionsWithPrefix(rawQuery, true, isQuoted)
+}
+
+// readdirFileSuggestionsWithPrefix lists direct path matches, including .git, with directories first and request-owned collation state.
+func (p *CombinedProvider) readdirFileSuggestionsWithPrefix(rawQuery string, isAtPrefix, isQuoted bool) []AutocompleteItem {
 	expanded := rawQuery
 	if strings.HasPrefix(expanded, "~") {
 		expanded = expandHomePath(expanded)
@@ -680,11 +703,16 @@ func (p *CombinedProvider) readdirFileSuggestions(rawQuery string, isQuoted bool
 			completionPath += "/"
 			label += "/"
 		}
-		value := buildCompletionValue(completionPath, isDir, isQuoted)
+		value := buildCompletionValueForPrefix(completionPath, isDir, isAtPrefix, isQuoted)
+		trigger := ""
+		if isAtPrefix {
+			trigger = atTrigger
+		}
 
 		items = append(items, AutocompleteItem{
-			Value: value,
-			Label: label,
+			Value:   value,
+			Label:   label,
+			Trigger: trigger,
 		})
 	}
 

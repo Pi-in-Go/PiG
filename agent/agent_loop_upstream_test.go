@@ -1406,6 +1406,107 @@ func TestRunToolCall_ValidatesRunsTheHooksAndReportsFailuresAsErrorOutcomes(t *t
 	}
 }
 
+// Ports packages/agent/test/agent-loop.test.ts:2337
+// upstream: runToolCall "answers a call of a tool it does not have with missingToolError's text, else not found".
+func TestRunToolCall_AnswersMissingToolWithMissingToolErrorElseNotFound(t *testing.T) {
+	var hookCalls []string
+	var seenCalls []AgentToolCall
+	options := RunToolCallOptions{
+		Tools: []AgentTool{newStructuredEchoTool()},
+		ToolCallHooks: ToolCallHooks{
+			BeforeToolCall: func(_ context.Context, call BeforeToolCallContext) *BeforeToolCallResult {
+				hookCalls = append(hookCalls, "before "+call.ToolCall.Name)
+				return nil
+			},
+			AfterToolCall: func(_ context.Context, call AfterToolCallContext) *AfterToolCallResult {
+				hookCalls = append(hookCalls, "after "+call.ToolCall.Name)
+				return nil
+			},
+			MissingToolError: func(toolCall AgentToolCall) (string, bool) {
+				seenCalls = append(seenCalls, toolCall)
+				switch toolCall.Name {
+				case "hidden":
+					return "Call hidden from a script", true
+				case "empty":
+					return "", true
+				default:
+					return "", false
+				}
+			},
+		},
+	}
+
+	hidden, err := RunToolCall(context.Background(), AgentToolCall{ID: "a", Name: "hidden", Arguments: ai.JsonObject{"k": "v"}}, options)
+	if err != nil {
+		t.Fatalf("hidden error = %v", err)
+	}
+	if !hidden.IsError || hidden.Result.Text() != "Call hidden from a script" {
+		t.Fatalf("hidden = %+v", hidden)
+	}
+
+	missing, err := RunToolCall(context.Background(), AgentToolCall{ID: "b", Name: "missing", Arguments: ai.JsonObject{}}, options)
+	if err != nil {
+		t.Fatalf("missing error = %v", err)
+	}
+	if !missing.IsError || missing.Result.Text() != "Tool missing not found" {
+		t.Fatalf("missing = %+v", missing)
+	}
+
+	empty, err := RunToolCall(context.Background(), AgentToolCall{ID: "c", Name: "empty", Arguments: ai.JsonObject{}}, options)
+	if err != nil {
+		t.Fatalf("empty error = %v", err)
+	}
+	if !empty.IsError || empty.Result.Text() != "" {
+		t.Fatalf("empty = %+v", empty)
+	}
+
+	if len(hookCalls) != 0 {
+		t.Fatalf("hooks ran for missing tools: %v", hookCalls)
+	}
+	if len(seenCalls) != 3 || seenCalls[0].ID != "a" || seenCalls[0].Arguments["k"] != "v" || seenCalls[1].ID != "b" || seenCalls[2].ID != "c" {
+		t.Fatalf("seenCalls = %+v", seenCalls)
+	}
+}
+
+func TestAgent_MissingToolErrorFlowsFromOptionsAndProperty(t *testing.T) {
+	provider := &scriptedProvider{respond: toolCallsThenText(toolCall("c1", "hidden", nil))}
+	a := mustNewAgent(AgentOptions{
+		Model: scriptedModel(provider),
+		MissingToolError: func(toolCall AgentToolCall) (string, bool) {
+			if toolCall.Name == "hidden" {
+				return "Call hidden from a script", true
+			}
+			return "", false
+		},
+	})
+	mustSend(t, a, "first")
+	var firstResult string
+	for _, msg := range a.Messages() {
+		if msg.ToolResult != nil && msg.ToolResult.ToolCallID == "c1" {
+			firstResult = msg.ToolResult.Text()
+		}
+	}
+	if firstResult != "Call hidden from a script" {
+		t.Fatalf("first run tool result = %q, want %q", firstResult, "Call hidden from a script")
+	}
+
+	provider2 := &scriptedProvider{respond: toolCallsThenText(toolCall("c2", "hidden", nil))}
+	a.SetModel(scriptedModel(provider2))
+	a.MissingToolError = func(toolCall AgentToolCall) (string, bool) {
+		return "Updated: " + toolCall.Name, true
+	}
+	mustSend(t, a, "second")
+	var secondResult string
+	for _, msg := range a.Messages() {
+		if msg.ToolResult != nil && msg.ToolResult.ToolCallID == "c2" {
+			secondResult = msg.ToolResult.Text()
+		}
+	}
+	if secondResult != "Updated: hidden" {
+		t.Fatalf("second run tool result = %q, want %q", secondResult, "Updated: hidden")
+	}
+}
+
 // .upstream/v0.99.1/packages/agent/test/agent-loop.test.ts:2173
 // upstream: runToolCall "lets afterToolCall replace structured content and drops it when only content is replaced".
 func TestRunToolCall_LetsAfterToolCallReplaceStructuredContentAndDropsItWhenOnlyContentIsReplaced(t *testing.T) {

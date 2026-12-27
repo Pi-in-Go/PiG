@@ -417,3 +417,10 @@ func TestOfferedToolsLine(t *testing.T) {
 		}
 	})
 }
+
+func TestCodemodeDescriptionStatesPlainJSSandbox(t *testing.T) {
+	const want = "The sandbox is plain JavaScript without Node or browser APIs (no `process`, `require`, `fs`, `fetch` or timers): reach files, commands and the network through tools."
+	if !strings.Contains(CodemodeDescription, want) {
+		t.Fatalf("CodemodeDescription missing plain JS sandbox guidance:\n%s", CodemodeDescription)
+	}
+}

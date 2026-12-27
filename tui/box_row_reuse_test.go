@@ -61,6 +61,7 @@ func TestBoxRenderAfterClearMatchesAFreshBox(t *testing.T) {
 				live.PaddingX, live.PaddingY = rng.IntN(3), rng.IntN(3)-1
 			case 6:
 				tint = []string{"\x1b[44m", "\x1b[42m", "\x1b[41m"}[rng.IntN(3)]
+				live.Invalidate()
 			case 7:
 				if live.BgFn == nil {
 					live.BgFn = bgFn
@@ -93,8 +94,8 @@ func TestBoxRenderAfterClearAppliesTheBackgroundToChangedRowsOnly(t *testing.T) 
 	rows = slices.Clone(rows)
 	rows[len(rows)-1] = "changed"
 	draw()
-	// the sample, and the one changed row; the padding rows and the 11 other rows are served from the last render
-	if calls != 2 {
-		t.Errorf("the background ran %d times for one changed row of 12", calls)
+	// only the one changed row; the padding rows and the 11 other rows are served from the last render (no bgSample call)
+	if calls != 1 {
+		t.Errorf("the background ran %d times for one changed row of 12, want 1", calls)
 	}
 }

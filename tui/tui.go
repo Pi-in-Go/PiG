@@ -156,9 +156,11 @@ type Container struct {
 	builtEnds   []int
 	builtVers   []uint64
 	builtSame   []bool
-	windowValid bool
-	layoutValid bool
-	layoutWidth int
+	windowValid       bool
+	layoutValid       bool
+	layoutWidth       int
+	lastChildLines    *ChildLines
+	lastChildLinesVer uint64
 	// spareLines is the array the last render replaced; its first spareAgree
 	// lines equal renderedLines'. The next render at the same width writes
 	// into it, so borrowed lines stay intact until the second render after the
@@ -845,6 +847,12 @@ type tuiBase struct {
 	contentChanged   atomic.Bool
 	renderGeneration uint64
 	lastRenderAt     time.Time
+	// Frames that change content wait twice the median cost of the last five, capped at maxRenderInterval.
+	frameCosts          [frameCostSamples]time.Duration
+	frameCostIndex      int
+	frameCostCount      int
+	frameMeasured       bool
+	viewChangeRequested bool
 	// pacing answers scheduleRenderLocked's interval from lastFrameCost, what the last throttled frame took from its start to the return of its write; nil is Pi's constant (frame_pacing.go).
 	pacing        *FramePacing
 	lastFrameCost time.Duration
@@ -2002,6 +2010,14 @@ func (t *tuiBase) lockFrame() {
 
 // unlockFrame releases mu after a frame and issues a render requested during it. frameActive clears while mu is still held: clearing it after the unlock could erase the flag of a frame another goroutine has just started, and that frame's own RequestRender would then take mu again.
 func (t *tuiBase) unlockFrame() {
+	if t.frameMeasured {
+		t.frameMeasured = false
+		t.frameCosts[t.frameCostIndex] = t.now().Sub(t.lastRenderAt)
+		t.frameCostIndex = (t.frameCostIndex + 1) % frameCostSamples
+		if t.frameCostCount < frameCostSamples {
+			t.frameCostCount++
+		}
+	}
 	t.leaveFrame()
 	t.mu.Unlock()
 	if t.invalidateAfterFrame.Swap(false) {
@@ -2144,6 +2160,15 @@ func (t *tuiBase) requestViewRender() {
 	if t.stopped.Load() {
 		return
 	}
+	t.viewChangeRequested = true
+	if t.renderTimer != nil && !t.immediateRenderRequested {
+		// The pending timer may wait for a content frame's longer interval.
+		t.renderTimer.Stop()
+		t.renderTimer = nil
+		t.renderGeneration++
+		t.scheduleRenderLocked()
+		return
+	}
 	t.armRenderLocked(false)
 }
 
@@ -2229,6 +2254,8 @@ func (t *tuiBase) runDeferredRender(generation uint64) {
 // frameBeganLocked is what a frame does first: it draws the changes RequestRenderWithin was set for, so their timer is not needed. mu must be held.
 func (t *tuiBase) frameBeganLocked() {
 	t.frameBeforeLocked()
+	t.frameMeasured = t.contentChanged.Load()
+	t.viewChangeRequested = false
 	t.lastRenderAt = t.now()
 	if t.deferredRenderTimer != nil {
 		t.deferredRenderTimer.Stop()

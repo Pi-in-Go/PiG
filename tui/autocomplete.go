@@ -30,6 +30,10 @@ type AutocompleteItem struct {
 	Value       string // text inserted at cursor on accept
 	Label       string // displayed primary text
 	Description string // optional secondary text (dim)
+	// Trigger is leading characters of Value that only opened this completion (`@` of a file search).
+	// The Editor removes them from the text when the item is applied, and puts them back in the lines
+	// it passes to the provider while the cursor stays in the inserted token, so completion continues there.
+	Trigger string
 }
 
 // AutocompleteSuggestions is the provider return shape. Prefix is the

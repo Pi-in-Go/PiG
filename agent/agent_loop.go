@@ -39,7 +39,7 @@ func (a *Agent) createLoopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 	convertToLlm, toolExecution := a.opts.ConvertToLlm, a.opts.ToolExecution
 	transformContext := a.transformContext
 	beforeToolCallHooks, afterToolCallHooks := slices.Clone(a.opts.BeforeToolCallHooks), slices.Clone(a.opts.AfterToolCallHooks)
-	beforeToolCall, afterToolCall := a.BeforeToolCall, a.AfterToolCall
+	beforeToolCall, afterToolCall, missingToolError := a.BeforeToolCall, a.AfterToolCall, a.MissingToolError
 	finishTurn, prepareRequest, prepareNextTurn := a.opts.FinishTurn, a.opts.PrepareRequest, a.nextTurnHook()
 	transformLLMMessages, prepareToolResult, sessionFile := a.opts.TransformLLMMessages, a.opts.PrepareToolResult, a.opts.SessionFile
 	a.stateMu.RUnlock()
@@ -77,6 +77,7 @@ func (a *Agent) createLoopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 		ToolExecution:       toolExecution,
 		BeforeToolCall:      beforeToolCall,
 		AfterToolCall:       afterToolCall,
+		MissingToolError:    missingToolError,
 		BeforeToolCallHooks: beforeToolCallHooks,
 		AfterToolCallHooks:  afterToolCallHooks,
 		PrepareToolResult:   prepareToolResult,

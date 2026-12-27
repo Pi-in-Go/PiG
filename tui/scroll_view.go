@@ -61,6 +61,8 @@ type ScrollView struct {
 	currentScrollTop          int
 	contentHeight             int
 	currentViewportHeight     int
+	contentLines              *ChildLines
+	resizeAnchor              *ChildLinesAnchor
 	followingEnd              bool
 	followSuppressedAtEnd     bool
 	requestRenderCallback     func()
@@ -291,6 +293,9 @@ func (s *ScrollView) ScrollTo(scrollTop int, opts ...ScrollViewScrollToOptions) 
 		return
 	}
 	moved := next != s.currentScrollTop
+	if moved {
+		s.resizeAnchor = nil
+	}
 	s.currentScrollTop = next
 	s.followingEnd = nextFollowingEnd
 	s.followSuppressedAtEnd = nextFollowSuppressedAtEnd
@@ -320,6 +325,9 @@ func (s *ScrollView) ScrollBy(lines int) int {
 	next := max(0, min(maxScrollTop, start+lines))
 	moved := next - start
 	wasFollowingEnd := s.followingEnd
+	if moved != 0 {
+		s.resizeAnchor = nil
+	}
 	s.currentScrollTop = next
 	s.followingEnd = s.followEnd && next == maxScrollTop
 	s.followSuppressedAtEnd = false
@@ -347,6 +355,7 @@ func (s *ScrollView) ScrollToStart() {
 	s.followSuppressedAtEnd = false
 	var cb func()
 	if changed {
+		s.resizeAnchor = nil
 		s.markScrollbarActivity()
 		cb = s.requestRenderCallback
 	}
@@ -366,6 +375,7 @@ func (s *ScrollView) ScrollToEnd() {
 	s.followSuppressedAtEnd = false
 	var cb func()
 	if changed {
+		s.resizeAnchor = nil
 		s.markScrollbarActivity()
 		cb = s.requestRenderCallback
 	}
@@ -384,17 +394,59 @@ func (s *ScrollView) UpdateLayout(contentHeight, viewportHeight int, requestRend
 	s.contentHeight = max(0, contentHeight)
 	s.currentViewportHeight = max(0, viewportHeight)
 	s.requestRenderCallback = requestRender
+	previousContent := s.contentLines
+	var content *ChildLines
+	if !s.followingEnd {
+		if rendered := GetRenderedChildLines(s.child); rendered != nil && rendered.Height == s.contentHeight {
+			content = rendered
+		}
+	}
 	maxScrollTop := max(0, s.contentHeight-s.currentViewportHeight)
+	var anchor *ChildLinesAnchor
 	if s.followingEnd {
 		s.currentScrollTop = maxScrollTop
 	} else {
-		s.currentScrollTop = max(0, min(s.currentScrollTop, maxScrollTop))
+		scrollTop := s.currentScrollTop
+		// A new width rewraps the content, so the old row index points at other content (#13255):
+		// keep the text that was at the top in view instead.
+		if content != nil && previousContent != nil && content.Width != previousContent.Width {
+			anchor = s.resizeAnchor
+			if anchor == nil {
+				anchor = previousContent.AnchorAt(scrollTop)
+			}
+			if anchor != nil {
+				if row, ok := content.RowOf(anchor); ok {
+					scrollTop = row
+				} else {
+					anchor = nil
+				}
+			}
+		}
+		s.currentScrollTop = max(0, min(scrollTop, maxScrollTop))
+		// A resize that brings the end into view does not start following it: the reader is still at the anchor,
+		// and narrowing back returns there.
+		if anchor != nil && s.currentScrollTop == maxScrollTop {
+			s.followSuppressedAtEnd = true
+		}
 	}
 	if s.currentScrollTop < maxScrollTop {
 		s.followSuppressedAtEnd = false
 	}
 	if s.followEnd && s.currentScrollTop == maxScrollTop && !s.followSuppressedAtEnd {
 		s.followingEnd = true
+	}
+	// Old output is dropped once it cannot be used: when following the end, and when the content changed without a
+	// width change (the kept anchor's place may have moved).
+	if s.followingEnd {
+		s.contentLines = nil
+		s.resizeAnchor = nil
+	} else {
+		s.contentLines = content
+		if anchor != nil {
+			s.resizeAnchor = anchor
+		} else if content != previousContent {
+			s.resizeAnchor = nil
+		}
 	}
 	if s.contentHeight <= s.currentViewportHeight {
 		s.hideTransientScrollbar()
