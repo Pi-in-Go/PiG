@@ -272,17 +272,6 @@ func FacetKeys(discovery Discovery) map[string]struct{} {
 	return keys
 }
 
-// duplicatePlugin reports why plugin loses to an already kept plugin (duplicate name or overlapping paths), or "".
-func duplicatePlugin(plugin Plugin, plugins map[string]Plugin, owners *pathOwners) string {
-	if other, ok := plugins[plugin.Name]; ok {
-		return `plugin "` + plugin.Name + `" is in ` + other.Dir + " already"
-	}
-	if overlapped, ok := owners.overlapping(plugin); ok {
-		return `plugin "` + plugin.Name + `" overlaps plugin "` + overlapped.Name + `" (` + pluginPathOf(overlapped) + "): plugins never lie inside one another"
-	}
-	return ""
-}
-
 // pathOwners tracks the paths of kept or shadowed plugins: a directory plugin's Dir, a single-file plugin's facet files.
 // A walk stops at a node_modules folder: nothing in one is part of the plugin around it, so a plugin installed in
 // another's dependencies lies inside no plugin.

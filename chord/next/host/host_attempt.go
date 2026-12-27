@@ -307,7 +307,7 @@ type retirementState struct {
 	err  *data.ChordError
 }
 
-func everyCall(*callContext) bool       { return true }
+func everyCall(*callContext) bool         { return true }
 func uncommittedCall(c *callContext) bool { return !c.committed() }
 
 func keptOutcome(outcome activation) activation {

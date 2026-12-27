@@ -36,7 +36,7 @@ export default defineFacet((_host, self) => self.contribute(Translations, [{ nam
 func TestReactBindingsHoldWhileMountedReRenderOnChangeReleaseOnUnmount(t *testing.T) {
 	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), map[string]map[string]string{"notes": panelPlugin("Notes", "#123456")}, nil)
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	// useRegistry: the plugin's panel.
 	browser.Wait(`document.querySelector(".panel")?.textContent === "Notes"`)
 	// useHold + useRefState: the counter held and live.
@@ -58,7 +58,7 @@ func TestReactBindingsHoldWhileMountedReRenderOnChangeReleaseOnUnmount(t *testin
 func TestReactBindingsKeepPageStateAcrossARemountByANewFunctionANewKeyStartingFresh(t *testing.T) {
 	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), nil, nil)
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Run(`document.getElementById("note").focus()`)
 	browser.Type("oat mi")
 	browser.Wait(`document.getElementById("note").value === "oat mi"`)
@@ -86,7 +86,7 @@ func TestReactBindingsKeepPageStateAcrossARemountByANewFunctionANewKeyStartingFr
 func TestReactBindingsReRenderMessagesInALanguageChosenLiveKeepingHalfTypedInputs(t *testing.T) {
 	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), nil, nil)
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Wait(`document.getElementById("greeting")?.textContent === "Hello, 2 clicks"`)
 	browser.Run(`document.getElementById("draft").focus()`)
 	browser.Type("oat")
@@ -115,7 +115,7 @@ func TestReactBindingsReRenderMessagesInALanguageChosenLiveKeepingHalfTypedInput
 func TestReactBindingsCallTheLatestListenerOfUseEventsFollowItsMemberAndStopAtUnmount(t *testing.T) {
 	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), nil, nil)
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Wait(`document.getElementById("beats")?.dataset.state === "live"`)
 	beats := func() string { return browser.String(`JSON.stringify(globalThis.beats)`) }
 	browser.Run(`globalThis.beat("a", 0)`)
@@ -192,7 +192,7 @@ func TestReactBindingsReadAReferenceInTheVariantItIsLiveInFollowingAChangeOfItsV
 		}
 	}
 	variant := func(name string) string { return `document.getElementById("desk")?.dataset.mode === "` + name + `"` }
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Run(`globalThis.showDesk()`)
 	browser.Wait(variant("reader"))
 	// A reader's reference is no editor's: the click writes nothing.
@@ -215,7 +215,7 @@ func TestReactBindingsReadAReferenceInTheVariantItIsLiveInFollowingAChangeOfItsV
 func TestThePagesLanguageWritesLangAndDirOnTheRootElementFromTheDeviceThenTheUsersPick(t *testing.T) {
 	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), map[string]map[string]string{"arabic": arabic}, nil)
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Wait(`document.getElementById("greeting") !== null`)
 	// The browser's own languages (English), matched against the catalogs' locales.
 	if got := browser.String(`document.documentElement.lang`); got != "en" {
@@ -240,7 +240,7 @@ func TestAPageLoadsThePluginsAppliesAnEditInPlaceKeepingThePagesStateAndFollowsT
 		browser.Emulate("prefers-color-scheme", scheme)
 	}
 	emulate("dark")
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Wait(`document.querySelector(".panel")?.textContent === "Notes"`)
 	browser.Wait(`globalThis.connection === "connected"`)
 	accent := func(color string) string {
@@ -284,7 +284,7 @@ func TestAPageLoadsThePluginsAppliesAnEditInPlaceKeepingThePagesStateAndFollowsT
 func TestAPageWritesNoThemeOnRootWithThemesFalseSoTheAppsOwnVariablesStand(t *testing.T) {
 	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", "", "{ themes: false }"), freePort(t), map[string]map[string]string{"notes": panelPlugin("Notes", "#123456")}, nil)
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Wait(`document.querySelector(".panel")?.textContent === "Notes"`)
 	if got := browser.String(`document.documentElement.style.cssText`); got != "" {
 		t.Fatalf("cssText = %q, want none", got)
@@ -299,7 +299,7 @@ func TestAPageReloadsWhenTheServerComesBackWithAnotherBaseBundle(t *testing.T) {
 	port := freePort(t)
 	entry := versionedEntry(t, "1", "")
 	first := webBrowserApp(t, entry, port, map[string]map[string]string{"notes": panelPlugin("Notes", "#123456")}, nil)
-	signIn(browser, first.app.OwnerLink())
+	signIn(t, browser, first.app.OwnerLink())
 	browser.Wait(`globalThis.version === "1" && globalThis.connection === "connected"`)
 	firstBase := first.app.Web.Base()
 	if err := first.app.Close(background); err != nil {
@@ -362,7 +362,7 @@ func TestAPageRecordsAClickAsTheRootOfOneTraceThroughTheServerIntoTheWorkerStore
 		o.Workers = []AppWorkerKind{testWorker(t, project, "")}
 		o.Telemetry = store
 	})
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Run(`document.getElementById("write").click()`)
 	browser.Wait(`globalThis.written === 1`)
 	// The page sends every few seconds, the worker every second, the server writes every second.

@@ -218,7 +218,7 @@ func (s *styleBrowser) started(files map[string]map[string]string, port ...int) 
 		at = freePort(s.t)
 	}
 	app := webBrowserApp(s.t, versionedEntry(s.t, "1", ""), at, files, nil)
-	signIn(s.browser, app.app.OwnerLink())
+	signIn(s.t, s.browser, app.app.OwnerLink())
 	s.browser.Wait(`document.querySelectorAll("#parts > *").length === ` + strconv.Itoa(len(files)))
 	return app
 }

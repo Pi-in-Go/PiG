@@ -194,10 +194,12 @@ type fakeOpenAIRecommendationRuntime struct {
 	recommended string
 }
 
-func (f *fakeOpenAIRecommendationRuntime) GetModels(string) []RuntimeModel        { return f.models }
-func (f *fakeOpenAIRecommendationRuntime) HasConfiguredAuth(string) bool          { return true }
-func (f *fakeOpenAIRecommendationRuntime) GetAvailableSnapshot() []RuntimeModel   { return f.models }
-func (f *fakeOpenAIRecommendationRuntime) GetProviderDefaultModelID(string) string { return f.recommended }
+func (f *fakeOpenAIRecommendationRuntime) GetModels(string) []RuntimeModel      { return f.models }
+func (f *fakeOpenAIRecommendationRuntime) HasConfiguredAuth(string) bool        { return true }
+func (f *fakeOpenAIRecommendationRuntime) GetAvailableSnapshot() []RuntimeModel { return f.models }
+func (f *fakeOpenAIRecommendationRuntime) GetProviderDefaultModelID(string) string {
+	return f.recommended
+}
 func (f *fakeOpenAIRecommendationRuntime) GetModel(providerID, modelID string) *RuntimeModel {
 	for i := range f.models {
 		if f.models[i].Provider == providerID && f.models[i].ID == modelID {

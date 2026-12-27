@@ -291,13 +291,6 @@ dest = "*map[string]any"
 count = 1
 
 [[hit]]
-file = "bench/k8s/cmd/k8sbench/object.go"
-func = "object.get"
-call = "json.Unmarshal"
-dest = "any"
-count = 1
-
-[[hit]]
 file = "bench/sessionscale/cmd/sessionscale/k8s.go"
 func = "fixtureFingerprint"
 call = "json.Unmarshal"

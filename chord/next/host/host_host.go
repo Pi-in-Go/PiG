@@ -1401,15 +1401,6 @@ func (h *chordHost) Close(_ context.Context) error {
 	return closing.err
 }
 
-// reportUndeclared is, at each publication (`load`'s, a reload's commit), after its batch: every registry with
-// contributions and no provider here is reported `registry_undeclared`, naming its contributors; again only once they
-// change.
-func (h *chordHost) reportUndeclared() {
-	for _, name := range h.registryOrder {
-		h.registries[name].ReportUndeclared()
-	}
-}
-
 // published is whether the host published its setups (`load`'s batch): until then requests made here and holds arriving
 // wait in the unbound index, placed by the publication.
 func (h *chordHost) published() bool { return h.published_ }
@@ -2089,7 +2080,7 @@ func (h *chordHost) objectFor(entry *served, params checkedParams, principal dat
 						func() {
 							defer func() {
 								if again := recover(); again != nil {
-									h.fault(object, panicError(again))
+									_ = h.fault(object, panicError(again))
 								}
 							}()
 							object.remove(data.FailureCause{Kind: data.FailureWaiting, Error: data.AsChordError(panicError(thrown), object.label())})
@@ -2949,7 +2940,7 @@ func (h *chordHost) contained(fate plannedFate, step func() startedFate) (out st
 			func() {
 				defer func() {
 					if again := recover(); again != nil {
-						h.fault(object, panicError(again))
+						_ = h.fault(object, panicError(again))
 					}
 				}()
 				object.remove(data.FailureCause{Kind: data.FailureWaiting, Error: err})

@@ -21,7 +21,7 @@ func TestOnRunEndHookAndAbortWithdrawn(t *testing.T) {
 		var ends []RunEnd
 		var answerTexts []string
 		done := make(chan struct{}, 4)
-		setup.Registry.Install(&durable.Extension{
+		if err := setup.Registry.Install(&durable.Extension{
 			Name: "observer",
 			Hooks: []durable.HookRegistration{
 				Hook(GenerationTask, &GenerationHooks{
@@ -45,7 +45,9 @@ func TestOnRunEndHookAndAbortWithdrawn(t *testing.T) {
 					},
 				}),
 			},
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
 		setup.Faux.SetResponses([]ai.FauxResponseStep{
 			ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("hello")}},
 		})
@@ -187,7 +189,7 @@ func TestRunEndApiCompleteSurface(t *testing.T) {
 	done := make(chan struct{}, 2)
 
 	setup.SetNow(func() float64 { return nowMs })
-	setup.Registry.Install(&durable.Extension{
+	if err := setup.Registry.Install(&durable.Extension{
 		Name: "run-end-surface",
 		Hooks: []durable.HookRegistration{
 			Hook(GenerationTask, &GenerationHooks{
@@ -253,7 +255,9 @@ func TestRunEndApiCompleteSurface(t *testing.T) {
 				},
 			}),
 		},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	setup.Faux.SetResponses([]ai.FauxResponseStep{
 		ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("surface-ok")}},
 	})
@@ -309,7 +313,7 @@ func TestConversationHandleAbortAndAbortWithResult(t *testing.T) {
 
 	var handleAbortErr error
 	var handleAbortRes durable.ConversationAbortResult
-	setup.Registry.Install(&durable.Extension{
+	if err := setup.Registry.Install(&durable.Extension{
 		Name: "abort-handle-ext",
 		Tools: []*durable.ToolRegistration{{
 			Name: "abort_child",
@@ -328,7 +332,9 @@ func TestConversationHandleAbortAndAbortWithResult(t *testing.T) {
 				}, nil
 			},
 		}},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	setup.Faux.SetResponses([]ai.FauxResponseStep{
 		ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxToolCall("abort_child", map[string]any{}, nil)}},

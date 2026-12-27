@@ -139,10 +139,9 @@ type Editor struct {
 	// grapheme segmentation + wrapping dominates editor render cost on large
 	// pasted buffers, where it otherwise runs over the whole buffer twice per
 	// render (layoutText + buildVisualLineMap).
-	wrapCacheWidth    int
-	wrapCacheLines    []string
-	wrapCacheChunks   [][]textChunk
-	wrapCachePasteIDs map[int]bool
+	wrapCacheWidth  int
+	wrapCacheLines  []string
+	wrapCacheChunks [][]textChunk
 	// visualLayout caches wrapped visual rows and per-line chunk maps across cursor moves and renders.
 	visualLayout *editorVisualLayout
 	// layoutScratch and visualScratch are Render's per-frame working lists; nothing retains them past the frame.
@@ -676,53 +675,6 @@ func thinkingBorderSGR(level string) string {
 		return ""
 	}
 	return ActiveTheme().GetFgAnsi(token)
-}
-
-// wrappedChunks returns the word-wrapped textChunk list for every logical line
-// at the given width, memoizing per line. A line whose content is unchanged
-// from the previous call at the same width and with the same valid paste IDs reuses its cached chunks instead of
-// re-running wordWrapLine (grapheme segmentation + wrapping). Output is
-// identical to calling e.wrapLine(line, width) for each
-// line; the reuse is invisible. The comparison is by content, so SetText
-// rebuilding the buffer still reuses chunks for lines whose text is unchanged.
-func (e *Editor) wrappedChunks(width int) [][]textChunk {
-	if width < 1 {
-		width = 1
-	}
-	reuse := e.wrapCacheWidth == width && len(e.wrapCachePasteIDs) == len(e.pastes)
-	if reuse {
-		for id := range e.wrapCachePasteIDs {
-			if _, ok := e.pastes[id]; !ok {
-				reuse = false
-				break
-			}
-		}
-	}
-	if !reuse || len(e.wrapCacheLines) != len(e.lines) {
-		lines := make([]string, len(e.lines))
-		chunks := make([][]textChunk, len(e.lines))
-		for i, line := range e.lines {
-			lines[i] = line
-			if reuse && i < len(e.wrapCacheLines) && e.wrapCacheLines[i] == line {
-				chunks[i] = e.wrapCacheChunks[i]
-				continue
-			}
-			chunks[i] = e.wrapLine(line, width)
-		}
-		e.wrapCacheLines, e.wrapCacheChunks = lines, chunks
-		e.wrapCacheWidth = width
-		if !reuse {
-			e.wrapCachePasteIDs = e.validPasteIDs()
-		}
-		return e.wrapCacheChunks
-	}
-	for i, line := range e.lines {
-		if e.wrapCacheLines[i] != line {
-			e.wrapCacheLines[i] = line
-			e.wrapCacheChunks[i] = e.wrapLine(line, width)
-		}
-	}
-	return e.wrapCacheChunks
 }
 
 // wrapLine is wordWrapLine(line, width, e.segmentLine(line)). A line that fits is one chunk, so it is not segmented.

@@ -49,22 +49,22 @@ func TestKeptErrorAndKeptCause(t *testing.T) {
 		if ce.Cause == nil || ce.Cause.Error() != "inner failure" {
 			t.Fatalf("copied cause = %v", ce.Cause)
 		}
-		if _, isPlugin := ce.Cause.(*pluginCustomError); isPlugin {
+		if _, isPlugin := ce.Cause.(*pluginCustomError); isPlugin { //nolint:errorlint // exact concrete type check
 			t.Fatal("KeptError retained plugin error struct in cause")
 		}
 		// Already-inert copy is returned as-is.
-		if data.KeptError(kept) != kept {
+		if data.KeptError(kept) != kept { //nolint:errorlint // exact pointer identity check
 			t.Fatal("KeptError copied an already-inert error")
 		}
 	})
 
 	t.Run("stackless without cause is already inert, with cause is copied", func(t *testing.T) {
 		noCause := data.Stackless(data.ChordErrorInit{Code: data.CodeReleased, Reason: data.ReasonClosed, Message: "closed"}, nil)
-		if data.KeptError(noCause) != noCause {
+		if data.KeptError(noCause) != noCause { //nolint:errorlint // exact pointer identity check
 			t.Fatal("Stackless without cause should be kept as-is")
 		}
 		withCause := data.Stackless(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "waiting"}, &pluginCustomError{msg: "boom"})
-		if data.KeptError(withCause) == withCause {
+		if data.KeptError(withCause) == withCause { //nolint:errorlint // exact pointer identity check
 			t.Fatal("Stackless with non-inert cause should be copied")
 		}
 	})
@@ -81,7 +81,7 @@ func TestKeptErrorAndKeptCause(t *testing.T) {
 		if unwrapped == nil || unwrapped.Error() != "b" {
 			t.Fatalf("cycle child = %v", unwrapped)
 		}
-		if errors.Unwrap(unwrapped) != keptCycle {
+		if errors.Unwrap(unwrapped) != keptCycle { //nolint:errorlint // exact pointer identity check for cycle preservation
 			t.Fatal("cycle link not preserved in inert copy")
 		}
 
@@ -100,7 +100,7 @@ func TestKeptErrorAndKeptCause(t *testing.T) {
 			t.Fatalf("kept panicking = %q", got.Error())
 		}
 
-		if data.KeptError(context.Canceled) != context.Canceled {
+		if data.KeptError(context.Canceled) != context.Canceled { //nolint:errorlint // exact pointer identity check
 			t.Fatal("context.Canceled should be returned as-is")
 		}
 	})
@@ -140,7 +140,7 @@ func TestKeptErrorAndKeptCause(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ChordErrorFromJson: %v", err)
 		}
-		if data.KeptError(ce) != ce {
+		if data.KeptError(ce) != ce { //nolint:errorlint // exact pointer identity check
 			t.Fatal("ChordErrorFromJson should return an inert ChordError")
 		}
 	})

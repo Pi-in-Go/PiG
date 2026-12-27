@@ -98,7 +98,7 @@ func TestOpenWhenValuedWaitsThroughFirstFailureAndFirstFailureKey(t *testing.T) 
 
 	select {
 	case w := <-opened:
-		defer w.Stop()
+		defer func() { _, _ = w.Stop() }()
 		if got := w.Value(); !state.Identical[any](got, want) {
 			t.Fatalf("Watch opened at %v, want %v", got, want)
 		}
@@ -157,7 +157,7 @@ func TestFollowedSourceLossAndNotifyChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWatch: %v", err)
 	}
-	defer watch.Stop()
+	defer func() { _, _ = watch.Stop() }()
 
 	var notifyCount atomic.Int32
 	stop := src.NotifyChanges(func() {

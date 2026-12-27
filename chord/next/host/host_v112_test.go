@@ -270,7 +270,9 @@ func TestCommittedCallSparedByReadmission(t *testing.T) {
 							if err != nil {
 								return nil, err
 							}
-							draft.Set("n", float64(1))
+							if err := draft.Set("n", float64(1)); err != nil {
+								return nil, err
+							}
 							return nil, nil
 						}, callCtx); err != nil {
 							return nil, err

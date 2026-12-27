@@ -150,7 +150,7 @@ func TestFramedSource(t *testing.T) {
 		want := num(42)
 		h.batch.Section(func() { rows.feed(t, h, func() { rows.Set(want) }) })
 		w := <-opened
-		defer w.Stop()
+		defer func() { _, _ = w.Stop() }()
 		if got := w.Value(); !state.Identical[any](got, want) {
 			t.Fatalf("Watch opened at %v, want %v", got, want)
 		}

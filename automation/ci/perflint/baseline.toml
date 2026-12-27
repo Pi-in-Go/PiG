@@ -604,14 +604,6 @@ count = 2
 class = "hot-kept: a MarshalJSON re-encodes a nested value the outer encoder compacts again; lw-json (S5) and lw-request (S11) move hot encoders to append-style, shrink-only"
 
 [[hit]]
-file = "bench/k8s/cmd/k8sbench/render.go"
-func = "renderJob"
-pattern = "compile-in-func"
-detail = "template.Parse"
-count = 1
-class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
-
-[[hit]]
 file = "chord/delta/handles.go"
 func = "integerKeysFirst"
 pattern = "sort-instance"

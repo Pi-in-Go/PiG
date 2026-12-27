@@ -48,8 +48,8 @@ type qqReading struct {
 	count atomic.Int64
 }
 
-func (f *qqReading) Ready() bool    { return true }
-func (f *qqReading) Failure() error { return nil }
+func (f *qqReading) Ready() bool                                { return true }
+func (f *qqReading) Failure() error                             { return nil }
 func (f *qqReading) Ended() bool                                { return f.detached.Load() != nil }
 func (f *qqReading) NotifyFirstFailure(func(), context.Context) {}
 

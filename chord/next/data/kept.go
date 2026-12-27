@@ -42,10 +42,10 @@ var (
 // (errors.New), *PluginError, and a *ChordError with no cause hold only plain strings/JSON data and no stack frames or
 // plugin code, so they are already inert.
 func isKeptError(err error) bool {
-	if err == nil || err == context.Canceled || err == context.DeadlineExceeded {
+	if err == nil || err == context.Canceled || err == context.DeadlineExceeded { //nolint:errorlint // exact identity check; wrapped plugin errors must still be copied
 		return true
 	}
-	switch e := err.(type) {
+	switch e := err.(type) { //nolint:errorlint // exact type check; wrapped plugin errors must still be copied
 	case *ChordError:
 		return e == nil || e.kept || e.Cause == nil
 	case *PluginError:
@@ -67,7 +67,7 @@ func KeptChordError(err *ChordError) *ChordError {
 	if err == nil || err.kept {
 		return err
 	}
-	if copied, ok := KeptError(err).(*ChordError); ok {
+	if copied, ok := KeptError(err).(*ChordError); ok { //nolint:errorlint // KeptError returns the inert *ChordError shell directly
 		return copied
 	}
 	return Stackless(ChordErrorInit{Code: err.Code, Reason: err.Reason, Message: err.Message, Details: err.Details, HasDetails: err.HasDetails}, nil)
@@ -96,7 +96,7 @@ type copyFrame struct {
 
 func copiedTree(root error) error {
 	rootShell := shellError(root)
-	cause, multi := causesOfError(root)
+	multi, cause := causesOfError(root)
 	if cause == nil && len(multi) == 0 {
 		return rootShell
 	}
@@ -126,8 +126,8 @@ func copiedTree(root error) error {
 	for len(pending) > 0 {
 		top := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		c, errs := causesOfError(top.original)
-		switch dst := top.kept.(type) {
+		errs, c := causesOfError(top.original)
+		switch dst := top.kept.(type) { //nolint:errorlint // top.kept is always a freshly constructed shell type
 		case *ChordError:
 			if c != nil {
 				dst.Cause = link(c)
@@ -181,19 +181,19 @@ func shellError(err error) (res error) {
 	return &keptStdError{message: msg}
 }
 
-func causesOfError(err error) (single error, multi []error) {
+func causesOfError(err error) (multi []error, single error) {
 	defer func() {
 		// upstream: packages/chord/src/data/kept.ts:causesOf
 		if recover() != nil {
-			single = nil
 			multi = nil
+			single = nil
 		}
 	}()
 	if m, ok := err.(interface{ Unwrap() []error }); ok {
-		return nil, m.Unwrap()
+		return m.Unwrap(), nil
 	}
 	if u, ok := err.(interface{ Unwrap() error }); ok {
-		return u.Unwrap(), nil
+		return nil, u.Unwrap()
 	}
 	return nil, nil
 }

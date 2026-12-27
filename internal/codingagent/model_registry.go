@@ -234,8 +234,7 @@ type imageModelOverrideJSON struct {
 	Cost        *modelCostOverrideJSON `json:"cost,omitempty"`
 	Output      *[]string              `json:"output,omitempty"`
 	//portlint:allow emptydrop optional models.json config field; omitted when empty
-	Headers       map[string]*string `json:"headers,omitempty"`
-	headerEntries []orderedHeaderEntry
+	Headers map[string]*string `json:"headers,omitempty"`
 }
 
 type classifierModelOverrideJSON struct {
@@ -246,8 +245,7 @@ type classifierModelOverrideJSON struct {
 	ContextWindow *int                   `json:"contextWindow,omitempty"`
 	Compat        *ai.SystemOneCompat    `json:"compat,omitempty"`
 	//portlint:allow emptydrop optional models.json config field; omitted when empty
-	Headers       map[string]*string `json:"headers,omitempty"`
-	headerEntries []orderedHeaderEntry
+	Headers map[string]*string `json:"headers,omitempty"`
 }
 
 type orderedHeaderEntry struct {

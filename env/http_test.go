@@ -74,10 +74,11 @@ func newScriptedTransportConnection(
 						var body Json
 						_ = json.Unmarshal(frame[9:9+jsonLen], &body)
 						payload := frame[9+jsonLen:]
-						if kind == frameRequest {
+						switch kind {
+						case frameRequest:
 							op, _ := body["op"].(string)
 							handler(op, id, body, payload, send)
-						} else if kind == frameCancel {
+						case frameCancel:
 							handler("__cancel", id, body, nil, send)
 						}
 						mu.Lock()
@@ -171,7 +172,8 @@ func newMockHttpConnection(t testing.TB, onHttp func(procIndex int, kill func())
 					var innerBody Json
 					_ = json.Unmarshal(frame[9:9+jsonLen], &innerBody)
 					innerPayload := frame[9+jsonLen:]
-					if kind == frameRequest {
+					switch kind {
+					case frameRequest:
 						innerOp, _ := innerBody["op"].(string)
 						if innerOp == "hello" {
 							innerSend(frameResult, innerID, Json{
@@ -181,7 +183,7 @@ func newMockHttpConnection(t testing.TB, onHttp func(procIndex int, kill func())
 						} else {
 							innerHandler(innerOp, innerID, innerBody, innerPayload, innerSend)
 						}
-					} else if kind == frameCancel {
+					case frameCancel:
 						innerHandler("__cancel", innerID, innerBody, nil, innerSend)
 					}
 					procMu.Lock()

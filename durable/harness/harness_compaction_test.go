@@ -1453,7 +1453,7 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 		var endMu sync.Mutex
 		var ends []RunEnd
 		endDone := make(chan struct{}, 4)
-		chat.setup.Registry.Install(&durable.Extension{
+		if err := chat.setup.Registry.Install(&durable.Extension{
 			Name: "test-compaction-run-end",
 			Hooks: []durable.HookRegistration{
 				Hook(GenerationTask, &GenerationHooks{
@@ -1469,7 +1469,9 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 					},
 				}),
 			},
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
 		requests := len(chat.faux.agentRequestsCopy())
 		settled := must(submitInput(t, chat.root, sized("u4", 200)).Wait(testContext))
 		expectSettled(t, settled, durable.SubmissionUnanswered, "model_error")

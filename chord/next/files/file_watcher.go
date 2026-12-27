@@ -592,7 +592,7 @@ func (w *FileWatcher) handleEvent(dir, name string) {
 	}
 	skipped := len(parts) > 0 && w.snapshot.skips(filepath.Join(append([]string{dir}, parts...)...))
 	for _, target := range w.snapshot.targetList() {
-		if concerns(target, dir, parts) && !(skipped && target.Kind == "tree") {
+		if concerns(target, dir, parts) && (!skipped || target.Kind != "tree") {
 			w.requestLocked(target)
 		}
 	}

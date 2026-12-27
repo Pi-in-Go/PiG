@@ -34,13 +34,13 @@ func nodeBaseSortedKeys(m model.BaseInputs) []string {
 func TestNodeBaseInputsStaticGraph(t *testing.T) {
 	t.Run("records entry and imports with conditions, installed packages left out, nothing written", func(t *testing.T) {
 		dir := nodeBaseProject(t, map[string]string{
-			"entry.ts":                           "import { from } from \"conditional\";\nimport { where } from \"installed\";\nimport \"./sub/more.ts\";\nconsole.log(from, where);\n",
-			"sub/more.ts":                        "export {};\n",
-			"workspace/conditional/package.json": `{"name":"conditional","type":"module","exports":{".":{"source":"./source.js","default":"./index.js"}}}`,
-			"workspace/conditional/source.js":    "export const from = \"source\";\n",
-			"workspace/conditional/index.js":     "export const from = \"default\";\n",
+			"entry.ts":                            "import { from } from \"conditional\";\nimport { where } from \"installed\";\nimport \"./sub/more.ts\";\nconsole.log(from, where);\n",
+			"sub/more.ts":                         "export {};\n",
+			"workspace/conditional/package.json":  `{"name":"conditional","type":"module","exports":{".":{"source":"./source.js","default":"./index.js"}}}`,
+			"workspace/conditional/source.js":     "export const from = \"source\";\n",
+			"workspace/conditional/index.js":      "export const from = \"default\";\n",
 			"node_modules/installed/package.json": `{"name":"installed","type":"module","exports":"./index.js"}`,
-			"node_modules/installed/index.js":    "export const where = \"installed\";\n",
+			"node_modules/installed/index.js":     "export const where = \"installed\";\n",
 		})
 		testenv.Symlink(t, filepath.Join(dir, "workspace", "conditional"), filepath.Join(dir, "node_modules", "conditional"))
 		beforeEntries, err := os.ReadDir(dir)
@@ -85,11 +85,11 @@ func TestNodeBaseInputsStaticGraph(t *testing.T) {
 				`if (process.env.NEVER === "yes") await import("./lazy.ts");`,
 				`console.log(where);`,
 			}, "\n"),
-			"lazy.ts":                        "export {};\n",
-			"alias.ts":                       `export const where = "alias";` + "\n",
-			"tsconfig.json":                  `{"compilerOptions":{"baseUrl":".","paths":{"pkg":["./alias.ts"]}}}`,
-			"node_modules/pkg/package.json":  `{"name":"pkg","type":"module","exports":"./index.js"}`,
-			"node_modules/pkg/index.js":      `export const where = "installed";` + "\n",
+			"lazy.ts":                       "export {};\n",
+			"alias.ts":                      `export const where = "alias";` + "\n",
+			"tsconfig.json":                 `{"compilerOptions":{"baseUrl":".","paths":{"pkg":["./alias.ts"]}}}`,
+			"node_modules/pkg/package.json": `{"name":"pkg","type":"module","exports":"./index.js"}`,
+			"node_modules/pkg/index.js":     `export const where = "installed";` + "\n",
 		})
 		inputs, err := NodeBaseInputs(filepath.Join(dir, "entry.ts"), nil, context.Background())
 		if err != nil {

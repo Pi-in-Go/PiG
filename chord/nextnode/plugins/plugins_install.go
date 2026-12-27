@@ -531,7 +531,7 @@ func archiveSize(file string, max int64, what string, ctx context.Context) (int6
 		if total > max {
 			return total, nil
 		}
-		if readErr == io.EOF {
+		if errors.Is(readErr, io.EOF) {
 			return total, nil
 		}
 		if readErr != nil {

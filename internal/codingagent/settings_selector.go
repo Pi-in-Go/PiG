@@ -34,10 +34,10 @@ type SettingsConfig struct {
 	CurrentTheme            string
 	TerminalTheme           tui.TerminalTheme
 	AvailableThemes         []string
-	HideThinkingBlock          bool
-	MermaidRenderingMode       MermaidRenderingMode
-	ShowLinkUrls               bool
-	CollapseChangelog          bool
+	HideThinkingBlock       bool
+	MermaidRenderingMode    MermaidRenderingMode
+	ShowLinkUrls            bool
+	CollapseChangelog       bool
 	DoubleEscapeAction      string
 	TreeFilterMode          string
 	ShowHardwareCursor      bool

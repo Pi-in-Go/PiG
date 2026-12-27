@@ -2474,8 +2474,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -10001,7 +10001,7 @@
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsProviderStreamEventObserversThroughAgentOptions",
         "test:ai/thinking_level_upstream_test.go#TestOmittedReasoningResolvesLikeOff",
-        "test:ai/anthropic_options_upstream_test.go#TestAnthropicUpstreamForceAdaptiveThinking"
+        "test:ai/thinking_level_upstream_test.go#TestThinkingLevelExcludesOffAndModelThinkingLevelIncludesIt"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -10575,8 +10575,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -17428,7 +17428,7 @@
         "call:ai/google.go#UsesGoogleThinkingLevel"
       ],
       "evidence": [
-        "test:ai/v112_hotpath_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
         "test:ai/wave1_ai_delta_test.go#TestGoogleCompatThinkingConfigAndRequiresToolCallID"
       ]
     },
@@ -29190,7 +29190,7 @@
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsProviderStreamEventObserversThroughAgentOptions",
         "test:ai/thinking_level_upstream_test.go#TestOmittedReasoningResolvesLikeOff",
-        "test:ai/anthropic_options_upstream_test.go#TestAnthropicUpstreamForceAdaptiveThinking"
+        "test:ai/thinking_level_upstream_test.go#TestThinkingLevelExcludesOffAndModelThinkingLevelIncludesIt"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -29656,8 +29656,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -35331,8 +35331,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -41418,8 +41418,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -49515,8 +49515,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -59995,8 +59995,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -67780,7 +67780,7 @@
         "call:ai/google.go#UsesGoogleThinkingLevel"
       ],
       "evidence": [
-        "test:ai/v112_hotpath_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
         "test:ai/wave1_ai_delta_test.go#TestGoogleCompatThinkingConfigAndRequiresToolCallID"
       ]
     },
@@ -80441,8 +80441,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -86570,8 +86570,8 @@
       ],
       "evidence": [
         "test:ai/anthropic_messages_compat_options_oracle_test.go#TestAnthropicMessagesCompatAndOptionsPayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:agent/agent_public_properties_test.go#TestAgent_PropertiesAssignedBetweenRunsApplyToTheNextRun"
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -97967,7 +97967,7 @@
         "call:ai/google.go#UsesGoogleThinkingLevel"
       ],
       "evidence": [
-        "test:ai/v112_hotpath_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
+        "test:ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID",
         "test:ai/wave1_ai_delta_test.go#TestGoogleCompatThinkingConfigAndRequiresToolCallID"
       ]
     },
@@ -156198,9 +156198,9 @@
         "public-api:codemode/types.go#CodemodeJsonSchema"
       ],
       "evidence": [
-        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
         "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply",
+        "test:coding/cli/rpc_post_ack_order_test.go#TestRPCSingleCommandPostAckOrderThroughResponseWriteSeam"
       ]
     },
     {
@@ -160788,9 +160788,9 @@
         "public-api:codemode/types.go#CodemodeJsonSchema"
       ],
       "evidence": [
-        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
         "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply",
+        "test:coding/cli/rpc_post_ack_order_test.go#TestRPCSingleCommandPostAckOrderThroughResponseWriteSeam"
       ]
     },
     {
@@ -165458,9 +165458,9 @@
         "public-api:codemode/types.go#CodemodeJsonSchema"
       ],
       "evidence": [
-        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
         "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply",
+        "test:coding/cli/rpc_post_ack_order_test.go#TestRPCSingleCommandPostAckOrderThroughResponseWriteSeam"
       ]
     },
     {
@@ -181453,8 +181453,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/session_context_upstream_test.go#TestContextEditableContentIsNormalizedForAssistantTargets",
-        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
       ]
     },
     {
@@ -257555,8 +257555,8 @@
       ],
       "evidence": [
         "test:durable/harness/registry_reader_upstream_test.go#TestRegistryReaderSnapshotsAreImmutableAndSubscribersSeeEachPublication",
-        "test:durable/codemode/codemode_test.go#TestDurableCodeMode",
-        "test:durable/codemode/describe_test.go#TestDescribeRendersTheSectionFromTheConversationsExtensionsAndCallableToolsIntoTheSystemPrompt"
+        "test:durable/codemode/codemode_test.go#TestCodemodeV112SubjectsDefaultBudgetAndDirectCallHint",
+        "test:durable/codemode/codemode_test.go#TestDurableCodeMode"
       ]
     },
     {
@@ -298212,7 +298212,7 @@
       "id": "pkg:mcp/.#McpTransportSendOptions",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:86fc1b03122950b6b964fd1bfc4c05113cf20681d9b728bca83b893a8f145f2b",
-      "rationale": "Derived by the interface gap detector: McpTransportSendOptions is Go mcp/transport.go#McpTransportSendOptions (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: McpTransportSendOptions is Go mcp/transport.go#McpTransportSendOptions (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "mcp/transport.go#McpTransportSendOptions"
       ],
@@ -298225,7 +298225,7 @@
         "call:mcp/client.go#Client.requestInternalWithSend"
       ],
       "evidence": [
-        "reach:mcp/client.go#Client.requestInternalWithSend"
+        "test:mcp/parity_surface_test.go#TestStreamableHTTPTransportSendAndHeaderSender"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -298233,7 +298233,7 @@
       "id": "pkg:mcp/.#McpTransportSendOptions::property:headers",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:f6041d86f0063eba21a5098a9cc7238eb19e533d0320b8df434171a760e90ac0",
-      "rationale": "Derived by the interface gap detector: McpTransportSendOptions::property:headers is Go mcp/transport.go#McpTransportSendOptions.Headers (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: McpTransportSendOptions::property:headers is Go mcp/transport.go#McpTransportSendOptions.Headers (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "mcp/transport.go#McpTransportSendOptions.Headers"
       ],
@@ -298246,7 +298246,7 @@
         "call:mcp/client.go#Client.requestInternalWithSend"
       ],
       "evidence": [
-        "reach:mcp/client.go#Client.requestInternalWithSend"
+        "test:mcp/parity_surface_test.go#TestStreamableHTTPTransportSendAndHeaderSender"
       ]
     },
     {

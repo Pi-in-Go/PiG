@@ -71,7 +71,7 @@ func (f *recordingFetch) Do(request *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	f.requests = append(f.requests, method+" "+request.URL.Path)
 	f.mu.Unlock()
-	return http.DefaultClient.Do(request)
+	return http.DefaultClient.Do(request) //nolint:gosec // G704: test fetch hitting hermetic httptest server
 }
 
 func (f *recordingFetch) recorded() []string {
