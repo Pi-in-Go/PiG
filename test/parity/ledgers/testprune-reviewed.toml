@@ -468,3 +468,10 @@ commit = "ad493b3578"
 class = "CITE"
 cite = "packages/coding-agent/src/core/tools/read.ts:1"
 reason = "Pi v1.12.0+8af3093b includes the requested file path in the 'Read image file <path> [<mime>]' text block."
+
+[[entry]]
+path = "internal/codingagent/tools/port_wave_11_path_utils_test.go"
+commit = "bccd967376"
+class = "CITE"
+cite = "packages/coding-agent/src/core/tools/path-utils.ts:1"
+reason = "Pi v1.12.0+8af3093b keeps @ prefixes and Unicode spaces literal in expandPath/resolveToCwd and tries plain-space spellings in ReadCandidates."
