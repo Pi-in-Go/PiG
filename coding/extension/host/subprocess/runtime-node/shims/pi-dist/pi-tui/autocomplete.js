@@ -107,15 +107,26 @@ function parsePathPrefix(prefix) {
     }
     return { rawPrefix: prefix, isAtPrefix: false, isQuotedPrefix: false };
 }
+// `@` only opens a file search, and models copy a leading `@` into tool paths (#12758): file items mark it as their
+// trigger, so the Editor keeps it out of the text.
+const AT_TRIGGER = "@";
+// A file directly under `/` (`/export`): the only absolute path a slash command could take for its name.
+const singleSegmentAbsolutePathRegex = /^\/[^/]+$/;
 function buildCompletionValue(path, options) {
-    const needsQuotes = options.isQuotedPrefix || autocompleteSeparatorRegex.test(path);
     const prefix = options.isAtPrefix ? "@" : "";
+    // Without its `@` (the Editor removes the trigger), a path that starts a prompt must not read as a command: `!date`
+    // would run a shell command and `/export` a slash command. Written as `./!date` and `"/export"`, the text itself says
+    // it is a path, so nothing has to remember where it came from.
+    const text = options.isAtPrefix && path.startsWith("!") ? `./${path}` : path;
+    const needsQuotes = options.isQuotedPrefix ||
+        autocompleteSeparatorRegex.test(text) ||
+        (options.isAtPrefix && singleSegmentAbsolutePathRegex.test(text));
     if (!needsQuotes) {
-        return `${prefix}${path}`;
+        return `${prefix}${text}`;
     }
     const openQuote = `${prefix}"`;
     const closeQuote = '"';
-    return `${openQuote}${path}${closeQuote}`;
+    return `${openQuote}${text}${closeQuote}`;
 }
 // Use fd to walk directory tree (fast, respects .gitignore)
 async function walkDirectoryWithFd(baseDir, fdPath, query, maxResults, signal, maxDepth) {
@@ -558,6 +569,7 @@ export class CombinedAutocompleteProvider {
                 suggestions.push({
                     value,
                     label: name + (isDirectory ? "/" : ""),
+                    ...(isAtPrefix && { trigger: AT_TRIGGER }),
                 });
             }
             // Sort directories first, then alphabetically
@@ -669,6 +681,7 @@ export class CombinedAutocompleteProvider {
                     value,
                     label: entryName + (isDirectory ? "/" : ""),
                     description: displayPath,
+                    trigger: AT_TRIGGER,
                 });
             }
             return suggestions;

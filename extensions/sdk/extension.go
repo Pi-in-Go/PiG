@@ -365,6 +365,7 @@ type Extension struct {
 	virtualModelUnregistrations []virtualModelRef
 	virtualModelRoutes          map[virtualModelKey]ModelRouteFunc
 	toolLoadoutFuncs            map[string]ToolPrepareLoadoutFunc
+	toolDirectCallErrorFuncs    map[string]ToolDirectCallErrorFunc
 	toolReachFuncs              map[string]ToolReachesToolsFunc
 
 	// The host's replicated state of the upstream 0.99.1 API, as raw JSON so each read decodes a copy the caller owns. It is guarded by mu.
@@ -793,6 +794,7 @@ func New(name string) *Extension {
 		overlays:                 make(map[string]*remoteOverlay),
 		virtualModelRoutes:       make(map[virtualModelKey]ModelRouteFunc),
 		toolLoadoutFuncs:         make(map[string]ToolPrepareLoadoutFunc),
+		toolDirectCallErrorFuncs: make(map[string]ToolDirectCallErrorFunc),
 		toolReachFuncs:           make(map[string]ToolReachesToolsFunc),
 		executeUpdates:           make(map[string]func(AgentToolResult)),
 	}
@@ -966,7 +968,7 @@ func (e *Extension) takeProviderDef(name string, config ProviderConfig) (provide
 	}
 	// A re-registration replaces only the kinds it defines, as registerProvider merges defined values (model-runtime.ts registerProvider) and the host keeps the APIs it wired.
 	ops, imageAPIs, classifierAPIs := takeProviderOperations(config)
-	if len(imageAPIs)+len(classifierAPIs) > 0 || ops.refresh != nil {
+	if len(imageAPIs)+len(classifierAPIs) > 0 || ops.refresh != nil || ops.getDefaultModel != nil {
 		if e.providerOperations == nil {
 			e.providerOperations = make(map[string]providerOperations)
 		}
@@ -980,6 +982,9 @@ func (e *Extension) takeProviderDef(name string, config ProviderConfig) (provide
 		if ops.refresh != nil {
 			kept.refresh = ops.refresh
 		}
+		if ops.getDefaultModel != nil {
+			kept.getDefaultModel = ops.getDefaultModel
+		}
 		e.providerOperations[name] = kept
 	}
 	if raw, ok := config["oauth"]; ok {
@@ -992,7 +997,7 @@ func (e *Extension) takeProviderDef(name string, config ProviderConfig) (provide
 		}
 	}
 	data, err := json.MarshalJS(config)
-	return providerDef{Name: name, Config: data, StreamSimple: streaming, ImageAPIs: imageAPIs, ClassifierAPIs: classifierAPIs, RefreshModels: ops.refresh != nil}, err
+	return providerDef{Name: name, Config: data, StreamSimple: streaming, ImageAPIs: imageAPIs, ClassifierAPIs: classifierAPIs, RefreshModels: ops.refresh != nil, GetDefaultModelID: ops.getDefaultModel != nil}, err
 }
 
 // heldCallbacks are the callbacks an extension holds for one provider name.
@@ -1669,6 +1674,10 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 
 	case "tool_prepare_loadout":
 		result, err := e.dispatchPrepareLoadout(req.Tool, req.Args)
+		_ = e.conn.respond(id, result, err)
+
+	case "tool_direct_call_error":
+		result, err := e.dispatchDirectCallError(req.Tool, req.Args)
 		_ = e.conn.respond(id, result, err)
 
 	case "tool_reaches_tools":

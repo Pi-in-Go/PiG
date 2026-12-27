@@ -12,12 +12,14 @@ export class Spacer {
     invalidate() {
         // No cached state to invalidate currently
     }
+    cached = [];
     render(_width) {
-        const result = [];
-        for (let i = 0; i < this.lines; i++) {
-            result.push("");
-        }
-        return result;
+        // As many rows as the loop this replaced pushed: none for zero, negative or NaN, rounded up otherwise.
+        const count = this.lines > 0 ? Math.ceil(this.lines) : 0;
+        // One array across frames, so the parent sees an unchanged child by identity.
+        if (this.cached.length !== count)
+            this.cached = new Array(count).fill("");
+        return this.cached;
     }
 }
 //# sourceMappingURL=spacer.js.map

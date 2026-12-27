@@ -704,6 +704,37 @@ func virtualModelRouteRequest(request extension.ModelRouteRequest) (VirtualModel
 	return wire, nil
 }
 
+func toolLoadoutPayload(loadout extension.ToolLoadout) ToolLoadoutPayload {
+	payload := ToolLoadoutPayload{
+		Declared: loadout.Declared, Callable: loadout.Callable, Registered: loadout.Registered,
+		Exposures: make(map[string]extension.ToolExposure, len(loadout.Registered)),
+	}
+	for _, tool := range loadout.Registered {
+		exposure := extension.ToolExposureDirect
+		if loadout.GetExposure != nil {
+			exposure = loadout.GetExposure(tool.Name)
+		}
+		payload.Exposures[tool.Name] = exposure
+		if loadout.GetPromptGuidelines != nil {
+			if guidelines := loadout.GetPromptGuidelines(tool.Name); len(guidelines) > 0 {
+				if payload.PromptGuidelines == nil {
+					payload.PromptGuidelines = make(map[string][]string)
+				}
+				payload.PromptGuidelines[tool.Name] = guidelines
+			}
+		}
+		if loadout.GetNamespace != nil {
+			if namespace := loadout.GetNamespace(tool.Name); namespace != nil {
+				if payload.Namespaces == nil {
+					payload.Namespaces = make(map[string]*extension.ToolNamespace)
+				}
+				payload.Namespaces[tool.Name] = namespace
+			}
+		}
+	}
+	return payload
+}
+
 // makeToolPrepareLoadout returns a tool's prepareLoadout, which runs in the extension. A null answer, or a request the connection could not deliver, changes nothing. An error the extension answers is the hook's throw: it panics with that error, which the session reports as a `prepare_loadout` extension error ([extension.ToolPrepareLoadoutFunc]).
 //
 // upstream: types.ts:601-607, agent-session.ts:1520-1533
@@ -714,34 +745,7 @@ func (h *Host) makeToolPrepareLoadout(me *managedExt, toolName string) extension
 		if conn == nil {
 			return nil
 		}
-		payload := ToolLoadoutPayload{
-			Declared: loadout.Declared, Callable: loadout.Callable, Registered: loadout.Registered,
-			Exposures: make(map[string]extension.ToolExposure, len(loadout.Registered)),
-		}
-		for _, tool := range loadout.Registered {
-			exposure := extension.ToolExposureDirect
-			if loadout.GetExposure != nil {
-				exposure = loadout.GetExposure(tool.Name)
-			}
-			payload.Exposures[tool.Name] = exposure
-			if loadout.GetPromptGuidelines != nil {
-				if guidelines := loadout.GetPromptGuidelines(tool.Name); len(guidelines) > 0 {
-					if payload.PromptGuidelines == nil {
-						payload.PromptGuidelines = make(map[string][]string)
-					}
-					payload.PromptGuidelines[tool.Name] = guidelines
-				}
-			}
-			if loadout.GetNamespace != nil {
-				if namespace := loadout.GetNamespace(tool.Name); namespace != nil {
-					if payload.Namespaces == nil {
-						payload.Namespaces = make(map[string]*extension.ToolNamespace)
-					}
-					payload.Namespaces[tool.Name] = namespace
-				}
-			}
-		}
-		args, err := json.Marshal(payload)
+		args, err := json.Marshal(toolLoadoutPayload(loadout))
 		if err != nil {
 			return nil
 		}
@@ -764,6 +768,42 @@ func (h *Host) makeToolPrepareLoadout(me *managedExt, toolName string) extension
 			return nil
 		}
 		return changes
+	}
+}
+
+// makeToolDirectCallError returns a tool's directCallError, which runs in the extension. A null answer, or a request the connection could not deliver, returns ("", false). An error the extension answers is the hook's throw: it panics with that error, which the session reports as a `direct_call_error` extension error ([extension.ToolDirectCallErrorFunc]).
+//
+// upstream: types.ts:693, agent-session.ts:750-768
+func (h *Host) makeToolDirectCallError(me *managedExt, toolName string) extension.ToolDirectCallErrorFunc {
+	return func(calledName string, loadout extension.ToolLoadout) (string, bool) {
+		me := me.current()
+		conn := me.connection()
+		if conn == nil {
+			return "", false
+		}
+		args, err := json.Marshal(DirectCallErrorArgs{ToolName: calledName, Loadout: toolLoadoutPayload(loadout)})
+		if err != nil {
+			return "", false
+		}
+		ctx := me.ownerContext()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if err := h.pushStateTo(ctx, me, conn); err != nil {
+			return "", false
+		}
+		resp, err := conn.Request(ctx, &Envelope{Type: MsgRequest, Request: &RequestPayload{Method: RequestDirectCallError, Tool: toolName, Args: args}})
+		if err != nil || resp.Response == nil {
+			return "", false
+		}
+		if resp.Response.Error != nil {
+			panic(resp.Response.Error.ToError())
+		}
+		var msg *string
+		if json.Unmarshal(resp.Response.Result, &msg) != nil || msg == nil {
+			return "", false
+		}
+		return *msg, true
 	}
 }
 

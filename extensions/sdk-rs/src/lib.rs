@@ -61,7 +61,8 @@ mod provider;
 pub use provider::{
     APIKeyAuth, APIKeyAuthInput, AuthCheck, AuthContext, AuthInteraction, AuthResult, LoginOptions,
     ModelsPublication, OAuthAuth, Provider, ProviderAuth, ProviderFilterFn, ProviderModel,
-    ProviderOperationFn, ProviderOperationOptions, ProviderOperations, ProviderRefreshModelsFn,
+    ProviderGetDefaultModelIdFn, ProviderOperationFn, ProviderOperationOptions, ProviderOperations,
+    ProviderRefreshModelsFn,
     ProviderResult, ProviderSignal, ProviderSignalSubscription, ProviderStreamFn,
     ProviderStreamOptions, ProviderStreamSimpleFn, RefreshModelsContext,
 };
@@ -91,7 +92,8 @@ pub use extension_api::{
     AgentTool, AgentToolCall, AgentToolCallOutcome, AgentToolResult, ExecuteToolOptions,
     ExecuteToolUpdate, ModelRoute, ModelRouteFn, ModelRouteRequest, PendingNamespace,
     RegisteredMcpServer, ToolAnnotations, ToolExposure, ToolLoadout, ToolLoadoutChanges,
-    ToolNamespace, ToolPrepareLoadout, ToolReach, ToolReachesTools, VirtualModel,
+    ToolDirectCallError, ToolNamespace, ToolPrepareLoadout, ToolReach, ToolReachesTools,
+    VirtualModel,
 };
 pub use footer_data::{BranchChangeSubscription, FooterData};
 mod replaced_session;

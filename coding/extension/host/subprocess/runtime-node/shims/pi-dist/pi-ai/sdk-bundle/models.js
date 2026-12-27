@@ -9,9 +9,11 @@ import {
   getSupportedThinkingLevels,
   hasApi,
   isModelType,
+  mergeHeaders,
   modelsAreEqual
-} from "./chunk-3AFNBSXA.js";
-import "./chunk-JRD47AUQ.js";
+} from "./chunk-NWW6PXBR.js";
+import "./chunk-Q7UULJQ6.js";
+import "./chunk-GU5DBE3U.js";
 import "./chunk-SHUYVCID.js";
 export {
   AI_TELEMETRY_SCHEMA,
@@ -24,5 +26,6 @@ export {
   getSupportedThinkingLevels,
   hasApi,
   isModelType,
+  mergeHeaders,
   modelsAreEqual
 };

@@ -1147,6 +1147,15 @@ export class SettingsManager {
         this.markModified("markdown", "mermaid");
         this.save();
     }
+    getShowLinkUrls() {
+        return this.settings.markdown?.showLinkUrls ?? SETTINGS_DEFAULTS.markdown.showLinkUrls;
+    }
+    setShowLinkUrls(show) {
+        this.globalSettings.markdown ??= {};
+        this.globalSettings.markdown.showLinkUrls = show;
+        this.markModified("markdown", "showLinkUrls");
+        this.save();
+    }
     getWarnings() {
         return { ...(this.settings.warnings ?? {}) };
     }

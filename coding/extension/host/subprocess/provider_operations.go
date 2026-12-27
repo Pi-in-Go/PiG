@@ -19,9 +19,10 @@ const RequestProviderOperation = "provider_operation"
 
 // The kinds of a provider operation.
 const (
-	ProviderOperationImages        = "images"
-	ProviderOperationClassifiers   = "classifiers"
-	ProviderOperationRefreshModels = "refreshModels"
+	ProviderOperationImages            = "images"
+	ProviderOperationClassifiers       = "classifiers"
+	ProviderOperationRefreshModels     = "refreshModels"
+	ProviderOperationGetDefaultModelID = "getDefaultModelId"
 )
 
 // encodeImagesOptions is the wire form of the options an image API receives. It carries the caller's API key; the extension receives it as `apiKey`.
@@ -102,6 +103,9 @@ func (h *Host) attachProviderOperations(me *managedExt, provider ProviderDecl, c
 	}
 	if provider.RefreshModels {
 		cfg.RefreshModels = h.providerRefreshModels(me, provider.Name)
+	}
+	if provider.GetDefaultModelID {
+		cfg.GetDefaultModelID = h.providerGetDefaultModelID(me, provider.Name)
 	}
 	if cfg.OAuth != nil {
 		if oauthCfg, ok := decodeProviderOAuthConfig(provider.Config); ok {
@@ -244,6 +248,29 @@ func (h *Host) providerRefreshModels(me *managedExt, provider string) func(exten
 			return nil, fmt.Errorf("provider %q refreshModels returned invalid models: %w", provider, err)
 		}
 		return models, nil
+	}
+}
+
+// providerGetDefaultModelID is ProviderConfig.getDefaultModelId of a provider config registered by an extension (types.ts:2078).
+func (h *Host) providerGetDefaultModelID(me *managedExt, provider string) func() string {
+	return func() string {
+		conn := me.connection()
+		if conn == nil {
+			return ""
+		}
+		args, err := json.Marshal(map[string]any{"kind": ProviderOperationGetDefaultModelID})
+		if err != nil {
+			return ""
+		}
+		raw, err := providerRequest(conn.lifetime, conn, provider, &Envelope{Type: MsgRequest, Request: &RequestPayload{Method: RequestProviderOperation, Tool: provider, Args: args}})
+		if err != nil || len(raw) == 0 {
+			return ""
+		}
+		var id *string
+		if json.Unmarshal(raw, &id) != nil || id == nil {
+			return ""
+		}
+		return *id
 	}
 }
 

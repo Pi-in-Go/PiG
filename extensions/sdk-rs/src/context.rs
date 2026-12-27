@@ -891,6 +891,13 @@ pub(crate) fn tool_declaration(
                 .then_some(serde_json::Value::Bool(true)),
         ),
         (
+            "direct_call_error",
+            definition
+                .direct_call_error
+                .is_some()
+                .then_some(serde_json::Value::Bool(true)),
+        ),
+        (
             "reaches_tools",
             definition
                 .reaches_tools
