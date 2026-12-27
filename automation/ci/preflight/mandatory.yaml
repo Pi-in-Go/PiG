@@ -108,7 +108,7 @@
 - id: pin-pi-parity-image-tag
   description: the parity image tag names the Pi of automation/variables/versions.yaml
   paths: [automation/images/ci-parity/metadata.env]
-  pattern: '(?m)^IMAGE_TAG=\S*-pi{{ versions.pi.version }}-'
+  pattern: '(?m)^IMAGE_TAG=\S*-pi{{ versions.pi.version | tag }}-'
 - id: pin-pi-ledgers
   description: the parity ledgers name the Pi of automation/variables/versions.yaml
   paths: [test/parity/known-gaps.toml, test/parity/ledgers/behavior-contracts.toml]
