@@ -8412,9 +8412,9 @@
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func() *ProviderStreams"
+        "type": "func(settings ...AnthropicMessagesSettings) *ProviderStreams"
       },
-      "shapeHash": "sha256:ba4be5542998b26af8b0956bca554b52128c293e550e852b6ef56864712883fd"
+      "shapeHash": "sha256:7b7d2fd9f2bdd3a7ad2f6c7b88a866a5a433954dd11d4523ce8d24b673e48b7e"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#AnthropicMessagesCompat",
@@ -8712,6 +8712,17 @@
         "type": "func[T AnyModel](models []T) []AnyModel"
       },
       "shapeHash": "sha256:4b33192ad6b1dad457c8aaf5f1e1ff21f633b34387792bca906d27ec95f2372e"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#ApiOptionsMap",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "ApiOptionsMap",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "ApiOptionsMap"
+      },
+      "shapeHash": "sha256:b5653d92de9ff35806428355110f46e91a6f426959d3ce31cd74d5400c7ae814"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#AppOAuthRedirectOptions",
@@ -9669,6 +9680,138 @@
         "type": "AuthRedirectAccepts"
       },
       "shapeHash": "sha256:9dbdfed36256fe54a70630d370ca109380558b8928b538f7bdfe356df14d46b3"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAny",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectAny",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AuthRedirectAny"
+      },
+      "shapeHash": "sha256:412106a34cac881a945d8dfdfc5f095f5c8695dc494c8329694959d612f6e653"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAny.MarshalJSON",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectAny.MarshalJSON",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]byte, error)"
+      },
+      "shapeHash": "sha256:57179946cef7df4d918e29b424f6d9096a9653a12925304bcb5da9ee7ff359ee"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAny.Type",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectAny.Type",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAny.authRedirectAccepts",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectAny.authRedirectAccepts",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectExact",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectExact",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AuthRedirectExact"
+      },
+      "shapeHash": "sha256:ecfb364bf17c8c37e2b91d0bbc2dd5b64a65cc0c6ec317897d9801d560e58682"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectExact.MarshalJSON",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectExact.MarshalJSON",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]byte, error)"
+      },
+      "shapeHash": "sha256:57179946cef7df4d918e29b424f6d9096a9653a12925304bcb5da9ee7ff359ee"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectExact.Type",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectExact.Type",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectExact.authRedirectAccepts",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectExact.authRedirectAccepts",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectLoopback",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectLoopback",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AuthRedirectLoopback"
+      },
+      "shapeHash": "sha256:d45e1f877c423f6946b76876a6305c0206a2ded968cfe5aa141b8c6bd56087f1"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectLoopback.MarshalJSON",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectLoopback.MarshalJSON",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]byte, error)"
+      },
+      "shapeHash": "sha256:57179946cef7df4d918e29b424f6d9096a9653a12925304bcb5da9ee7ff359ee"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectLoopback.Type",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectLoopback.Type",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectLoopback.authRedirectAccepts",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "AuthRedirectLoopback.authRedirectAccepts",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectRequest",
@@ -11088,6 +11231,17 @@
         "type": "ClassifierAPI"
       },
       "shapeHash": "sha256:05fd679d5bb482b760d091b7ccd27e9c4351149b596cbea756b921d83a650c15"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#ClassifierAPIFunction",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "ClassifierAPIFunction",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "ClassifierAPIFunction"
+      },
+      "shapeHash": "sha256:30a0ea428b6d587e5e6196543f50fdd9c43c95b56e74a505b754f98b363e6b8b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#ClassifierAPILlamaCppClassify",
@@ -14049,6 +14203,17 @@
       "shapeHash": "sha256:6cc24e91794b84e9b4dec81275cb92e537a375234a6ee6c1aa5e773c246b151c"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#FailImageResult",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "FailImageResult",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(output AssistantImages, message string) AssistantImages"
+      },
+      "shapeHash": "sha256:a1b88c6fda06b0801ef05175ea0d1672b343d37b4e6a3192ff69a8d1950e9c81"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#FailureResponse",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "FailureResponse",
@@ -14883,6 +15048,17 @@
         "type": "func(provider string, env map[string]string) []string"
       },
       "shapeHash": "sha256:fc3ee1faed1de3f656939309b30bed8fa0acc3f6a82a0f7e7512dd58278eb3db"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#FiniteNonNegative",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "FiniteNonNegative",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(value any) float64"
+      },
+      "shapeHash": "sha256:d9051a83e25f38df7be6750c3098c6983620b0d620b588dafb94bb5c4dd756c2"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#FireworksClassifierModels",
@@ -15873,6 +16049,39 @@
         "type": "GoogleInteractionsErrorInput"
       },
       "shapeHash": "sha256:97211a6a540d25bbdbc0541daa1034281dd1d4ed5318781a53f6fe1ce11bdf62"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#GoogleInteractionsOptions",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "GoogleInteractionsOptions",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "GoogleInteractionsOptions"
+      },
+      "shapeHash": "sha256:477318dbd1bd30d9e4c46ca93b45a777aa9e15c63b7d016677d91d057f51bb48"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#GoogleInteractionsOptions.RawThinking",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "GoogleInteractionsOptions.RawThinking",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#GoogleInteractionsOptions.ToStreamOptions",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "GoogleInteractionsOptions.ToStreamOptions",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() StreamOptions"
+      },
+      "shapeHash": "sha256:c753c24ae5134fbcb83dbdadcc7d2fbc8234ac6630bd9e3d6d72c8f6790e9a80"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#GoogleModels",
@@ -18106,6 +18315,17 @@
         "type": "func(sources ...*ClientIdentity) *ClientIdentity"
       },
       "shapeHash": "sha256:dad77983dc16756ff07663d47185a40b57ff2224a10ee3e43aea05ea254c5d9b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#MergeHeaders",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "MergeHeaders",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(base ProviderHeaders, override ProviderHeaders) ProviderHeaders"
+      },
+      "shapeHash": "sha256:36f87a01721bf73450eb957089b63d5e24a1fdf4fc4d19ad352b61099a94d067"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#MergeOpenAICompat",
@@ -21892,6 +22112,17 @@
       "shapeHash": "sha256:ce29cad0b3b62d8662ef904ddfabe90a2326c6aa1d1ef9c9a96cdab3d01d6042"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#ParseDataURL",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "ParseDataURL",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(value string) (*ImageContent, bool)"
+      },
+      "shapeHash": "sha256:3d0ea6855665889ef61d25671285dc1b0622ecd63943dba553347e15729c53df"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#ParseJSONWithRepair",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "ParseJSONWithRepair",
@@ -21901,6 +22132,17 @@
         "type": "func[T any](data string) (T, error)"
       },
       "shapeHash": "sha256:f1088a43cb7662ee75b95bc106ba57cbedb06130dfe53322dbddd37442f0cd20"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#ParseOpenRouterError",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "ParseOpenRouterError",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(value any) (string, bool)"
+      },
+      "shapeHash": "sha256:48eb5299b375f227e0dbd848ce391e1e72b68868c143d8572506814703752ea0"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#ParsePiUsage",
@@ -21936,15 +22178,26 @@
       "shapeHash": "sha256:f10acab44cfac81b276380f1988c9357ed12aeb61ca36bcf994a816a289bcf99"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#PersonalizeContext",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "PersonalizeContext",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "PersonalizeContext"
+      },
+      "shapeHash": "sha256:c34506dba8b2aa1f8a835c59bd0beed1ad86fc0581045922abfd408720afd0e0"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#PersonalizeOpenRouterCatalog",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "PersonalizeOpenRouterCatalog",
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func(catalog []AnyModel, refresh RefreshModelsContext) ([]AnyModel, error)"
+        "type": "func(catalog []AnyModel, refresh PersonalizeContext) ([]AnyModel, error)"
       },
-      "shapeHash": "sha256:fbe5bb0b190381f581448531f3f7b883c18e2030a2abc9c3c791f95ec68ecdbd"
+      "shapeHash": "sha256:f35623e0063999c766ddf17d75499fac1e93ced2c7c2f0d1b2b4d53e76975273"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#PiAttribution",
@@ -22539,6 +22792,17 @@
         "type": "ProviderClassifierMap"
       },
       "shapeHash": "sha256:93f15d19b98e18f6533e77e59b219598ae913b8c8d1bf715ed2834b3b4e718ca"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#ProviderCompat",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "ProviderCompat",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "ProviderCompat"
+      },
+      "shapeHash": "sha256:3bcdea743fc140d9b10e9e6ee5bec69ef381506b44946bb68b8287ea03287d78"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#ProviderDisplayName",
@@ -23333,6 +23597,17 @@
       "shapeHash": "sha256:9dca9aa65466a03c40bf9642dbc8cf497a4e81585ae0b76d3063747d5056001b"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#RadiusOAuthCredential",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "RadiusOAuthCredential",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "RadiusOAuthCredential"
+      },
+      "shapeHash": "sha256:2ddaa32c69ac7f5aeead4a6a9593beb82acdf326c637f30d42c94ccbdd2faa3c"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#RadiusOAuthOptions",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "RadiusOAuthOptions",
@@ -23881,6 +24156,17 @@
         "type": "func(label string, value encoding/json.RawMessage, field string) (float64, error)"
       },
       "shapeHash": "sha256:d101358cb17a7cd2bd763e856a20f41e15ded1cd8692d49f366c8a2eaee32e50"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#RequiresToolCallID",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "RequiresToolCallID",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(model *Model) bool"
+      },
+      "shapeHash": "sha256:f42fbf46069dd7fae0656b38f4e7805c657f52677c4b0e90ccd5688200c3e50b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#ResetAPIProviders",
@@ -179489,6 +179775,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewScrollComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "viewScrollComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewScrollComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "viewScrollComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewScrollComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "viewScrollComponent.Replace",
@@ -179962,9 +180270,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewScrollComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewScrollComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
-      "name": "viewScrollComponent.renderedChildLines",
+      "name": "viewScrollComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -274122,6 +274430,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#CustomEntryComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "CustomEntryComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#CustomEntryComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "CustomEntryComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#CustomEntryComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "CustomEntryComponent.Replace",
@@ -274485,9 +274815,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#CustomEntryComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#CustomEntryComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "CustomEntryComponent.renderedChildLines",
+      "name": "CustomEntryComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -276520,6 +276850,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtensionEditorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtensionEditorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtensionEditorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtensionEditorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtensionEditorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ExtensionEditorComponent.Replace",
@@ -276861,9 +277213,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtensionEditorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtensionEditorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "ExtensionEditorComponent.renderedChildLines",
+      "name": "ExtensionEditorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -277587,6 +277939,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#FirstTimeSetupComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "FirstTimeSetupComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#FirstTimeSetupComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "FirstTimeSetupComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#FirstTimeSetupComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "FirstTimeSetupComponent.Replace",
@@ -277939,9 +278313,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#FirstTimeSetupComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#FirstTimeSetupComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "FirstTimeSetupComponent.renderedChildLines",
+      "name": "FirstTimeSetupComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -293961,9 +294335,9 @@
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func(userBindings map[string][]KeyID, configPath string) *KeybindingsManager"
+        "type": "func(userBindings map[string][]KeyID, configPath string, loadError ...string) *KeybindingsManager"
       },
-      "shapeHash": "sha256:33f02a640e40cfe95e2d89c53d42741ee86b8f057221882b9974d96eaf6b402a"
+      "shapeHash": "sha256:bcdc611d200fdb00dea53059f0f915d5109a9ce7de967d98f1ce9d4ef16b9b0c"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#NewModelRegistry",
@@ -299356,6 +299730,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SessionSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "SessionSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SessionSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "SessionSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SessionSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "SessionSelectorComponent.Replace",
@@ -299972,9 +300368,9 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SessionSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SessionSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "SessionSelectorComponent.renderedChildLines",
+      "name": "SessionSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -302865,6 +303261,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SettingsSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "SettingsSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SettingsSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "SettingsSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SettingsSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "SettingsSelectorComponent.Replace",
@@ -303195,9 +303613,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SettingsSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SettingsSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "SettingsSelectorComponent.renderedChildLines",
+      "name": "SettingsSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -304075,6 +304493,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SteppedSubmenu.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "SteppedSubmenu.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SteppedSubmenu.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "SteppedSubmenu.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SteppedSubmenu.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "SteppedSubmenu.Replace",
@@ -304394,9 +304834,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SteppedSubmenu.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#SteppedSubmenu.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "SteppedSubmenu.renderedChildLines",
+      "name": "SteppedSubmenu.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -305076,6 +305516,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ThinkingSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ThinkingSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ThinkingSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ThinkingSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ThinkingSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ThinkingSelectorComponent.Replace",
@@ -305417,9 +305879,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ThinkingSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ThinkingSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "ThinkingSelectorComponent.renderedChildLines",
+      "name": "ThinkingSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -305989,6 +306451,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#TrustSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "TrustSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#TrustSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "TrustSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#TrustSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "TrustSelectorComponent.Replace",
@@ -306308,9 +306792,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#TrustSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#TrustSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "TrustSelectorComponent.renderedChildLines",
+      "name": "TrustSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -314844,6 +315328,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#earendilAnnouncementComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "earendilAnnouncementComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#earendilAnnouncementComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "earendilAnnouncementComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#earendilAnnouncementComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "earendilAnnouncementComponent.Replace",
@@ -315152,9 +315658,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#earendilAnnouncementComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#earendilAnnouncementComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "earendilAnnouncementComponent.renderedChildLines",
+      "name": "earendilAnnouncementComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -333291,6 +333797,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#radiusLoginMenu.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "radiusLoginMenu.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:a8eb5ade173c65bdd595ba627e0b669ac05b5abb001f4ec5e506ab8bb8937438"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#radiusLoginMenu.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "radiusLoginMenu.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/tui.ChildLines"
+      },
+      "shapeHash": "sha256:6f1c4b3f3ec9985417bc72bdb9a472cd0f3ecefbb17b4e49707e93f833207022"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#radiusLoginMenu.Replace",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "radiusLoginMenu.Replace",
@@ -333698,9 +334226,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#radiusLoginMenu.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#radiusLoginMenu.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "radiusLoginMenu.renderedChildLines",
+      "name": "radiusLoginMenu.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -361638,6 +362166,17 @@
       "shapeHash": "sha256:c8531ce75630182dc67a05972010e9d5116be571f39180eda05cc6843c6769c5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/tools#shellConfigFrom",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent/tools",
+      "name": "shellConfigFrom",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(c github.com/Pi-in-Go/PiG/internal/shellconfig.Config) ShellConfig"
+      },
+      "shapeHash": "sha256:39684fb96d7df4a2b3617c81292ceb38d3ca5d92a578fe3211cdd8c71aed86ff"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/tools#shellExitCode",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent/tools",
       "name": "shellExitCode",
@@ -363937,6 +364476,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#AssistantMessageComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "AssistantMessageComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#AssistantMessageComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "AssistantMessageComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#AssistantMessageComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "AssistantMessageComponent.Replace",
@@ -364542,9 +365103,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#AssistantMessageComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#AssistantMessageComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "AssistantMessageComponent.renderedChildLines",
+      "name": "AssistantMessageComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -365026,6 +365587,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#AuthURL.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "AuthURL.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#AuthURL.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "AuthURL.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#AuthURL.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "AuthURL.Replace",
@@ -365345,9 +365928,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#AuthURL.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#AuthURL.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "AuthURL.renderedChildLines",
+      "name": "AuthURL.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -365851,6 +366434,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#BashExecutionComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "BashExecutionComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#BashExecutionComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "BashExecutionComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#BashExecutionComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "BashExecutionComponent.Replace",
@@ -366269,9 +366874,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#BashExecutionComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#BashExecutionComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "BashExecutionComponent.renderedChildLines",
+      "name": "BashExecutionComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -366654,6 +367259,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#BorderedLoader.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "BorderedLoader.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#BorderedLoader.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "BorderedLoader.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#BorderedLoader.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "BorderedLoader.Replace",
@@ -366962,9 +367589,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#BorderedLoader.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#BorderedLoader.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "BorderedLoader.renderedChildLines",
+      "name": "BorderedLoader.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -369052,6 +369679,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ConfigSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ConfigSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ConfigSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ConfigSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ConfigSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ConfigSelectorComponent.Replace",
@@ -369415,9 +370064,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ConfigSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ConfigSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ConfigSelectorComponent.renderedChildLines",
+      "name": "ConfigSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -369721,6 +370370,28 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#Container.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "Container.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#Container.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "Container.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#Container.Replace",
@@ -370031,9 +370702,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#Container.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#Container.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "Container.renderedChildLines",
+      "name": "Container.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -370427,6 +371098,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#CustomMessageComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "CustomMessageComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#CustomMessageComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "CustomMessageComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#CustomMessageComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "CustomMessageComponent.Replace",
@@ -370801,9 +371494,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#CustomMessageComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#CustomMessageComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "CustomMessageComponent.renderedChildLines",
+      "name": "CustomMessageComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -373628,6 +374321,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionInputComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ExtensionInputComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionInputComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ExtensionInputComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionInputComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ExtensionInputComponent.Replace",
@@ -374002,9 +374717,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionInputComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionInputComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ExtensionInputComponent.renderedChildLines",
+      "name": "ExtensionInputComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -374363,6 +375078,28 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ExtensionSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ExtensionSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionSelectorComponent.Replace",
@@ -374772,9 +375509,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ExtensionSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ExtensionSelectorComponent.renderedChildLines",
+      "name": "ExtensionSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -376290,6 +377027,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#HStack.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "HStack.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#HStack.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "HStack.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#HStack.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "HStack.Replace",
@@ -376598,9 +377357,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#HStack.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#HStack.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "HStack.renderedChildLines",
+      "name": "HStack.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -379326,6 +380085,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#LoginDialogComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "LoginDialogComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#LoginDialogComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "LoginDialogComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#LoginDialogComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "LoginDialogComponent.Replace",
@@ -379843,9 +380624,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#LoginDialogComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#LoginDialogComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "LoginDialogComponent.renderedChildLines",
+      "name": "LoginDialogComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -381108,6 +381889,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ModelSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ModelSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ModelSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ModelSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ModelSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ModelSelectorComponent.Replace",
@@ -381647,9 +382450,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ModelSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ModelSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ModelSelectorComponent.renderedChildLines",
+      "name": "ModelSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -383605,6 +384408,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#OAuthSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "OAuthSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#OAuthSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "OAuthSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#OAuthSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "OAuthSelectorComponent.Replace",
@@ -383957,9 +384782,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#OAuthSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#OAuthSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "OAuthSelectorComponent.renderedChildLines",
+      "name": "OAuthSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -386366,6 +387191,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ScopedModelsList.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ScopedModelsList.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ScopedModelsList.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ScopedModelsList.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ScopedModelsList.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ScopedModelsList.Replace",
@@ -386839,9 +387686,9 @@
       "shapeHash": "sha256:f8e697be22d55c30f84099e2f6de1f74b679df86ed8282b28cad72a154b2bcb9"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ScopedModelsList.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ScopedModelsList.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ScopedModelsList.renderedChildLines",
+      "name": "ScopedModelsList.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -387299,6 +388146,28 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ScrollView.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ScrollView.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ScrollView.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ScrollView.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ScrollView.Replace",
@@ -387774,9 +388643,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ScrollView.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ScrollView.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ScrollView.renderedChildLines",
+      "name": "ScrollView.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -388555,6 +389424,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#SelectSubmenuComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "SelectSubmenuComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#SelectSubmenuComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "SelectSubmenuComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#SelectSubmenuComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "SelectSubmenuComponent.Replace",
@@ -388896,9 +389787,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#SelectSubmenuComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#SelectSubmenuComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "SelectSubmenuComponent.renderedChildLines",
+      "name": "SelectSubmenuComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -389952,6 +390843,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ShowImagesSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ShowImagesSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ShowImagesSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ShowImagesSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ShowImagesSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ShowImagesSelectorComponent.Replace",
@@ -390260,9 +391173,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ShowImagesSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ShowImagesSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ShowImagesSelectorComponent.renderedChildLines",
+      "name": "ShowImagesSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -390975,6 +391888,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#Stack.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "Stack.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#Stack.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "Stack.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#Stack.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "Stack.Replace",
@@ -391283,9 +392218,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#Stack.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#Stack.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "Stack.renderedChildLines",
+      "name": "Stack.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -394924,6 +395859,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ThemeSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ThemeSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ThemeSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ThemeSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ThemeSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ThemeSelectorComponent.Replace",
@@ -395232,9 +396189,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ThemeSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ThemeSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ThemeSelectorComponent.renderedChildLines",
+      "name": "ThemeSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -395989,6 +396946,28 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ToolExecutionComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ToolExecutionComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ToolExecutionComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ToolExecutionComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ToolExecutionComponent.Replace",
@@ -396849,9 +397828,9 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#ToolExecutionComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ToolExecutionComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "ToolExecutionComponent.renderedChildLines",
+      "name": "ToolExecutionComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -397850,6 +398829,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TreeSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TreeSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TreeSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TreeSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TreeSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "TreeSelectorComponent.Replace",
@@ -398444,9 +399445,9 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#TreeSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TreeSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "TreeSelectorComponent.renderedChildLines",
+      "name": "TreeSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -399379,6 +400380,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiAltScreen.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiAltScreen.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiAltScreen.RenderNow",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "TuiAltScreen.RenderNow",
@@ -399399,6 +400411,17 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiAltScreen.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiAltScreen.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiAltScreen.RepaintAll",
@@ -401249,9 +402272,9 @@
       "shapeHash": "sha256:988ce4f83c67fa137e148f701e3e60e2569221af251fbe0875528d807cc2c35a"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiAltScreen.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiAltScreen.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "TuiAltScreen.renderedChildLines",
+      "name": "TuiAltScreen.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -402382,6 +403405,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiMainScreen.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.RenderNow",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "TuiMainScreen.RenderNow",
@@ -402402,6 +403436,17 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiMainScreen.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.RepaintAll",
@@ -403691,9 +404736,9 @@
       "shapeHash": "sha256:988ce4f83c67fa137e148f701e3e60e2569221af251fbe0875528d807cc2c35a"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "TuiMainScreen.renderedChildLines",
+      "name": "TuiMainScreen.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -404703,6 +405748,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiSurface.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiSurface.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiSurface.RenderNow",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "TuiSurface.RenderNow",
@@ -404723,6 +405779,17 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiSurface.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiSurface.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiSurface.RepaintAll",
@@ -406298,9 +407365,9 @@
       "shapeHash": "sha256:988ce4f83c67fa137e148f701e3e60e2569221af251fbe0875528d807cc2c35a"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiSurface.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiSurface.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "TuiSurface.renderedChildLines",
+      "name": "TuiSurface.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -407035,6 +408102,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "UserMessageComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "UserMessageComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "UserMessageComponent.Replace",
@@ -407442,9 +408531,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "UserMessageComponent.renderedChildLines",
+      "name": "UserMessageComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -407882,6 +408971,28 @@
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageSelectorComponent.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "UserMessageSelectorComponent.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageSelectorComponent.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "UserMessageSelectorComponent.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageSelectorComponent.Replace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "UserMessageSelectorComponent.Replace",
@@ -408190,9 +409301,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageSelectorComponent.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#UserMessageSelectorComponent.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "UserMessageSelectorComponent.renderedChildLines",
+      "name": "UserMessageSelectorComponent.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -408485,6 +409596,28 @@
         "type": "func(width int) []string"
       },
       "shapeHash": "sha256:81761e7090d7bb4159cdc88ad1df72001d86a8280dab046ca793a8e9191bed39"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#VStack.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "VStack.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#VStack.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "VStack.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#VStack.Replace",
@@ -408795,9 +409928,9 @@
       "shapeHash": "sha256:dbde0df59ba4e7a51f94d85d4365743ca5c2f38139ca90b60754a87e97d866d5"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#VStack.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#VStack.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "VStack.renderedChildLines",
+      "name": "VStack.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -431576,6 +432709,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#tuiBase.RenderChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "tuiBase.RenderChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int) *ChildLines"
+      },
+      "shapeHash": "sha256:0b8779ee2950d3f8882222da1e332d5aef98790f6a59ffc83c2d1e19cfb9160f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#tuiBase.RenderNow",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "tuiBase.RenderNow",
@@ -431585,6 +432729,17 @@
         "type": "func(force ...bool)"
       },
       "shapeHash": "sha256:aaf6be69f7b09c93c101baed4486e15ce8338574d69435458709163847591f5b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#tuiBase.RenderedChildLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "tuiBase.RenderedChildLines",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() *ChildLines"
+      },
+      "shapeHash": "sha256:e578a1a607f53386b36a2166cdd7f4a18911452bddd10d43d2678f3e77ac3ffd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#tuiBase.Replace",
@@ -432643,9 +433798,9 @@
       "shapeHash": "sha256:988ce4f83c67fa137e148f701e3e60e2569221af251fbe0875528d807cc2c35a"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#tuiBase.renderedChildLines",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#tuiBase.renderedChildLinesLocked",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "tuiBase.renderedChildLines",
+      "name": "tuiBase.renderedChildLinesLocked",
       "kind": "function",
       "exported": false,
       "shape": {
