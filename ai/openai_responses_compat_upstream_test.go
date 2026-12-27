@@ -271,8 +271,8 @@ func TestOpenAIResponsesCompatDefaultsUpstream(t *testing.T) {
 			}
 		})
 	}
-	// .upstream/v0.87.1/packages/ai/test/openai-responses-compat.test.ts:255
-	for _, id := range []string{"gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5-pro", "gpt-5.2-pro", "gpt-5.4-pro", "gpt-5.5-pro"} {
+	// .upstream/v1.12.0+8af3093b/packages/ai/test/openai-responses-compat.test.ts:265
+	for _, id := range []string{"gpt-5.2-pro", "gpt-5.4-pro", "gpt-5.5-pro"} {
 		t.Run("omits reasoning effort for OpenAI "+id+" when off is unsupported", func(t *testing.T) {
 			payload, _, _ := captureResponsesCompat(t, responsesCompatConfig(t, "openai", id), request, StreamOptions{}, "data: [DONE]\n\n")
 			if _, ok := payload["reasoning"]; ok {

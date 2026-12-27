@@ -656,3 +656,123 @@ func TestAFreshConversationTranscriptHoldsNothingAndNeverCallsItsEntryLoader(t *
 		t.Fatal("constructing a transcript called its loader")
 	}
 }
+
+// Ports packages/durable/test/conversation-transcript.test.ts (v1.12.0):
+// describe("ConversationTranscript identity") — closing and shrinking gaps across another conversation's entry
+// and preserving view items when merging an unchanged window.
+func TestConversationTranscriptIdentity(t *testing.T) {
+	t.Run("closes a gap whose last entry a window shows, across another conversation's entry", func(t *testing.T) {
+		h, root := openChat(t, storage.NewMemoryStorage(), chatSetup(t))
+		defer mustClose(t, h)
+		other := must(h.CreateConversation(testContext, ConversationCreateOptions{
+			Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless},
+		}))
+		note := func(conv Conversation) {
+			commitValue(t, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
+				return tx.AppendEntry(conv.Id(), durable.EntryDraft{Kind: "note"})
+			})
+		}
+		snapshot := func(min int) ConversationView {
+			w := must(root.Watch(testContext, &ConversationWindow{Min: &min}))
+			val := w.Value()
+			_, _ = w.Stop()
+			return val
+		}
+
+		one := make([]ConversationView, 5)
+		for i := range 5 {
+			note(root)
+			one[i] = snapshot(1)
+		}
+		note(other)
+		note(root)
+
+		helper := must(NewConversationTranscript(func(ctx context.Context, q durable.EntryQuery, limit int) (durable.Page[durable.EntryRecord, durable.Cursor], error) {
+			return root.Entries(ctx, q, limit, nil)
+		}, nil))
+		helper.Merge(one[2])
+		high := snapshot(1)
+		helper.Merge(high)
+		helper.Merge(one[3])
+		filled := helper.Merge(one[4])
+		for _, item := range filled.Items {
+			if item.Kind() == "gap" {
+				t.Fatalf("unexpected gap remaining after closing across other conversation's entry: %+v", filled.Items)
+			}
+		}
+		// Re-merging high after the gap closed keeps the exact same items slice.
+		again := helper.Merge(high)
+		if len(again.Items) != len(filled.Items) || (len(again.Items) > 0 && &again.Items[0] != &filled.Items[0]) {
+			t.Fatalf("re-merging unchanged window replaced items slice")
+		}
+	})
+
+	t.Run("learns a gap misses fewer IDs across another conversation's entry and fills cleanly", func(t *testing.T) {
+		h, root := openChat(t, storage.NewMemoryStorage(), chatSetup(t))
+		defer mustClose(t, h)
+		other := must(h.CreateConversation(testContext, ConversationCreateOptions{
+			Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless},
+		}))
+		note := func(conv Conversation) {
+			commitValue(t, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
+				return tx.AppendEntry(conv.Id(), durable.EntryDraft{Kind: "note"})
+			})
+		}
+		snapshot := func(min int) ConversationView {
+			w := must(root.Watch(testContext, &ConversationWindow{Min: &min}))
+			val := w.Value()
+			_, _ = w.Stop()
+			return val
+		}
+
+		note(root)
+		a := snapshot(1)
+		note(root)
+		b := snapshot(1)
+		note(other)
+		note(root)
+		note(root)
+		d := snapshot(1)
+		cd := snapshot(2)
+
+		var queries []durable.EntryQuery
+		pageSize := 1
+		helper := must(NewConversationTranscript(func(ctx context.Context, q durable.EntryQuery, limit int) (durable.Page[durable.EntryRecord, durable.Cursor], error) {
+			queries = append(queries, q)
+			return root.Entries(ctx, q, limit, nil)
+		}, &ConversationTranscriptOptions{PageSize: &pageSize}))
+		helper.Merge(d)
+		must(helper.LoadEarlier(testContext))
+		first := helper.Merge(a)
+		// The newest two notes, after the second: the other conversation's entry is no entry of this one.
+		widerInput := cd
+		widerInput.Conversation = a.Conversation
+		widerInput.Docs = a.Docs
+		wider := helper.Merge(widerInput)
+		var gap TranscriptGap
+		foundGap := false
+		for _, item := range wider.Items {
+			if g, ok := item.(TranscriptGap); ok {
+				gap = g
+				foundGap = true
+				break
+			}
+		}
+		if !foundGap {
+			t.Fatalf("expected a gap in wider view: %+v", wider.Items)
+		}
+		if len(wider.Items) != len(first.Items) || &wider.Items[0] != &first.Items[0] {
+			t.Fatalf("wider merge replaced items slice unnecessarily")
+		}
+		loaded := must(helper.FillGap(testContext, gap))
+		for _, item := range loaded.Items {
+			if item.Kind() == "gap" {
+				t.Fatalf("unexpected gap after FillGap: %+v", loaded.Items)
+			}
+		}
+		lastQ := queries[len(queries)-1]
+		if lastQ.MaxEntryId == nil || *lastQ.MaxEntryId != b.Entries[0].Id {
+			t.Fatalf("last query MaxEntryId = %v, want %d", lastQ.MaxEntryId, b.Entries[0].Id)
+		}
+	})
+}

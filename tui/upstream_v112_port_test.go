@@ -380,6 +380,26 @@ func TestScrollViewResizeAnchoring(t *testing.T) {
 			t.Fatalf("extra-row wrapper ScrollTop = %d, want 5", sv2.ScrollTop())
 		}
 	})
+
+	t.Run("keeps row index when top component is replaced", func(t *testing.T) {
+		messages := make([]Component, 8)
+		for i := range messages {
+			messages[i] = NewPaddedText("message "+string(rune('1'+i))+" "+words, 0, 0, nil)
+		}
+		doc := NewContainer()
+		for _, m := range messages {
+			doc.Add(m)
+		}
+		sv := NewScrollView(doc, ScrollViewOptions{Follow: "end", Primary: true})
+		scrollTopLine(sv, 30)
+		row := scrollRowOf(messages, 30, 3)
+		sv.ScrollTo(row)
+		doc.children[3] = NewPaddedText("replaced "+words, 0, 0, nil)
+		scrollTopLine(sv, 15)
+		if sv.ScrollTop() != row {
+			t.Fatalf("ScrollTop after top component replacement = %d, want %d", sv.ScrollTop(), row)
+		}
+	})
 }
 
 type fakeClockComponent struct {
@@ -720,6 +740,111 @@ func TestEditorLayoutCacheAndCursorPastLineEnd(t *testing.T) {
 		}
 		if strings.Contains(rendered[3], widthx.FakeCursorStart) {
 			t.Fatalf("unexpected fake cursor on last line: %q", rendered[3])
+		}
+	})
+
+	t.Run("wraps an edited line again", func(t *testing.T) {
+		ed := NewEditor()
+		ed.SetText("short\nlast")
+		ed.Render(20)
+		ed.HandleInput("\x1b[A")
+		ed.HandleInput("\x05")
+		ed.HandleInput(" and now long enough to wrap")
+		ed.Render(20)
+		ed.HandleInput("\x01")
+		ed.HandleInput("\x1b[B")
+		if ed.cursor[0] != 0 {
+			t.Fatalf("expected Down from first wrapped row to stay on line 0, got %d", ed.cursor[0])
+		}
+		ed.HandleInput("\x1b[B")
+		ed.HandleInput("\x1b[B")
+		if ed.cursor[0] != 1 {
+			t.Fatalf("expected subsequent Down presses to reach line 1, got %d", ed.cursor[0])
+		}
+	})
+
+	t.Run("wraps again when width changes", func(t *testing.T) {
+		ed := NewEditor()
+		ed.SetText("aaaa bbbb cccc dddd eeee\nlast")
+		ed.Render(40)
+		ed.HandleInput("\x1b[A")
+		if ed.cursor != [2]int{0, 4} {
+			t.Fatalf("cursor at width 40 = %v, want [0 4]", ed.cursor)
+		}
+		ed.HandleInput("\x1b[B")
+		ed.Render(10)
+		ed.HandleInput("\x1b[A")
+		if ed.cursor != [2]int{0, 19} {
+			t.Fatalf("cursor at width 10 = %v, want [0 19]", ed.cursor)
+		}
+	})
+}
+
+type mouseHitComponent struct {
+	BaseComponent
+	name string
+	hits *[]string
+}
+
+func (m *mouseHitComponent) Render(_ int) []string { return []string{m.name} }
+
+func (m *mouseHitComponent) HandleMouse(_ TuiMouseEvent) *TuiMouseEventResult {
+	*m.hits = append(*m.hits, m.name)
+	return &TuiMouseEventResult{Handled: true}
+}
+
+func TestContainerNestedReuseAndMouseDispatch(t *testing.T) {
+	t.Run("builds changed output from this frame's child lines", func(t *testing.T) {
+		head := NewPaddedText("head", 0, 0, nil)
+		tail := NewPaddedText("tail", 0, 0, nil)
+		c := NewContainer()
+		c.Add(head)
+		c.Add(tail)
+		c.Render(20)
+
+		tail.SetText("changed")
+		got := c.Render(20)
+		if len(got) != 2 || strings.TrimRight(got[0], " ") != "head" || strings.TrimRight(got[1], " ") != "changed" {
+			t.Fatalf("after tail change = %q", got)
+		}
+		head.SetText("first\nsecond")
+		got = c.Render(20)
+		if len(got) != 3 || strings.TrimRight(got[0], " ") != "first" || strings.TrimRight(got[1], " ") != "second" || strings.TrimRight(got[2], " ") != "changed" {
+			t.Fatalf("after head multiline = %q", got)
+		}
+	})
+
+	t.Run("keeps outer lines while nested container is unchanged and updates on child add", func(t *testing.T) {
+		chat := NewContainer()
+		chat.Add(NewPaddedText("message", 0, 0, nil))
+		doc := NewContainer()
+		doc.Add(chat)
+		doc.Add(NewSpacer(1))
+		first := doc.Render(20)
+		second := doc.Render(20)
+		if !slices.Equal(first, second) {
+			t.Fatalf("expected identical output on unchanged nested container")
+		}
+		chat.Add(NewPaddedText("next", 0, 0, nil))
+		after := doc.Render(20)
+		if len(after) != 3 || strings.TrimRight(after[0], " ") != "message" || strings.TrimRight(after[1], " ") != "next" || strings.TrimRight(after[2], " ") != "" {
+			t.Fatalf("after nested add = %q", after)
+		}
+	})
+
+	t.Run("dispatches mouse events into nested plain containers", func(t *testing.T) {
+		var hits []string
+		inner := NewContainer()
+		inner.Add(&mouseHitComponent{name: "a", hits: &hits})
+		inner.Add(&mouseHitComponent{name: "b", hits: &hits})
+		outer := NewContainer()
+		outer.Add(&mouseHitComponent{name: "top", hits: &hits})
+		outer.Add(inner)
+		outer.Render(20)
+		outer.HandleMouse(TuiMouseEvent{Type: MouseWheel, Button: MouseButtonNone, Y: 2, ScreenY: 2, Width: 20, Height: 3, WheelDelta: 1})
+		outer.HandleMouse(TuiMouseEvent{Type: MouseWheel, Button: MouseButtonNone, Y: 0, ScreenY: 0, Width: 20, Height: 3, WheelDelta: 1})
+		if !slices.Equal(hits, []string{"b", "top"}) {
+			t.Fatalf("mouse hits = %v, want [b top]", hits)
 		}
 	})
 }

@@ -132,6 +132,82 @@ func TestFindProviderDefaultAndDynamicInitialModel(t *testing.T) {
 	}
 }
 
+// Ports packages/coding-agent/test/model-resolver.test.ts (v1.12.0+8af3093b):
+// provider default recommendation precedence over built-in defaults and saved settings.
+func TestFindInitialModelProviderRecommendationUpstream(t *testing.T) {
+	openaiDefault := DefaultModelPerProvider()["openai"]
+	for _, tc := range []struct {
+		name        string
+		recommended string
+		want        string
+	}{
+		{"available recommendation wins over built-in default", "account", "account"},
+		{"missing recommendation falls back to built-in default", "missing", openaiDefault},
+		{"empty recommendation falls back to built-in default", "", openaiDefault},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := &fakeOpenAIRecommendationRuntime{
+				models: []RuntimeModel{
+					{Provider: "openai", ID: "first"},
+					{Provider: "openai", ID: openaiDefault},
+					{Provider: "openai", ID: "account"},
+				},
+				recommended: tc.recommended,
+			}
+			res, err := FindInitialModel(FindInitialModelOptions{ModelRuntime: rt})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Model == nil || res.Model.ID != tc.want {
+				t.Fatalf("selected = %+v, want %q", res.Model, tc.want)
+			}
+			if res.FallbackMessage != "" {
+				t.Fatalf("unexpected fallback message: %q", res.FallbackMessage)
+			}
+		})
+	}
+
+	t.Run("saved defaultProvider/defaultModel wins over provider recommendation", func(t *testing.T) {
+		rt := &fakeOpenAIRecommendationRuntime{
+			models: []RuntimeModel{
+				{Provider: "openai", ID: "first"},
+				{Provider: "openai", ID: "account"},
+			},
+			recommended: "account",
+		}
+		res, err := FindInitialModel(FindInitialModelOptions{
+			ModelRuntime:    rt,
+			DefaultProvider: "openai",
+			DefaultModelId:  "first",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Model == nil || res.Model.ID != "first" {
+			t.Fatalf("selected = %+v, want first", res.Model)
+		}
+	})
+}
+
+type fakeOpenAIRecommendationRuntime struct {
+	models      []RuntimeModel
+	recommended string
+}
+
+func (f *fakeOpenAIRecommendationRuntime) GetModels(string) []RuntimeModel        { return f.models }
+func (f *fakeOpenAIRecommendationRuntime) HasConfiguredAuth(string) bool          { return true }
+func (f *fakeOpenAIRecommendationRuntime) GetAvailableSnapshot() []RuntimeModel   { return f.models }
+func (f *fakeOpenAIRecommendationRuntime) GetProviderDefaultModelID(string) string { return f.recommended }
+func (f *fakeOpenAIRecommendationRuntime) GetModel(providerID, modelID string) *RuntimeModel {
+	for i := range f.models {
+		if f.models[i].Provider == providerID && f.models[i].ID == modelID {
+			m := f.models[i]
+			return &m
+		}
+	}
+	return nil
+}
+
 func TestLlamaModelsProviderListsChatAndClassifierAPIs(t *testing.T) {
 	p := llama.CreateLlamaProvider().ModelsProvider()
 	if len(p.ChatAPIs) != 1 || p.ChatAPIs[0] != ai.APIOpenAICompletions {

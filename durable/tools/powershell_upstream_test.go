@@ -28,6 +28,7 @@ type programsEnv struct {
 	exitCode  int
 	mu        sync.Mutex
 	commands  [][]string
+	envs      []map[string]string
 }
 
 func newProgramsEnv(t *testing.T, installed []string, output string, exitCode int) *programsEnv {
@@ -39,6 +40,14 @@ func (programs *programsEnv) Exec(ctx context.Context, command any, options *env
 	argv, isArgv := command.([]string)
 	programs.mu.Lock()
 	programs.commands = append(programs.commands, argv)
+	var envCopy map[string]string
+	if options != nil && options.Env != nil {
+		envCopy = make(map[string]string, len(options.Env))
+		for k, v := range options.Env {
+			envCopy[k] = v
+		}
+	}
+	programs.envs = append(programs.envs, envCopy)
 	programs.mu.Unlock()
 	if !isArgv || !slices.Contains(programs.installed, argv[0]) {
 		name := "<shell>"
@@ -62,6 +71,26 @@ func TestPowerShellRunsTheCommandWithPwshAsOneArgumentForcingUTF8Output(t *testi
 		"try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nWrite-Output 'héllo'"}}
 	if len(executionEnv.commands) != 1 || !slices.Equal(executionEnv.commands[0], want[0]) {
 		t.Fatalf("commands = %q, want %q", executionEnv.commands, want)
+	}
+	wantEnv := map[string]string{"POWERSHELL_TELEMETRY_OPTOUT": "1"}
+	if len(executionEnv.envs) != 1 || !reflect.DeepEqual(executionEnv.envs[0], wantEnv) {
+		t.Fatalf("envs = %v, want [%v]", executionEnv.envs, wantEnv)
+	}
+}
+
+// Ports packages/durable/test/tools.test.ts (v1.12.0): "keeps the telemetry setting prepare chose"
+func TestPowerShellKeepsTheTelemetrySettingPrepareChose(t *testing.T) {
+	executionEnv := newProgramsEnv(t, []string{"pwsh"}, "", 0)
+	tool := CreatePowerShellTool(&PowerShellToolOptions{
+		Prepare: func(_ context.Context, execution *BashExecution, _ durable.ToolExecutionApi) error {
+			execution.Env = map[string]string{"POWERSHELL_TELEMETRY_OPTOUT": "0", "OTHER": "x"}
+			return nil
+		},
+	})
+	_ = mustRun(t, tool, map[string]any{"command": "1"}, executionEnv)
+	wantEnv := map[string]string{"POWERSHELL_TELEMETRY_OPTOUT": "0", "OTHER": "x"}
+	if len(executionEnv.envs) != 1 || !reflect.DeepEqual(executionEnv.envs[0], wantEnv) {
+		t.Fatalf("envs = %v, want [%v]", executionEnv.envs, wantEnv)
 	}
 }
 

@@ -6,7 +6,7 @@ Generated from `1260` PORT_MAP entries and `1035` parity scenarios.
 
 - **Porting:** 1045 / 1135 intended-portable entries ✅ (92.1%).
 - **Behavior verification:** 794 / 1045 ported entries (76.0%); 0 weak-only, 251 untested.
-- **Upstream test porting:** 890 ported / 0 partial / 250 pending (9 other dispositions; [file mapping](../interfaces/test-mapping-v1.12.0+8af3093b.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.12.0+8af3093b.json) (`deferred-0.3.x`).
+- **Upstream test porting:** 1022 ported / 0 partial / 117 pending (10 other dispositions; [file mapping](../interfaces/test-mapping-v1.12.0+8af3093b.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.12.0+8af3093b.json) (`deferred-0.3.x`).
 
 Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 89 🟡 partial · 1 ⬜ not started. See docs/parity/DIVERGENCES.md for the documented exceptions.
 

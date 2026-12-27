@@ -127,3 +127,106 @@ func TestPowerShellTelemetryOptOut(t *testing.T) {
 		t.Fatalf("expected explicit value preserved, got %v", kept)
 	}
 }
+
+// Ports packages/coding-agent/test/tools.test.ts (v1.12.0+8af3093b):
+// "tool paths with Unicode spaces"
+func TestToolPathsWithUnicodeSpacesUpstream(t *testing.T) {
+	const cjk = "会議\u3000メモ.md"
+	const screenshot = "Screenshot 2024-01-01 at 10.00.00\u202FAM.txt"
+
+	t.Run("reads and edits a U+3000 name, not its plain-space sibling", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, cjk), []byte("ideographic\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "会議 メモ.md"), []byte("plain\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		readTool := &ReadTool{CWD: dir}
+		readArgs, _ := json.Marshal(map[string]any{"path": cjk})
+		res, err := readTool.Execute(t.Context(), "r1", readArgs, nil)
+		if err != nil || res.IsError || !strings.Contains(res.Text(), "ideographic") {
+			t.Fatalf("read U+3000 = (%v, %+v)", err, res)
+		}
+		editTool := &EditTool{CWD: dir, Queue: NewFileMutationQueue()}
+		editArgs, _ := json.Marshal(map[string]any{
+			"path":  cjk,
+			"edits": []map[string]string{{"oldText": "ideographic", "newText": "updated"}},
+		})
+		res, err = editTool.Execute(t.Context(), "e1", editArgs, nil)
+		if err != nil || res.IsError {
+			t.Fatalf("edit U+3000 = (%v, %+v)", err, res)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, cjk)); string(got) != "updated\n" {
+			t.Fatalf("cjk content = %q, want updated\\n", got)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, "会議 メモ.md")); string(got) != "plain\n" {
+			t.Fatalf("plain sibling modified: %q", got)
+		}
+	})
+
+	t.Run("writes a U+3000 or U+00A0 name exactly", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTool := &WriteTool{CWD: dir, Queue: NewFileMutationQueue()}
+		for _, name := range []string{cjk, "non\u00A0breaking.txt"} {
+			args, _ := json.Marshal(map[string]any{"path": name, "content": "exact"})
+			res, err := writeTool.Execute(t.Context(), "w1", args, nil)
+			if err != nil || res.IsError {
+				t.Fatalf("write %q = (%v, %+v)", name, err, res)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil || string(got) != "exact" {
+				t.Fatalf("read back %q = (%q, %v)", name, got, err)
+			}
+		}
+	})
+
+	t.Run("edits a macOS screenshot name typed with a plain space, and writes that spelling as a new file", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, screenshot), []byte("before\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		typed := strings.ReplaceAll(screenshot, "\u202F", " ")
+		editTool := &EditTool{CWD: dir, Queue: NewFileMutationQueue()}
+		editArgs, _ := json.Marshal(map[string]any{
+			"path":  typed,
+			"edits": []map[string]string{{"oldText": "before", "newText": "after"}},
+		})
+		res, err := editTool.Execute(t.Context(), "e2", editArgs, nil)
+		if err != nil || res.IsError {
+			t.Fatalf("edit screenshot = (%v, %+v)", err, res)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, screenshot)); string(got) != "after\n" {
+			t.Fatalf("screenshot content = %q", got)
+		}
+		writeTool := &WriteTool{CWD: dir, Queue: NewFileMutationQueue()}
+		writeArgs, _ := json.Marshal(map[string]any{"path": typed, "content": "new file"})
+		res, err = writeTool.Execute(t.Context(), "w2", writeArgs, nil)
+		if err != nil || res.IsError {
+			t.Fatalf("write typed = (%v, %+v)", err, res)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, typed)); string(got) != "new file" {
+			t.Fatalf("typed file content = %q", got)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, screenshot)); string(got) != "after\n" {
+			t.Fatalf("screenshot overwritten: %q", got)
+		}
+	})
+
+	t.Run("lists a folder whose name holds U+3000", func(t *testing.T) {
+		dir := t.TempDir()
+		sub := "資料\u3000フォルダ"
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, sub, "note.txt"), []byte("hi"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		lsTool := &LsTool{CWD: dir}
+		args, _ := json.Marshal(map[string]any{"path": sub})
+		res, err := lsTool.Execute(t.Context(), "ls1", args, nil)
+		if err != nil || res.IsError || !strings.Contains(res.Text(), "note.txt") {
+			t.Fatalf("ls U+3000 = (%v, %+v)", err, res)
+		}
+	})
+}

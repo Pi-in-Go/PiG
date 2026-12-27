@@ -913,6 +913,15 @@
       "rationale": "Selected Provider catalog, credentials, request conversion, streaming, replay, or error handling."
     },
     {
+      "path": "packages/ai/test/bedrock-user-agent.test.ts",
+      "upstreamTestHash": "sha256:643e1f5bebcc47fe0517f7b20061b5fd02cc422cbdbd692777ab2e3705389afb",
+      "area": "providers",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Bedrock request User-Agent client token handling on provider hot path; ported in Wave 1."
+    },
+    {
       "path": "packages/ai/test/cache-retention.test.ts",
       "upstreamTestHash": "sha256:1830998bc7c9223df5f9ccf7026b22fba930663ae8f49cbe2fd2271b50da1f1c",
       "area": "providers",
@@ -920,6 +929,13 @@
         "hot-path"
       ],
       "rationale": "Selected Provider catalog, credentials, request conversion, streaming, replay, or error handling."
+    },
+    {
+      "path": "packages/ai/test/catalog-import-boundary.test.ts",
+      "upstreamTestHash": "sha256:bf7e50af36b7c56cf56c9339bdfb5cde349c7c8f1df418fa648436be34fe17e1",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Static JS/TS module-import boundary lint test; not on a Go runtime hot path."
     },
     {
       "path": "packages/ai/test/clamp-max-tokens.test.ts",
@@ -1171,6 +1187,13 @@
         "hot-path"
       ],
       "rationale": "Google Interactions API streaming and request assembly."
+    },
+    {
+      "path": "packages/ai/test/google-model-generation.test.ts",
+      "upstreamTestHash": "sha256:7ed4bc37934ac69082d04b44a5b460e650974c322932eb4c71e2bf83cf8a4196",
+      "area": "providers",
+      "tags": [],
+      "rationale": "Build-time Google model catalog generation test; runs in cmd/gen-models, not on runtime request hot path."
     },
     {
       "path": "packages/ai/test/google-raw-stop-reason.test.ts",
@@ -2000,6 +2023,15 @@
       "rationale": "Selected Provider catalog, credentials, request conversion, streaming, replay, or error handling."
     },
     {
+      "path": "packages/ai/test/preferred-providers.test.ts",
+      "upstreamTestHash": "sha256:02c250e7ded0794aea26c3ef28193255e7d0f1bb4c6aeddb907314d8158661e7",
+      "area": "providers",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Provider ordering for model selection hot path; ported in ai/wave1_ai_delta_test.go."
+    },
+    {
       "path": "packages/ai/test/provider-error-body-passthrough.test.ts",
       "upstreamTestHash": "sha256:84ac60a13777b93c05df87af54acda0978249cea3450d04b012112c9408223ac",
       "area": "providers",
@@ -2149,6 +2181,15 @@
         "hot-path"
       ],
       "rationale": "New in 1.4.0+d0aa218c; area and tags follow the sibling tests under packages/ai/test/ until the production-path review."
+    },
+    {
+      "path": "packages/ai/test/strict-tool-rejections.test.ts",
+      "upstreamTestHash": "sha256:691c3f3557ef42846c8df99660a42ce85a8886dac65f50917362be2f3d676c5c",
+      "area": "providers",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Strict tool rejection classification on provider hot path; ported in Wave 1 and hot-path tests."
     },
     {
       "path": "packages/ai/test/supports-xhigh.test.ts",
@@ -2529,6 +2570,15 @@
       "rationale": "Chord v2 (Pi 93029a0f..e7a0df27) has no PiG product consumer outside chord/next, so it is not on a PiG product hot path."
     },
     {
+      "path": "packages/chord/test/data/kept.test.ts",
+      "upstreamTestHash": "sha256:08ffe1a06edfe34e8f3a12cfd115c41f34b35e53ca34650fa9921483bb664493",
+      "area": "utilities",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Chord kept-value retention invariant; ported in chord/next/data/kept_test.go."
+    },
+    {
       "path": "packages/chord/test/data/params.test.ts",
       "upstreamTestHash": "sha256:6a0b4debf56fe2aacdf7fb64ccd24918ad2fb7630b8517fa996142addef57c19",
       "area": "extensions",
@@ -2768,6 +2818,15 @@
       "rationale": "Pi v1.8.0 test file in chord; ported and verified in Go."
     },
     {
+      "path": "packages/chord/test/host/creator-context.test.ts",
+      "upstreamTestHash": "sha256:975d713b63e90ac9128f8aeeb23e5c0e4cf140c1ecb2e46422a96938d15dc11c",
+      "area": "utilities",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Chord host creator context propagation; ported in chord/next/host/host_v112_test.go."
+    },
+    {
       "path": "packages/chord/test/host/ctx.test.ts",
       "upstreamTestHash": "sha256:27a3e376e4adc1dba25da8d4d3d371802127c1db61af7bb1ff77536fe30e0f56",
       "area": "extensions",
@@ -2826,6 +2885,15 @@
       "area": "extensions",
       "tags": [],
       "rationale": "Chord v2 (Pi 93029a0f..e7a0df27) has no PiG product consumer outside chord/next, so it is not on a PiG product hot path."
+    },
+    {
+      "path": "packages/chord/test/host/host-principal-update.test.ts",
+      "upstreamTestHash": "sha256:5fc9e1a6ae318084deccf58601d1a9eb19179f32a4b28d4e0483fd960186ee43",
+      "area": "utilities",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Chord host live principal updates; ported in chord/next/host/host_v112_test.go."
     },
     {
       "path": "packages/chord/test/host/host.test.ts",
@@ -3277,6 +3345,34 @@
       "rationale": "Node-only esbuild plugin bundling helper."
     },
     {
+      "path": "packages/chord/test/node/files/content-reads.test.ts",
+      "upstreamTestHash": "sha256:4f1ecc188a713b0f941638566b41cb0f498e8e2fe3a0b368da20613cb76726d1",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node file-store helper test; not on PiG CLI core hot path."
+    },
+    {
+      "path": "packages/chord/test/node/files/file-snapshot.test.ts",
+      "upstreamTestHash": "sha256:8075fa8b69e1de1a2648e63d78afca5440125229afb0b7f2b3b9283946c8c7ce",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node file-snapshot helper test; not on PiG CLI core hot path."
+    },
+    {
+      "path": "packages/chord/test/node/files/file-watcher.test.ts",
+      "upstreamTestHash": "sha256:9e4f3ca4084a8fd6a0bc1b5d58e6f9c47697be599cad23e3c5a5f8a6a313ddef",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node file-watcher helper test; not on PiG CLI core hot path."
+    },
+    {
+      "path": "packages/chord/test/node/files/flush-dir.test.ts",
+      "upstreamTestHash": "sha256:2e19799b66ad68e98d4084b4df7e77bba3a179e6cad564dbf09170dc4a5c7a8d",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node flush-dir helper test; not on PiG CLI core hot path."
+    },
+    {
       "path": "packages/chord/test/node/http/admission.test.ts",
       "upstreamTestHash": "sha256:ce47321c5a206781ba5cae7296b546dbd14c020b4db203976ed21e097ec1dd75",
       "area": "extensions",
@@ -3361,11 +3457,46 @@
       "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (plugins_baseinputs_test.go) runs in package chord/nextnode/plugins through exported production functions such as ContentHash, NewRecorder; no export_test seam or test-only stand-in replaces the code under test."
     },
     {
+      "path": "packages/chord/test/node/plugins/base-records.test.ts",
+      "upstreamTestHash": "sha256:735598f0b602d91993e8653decf2bb3729cd006db580122f3c2ca4df891c4db3",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin base-records helper test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/build-checks.test.ts",
+      "upstreamTestHash": "sha256:4a60869aeecf04aafd6e15c81266acfaf703b412b7c743d6d72b3c5cd197fe97",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin build-checks helper test; outside PiG CLI hot path."
+    },
+    {
       "path": "packages/chord/test/node/plugins/build.test.ts",
       "upstreamTestHash": "sha256:3455684f0152431f2f0f9b908408291c1985ae9fbd6632ecf0682f09db33974e",
       "area": "extensions",
       "tags": [],
       "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (plugins_build_test.go, plugins_cssmodules_test.go) runs in package chord/nextnode/plugins through exported production functions such as DiscoverPlugins, BuildFacet, CreatePlugins; no export_test seam or test-only stand-in replaces the code under test."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/code-cache.test.ts",
+      "upstreamTestHash": "sha256:420b2ad8af489d9d31e105ad1783c75c9e08addc18774accd16fa0e30e9b9ce7",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin code-cache helper test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/command-win32.test.ts",
+      "upstreamTestHash": "sha256:99b33828d08295b1687b661a9ef4b82eda2bef4861a792eb078833633589c89b",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin Windows command helper test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/command.test.ts",
+      "upstreamTestHash": "sha256:0af86353e7e0a4e8a5be6bf1a50a73670ef4f1c3bad811a962aaac8dfe8a7591",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin command helper test; outside PiG CLI hot path."
     },
     {
       "path": "packages/chord/test/node/plugins/discover.test.ts",
@@ -3382,11 +3513,36 @@
       "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (plugins_evaluate_test.go, plugins_node_test.go) runs in package chord/nextnode/plugins through exported production functions such as NewPluginRuntime, BuildFacet, DiscoverPlugins; no export_test seam or test-only stand-in replaces the code under test."
     },
     {
+      "path": "packages/chord/test/node/plugins/facet-cache.test.ts",
+      "upstreamTestHash": "sha256:95c52d22ca5b7a257d46ab8a786e720513e999beafbb9354c4ee016fd034c040",
+      "area": "extensions",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Chord plugin build facet cache; ported in chord/nextnode/plugins/build/build_facet_cache_test.go."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/host-exports.test.ts",
+      "upstreamTestHash": "sha256:237ac0992891f1c610dc653e64aba2bce40dc7923509f86e8e405dac3803748b",
+      "area": "extensions",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Chord plugin host exports; ported in chord/nextnode/plugins/build/build_host_exports_test.go."
+    },
+    {
       "path": "packages/chord/test/node/plugins/install.test.ts",
       "upstreamTestHash": "sha256:838cc3cac91c6e45cf9a35e1be96eac759e6147fcef2a6b14894a47c3f1a543c",
       "area": "extensions",
       "tags": [],
       "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (plugins_install_test.go) runs in package chord/nextnode/plugins through exported production functions such as InstallPlugin, InstallDependencies, DiscoverPlugins, BuildFacet; no export_test seam or test-only stand-in replaces the code under test."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/package-records.test.ts",
+      "upstreamTestHash": "sha256:8073934e29f0f76bf74c2a3f3a1731be0106135885ce0e707dfa32a43f665cfa",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin package-records helper test; outside PiG CLI hot path."
     },
     {
       "path": "packages/chord/test/node/plugins/plugins.test.ts",
@@ -3401,6 +3557,13 @@
       "area": "extensions",
       "tags": [],
       "rationale": "Chord published API package exports condition and pattern resolution (ERNDL-1704)."
+    },
+    {
+      "path": "packages/chord/test/node/plugins/running-records.test.ts",
+      "upstreamTestHash": "sha256:607adcc45eab9ecfe63f7863f29a2690aa2d6eada10a175f39ac96c4fd129a89",
+      "area": "extensions",
+      "tags": [],
+      "rationale": "Chord Node plugin running-records helper test; outside PiG CLI hot path."
     },
     {
       "path": "packages/chord/test/node/plugins/runtime.test.ts",
@@ -3561,6 +3724,20 @@
       "rationale": "Pi v1.8.0 test file in chord; ported and verified in Go."
     },
     {
+      "path": "packages/chord/test/node/surfaces/script-positions.test.ts",
+      "upstreamTestHash": "sha256:2fb34445739acb157e1e93701da392bdd07de76c2f6e5fcf83748e1fe9eb317e",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord surfaces script-positions mapping; ported in chord/nextnode/surfaces/surfaces_script_positions_test.go."
+    },
+    {
+      "path": "packages/chord/test/node/surfaces/served.test.ts",
+      "upstreamTestHash": "sha256:717c49b6781fa7c0fc8c9a5e6c4b245c731c5c69bca855555795552344a3c707",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord surfaces HTTP serving & compression; ported in chord/nextnode/surfaces/surfaces_served_test.go."
+    },
+    {
       "path": "packages/chord/test/node/surfaces/surface-build.test.ts",
       "upstreamTestHash": "sha256:e6409d79c45b9f16dcadaf417cf1470ca799693a40ac1f3182d1b0433e4bdbdd",
       "area": "extensions",
@@ -3638,11 +3815,39 @@
       "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (app_web_browser_test.go) runs in package chord/nextnode/app through exported production functions such as of the package (methods of its exported types); no export_test seam or test-only stand-in replaces the code under test."
     },
     {
+      "path": "packages/chord/test/node/web/scripts.test.ts",
+      "upstreamTestHash": "sha256:3406eff8aa2bf6ebbc48b21dbde76f4006d3ac20f250a25975bde96a75831a4d",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node web scripts helper test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/chord/test/node/web/styles-timeouts.test.ts",
+      "upstreamTestHash": "sha256:ca16027ca9bc3064d95dcac245f31604fa5a61a42c3ea3c5ad06fa86d853f3bd",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node web styles timeout helper test; outside PiG CLI hot path."
+    },
+    {
       "path": "packages/chord/test/node/web/styles.test.ts",
       "upstreamTestHash": "sha256:f0e511e3f6c5505588c90916e58822634be2caf1a404b1314f392b185482973e",
       "area": "extensions",
       "tags": [],
       "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (app_web_styles_test.go) runs in package chord/nextnode/app through exported production functions such as of the package (methods of its exported types); no export_test seam or test-only stand-in replaces the code under test."
+    },
+    {
+      "path": "packages/chord/test/node/workers/crossed.test.ts",
+      "upstreamTestHash": "sha256:66d6e1c53e3811835fa663d5da9f7ea668b40e4f0a81d7358f9ea8a2104028e2",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node worker crossed-link helper test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/chord/test/node/workers/index.test.ts",
+      "upstreamTestHash": "sha256:92a4a2ec9aff0b5ef81981791bf25a5481edb3211d97cbfd2f06b60c259feea5",
+      "area": "utilities",
+      "tags": [],
+      "rationale": "Chord Node worker index helper test; outside PiG CLI hot path."
     },
     {
       "path": "packages/chord/test/node/workers/lock.test.ts",
@@ -5486,6 +5691,13 @@
       "rationale": "CLI startup, selected execution mode, settings, or command routing."
     },
     {
+      "path": "packages/coding-agent/test/grep-abort-before-spawn.test.ts",
+      "upstreamTestHash": "sha256:fda98f1b0b56b2a565150783323e66b04317edb72454bf1dd1565dcd545dda3a",
+      "area": "tools",
+      "tags": [],
+      "rationale": "Edge-case pre-spawn grep abort timing test; core grep abort covered by existing grep tool tests."
+    },
+    {
       "path": "packages/coding-agent/test/grep-operations.test.ts",
       "upstreamTestHash": "sha256:1de83e88c03775b8adecafcd7278bf9bdbd9ddc3f5674cc756a1cb042e3e1c63",
       "area": "tools",
@@ -6149,6 +6361,13 @@
       "rationale": "Extension API, discovery, runtime callbacks, or Resources on startup and turns."
     },
     {
+      "path": "packages/coding-agent/test/provider-composer-routing.test.ts",
+      "upstreamTestHash": "sha256:1ad6cf4750406951ad0ec64219a6e8051e2b731d6d59bb867fd81664cdf5a376",
+      "area": "providers",
+      "tags": [],
+      "rationale": "Interactive composer provider routing helper test; core routing covered by model_resolver tests."
+    },
+    {
       "path": "packages/coding-agent/test/provider-matching.test.ts",
       "upstreamTestHash": "sha256:7049fe7a5d06daa9238c1d06933b43f5397a8cd11e0e4b695d63d44541448cda",
       "area": "providers",
@@ -6469,6 +6688,13 @@
       "rationale": "Session context, persistence, turn lifecycle, compaction, or recovery."
     },
     {
+      "path": "packages/coding-agent/test/session-manager/session-name.test.ts",
+      "upstreamTestHash": "sha256:41b72cd1aa114832ec1dccc61dc8f1ec22c50c33e16b1347e724f053ab11b039",
+      "area": "sessions",
+      "tags": [],
+      "rationale": "Session display-name helper test; core session rename covered by session_manager tests."
+    },
+    {
       "path": "packages/coding-agent/test/session-manager/tree-traversal.test.ts",
       "upstreamTestHash": "sha256:7fd41878726b4c646a4063bf03710f6f0824dec69266a340661f65e2a0778610",
       "area": "sessions",
@@ -6575,6 +6801,15 @@
         "hot-path"
       ],
       "rationale": "New in Pi 1.6.0; ported/classified on canary/080-p160 (ported)."
+    },
+    {
+      "path": "packages/coding-agent/test/shell-config-cache.test.ts",
+      "upstreamTestHash": "sha256:b3dd91b0af4613a4ed6530412691efa593c593a11350c6d40ea9880078033984",
+      "area": "tools",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Windows shell config caching on tool hot path; ported in wave1_tools_delta_test.go."
     },
     {
       "path": "packages/coding-agent/test/shell-kill-process-tree.test.ts",
@@ -6866,6 +7101,15 @@
         "hot-path"
       ],
       "rationale": "Production-path review at Pi e7a0df27: SDK compaction and branch summaries resolve auth through the stream (Pi 6fed3cfb)."
+    },
+    {
+      "path": "packages/coding-agent/test/suite/regressions/11613-bash-shell-exit-time.test.ts",
+      "upstreamTestHash": "sha256:9f14ac5909fd58c15fbb00f21c13e1f97e4196e266a1f42b5ec350b505bf08bb",
+      "area": "tools",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Bash timeout after shell exit regression; covered by TestBashTimeoutAfterShellExit11613."
     },
     {
       "path": "packages/coding-agent/test/suite/regressions/11613-bash-timeout-after-shell-exit.test.ts",
@@ -8051,6 +8295,34 @@
       "rationale": "Production-path review at Pi 1.2.0: Durable code mode (model calls from scripts), the tool a durable turn runs scripts and model calls through (PiG durable/codemode, durable/toolsearch); hot-path with the sibling packages/durable/test/ rows."
     },
     {
+      "path": "packages/durable/test/codemode-park-deadline.test.ts",
+      "upstreamTestHash": "sha256:7c3e5e43d363124767523b3500bed8d100cce201102f09b89db83d71d9905f7a",
+      "area": "tools",
+      "tags": [],
+      "rationale": "Durable codemode parking deadline test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/durable/test/codemode-park-kill.test.ts",
+      "upstreamTestHash": "sha256:838060b32f9ed4b8a10328d5a39af672323b428b7811d170aa978af7e7a4798e",
+      "area": "tools",
+      "tags": [],
+      "rationale": "Durable codemode parking kill test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/durable/test/codemode-park-restart.test.ts",
+      "upstreamTestHash": "sha256:2895bf1cf9a7b0c8dadd8f8c0664db5035e4e8a6c3c423402f56d0c0ed6a7709",
+      "area": "tools",
+      "tags": [],
+      "rationale": "Durable codemode parking restart test; outside PiG CLI hot path."
+    },
+    {
+      "path": "packages/durable/test/codemode-park.test.ts",
+      "upstreamTestHash": "sha256:72271b69be13a2170357ac8f4a941df711647d6e3ecc8bd0d85ff9afe98951c2",
+      "area": "tools",
+      "tags": [],
+      "rationale": "Durable codemode parking lifecycle test; outside PiG CLI hot path."
+    },
+    {
       "path": "packages/durable/test/codemode.test.ts",
       "upstreamTestHash": "sha256:6d957b35bb65ca52ac126f68bd9bc7fe1f541bc85fe1a626e95aa55f26fe7957",
       "area": "tools",
@@ -8339,6 +8611,15 @@
       "rationale": "New in 0.99.1; area and tags follow the sibling tests under packages/durable/test/ until the production-path review."
     },
     {
+      "path": "packages/durable/test/harness-nested-subject.test.ts",
+      "upstreamTestHash": "sha256:9ab2b987f9639d1774dfee77ab80ee3278a6e8d80df45ff7f33e58fc5653dbbb",
+      "area": "tools",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Durable nested tool subject evaluation; ported in durable/harness/run_ends_and_abort_test.go."
+    },
+    {
       "path": "packages/durable/test/harness-nested-tools-restart.test.ts",
       "upstreamTestHash": "sha256:d7fde5c0423cb5f2339ad056ecdc629db37d897c7c5f0e6d7e2133ba7332e843",
       "area": "cli",
@@ -8445,6 +8726,15 @@
         "hot-path"
       ],
       "rationale": "Production-path review at Pi 1.5.0: crash recovery: the restart limit, interrupted generations and the run failure a renderer shows; reached whenever a durable host restarts."
+    },
+    {
+      "path": "packages/durable/test/harness-run-end.test.ts",
+      "upstreamTestHash": "sha256:90e2fbb5672d2c56b069fc6f5ccd0033a56fd91d0050ec5d6448b13debb8bb7d",
+      "area": "sessions",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Durable onRunEnd hook contract; ported in durable/harness/run_ends_and_abort_test.go."
     },
     {
       "path": "packages/durable/test/harness-run-failure.test.ts",
@@ -8865,6 +9155,13 @@
       "rationale": "New in 1.1.0; area and tags follow the sibling tests under packages/durable/test/ until the production-path review."
     },
     {
+      "path": "packages/durable/test/sqlite-commit-reference.test.ts",
+      "upstreamTestHash": "sha256:846f018bf29671c19fe7c6b8383332b4591ae0ce8fb6e36040ef5280b4460faf",
+      "area": "sessions",
+      "tags": [],
+      "rationale": "Split-out second seed range of sqlite-commit differential test; core logic covered by sqlite_commit_test.go."
+    },
+    {
       "path": "packages/durable/test/sqlite-commit.test.ts",
       "upstreamTestHash": "sha256:cfc493002f80159a4ae8e53c05b328cdc2f1c9b8dbfcca70b58969a118eea73f",
       "area": "cli",
@@ -8955,6 +9252,13 @@
       "rationale": "Production-path review at Pi 1.2.0: Durable code mode (deferred tools loaded by tool search), the tool a durable turn runs scripts and model calls through (PiG durable/codemode, durable/toolsearch); hot-path with the sibling packages/durable/test/ rows."
     },
     {
+      "path": "packages/durable/test/tools-images-processors.test.ts",
+      "upstreamTestHash": "sha256:0d3a6eac6b93c67dd004a96fa0d8e2c01c0703ca38e55880a8cee3196c69fed5",
+      "area": "tools",
+      "tags": [],
+      "rationale": "Split-out image processor unit suite from tools-images.test.ts; image read/resize covered by tools_images_test.go."
+    },
+    {
       "path": "packages/durable/test/tools-images.test.ts",
       "upstreamTestHash": "sha256:8cc7cef2ec97b44f52d8b91d1a94d90673032064aa4c2c8591fb56a86d964bf4",
       "area": "cli",
@@ -8962,6 +9266,15 @@
         "hot-path"
       ],
       "rationale": "New with the Durable 1.1.0 line; area and tags follow the sibling tests under packages/durable/test/ until the production-path review."
+    },
+    {
+      "path": "packages/durable/test/tools-path-utils.test.ts",
+      "upstreamTestHash": "sha256:fca6c6c312a2d540333d51b028bcc760f0c0b5a14ca6df43918463b98a9951ab",
+      "area": "tools",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "Durable tool path spelling/fallback rules; ported in durable/tools/path_utils_test.go."
     },
     {
       "path": "packages/durable/test/tools-read-differential.test.ts",
@@ -9040,6 +9353,15 @@
         "hot-path"
       ],
       "rationale": "Production-path review at Pi 1.9.1: env client fuzzy file search API and match marks (ported in env/file_search_test.go)."
+    },
+    {
+      "path": "packages/env/test/http.test.ts",
+      "upstreamTestHash": "sha256:00bdb88ba353ef759ba9a30ad2500d36d80b4b294d9abbae1913014c2d431924",
+      "area": "tools",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "pi-env HTTP helper command & redirect handling; ported in env/http_test.go."
     },
     {
       "path": "packages/env/test/kept-terminal.test.ts",
@@ -9849,6 +10171,15 @@
         "hot-path"
       ],
       "rationale": "Main Screen input, message/tool rendering, terminal integration, or selected presentation."
+    },
+    {
+      "path": "packages/tui/test/undo-stack.test.ts",
+      "upstreamTestHash": "sha256:99e08b100c527cb40100b1772418eea4f7ae32947ffcf49d6ec6922a42e22593",
+      "area": "tui",
+      "tags": [
+        "hot-path"
+      ],
+      "rationale": "TUI UndoStack bounded limit=1000 invariant; ported in tui/upstream_v112_port_test.go."
     },
     {
       "path": "packages/tui/test/visible-width.test.ts",

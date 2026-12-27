@@ -49,6 +49,46 @@ func TestHandleBillingResponseAndGetBillingLabel(t *testing.T) {
 	if got := sess.BillingLabel(kimiModel); got != "(sub)" {
 		t.Fatalf("BillingLabel(kimi-coding) = %q, want (sub)", got)
 	}
+
+	// Clears PAYG marker when switching to BYOK (empty headers).
+	HandleBillingResponse(sess, radiusModel, ai.ProviderResponse{Status: 200, Headers: map[string]string{}})
+	if got := sess.BillingLabel(radiusModel); got != "" {
+		t.Fatalf("BillingLabel after BYOK = %q, want empty", got)
+	}
+
+	// Keeps last Radius response local to its session.
+	otherSess := &Session{}
+	HandleBillingResponse(sess, radiusModel, ai.ProviderResponse{Status: 200, Headers: map[string]string{"x-radius-credit-pool": "plan"}})
+	if got := otherSess.BillingLabel(radiusModel); got != "" {
+		t.Fatalf("otherSess.BillingLabel = %q, want empty", got)
+	}
+
+	// Forgets previous Radius label after a response from another model, provider, or API.
+	for _, other := range []*ai.Model{
+		{ID: "other-model", ProviderMeta: radiusModel.ProviderMeta},
+		{ID: radiusModel.ID, ProviderMeta: ai.ProviderMetadata{ProviderID: "radius-dev", API: radiusModel.ProviderMeta.API}},
+		{ID: radiusModel.ID, ProviderMeta: ai.ProviderMetadata{ProviderID: radiusModel.ProviderMeta.ProviderID, API: ai.APIOpenAIResponses}},
+	} {
+		HandleBillingResponse(sess, radiusModel, ai.ProviderResponse{Status: 200, Headers: map[string]string{"x-radius-credit-pool": "plan"}})
+		if got := sess.BillingLabel(radiusModel); got != "(sub)" {
+			t.Fatalf("BillingLabel(plan) = %q, want (sub)", got)
+		}
+		HandleBillingResponse(sess, other, ai.ProviderResponse{Status: 200, Headers: map[string]string{"x-radius-credit-pool": "plan"}})
+		if got := sess.BillingLabel(radiusModel); got != "" {
+			t.Fatalf("BillingLabel after other (%s/%s/%s) = %q, want empty", other.ProviderMeta.ProviderID, other.ID, other.ProviderMeta.API, got)
+		}
+	}
+
+	// Follows overflow and replenishment (502 keeps payg, 200 plan restores sub).
+	HandleBillingResponse(sess, radiusModel, ai.ProviderResponse{Status: 200, Headers: map[string]string{"x-radius-credit-pool": "payg"}})
+	HandleBillingResponse(sess, radiusModel, ai.ProviderResponse{Status: 502, Headers: map[string]string{}})
+	if got := sess.BillingLabel(radiusModel); got != "(payg)" {
+		t.Fatalf("BillingLabel after 502 = %q, want (payg)", got)
+	}
+	HandleBillingResponse(sess, radiusModel, ai.ProviderResponse{Status: 200, Headers: map[string]string{"x-radius-credit-pool": "plan"}})
+	if got := sess.BillingLabel(radiusModel); got != "(sub)" {
+		t.Fatalf("BillingLabel after replenishment = %q, want (sub)", got)
+	}
 }
 
 func TestCodemodeDirectCallError(t *testing.T) {

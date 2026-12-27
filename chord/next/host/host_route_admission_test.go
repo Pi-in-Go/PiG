@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 	"weak"
 
 	"github.com/Pi-in-Go/PiG/chord"
@@ -1689,4 +1690,128 @@ func TestRouteAdmissionAServersOwnReferenceToAGatedAddressIsWithheldAndAdmittedA
 			t.Fatalf("worker references = %d, want 1 after the allow", references)
 		}
 	})
+}
+
+type routeMutablePluginErr struct {
+	msg string
+}
+
+func (e *routeMutablePluginErr) Error() string { return e.msg }
+
+// Ports packages/chord/test/host/route-admission.test.ts (v1.12.0):
+// "an admission whose request throws a plugin's error: the broken verdict keeps a copy, the plugin's code is collected".
+func TestRouteAdmissionBrokenVerdictKeepsInertCopyAcrossReload(t *testing.T) {
+	t.Parallel()
+	workerKind, err := contracts.NewHostKind("gc.worker.v112")
+	must(t, err)
+	resolverContract := mustContract(contracts.Local("gc.resolver.v112", contracts.LocalDeclaration{
+		Version: 1, Params: contracts.Params{},
+		Members: []contracts.LocalEntry{contracts.Mem("prepare", contracts.NewMethod(contracts.Schema{}, contracts.Int()))},
+	}))
+	routedContract := mustContract(contracts.Remote("gc.routed.v112", contracts.RemoteDeclaration{
+		Version:     1,
+		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return workerKind.Address(nil), nil },
+		Params:      contracts.Params{},
+		State:       []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Int())},
+	}))
+	policyContract := mustContract(contracts.Remote("gc.policy.v112", contracts.RemoteDeclaration{
+		Version:     1,
+		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+		Params:      contracts.Params{},
+		State:       []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Int())},
+	}))
+
+	gen0Err := &routeMutablePluginErr{msg: "not ready"}
+	makePlugin := func(gen int) []HostFacet {
+		facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+			if err := h.Serve(resolverContract, func(_ *delta.JsonObject, _ Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{
+					Methods: map[string]contracts.MethodFunction{
+						"prepare": func(delta.JsonValue, context.Context) (delta.JsonValue, error) {
+							if gen == 0 {
+								return nil, gen0Err
+							}
+							return float64(gen), nil
+						},
+					},
+				}, nil
+			}, ServeOptions{}); err != nil {
+				return err
+			}
+			return h.Serve(policyContract, func(_ *delta.JsonObject, _ data.Principal, _ Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{"n": Expose(state_constant(float64(1)))},
+				}, nil
+			}, ServeOptions{})
+		})
+		return []HostFacet{{Name: "@gc/route", Facet: facet}}
+	}
+
+	serverAddr := Server.Address(nil)
+	h := newHost(t, HostOptions{Address: &serverAddr, Principal: serverPrincipal(), OnError: func(HostError) {}})
+	defer closeHosts(t, h)
+
+	_, err = h.Route(workerKind, RouteOptions{
+		Authorize: func(data.Principal, contracts.Address) (bool, error) { return true, nil },
+		Resolve: func(_ contracts.Address, ctx context.Context) (ResolvedLink, error) {
+			resolver, err := h.Get(ctx, resolverContract, jsonObject(), GetOptions{})
+			if err != nil {
+				return ResolvedLink{}, err
+			}
+			defer resolver.Release()
+			if _, err := resolver.Call("prepare", nil, ctx); err != nil {
+				return ResolvedLink{}, err
+			}
+			return ResolvedLink{}, errors.New("the resolver failed before this")
+		},
+		Admit: func(_ data.Principal, _ contracts.Address, self AdmitSelf) (any, error) {
+			_ = self.Get(policyContract, jsonObject())
+			return Expose(state_constant(Allow(nil))), nil
+		},
+	}, background)
+	must(t, err)
+
+	report, err := h.Load(makePlugin(0), background)
+	must(t, err)
+	if len(report.Failed) > 0 {
+		t.Fatalf("Load failed: %+v", report.Failed)
+	}
+
+	ref, err := h.Hold(background, routedContract, jsonObject(), GetOptions{})
+	must(t, err)
+	defer ref.Release()
+
+	deadline := time.Now().Add(2 * time.Second)
+	var st *RefState
+	for time.Now().Before(deadline) {
+		s := ref.State().Value()
+		if s != nil && s.Kind == RefStateFailed {
+			st = s
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if st == nil || st.Kind != RefStateFailed {
+		t.Fatalf("state = %+v, want failed", st)
+	}
+
+	// Mutating the original error from gen 0 must not alter the inert copy kept by the broken verdict.
+	gen0Err.msg = "mutated"
+	if st.Cause.Error != nil && strings.Contains(st.Cause.Error.Message, "mutated") {
+		t.Fatalf("failed state retained mutable plugin error: %+v", st.Cause.Error)
+	}
+
+	// Reload to generation 1 and confirm the resolver now returns 1.
+	reloadReport, err := h.Reload(makePlugin(1), background, ReloadOptions{})
+	must(t, err)
+	if len(reloadReport.Failed) > 0 {
+		t.Fatalf("Reload failed: %+v", reloadReport.Failed)
+	}
+	resolver := mustGet(t, h, resolverContract, jsonObject())
+	defer resolver.Release()
+	res, err := resolver.Call("prepare", nil, background)
+	must(t, err)
+	if res != float64(1) {
+		t.Fatalf("prepare() after reload = %v, want 1", res)
+	}
 }

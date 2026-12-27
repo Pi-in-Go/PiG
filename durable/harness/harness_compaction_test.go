@@ -1450,10 +1450,44 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 		chat.history(t)
 		chat.setPolicy(blockingPolicy())
 		chat.faux.pushSummary(scriptFailure("bad request"))
+		var endMu sync.Mutex
+		var ends []RunEnd
+		endDone := make(chan struct{}, 4)
+		chat.setup.Registry.Install(&durable.Extension{
+			Name: "test-compaction-run-end",
+			Hooks: []durable.HookRegistration{
+				Hook(GenerationTask, &GenerationHooks{
+					OnRunEnd: func(_ context.Context, end RunEnd, _ RunEndApi) error {
+						endMu.Lock()
+						ends = append(ends, end)
+						endMu.Unlock()
+						select {
+						case endDone <- struct{}{}:
+						default:
+						}
+						return nil
+					},
+				}),
+			},
+		})
 		requests := len(chat.faux.agentRequestsCopy())
 		settled := must(submitInput(t, chat.root, sized("u4", 200)).Wait(testContext))
 		expectSettled(t, settled, durable.SubmissionUnanswered, "model_error")
 		expectEqualJSON(t, settled.Detail, jsonText(t, "Compaction failed: Summarization failed: bad request"))
+		select {
+		case <-endDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for onRunEnd on blocking compaction failure")
+		}
+		userPage := must(chat.root.Entries(testContext, durable.EntryQuery{}, 1, nil))
+		userID := userPage.Items[0].Id
+		endMu.Lock()
+		if len(ends) != 1 || ends[0].Kind != RunEndKindUnanswered || ends[0].FailureReason != "model_error" ||
+			ends[0].Detail != "Compaction failed: Summarization failed: bad request" ||
+			ends[0].First == nil || *ends[0].First != userID || ends[0].Last == nil || *ends[0].Last != userID {
+			t.Fatalf("ends = %+v, want unanswered/model_error with first=last=%d", ends, userID)
+		}
+		endMu.Unlock()
 		if got := len(chat.faux.agentRequestsCopy()); got != requests {
 			t.Fatalf("agent requests = %d, want %d", got, requests)
 		}
