@@ -307,6 +307,12 @@ func RunServer(args []string) int {
 		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 1
 	}
+	piCfg, err := base.ReadConfig(dataDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
+		return 1
+	}
+	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
 	bindPort := keptPortVal
 	if hasPort {
 		bindPort = explicitPort
@@ -346,12 +352,13 @@ func RunServer(args []string) int {
 	}()
 
 	srv, err := server.New(server.Config{
-		Host:                *host,
-		Port:                bindPort,
-		AllowRemote:         *allowRemote,
-		AllowRemoteTerminal: *allowRemoteTerminal,
-		Lane:                lane,
-		CWD:                 *cwd,
+		Host:                   *host,
+		Port:                   bindPort,
+		AllowRemote:            *allowRemote,
+		AllowRemoteTerminal:    *allowRemoteTerminal,
+		AllowUserCLIExtensions: allowUserCLIExtensions,
+		Lane:                   lane,
+		CWD:                    *cwd,
 		HomeDir:             homeDirOverride,
 		IsolatedRoot:        isolatedRoot,
 		BinDirs:             binDirsOverride,

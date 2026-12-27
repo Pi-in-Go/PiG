@@ -332,12 +332,14 @@ func runDesktop(args []string) int {
 		return 1
 	}
 
+	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
 	srv, err := server.New(server.Config{
-		Host:                netCfg.Host,
-		Port:                netCfg.Port,
-		AllowRemote:         netCfg.AllowRemote,
-		AllowRemoteTerminal: netCfg.AllowRemoteTerminal,
-		CWD:                 cfg.CWD,
+		Host:                   netCfg.Host,
+		Port:                   netCfg.Port,
+		AllowRemote:            netCfg.AllowRemote,
+		AllowRemoteTerminal:    netCfg.AllowRemoteTerminal,
+		AllowUserCLIExtensions: allowUserCLIExtensions,
+		CWD:                    cfg.CWD,
 		HomeDir:             cfg.HomeDir,
 		IsolatedRoot:        cfg.IsolatedRoot,
 		BinDirs:             cfg.BinDirs,

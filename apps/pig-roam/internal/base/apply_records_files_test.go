@@ -273,6 +273,7 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 			"host": "0.0.0.0",
 			"allowRemote": true,
 			"allowRemoteTerminal": false,
+			"allowUserCliExtensions": true,
 			"lane": "game-ade",
 			"transport": {"active": ["iroh", "lan"]}
 		}`
@@ -297,6 +298,9 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 		}
 		if cfg.AllowRemoteTerminal == nil || *cfg.AllowRemoteTerminal {
 			t.Fatalf("AllowRemoteTerminal = %v, want false", cfg.AllowRemoteTerminal)
+		}
+		if cfg.AllowUserCLIExtensions == nil || !*cfg.AllowUserCLIExtensions {
+			t.Fatalf("AllowUserCLIExtensions = %v, want true", cfg.AllowUserCLIExtensions)
 		}
 		if cfg.Lane != "game-ade" {
 			t.Fatalf("Lane = %q, want game-ade", cfg.Lane)

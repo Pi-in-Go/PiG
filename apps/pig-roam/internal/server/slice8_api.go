@@ -282,6 +282,7 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 		"checkedTool":          checkTool,
 		"checkedToolRefusal":   refusal,
 		"replyExtensionActive": p4harness.IsReplyExtension(replyExt.Name),
+		"cliExtensions":        s.cliExtensionDiagnostics(),
 	})
 }
 

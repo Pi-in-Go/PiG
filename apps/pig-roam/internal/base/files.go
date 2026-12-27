@@ -33,12 +33,13 @@ type PiEntry struct {
 
 // PiConfig is the persisted <dataDir>/pi.json file (apps/p4/src/files.ts:66).
 type PiConfig struct {
-	Port                *int            `json:"port,omitempty"`
-	Host                string          `json:"host,omitempty"`
-	AllowRemote         *bool           `json:"allowRemote,omitempty"`
-	AllowRemoteTerminal *bool           `json:"allowRemoteTerminal,omitempty"`
-	Lane                string          `json:"lane,omitempty"`
-	Transport           json.RawMessage `json:"transport,omitempty"`
+	Port                   *int            `json:"port,omitempty"`
+	Host                   string          `json:"host,omitempty"`
+	AllowRemote            *bool           `json:"allowRemote,omitempty"`
+	AllowRemoteTerminal    *bool           `json:"allowRemoteTerminal,omitempty"`
+	AllowUserCLIExtensions *bool           `json:"allowUserCliExtensions,omitempty"`
+	Lane                   string          `json:"lane,omitempty"`
+	Transport              json.RawMessage `json:"transport,omitempty"`
 }
 
 var piNameRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
@@ -223,6 +224,13 @@ func ReadConfig(dataDir string) (*PiConfig, error) {
 			return nil, fmt.Errorf("%s: \"allowRemoteTerminal\" must be a boolean", path)
 		}
 		cfg.AllowRemoteTerminal = &b
+	}
+	if rawExt, hasExt := m["allowUserCliExtensions"]; hasExt && string(rawExt) != "null" {
+		var b bool
+		if err := json.Unmarshal(rawExt, &b); err != nil {
+			return nil, fmt.Errorf("%s: \"allowUserCliExtensions\" must be a boolean", path)
+		}
+		cfg.AllowUserCLIExtensions = &b
 	}
 	if rawLane, hasLane := m["lane"]; hasLane && string(rawLane) != "null" {
 		var l string
