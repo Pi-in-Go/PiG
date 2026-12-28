@@ -107,7 +107,7 @@ func TestRestoreSessionRuntimeStateUsesActiveBranchAssistantModel(t *testing.T) 
 func TestRestoreSessionRuntimeStateStopsAtAModelChangeWithANonStringProvider(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "test")
 	services := newTestServices(t)
-	fallback, err := BuildModel("openai/gpt-5", services)
+	fallback, err := BuildModel("openai/gpt-5.4", services)
 	if err != nil {
 		t.Fatal(err)
 	}

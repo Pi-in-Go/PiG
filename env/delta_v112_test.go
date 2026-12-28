@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -178,8 +179,8 @@ func TestRemoteExecutionEnvStagedWrites(t *testing.T) {
 			switch op {
 			case "hello":
 				send(frameResult, id, Json{
-					"protocol": 1, "version": "test", "os": "linux", "arch": "x86_64",
-					"home": "/", "tmpdir": "/tmp", "separator": "/", "cwd": dir, "pid": 1,
+					"protocol": 1, "version": "test", "os": runtime.GOOS, "arch": runtime.GOARCH,
+					"home": dir, "tmpdir": dir, "separator": string(os.PathSeparator), "cwd": dir, "pid": 1,
 					"features": features,
 				}, nil)
 			case "write":

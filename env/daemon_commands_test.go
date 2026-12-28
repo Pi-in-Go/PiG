@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -56,7 +57,11 @@ func TestDaemonCommandsExecutionEnvRunsCommandsInDaemonAndFilesLocally(t *testin
 		t.Fatal(err)
 	}
 	out.Reset()
-	res, err = env.Exec(context.Background(), "pwd", &durableenv.ShellExecOptions{
+	pwdCmd := "pwd"
+	if runtime.GOOS == "windows" {
+		pwdCmd = "pwd -W"
+	}
+	res, err = env.Exec(context.Background(), pwdCmd, &durableenv.ShellExecOptions{
 		Cwd: "sub",
 		OnOutput: func(_ context.Context, chunk string, _ durableenv.ShellOutputInfo) {
 			out.WriteString(chunk)
@@ -66,9 +71,13 @@ func TestDaemonCommandsExecutionEnvRunsCommandsInDaemonAndFilesLocally(t *testin
 		t.Fatalf("Exec sub = %+v, %v", res, err)
 	}
 	wantSub, _ := filepath.EvalSymlinks(sub)
-	gotSub, _ := filepath.EvalSymlinks(strings.TrimSpace(out.String()))
-	if gotSub != wantSub {
-		t.Fatalf("pwd in sub = %q, want %q", gotSub, wantSub)
+	rawOut := strings.TrimSpace(out.String())
+	if runtime.GOOS == "windows" {
+		rawOut = filepath.FromSlash(rawOut)
+	}
+	gotSub, _ := filepath.EvalSymlinks(rawOut)
+	if !strings.EqualFold(gotSub, wantSub) {
+		t.Fatalf("pwd in sub = %q (raw %q), want %q", gotSub, rawOut, wantSub)
 	}
 }
 

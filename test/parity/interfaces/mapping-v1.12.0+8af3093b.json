@@ -24811,7 +24811,7 @@
       "evidence": [
         "test:internal/codingagent/credential_refresh_hang_upstream_test.go#TestPostLoginModelDiscoveryUpstream",
         "test:internal/codingagent/model_command_cached_upstream_test.go#TestModelCommandRefreshDoesNotBlockOwnerLoop",
-        "test:ai/radius_builtin_test.go#TestRadiusProviderModelsRestoreCachedCatalogOffline"
+        "test:internal/codingagent/model_refresh_regressions_upstream_test.go#TestScopedModelsRefreshUpstream7153"
       ]
     },
     {
@@ -75489,7 +75489,7 @@
       "evidence": [
         "test:internal/codingagent/credential_refresh_hang_upstream_test.go#TestPostLoginModelDiscoveryUpstream",
         "test:internal/codingagent/model_command_cached_upstream_test.go#TestModelCommandRefreshDoesNotBlockOwnerLoop",
-        "test:ai/radius_builtin_test.go#TestRadiusProviderModelsRestoreCachedCatalogOffline"
+        "test:internal/codingagent/model_refresh_regressions_upstream_test.go#TestScopedModelsRefreshUpstream7153"
       ]
     },
     {
