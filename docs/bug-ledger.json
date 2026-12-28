@@ -35887,6 +35887,26 @@
       "tests": []
     },
     {
+      "id": "BF-80b4ea8",
+      "title": "Retry `BackupBinary` rename in the PiG Roam Windows NSIS installer when Windows Defender/SmartScreen briefly…",
+      "symptom": "Retry `BackupBinary` rename in the PiG Roam Windows NSIS installer when Windows Defender/SmartScreen briefly holds the freshly installed binary, and terminate the background test server in `windows-test.ps1`'s `finally` block.",
+      "rootCause": "single-shot Rename failed with exit code 3 under transient Windows antivirus file locks during upgrade tests",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Retry `BackupBinary` rename in the PiG Roam Windows NSIS installer when Windows Defender/SmartScreen briefly holds the freshly installed binary, and terminate the background test server in `windows-test.ps1`'s `finally` block.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "80b4ea8ccf",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-80b912a",
       "title": "A failed install-receipt write during `pig update` or install, such as one rejected because the update CA…",
       "symptom": "A failed install-receipt write during `pig update` or install, such as one rejected because the update CA file is not owner-only, no longer keeps its staged `.install-receipt-*` temp file open.",
