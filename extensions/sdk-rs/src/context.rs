@@ -2923,8 +2923,8 @@ impl Context {
         args: Option<A>,
     ) -> io::Result<crate::protocol::CallResultMsg<R>> {
         // An RPC UI effect is no suspension of the handler, as the Node runtime sends it.
-        let reports = !self.request_id.is_empty()
-            && !(self.mode == "rpc" && RPC_SYNCHRONOUS_UI_EFFECTS.contains(&method));
+        let reports = !(self.request_id.is_empty()
+            || (self.mode == "rpc" && RPC_SYNCHRONOUS_UI_EFFECTS.contains(&method)));
         if reports
             && !matches!(
                 method,

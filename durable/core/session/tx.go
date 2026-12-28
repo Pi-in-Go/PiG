@@ -2,7 +2,6 @@ package session
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/Pi-in-Go/PiG/durable/core/session/hopcost"
 
@@ -349,7 +348,8 @@ func (tx *Tx) Tail(conversationID ID) (ID, error) {
 	if err := tx.assertOpen(); err != nil {
 		return 0, err
 	}
-	for _, w := range slices.Backward(tx.writes) {
+	for i := len(tx.writes); i > 0; i-- {
+		w := tx.writes[i-1]
 		if w.Kind == WriteEntry {
 			if cid, ok := w.Record.Get("conversationId"); ok && cid == float64(conversationID) {
 				tx.charge(hopcost.KnownTail)

@@ -239,8 +239,7 @@ pub type ToolReachesTools = Box<dyn Fn(&Value) -> ToolReach + Send + Sync>;
 pub type ToolPrepareLoadout = Box<dyn Fn(&ToolLoadout) -> Option<ToolLoadoutChanges> + Send + Sync>;
 
 /// Upstream `ToolDefinition.directCallError` (`types.ts:693`). `None` means `undefined` (fall through to default error).
-pub type ToolDirectCallError =
-    Box<dyn Fn(&str, &ToolLoadout) -> Option<String> + Send + Sync>;
+pub type ToolDirectCallError = Box<dyn Fn(&str, &ToolLoadout) -> Option<String> + Send + Sync>;
 
 /// Upstream `AgentToolCall`: the tool call block a nested call ran for. `id` is `<calling id>/<n>`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

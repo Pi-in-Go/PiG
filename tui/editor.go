@@ -132,18 +132,8 @@ type Editor struct {
 	renderedVisibleLineCount   int
 	renderedAutocompleteHeight int
 
-	// wrapCache memoizes per-logical-line word wrapping (see wrappedChunks).
-	// wrapCacheLines is a content snapshot of e.lines at cache time and
-	// wrapCacheChunks the matching wrapped chunks, keyed by wrapCacheWidth, so an
-	// unchanged line is not re-wrapped every render/keystroke. The expensive
-	// grapheme segmentation + wrapping dominates editor render cost on large
-	// pasted buffers, where it otherwise runs over the whole buffer twice per
-	// render (layoutText + buildVisualLineMap).
-	wrapCacheWidth  int
-	wrapCacheLines  []string
-	wrapCacheChunks [][]textChunk
-	// visualLayout caches wrapped visual rows and per-line chunk maps across cursor moves and renders.
-	visualLayout *editorVisualLayout
+	// visualLayout caches wrapped visual rows and per-line chunks across cursor moves and renders, reusing its slices in place.
+	visualLayout editorVisualLayout
 	// layoutScratch and visualScratch are Render's per-frame working lists; nothing retains them past the frame.
 	layoutScratch []layoutLine
 	visualScratch []string
@@ -196,11 +186,13 @@ type editorVisualLine struct {
 	text        string
 }
 
+var emptyEditorLines = [1]string{""}
+
 type editorVisualLayout struct {
 	width     int
 	lines     []string
 	pasteIDs  map[int]bool
-	chunks    map[string][]textChunk
+	chunks    [][]textChunk
 	rows      []editorVisualLine
 	firstRows []int
 }
@@ -222,7 +214,7 @@ func NewEditor(options ...EditorOption) *Editor {
 }
 
 func newEditor(ui TUI, options []EditorOption) *Editor {
-	e := &Editor{ui: ui, lines: []string{""}, inputHistIdx: -1, maxVisibleLines: 5, renderWidth: 80, wrapCacheWidth: -1}
+	e := &Editor{ui: ui, lines: []string{""}, inputHistIdx: -1, maxVisibleLines: 5, renderWidth: 80}
 	for _, option := range options {
 		option(e)
 	}
@@ -413,7 +405,7 @@ func (e *Editor) Clear() {
 	e.snappedFromCursorCol = nil
 	e.AutocompleteCancel()
 	e.removedTrigger = nil
-	e.visualLayout = nil
+	e.visualLayout = editorVisualLayout{}
 	e.inputHistIdx = -1 // exit history browsing mode on clear
 	e.inputHistSaved = nil
 	e.pastes = nil
@@ -559,6 +551,9 @@ func isPasteMarker(segment string) bool {
 }
 
 func (e *Editor) validPasteIDs() map[int]bool {
+	if len(e.pastes) == 0 {
+		return nil
+	}
 	ids := make(map[int]bool, len(e.pastes))
 	for id := range e.pastes {
 		ids[id] = true
@@ -686,45 +681,95 @@ func (e *Editor) wrapLine(line string, width int) []textChunk {
 }
 
 // getVisualLayout returns the visual rows of the text at width, reusing the previous layout while
-// the text, width, and paste IDs are unchanged, or reusing per-line wrapped chunks for unchanged lines.
+// the text, width, and paste IDs are unchanged, or reusing per-line wrapped chunks and backing slices in place.
 func (e *Editor) getVisualLayout(width int) *editorVisualLayout {
 	if width < 1 {
 		width = 1
 	}
 	lines := e.lines
 	if len(lines) == 0 {
-		lines = []string{""}
+		lines = emptyEditorLines[:]
 	}
-	previous := e.visualLayout
-	reusable := previous != nil && previous.width == width && len(previous.pasteIDs) == len(e.pastes)
+	layout := &e.visualLayout
+	reusable := layout.width == width && len(layout.pasteIDs) == len(e.pastes)
 	if reusable {
 		for id := range e.pastes {
-			if !previous.pasteIDs[id] {
+			if !layout.pasteIDs[id] {
 				reusable = false
 				break
 			}
 		}
 	}
-	if reusable && slices.Equal(previous.lines, lines) {
-		return previous
+	if reusable && slices.Equal(layout.lines, lines) {
+		return layout
 	}
 
-	pasteIDs := e.validPasteIDs()
-	chunks := make(map[string][]textChunk, len(lines))
-	rows := make([]editorVisualLine, 0, len(lines))
-	firstRows := make([]int, len(lines))
-	for i, line := range lines {
-		lineChunks, ok := chunks[line]
-		if !ok && reusable {
-			lineChunks, ok = previous.chunks[line]
+	if !reusable {
+		layout.width = width
+		layout.pasteIDs = e.validPasteIDs()
+	}
+
+	oldLines := layout.lines
+	oldChunks := layout.chunks
+	n := len(lines)
+	oldN := len(oldLines)
+	if reusable && n == oldN {
+		for i, line := range lines {
+			if oldLines[i] != line {
+				oldLines[i] = line
+				oldChunks[i] = e.wrapLine(line, width)
+			}
 		}
-		if !ok {
-			lineChunks = e.wrapLine(line, width)
+	} else {
+		prefix, suffix := 0, 0
+		if reusable {
+			for prefix < n && prefix < oldN && oldLines[prefix] == lines[prefix] {
+				prefix++
+			}
+			for suffix < n-prefix && suffix < oldN-prefix && oldLines[oldN-1-suffix] == lines[n-1-suffix] {
+				suffix++
+			}
 		}
-		chunks[line] = lineChunks
-		firstRows[i] = len(rows)
+		if cap(layout.lines) < n {
+			layout.lines = make([]string, n)
+			layout.chunks = make([][]textChunk, n)
+			if prefix > 0 {
+				copy(layout.lines[:prefix], oldLines[:prefix])
+				copy(layout.chunks[:prefix], oldChunks[:prefix])
+			}
+		} else {
+			layout.lines = layout.lines[:n]
+			layout.chunks = layout.chunks[:n]
+		}
+		if suffix > 0 {
+			copy(layout.lines[n-suffix:], oldLines[oldN-suffix:oldN])
+			copy(layout.chunks[n-suffix:], oldChunks[oldN-suffix:oldN])
+		}
+		for i := prefix; i < n-suffix; i++ {
+			line := lines[i]
+			layout.lines[i] = line
+			if i > 0 && layout.lines[i-1] == line {
+				layout.chunks[i] = layout.chunks[i-1]
+			} else {
+				layout.chunks[i] = e.wrapLine(line, width)
+			}
+		}
+		if n < oldN {
+			clear(oldLines[n:oldN])
+			clear(oldChunks[n:oldN])
+		}
+	}
+
+	layout.rows = layout.rows[:0]
+	if cap(layout.firstRows) < n {
+		layout.firstRows = make([]int, n)
+	} else {
+		layout.firstRows = layout.firstRows[:n]
+	}
+	for i, lineChunks := range layout.chunks {
+		layout.firstRows[i] = len(layout.rows)
 		for _, chunk := range lineChunks {
-			rows = append(rows, editorVisualLine{
+			layout.rows = append(layout.rows, editorVisualLine{
 				logicalLine: i,
 				startCol:    chunk.startIndex,
 				length:      chunk.endIndex - chunk.startIndex,
@@ -732,16 +777,7 @@ func (e *Editor) getVisualLayout(width int) *editorVisualLayout {
 			})
 		}
 	}
-
-	e.visualLayout = &editorVisualLayout{
-		width:     width,
-		lines:     slices.Clone(lines),
-		pasteIDs:  pasteIDs,
-		chunks:    chunks,
-		rows:      rows,
-		firstRows: firstRows,
-	}
-	return e.visualLayout
+	return layout
 }
 
 // layoutRows returns layout lines for rows [start, end) of layout, decorating the cursor on cursorRow.
@@ -2145,7 +2181,7 @@ func (e *Editor) shouldSubmitOnBackslashEnter(data string, kb *TUIKeybindingsMan
 func (e *Editor) submitValue() {
 	e.AutocompleteCancel()
 	e.removedTrigger = nil
-	e.visualLayout = nil
+	e.visualLayout = editorVisualLayout{}
 	result := widthx.JSTrim(e.GetExpandedText())
 	e.lines = []string{""}
 	e.cursor = [2]int{0, 0}

@@ -134,7 +134,7 @@ func (s *pacingScreen) lastDelay() time.Duration {
 	return s.delays[len(s.delays)-1]
 }
 
-// I = min(16 ms, max(F, 4c)): the floor up to a cost of F/4, four times the cost from there, Pi's constant from a cost of 4 ms on.
+// I = min(16 ms, max(F, 4c)) while Pi's content interval stays at 16 ms (cost <= 8 ms), and Pi's content interval (2c) above that.
 func TestAdaptiveFrameIntervalIsTheCostTimesFourBetweenTheFloorAndPisConstant(t *testing.T) {
 	for _, tc := range []struct{ cost, want time.Duration }{
 		{0, 10 * time.Millisecond},
@@ -143,7 +143,8 @@ func TestAdaptiveFrameIntervalIsTheCostTimesFourBetweenTheFloorAndPisConstant(t 
 		{3 * time.Millisecond, 12 * time.Millisecond},
 		{3900 * time.Microsecond, 15600 * time.Microsecond},
 		{4 * time.Millisecond, 16 * time.Millisecond},
-		{20 * time.Millisecond, 16 * time.Millisecond},
+		{8 * time.Millisecond, 16 * time.Millisecond},
+		{20 * time.Millisecond, 40 * time.Millisecond},
 	} {
 		s := newPacingScreen(t)
 		s.frame(tc.cost, 0)

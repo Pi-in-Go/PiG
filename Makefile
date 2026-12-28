@@ -383,6 +383,7 @@ GO_NESTED_MODULES := \
 	extensions/sdk \
 	automation/ci/gocacheprog \
 	automation/ci/hermeticcheck \
+	bench/k8s \
 	coding/cli/testdata/login-preview \
 	coding/extension/host/subprocess/testdata/sdk-fixture \
 	examples/extensions/go-factory \

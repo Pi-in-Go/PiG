@@ -27,6 +27,7 @@ export type ToolEffect = {
   conversationId: number
   toolName: string
   callId: string
+  caller?: "model" | "tools"
   arguments: unknown
   outputWindow?: { maxBytes?: number; maxLines?: number; retain?: "head" | "tail" } | null
   replay: "safe" | "unsafe"

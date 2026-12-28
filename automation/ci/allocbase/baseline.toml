@@ -4081,7 +4081,7 @@ allocs = 115
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkEditorWrappingUpstream/scroll"
-allocs = 152
+allocs = 90
 
 [[benchmark]]
 package = "./tui"

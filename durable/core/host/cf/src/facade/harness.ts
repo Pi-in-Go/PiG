@@ -53,8 +53,8 @@ const STORED = Symbol.for("pi-durable.stored")
 const storedHook = () => (globalThis as Record<symbol, ((writes: readonly unknown[]) => void) | undefined>)[STORED]
 /** The wire form of the refusal a Storage.commit returned (`CommitResult.refused`); the host keeps the value itself for the Session's failure. */
 
-/** Request identity of a Harness's model requests: pi-ai's defaults with provider attribution to pi (harness.ts DEFAULT_HARNESS_IDENTITY). */
-export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: PI_ATTRIBUTION }
+/** Request identity of a Harness's model requests: pi-ai's defaults with `client: "pi-durable"` and provider attribution to pi (harness.ts DEFAULT_HARNESS_IDENTITY). */
+export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: PI_ATTRIBUTION, client: "pi-durable" }
 
 /** The request methods pi-ai's withClientIdentity gives the identity to (identity.ts); each takes its options last. */
 const IDENTITY_METHODS = new Set<PropertyKey>(["stream", "complete", "streamSimple", "completeSimple", "streamDeferred", "fetchDeferred", "cancelDeferred", "generateImages", "classify"])

@@ -57510,6 +57510,28 @@
       "shapeHash": "sha256:47e7627509eb6d28e70ad7f00eae42b01bd912d4942f3542920c069934eef535"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCatchRedirectFromContext",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCatchRedirectFromContext",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context) func(context.Context, AuthRedirectRequest) (*AuthRedirect, error)"
+      },
+      "shapeHash": "sha256:26e433767ef3d8e78f29793542af178e0adc8dfa6ceb7f777b1b6577390a3e17"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCatchRedirectKey",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCatchRedirectKey",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "oauthCatchRedirectKey"
+      },
+      "shapeHash": "sha256:359e69411ff1d9b57d2b47cebc205bbc29b6cd891a78406378214ea8d29b7657"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#oauthContextAPIKey",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "oauthContextAPIKey",
@@ -71095,6 +71117,17 @@
       "shapeHash": "sha256:db7a58dafb35f7f889522da2f0854a69aeb20a3206f3de90e3050918e17ab8fd"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#withOAuthCatchRedirect",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "withOAuthCatchRedirect",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, catcher func(context.Context, AuthRedirectRequest) (*AuthRedirect, error)) context.Context"
+      },
+      "shapeHash": "sha256:5c6060261c3595c9aa392d94f9de676ccf3921f9c9d48a9eaf4e12dac3ed64fd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#withOpenCodeSessionHeaderOptions",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "withOpenCodeSessionHeaderOptions",
@@ -79486,6 +79519,17 @@
         "type": "func(models []github.com/Pi-in-Go/PiG/internal/codingagent.RuntimeModel) []github.com/Pi-in-Go/PiG/internal/codingagent.RuntimeModel"
       },
       "shapeHash": "sha256:4ccbabc2081887c67b81a317f354db1e0fe41c31cd818cafe2065c1426b1c139"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding#ModelRuntime.AvailableRuntimeModelsSnapshot",
+      "package": "github.com/Pi-in-Go/PiG/coding",
+      "name": "ModelRuntime.AvailableRuntimeModelsSnapshot",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() []github.com/Pi-in-Go/PiG/internal/codingagent.RuntimeModel"
+      },
+      "shapeHash": "sha256:00af44766f981734bb80de0e36cb74ebbe0eac407d5f4ac64bc2dfd3df8033c8"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding#ModelRuntime.BindModelObject",
@@ -415404,6 +415448,17 @@
         "type": "editorVisualLine"
       },
       "shapeHash": "sha256:373fc3fc507125455159d631f7bef7a363d6bcde3d0a5ac1d68e761a3f456da9"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#emptyEditorLines",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "emptyEditorLines",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "[1]string"
+      },
+      "shapeHash": "sha256:4fbe5344a26f2e5de9e3c3f90bfacc162af38995dc567a627bb2a051761a42bb"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#emptyFrameWait",

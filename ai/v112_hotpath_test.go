@@ -861,7 +861,22 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		var progress []string
 
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		creds, err := oauth.LoginContext(t.Context(), OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(t.Context(), func(ctx context.Context, req AuthRedirectRequest) (*AuthRedirect, error) {
+			catcherCtx = ctx
+			gotReq = req
+			return &AuthRedirect{
+				URI: appURI,
+				Wait: func(waitCtx context.Context) (string, error) {
+					select {
+					case redirected := <-deliverCh:
+						return redirected, nil
+					case <-waitCtx.Done():
+						return "", waitCtx.Err()
+					}
+				},
+			}, nil
+		})
+		creds, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect:   selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnProgress: func(msg string) { progress = append(progress, msg) },
 			OnAuth: func(info OAuthAuthInfo) {
@@ -871,21 +886,6 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 			OnManualCodeInputContext: func(ctx context.Context) (string, error) {
 				<-ctx.Done()
 				return "", ctx.Err()
-			},
-			CatchRedirect: func(ctx context.Context, req AuthRedirectRequest) (*AuthRedirect, error) {
-				catcherCtx = ctx
-				gotReq = req
-				return &AuthRedirect{
-					URI: appURI,
-					Wait: func(waitCtx context.Context) (string, error) {
-						select {
-						case redirected := <-deliverCh:
-							return redirected, nil
-						case <-waitCtx.Done():
-							return "", waitCtx.Err()
-						}
-					},
-				}, nil
 			},
 		})
 		if err != nil {
@@ -915,7 +915,13 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		const appURI = "http://127.0.0.1:8080/auth/callback"
 		deliverCh := make(chan string, 1)
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		_, err := oauth.LoginContext(t.Context(), OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(t.Context(), func(context.Context, AuthRedirectRequest) (*AuthRedirect, error) {
+			return &AuthRedirect{
+				URI:  appURI,
+				Wait: func(context.Context) (string, error) { return <-deliverCh, nil },
+			}, nil
+		})
+		_, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect: selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnAuth: func(OAuthAuthInfo) {
 				deliverCh <- appURI + "?code=app-code&state=other"
@@ -923,12 +929,6 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 			OnManualCodeInputContext: func(ctx context.Context) (string, error) {
 				<-ctx.Done()
 				return "", ctx.Err()
-			},
-			CatchRedirect: func(context.Context, AuthRedirectRequest) (*AuthRedirect, error) {
-				return &AuthRedirect{
-					URI:  appURI,
-					Wait: func(context.Context) (string, error) { return <-deliverCh, nil },
-				}, nil
 			},
 		})
 		if err == nil || !strings.Contains(err.Error(), "State mismatch") {
@@ -946,7 +946,11 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		pageStatusCh := make(chan int, 1)
 
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		creds, err := oauth.LoginContext(t.Context(), OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(t.Context(), func(ctx context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
+			catcherCtx = ctx
+			return nil, nil
+		})
+		creds, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect: selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnAuth: func(info OAuthAuthInfo) {
 				u, _ := url.Parse(info.URL)
@@ -963,10 +967,6 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 			OnManualCodeInputContext: func(ctx context.Context) (string, error) {
 				<-ctx.Done()
 				return "", ctx.Err()
-			},
-			CatchRedirect: func(ctx context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
-				catcherCtx = ctx
-				return nil, nil
 			},
 		})
 		if err != nil {
@@ -1042,22 +1042,22 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		var catcherCtx context.Context
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		_, err := oauth.LoginContext(ctx, OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(ctx, func(c context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
+			catcherCtx = c
+			return &AuthRedirect{
+				URI: "http://127.0.0.1:8080/auth/callback",
+				Wait: func(wc context.Context) (string, error) {
+					<-wc.Done()
+					return "", wc.Err()
+				},
+			}, nil
+		})
+		_, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect: selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnAuth:   func(OAuthAuthInfo) { cancel() },
 			OnManualCodeInputContext: func(c context.Context) (string, error) {
 				<-c.Done()
 				return "", c.Err()
-			},
-			CatchRedirect: func(c context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
-				catcherCtx = c
-				return &AuthRedirect{
-					URI: "http://127.0.0.1:8080/auth/callback",
-					Wait: func(wc context.Context) (string, error) {
-						<-wc.Done()
-						return "", wc.Err()
-					},
-				}, nil
 			},
 		})
 		if err == nil || (!errors.Is(err, context.Canceled) && !strings.Contains(err.Error(), "Login cancelled")) {

@@ -246,6 +246,7 @@ export function createEffectHandlers(rt: EffectRuntime): Partial<Record<number, 
     const api = {
       ...base,
       callId: p.callId,
+      caller: p.caller ?? "model",
       // The current models at each access (tool.ts: `get models()`).
       get models() { return rt.models },
       registry: rt.snapshot?.(),

@@ -1266,7 +1266,9 @@ impl Extension {
             None => self.tool_reaches_tools_fns.remove(&name),
         };
         match direct_call_error {
-            Some(handler) => self.tool_direct_call_error_fns.insert(name.clone(), handler),
+            Some(handler) => self
+                .tool_direct_call_error_fns
+                .insert(name.clone(), handler),
             None => self.tool_direct_call_error_fns.remove(&name),
         };
         match prepare_loadout {
@@ -3109,9 +3111,10 @@ impl Extension {
                             .ok_or_else(|| {
                                 format!("Provider {provider} has no getDefaultModelId")
                             })?;
-                        let model_id = crate::diagnostic::recover(|| get_default()).map_err(
-                            |_| format!("provider {provider} getDefaultModelId panicked"),
-                        )?;
+                        let model_id =
+                            crate::diagnostic::recover(|| get_default()).map_err(|_| {
+                                format!("provider {provider} getDefaultModelId panicked")
+                            })?;
                         return Ok(match model_id {
                             Some(id) => Value::String(id),
                             None => Value::Null,

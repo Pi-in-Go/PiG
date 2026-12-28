@@ -36,9 +36,10 @@ const goProgramsEnv = "PIG_PARITY_GO_PROGRAMS"
 var goPrebuilds goPrebuildCache
 
 type goPrebuildCache struct {
-	mu     sync.Mutex
-	root   string
-	builds map[string]*goPrebuild
+	mu         sync.Mutex
+	root       string
+	builds     map[string]*goPrebuild
+	workspaces map[string]*goPrebuild
 }
 
 // goPrebuild is the build of one output path; err is final once done is closed.
@@ -71,7 +72,7 @@ func (c *goPrebuildCache) prepare(sc *Scenario, logf func(format string, args ..
 		}
 		pkg := args[run+2]
 		binary := filepath.Join(root, "run", goPrebuildKey(filepath.Join(cwd, pkg)), path.Base(pkg)+exeSuffix())
-		if err := c.build(binary, logf, cwd, "build", "-o", binary, pkg); err != nil {
+		if err := c.buildPackage(binary, logf, cwd, pkg, "build", "-o", binary); err != nil {
 			return nil, err
 		}
 		*runArgs = slices.Concat(args[:run], []string{binary}, args[run+3:])
@@ -82,7 +83,7 @@ func (c *goPrebuildCache) prepare(sc *Scenario, logf func(format string, args ..
 		for _, pkg := range pkgs {
 			rel := filepath.FromSlash(strings.TrimPrefix(pkg, "./"))
 			binary := filepath.Join(testsDir, rel, filepath.Base(rel)+".test"+exeSuffix())
-			if err := c.build(binary, logf, cwd, "test", "-c", "-o", binary, pkg); err != nil {
+			if err := c.buildPackage(binary, logf, cwd, pkg, "test", "-c", "-o", binary); err != nil {
 				return err
 			}
 		}
@@ -92,7 +93,7 @@ func (c *goPrebuildCache) prepare(sc *Scenario, logf func(format string, args ..
 		for _, pkg := range pkgs {
 			rel := filepath.FromSlash(strings.TrimPrefix(pkg, "./"))
 			binary := filepath.Join(programsDir, rel, filepath.Base(rel)+exeSuffix())
-			if err := c.build(binary, logf, cwd, "build", "-o", binary, pkg); err != nil {
+			if err := c.buildPackage(binary, logf, cwd, pkg, "build", "-o", binary); err != nil {
 				return err
 			}
 		}
@@ -133,9 +134,70 @@ func (c *goPrebuildCache) dir() (string, error) {
 	return c.root, nil
 }
 
+// buildPackage resolves whether pkg belongs to a nested Go module below cwd (such as test/parity/testdata, which has
+// its own go.mod to stay out of the root module zip) and builds it with a temporary go.work binding both modules when
+// needed.
+func (c *goPrebuildCache) buildPackage(output string, logf func(format string, args ...any), cwd, pkg string, prefixArgs ...string) error {
+	dir := cwd
+	targetPkg := pkg
+	var gowork string
+	if modDir, modPkg, ok := findNestedGoModule(cwd, pkg); ok {
+		dir = modDir
+		targetPkg = modPkg
+		if parentMod := findGoModDir(cwd); parentMod != "" {
+			var err error
+			gowork, err = c.workspace(parentMod, modDir)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	args := append(slices.Clip(prefixArgs), targetPkg)
+	return c.build(output, logf, dir, gowork, args...)
+}
+
+// workspace creates a temporary go.work binding parentMod and nestedMod once per pair, under c.root so removeAll
+// cleans it up.
+func (c *goPrebuildCache) workspace(parentMod, nestedMod string) (string, error) {
+	root, err := c.dir()
+	if err != nil {
+		return "", err
+	}
+	workFile := filepath.Join(root, "work", goPrebuildKey(parentMod+"\x00"+nestedMod), "go.work")
+	c.mu.Lock()
+	w := c.workspaces[workFile]
+	if w != nil {
+		c.mu.Unlock()
+		<-w.done
+		return workFile, w.err
+	}
+	w = &goPrebuild{done: make(chan struct{})}
+	if c.workspaces == nil {
+		c.workspaces = map[string]*goPrebuild{}
+	}
+	c.workspaces[workFile] = w
+	c.mu.Unlock()
+	defer close(w.done)
+
+	workDir := filepath.Dir(workFile)
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		w.err = fmt.Errorf("create go.work directory: %w", err)
+		return "", w.err
+	}
+	//nolint:gosec // G204 (class a): program is literal go; parentMod and nestedMod are resolved module directories.
+	cmd := exec.Command("go", "work", "init", parentMod, nestedMod)
+	cmd.Dir = workDir
+	cmd.Env = envWithGoWork("off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		w.err = fmt.Errorf("go work init %s %s: %w\n%s", parentMod, nestedMod, err, out)
+		return "", w.err
+	}
+	return workFile, nil
+}
+
 // build runs `go args...` in dir to write output, once per output: concurrent scenarios that need the same binary
 // wait for the first build.
-func (c *goPrebuildCache) build(output string, logf func(format string, args ...any), dir string, args ...string) error {
+func (c *goPrebuildCache) build(output string, logf func(format string, args ...any), dir, gowork string, args ...string) error {
 	c.mu.Lock()
 	b := c.builds[output]
 	if b != nil {
@@ -150,11 +212,11 @@ func (c *goPrebuildCache) build(output string, logf func(format string, args ...
 	c.builds[output] = b
 	c.mu.Unlock()
 	defer close(b.done)
-	b.err = runGoPrebuild(output, logf, dir, args)
+	b.err = runGoPrebuild(output, logf, dir, gowork, args)
 	return b.err
 }
 
-func runGoPrebuild(output string, logf func(format string, args ...any), dir string, args []string) error {
+func runGoPrebuild(output string, logf func(format string, args ...any), dir, gowork string, args []string) error {
 	command := "go " + strings.Join(args, " ")
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return fmt.Errorf("%s: %w", command, err)
@@ -163,6 +225,9 @@ func runGoPrebuild(output string, logf func(format string, args ...any), dir str
 	//nolint:gosec // G204 (class a): program is literal go; args are "build"/"test -c" with -o <temp> and a pkg schema-validated as ./-relative.
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
+	if gowork != "" {
+		cmd.Env = envWithGoWork(gowork)
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s (built before the timed runs): %w\n%s", command, err, out)
@@ -174,12 +239,62 @@ func runGoPrebuild(output string, logf func(format string, args ...any), dir str
 	return nil
 }
 
+// findNestedGoModule reports whether pkg under cwd lives inside a nested Go module (a go.mod strictly below cwd),
+// returning that module's directory and pkg rewritten relative to it.
+func findNestedGoModule(cwd, pkg string) (modDir, modPkg string, ok bool) {
+	cwdClean := filepath.Clean(cwd)
+	pkgDir := filepath.Clean(filepath.Join(cwdClean, filepath.FromSlash(pkg)))
+	for d := pkgDir; d != cwdClean; {
+		if info, err := os.Stat(filepath.Join(d, "go.mod")); err == nil && !info.IsDir() {
+			rel, err := filepath.Rel(d, pkgDir)
+			if err != nil {
+				return "", "", false
+			}
+			if rel == "." {
+				return d, ".", true
+			}
+			return d, "./" + filepath.ToSlash(rel), true
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			break
+		}
+		d = parent
+	}
+	return "", "", false
+}
+
+// findGoModDir returns the nearest directory at or above dir that contains a go.mod file, or "".
+func findGoModDir(dir string) string {
+	for d := filepath.Clean(dir); ; {
+		if info, err := os.Stat(filepath.Join(d, "go.mod")); err == nil && !info.IsDir() {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return ""
+		}
+		d = parent
+	}
+}
+
+func envWithGoWork(gowork string) []string {
+	base := os.Environ()
+	env := make([]string, 0, len(base)+1)
+	for _, kv := range base {
+		if !strings.HasPrefix(kv, "GOWORK=") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GOWORK="+gowork)
+}
+
 // removeAll deletes the binaries and forgets their builds. TestParity calls it after its scenarios have finished.
 func (c *goPrebuildCache) removeAll() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	root := c.root
-	c.root, c.builds = "", nil
+	c.root, c.builds, c.workspaces = "", nil, nil
 	if root == "" {
 		return nil
 	}

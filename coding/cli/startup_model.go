@@ -29,6 +29,8 @@ type startupModelRuntime struct {
 	auth    map[string]bool
 	// availableOf selects the entries of the composed models that the availability lists, in its order.
 	availableOf func([]codingagent.RuntimeModel) []codingagent.RuntimeModel
+	// availableSnapshot returns the available selection metadata directly without loading the full catalog, when set.
+	availableSnapshot func() []codingagent.RuntimeModel
 }
 
 // newStartupModelRuntime is a runtime over a fixed model list whose availability is its providers' configured auth.
@@ -93,6 +95,9 @@ func (rt *startupModelRuntime) getModel(providerID, modelID string) *codingagent
 
 // getAvailable mirrors upstream ModelRuntime.getAvailableSnapshot: the composed models the published availability lists, which a provider may narrow per credential.
 func (rt *startupModelRuntime) getAvailable() []codingagent.RuntimeModel {
+	if rt.availableSnapshot != nil {
+		return rt.availableSnapshot()
+	}
 	return rt.availableOf(rt.models())
 }
 
@@ -178,6 +183,7 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 	// upstream: main.ts:803-819 resolves against modelRuntime, whose catalog and auth include the virtual models the services registered (agent-session-services.ts:182-193).
 	modelRuntime := services.ModelRuntime()
 	rt := newLazyStartupModelRuntime(modelRuntime.RuntimeModels, modelRuntime.HasConfiguredAuth, modelRuntime.AvailableRuntimeModels)
+	rt.availableSnapshot = modelRuntime.AvailableRuntimeModelsSnapshot
 	var result startupModel
 	selected, err := selectSessionOptionModel(rt, modelRuntime, options, settings, &result)
 	if err != nil {
