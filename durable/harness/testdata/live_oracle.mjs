@@ -27,10 +27,15 @@ for (const program of JSON.parse(input)) {
 	const change = tracker.beginChange();
 	const state = change.state;
 	const settled = [];
-	const tx = { settleSubmission: (id, settlement) => settled.push([id, settlement]) };
+	const tx = {
+		settleSubmission: (id, settlement) => settled.push([id, settlement]),
+		doc: async () => ({}),
+		note: () => {},
+		tail: async () => undefined,
+	};
 	for (const step of program.steps) {
 		switch (step.op) {
-			case "endRun": live.endRun(tx, state, step.task, step.end); break;
+			case "endRun": await live.endRun(tx, state, 1, step.task, step.end); break;
 			case "addCompaction": live.addCompactionStatus(state, step.status); break;
 			case "removeCompaction": live.removeCompactionStatus(state, step.task); break;
 			// Pi 1.2.0 finishSlot(slot) takes no entry (live.ts:201); a model-issued call's caller sets it after (tool.ts:624-625).

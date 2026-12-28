@@ -74,9 +74,7 @@ type class struct {
 	// hasRanges and hasNegs say whether any entry went into ranges (the members of the class) or negs (the members of the negated POSIX classes [:graph:] and [:print:]); an entry can leave a set empty.
 	hasRanges, hasNegs bool
 	ranges, negs       runeSet
-	// invertRanges is a ranges class that the regular expression source reads as negated: parseClass joins the entries unescaped, so a class that does not start with `!` or `^` but whose first entry starts with `^` becomes `[^...]`.
-	invertRanges bool
-	fold         bool
+	fold bool
 }
 
 // test is re.test(c) for the one code point c.
@@ -85,7 +83,7 @@ func (c *class) test(r rune) bool {
 		return false
 	}
 	// sranges is [R] or [^R], snegs is [^N] or, with a negated class, [N].
-	inRanges := c.hasRanges && c.ranges.found(r, c.fold) != (c.negate || c.invertRanges)
+	inRanges := c.hasRanges && c.ranges.found(r, c.fold) != c.negate
 	inNegs := c.hasNegs && c.negs.found(r, c.fold) == c.negate
 	return inRanges || inNegs
 }
@@ -142,17 +140,12 @@ func parseClass(glob []rune, position int, nocase bool) (*class, int) {
 	noMatch := &class{never: true}
 	pos := position
 	var ranges, negs runeSet
-	var negate, sawStart, escaping, hasRanges, hasNegs, invert bool
+	var negate, sawStart, escaping, hasRanges, hasNegs bool
 	endPos := pos
 	var rangeStart rune
 	haveRangeStart := false
-	// addSingle adds one code point as an entry. The first entry of a class that does not start with `!` or `^` is read as a negation when it is `^`, and then holds no member.
 	addSingle := func(c rune) {
-		if !hasRanges && !negate && c == '^' {
-			invert = true
-		} else {
-			ranges.ranges = append(ranges.ranges, runeRange{c, c})
-		}
+		ranges.ranges = append(ranges.ranges, runeRange{c, c})
 		hasRanges = true
 	}
 	i := pos + 1
@@ -203,13 +196,7 @@ loop:
 		if haveRangeStart {
 			// throw this range away if it's not valid, but others can still match.
 			if c > rangeStart {
-				if first := !hasRanges && !negate && rangeStart == '^'; first {
-					// the source reads `^-c` as a negated class of `-` and c
-					invert = true
-					ranges.ranges = append(ranges.ranges, runeRange{'-', '-'}, runeRange{c, c})
-				} else {
-					ranges.ranges = append(ranges.ranges, runeRange{rangeStart, c})
-				}
+				ranges.ranges = append(ranges.ranges, runeRange{rangeStart, c})
 				hasRanges = true
 			} else if c == rangeStart {
 				addSingle(c)
@@ -243,5 +230,5 @@ loop:
 	if !hasRanges && !hasNegs {
 		return noMatch, len(glob) - pos
 	}
-	return &class{negate: negate, hasRanges: hasRanges, hasNegs: hasNegs, ranges: ranges, negs: negs, invertRanges: invert, fold: nocase}, endPos - pos
+	return &class{negate: negate, hasRanges: hasRanges, hasNegs: hasNegs, ranges: ranges, negs: negs, fold: nocase}, endPos - pos
 }

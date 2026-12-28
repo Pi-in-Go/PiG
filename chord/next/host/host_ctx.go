@@ -375,7 +375,7 @@ func linkedCause(sources [2]context.Context) error {
 		if source.Err() == nil {
 			continue
 		}
-		order := chordctx.AbortOrder(source)
+		order := chordctx.AbortOrder(unwrapAbortContext(source))
 		if first == nil || order != 0 && (firstOrder == 0 || order < firstOrder) {
 			first, firstOrder = source, order
 		}

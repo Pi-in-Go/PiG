@@ -164,6 +164,92 @@ func (s *Schema) Errors(content []byte) ([]string, error) {
 	return lines, nil
 }
 
+// ModelsConfigErrors ports modelsConfigErrors of packages/coding-agent/src/core/model-config.ts:
+// validate the outer shape with models left open, then validate each models entry against the schema its `type` (default "chat") selects.
+func ModelsConfigErrors(content []byte) ([]string, error) {
+	node, err := parseJSONNode(content)
+	if err != nil {
+		return nil, err
+	}
+	parts := newModelSchemaParts()
+	if ModelsConfigSchema().check(node, nil, &[]schemaError{}) {
+		return nil, nil
+	}
+	var errs []schemaError
+	shape := Object([]Prop{
+		Optional("$schema", String()),
+		P("providers", Record(providerConfigShapeSchema(parts))),
+	})
+	shape.check(node, nil, &errs)
+	errs = errs[:min(len(errs), maxSchemaErrors)]
+	lines := make([]string, len(errs))
+	for i, e := range errs {
+		lines[i] = "  - " + e.path + ": " + e.message
+	}
+	if node.kind == jsonObject {
+		if providers, ok := node.fields["providers"]; ok && providers.kind == jsonObject {
+			for _, providerID := range providers.keys {
+				provider := providers.fields[providerID]
+				if provider.kind != jsonObject {
+					continue
+				}
+				models, ok := provider.fields["models"]
+				if !ok || models.kind != jsonArray {
+					continue
+				}
+				base := []string{"providers", providerID, "models"}
+				for i, entry := range models.items {
+					entryPath := append(slices.Clone(base), strconv.Itoa(i))
+					selected := "chat"
+					if entry.kind == jsonObject {
+						if typ, has := entry.fields["type"]; has {
+							if typ.kind == jsonString && (typ.text == "chat" || typ.text == "image" || typ.text == "classifier") {
+								selected = typ.text
+							} else {
+								lines = append(lines, "  - "+formatSchemaPath(entryPath, "type")+`: must be "chat", "image" or "classifier"`)
+								continue
+							}
+						}
+					}
+					var def *Schema
+					switch selected {
+					case "chat":
+						def = chatModelDefinitionSchema(parts)
+					case "image":
+						def = imageModelDefinitionSchema(parts)
+					case "classifier":
+						def = classifierModelDefinitionSchema(parts)
+					}
+					var entryErrs []schemaError
+					def.check(entry, entryPath, &entryErrs)
+					entryErrs = entryErrs[:min(len(entryErrs), maxSchemaErrors)]
+					for _, e := range entryErrs {
+						lines = append(lines, "  - "+e.path+": "+e.message)
+					}
+				}
+			}
+		}
+	}
+	return lines, nil
+}
+
+func providerConfigShapeSchema(parts modelSchemaParts) *Schema {
+	return Object([]Prop{
+		Optional("name", nonEmptyString(D("Display name."))),
+		Optional("baseUrl", nonEmptyString(D("API base URL. Also applies to the provider's built-in models."))),
+		Optional("apiKey", nonEmptyString(D(`Literal key, "$NAME" environment interpolation, or "!command" output.`))),
+		Optional("api", nonEmptyString(D(`API for the provider's chat models, such as "openai-completions", "openai-responses", "anthropic-messages", or "google-generative-ai".`))),
+		Optional("oauth", Literal("radius", D("OAuth login flow. Requires baseUrl."))),
+		Optional("headers", parts.headers),
+		Optional("compat", parts.compat),
+		Optional("authHeader", Boolean(Default(false), D("Whether to send the resolved API key as Authorization: Bearer."))),
+		Optional("models", Array(Unknown())),
+		Optional("modelOverrides", Record(modelOverrideSchema(parts))),
+		Optional("imageModelOverrides", Record(imageModelOverrideSchema(parts))),
+		Optional("classifierModelOverrides", Record(classifierModelOverrideSchema(parts))),
+	})
+}
+
 func (s *Schema) number(key string) (float64, bool) {
 	switch v, _ := s.get(key); n := v.(type) {
 	case int:
@@ -205,7 +291,7 @@ func (s *Schema) child(key string) *Schema {
 // package initialization nothing.
 func modelledKeyword(keyword string) bool {
 	switch keyword {
-	case "type", "const", "enum", "anyOf", "items", "properties", "required", "patternProperties",
+	case "type", "const", "enum", "anyOf", "items", "contains", "properties", "required", "patternProperties",
 		"pattern", "minLength", "minimum", "maximum", "exclusiveMinimum", "maxItems", "additionalProperties",
 		"description", "default", "deprecated", "title":
 		return true
@@ -340,6 +426,19 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 		}
 		if maxItems, has := s.number("maxItems"); has && maxItems > 0 && float64(len(node.items)) > maxItems {
 			ok = fail("must not have more than " + strconv.FormatFloat(maxItems, 'f', -1, 64) + " items")
+		}
+		if contains := s.child("contains"); contains != nil {
+			matched := false
+			for _, item := range node.items {
+				var itemErrs []schemaError
+				if contains.check(item, path, &itemErrs) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				ok = fail("must contain at least 1 valid item(s)")
+			}
 		}
 		return ok
 	case "object":
