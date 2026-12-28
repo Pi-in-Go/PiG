@@ -422,7 +422,7 @@ func TestRPCModelValueUsesUnknownPiShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"id":"unknown","name":"unknown","api":"unknown","provider":"unknown","baseUrl":"","reasoning":false,"input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}`
+	want := `{"id":"unknown","name":"unknown","provider":"unknown","baseUrl":"","input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"unknown","reasoning":false,"contextWindow":0,"maxTokens":0}`
 	if string(data) != want {
 		t.Fatalf("unknown model = %s, want %s", data, want)
 	}
@@ -467,7 +467,7 @@ func TestRPCModelValueUsesFullPiShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"id":"reasoner","name":"Reasoner","api":"openai-responses","provider":"example","baseUrl":"https://example.test","reasoning":true,"input":["text","image"],"cost":{"input":1,"output":2,"cacheRead":0,"cacheWrite":0},"promptCache":{"long":3600,"short":300},"contextWindow":200000,"maxTokens":8192}`
+	want := `{"id":"reasoner","name":"Reasoner","provider":"example","baseUrl":"https://example.test","input":["text","image"],"cost":{"input":1,"output":2,"cacheRead":0,"cacheWrite":0},"api":"openai-responses","reasoning":true,"promptCache":{"long":3600,"short":300},"contextWindow":200000,"maxTokens":8192}`
 	if string(data) != want {
 		t.Fatalf("model = %s, want %s", data, want)
 	}

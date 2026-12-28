@@ -164,6 +164,7 @@ type Tx struct {
 	submissions       map[ID]*jv.Object
 	submissionOrder   []ID
 	submissionChanges []submissionChange
+	notes             []RunEndNote
 	// settleReads is the ticks of the settle's awaits that the change callback did not already make (hopcost.Settle): the committed record of
 	// each replaced task and of each staged submission change, the document pages of a task going terminal that the Session did not create, and the
 	// `#currentTask` of each task whose document the commit publishes (transaction.ts #assemble).
@@ -340,6 +341,11 @@ func (tx *Tx) LatestEntryID(conversationID ID) (ID, error) {
 	}
 	tx.charge(ticks)
 	return id, nil
+}
+
+// NoteRunEnd records a run end to publish with this commit for onRunEnd hooks (run-ends.ts noteRunEnd).
+func (tx *Tx) NoteRunEnd(note RunEndNote) {
+	tx.notes = append(tx.notes, note)
 }
 
 // Tail returns the newest entry ID visible from a conversation, this transaction's own appends included, 0 for none

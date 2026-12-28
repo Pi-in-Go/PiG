@@ -105,4 +105,17 @@ export type PublishedNotice = {
   observed?: unknown[]
   watchId?: number
   frame?: unknown
+  notes?: RunEndNote[]
+}
+
+export type RunEndNote = {
+  conversationId: number
+  taskId: number
+  kind: "answered" | "unanswered"
+  answer?: number
+  reason?: string
+  detail?: string
+  first?: number
+  last?: number
+  extensions?: unknown
 }

@@ -169,7 +169,14 @@ func UnansweredWith(reason, detail string) RunEnd {
 // that answered already, and runs only its `afterRun` tasks, records no failure, however it ends. It always removes `generation`,
 // `tools` and `nestedTools`, whose presentation belongs to the ending run.
 func EndRun(tx *session.Tx, live *delta.Obj, conv, taskID session.ID, end RunEnd) error {
-	ended := false
+	var (
+		ended    bool
+		firstID  session.ID
+		hasFirst bool
+		tailID   session.ID
+		hasTail  bool
+		afterRun bool
+	)
 	if run := live.Obj("run"); run != nil && sameID(run.Get("taskId"), taskID) {
 		var inputs []any
 		if list := run.Arr("inputs"); list != nil {
@@ -177,6 +184,11 @@ func EndRun(tx *session.Tx, live *delta.Obj, conv, taskID session.ID, end RunEnd
 				inputs = append(inputs, list.Get(i))
 			}
 		}
+		if f, ok := run.Get("first").(float64); ok {
+			firstID = session.ID(f)
+			hasFirst = true
+		}
+		afterRun = run.Get("afterRun") != nil
 		// The failure's members are boxed once, for the settlement and for `runFailure`.
 		var reason, detail any
 		settlement := end.Settlement
@@ -194,7 +206,7 @@ func EndRun(tx *session.Tx, live *delta.Obj, conv, taskID session.ID, end RunEnd
 				}
 			}
 		}
-		if end.Reason == "" || run.Get("afterRun") == nil {
+		if end.Reason == "" || !afterRun {
 			for _, input := range inputs {
 				id, _ := input.(float64)
 				if err := tx.SettleSubmission(session.ID(id), settlement); err != nil {
@@ -202,19 +214,24 @@ func EndRun(tx *session.Tx, live *delta.Obj, conv, taskID session.ID, end RunEnd
 				}
 			}
 		}
-		if end.Reason != "" && run.Get("afterRun") == nil {
+		if end.Reason != "" && !afterRun {
 			failure := jobj("taskId", run.Get("taskId"), "inputs", inputs, "reason", reason)
 			if end.HasDetail {
 				failure.Set("detail", detail)
 			}
-			if first := run.Get("first"); first != nil {
-				failure.Set("first", first)
+			if hasFirst {
+				failure.Set("first", float64(firstID))
 			}
 			if err := live.Set("runFailure", failure); err != nil {
 				return err
 			}
-			if _, err := tx.Tail(conv); err != nil {
+			tail, err := tx.Tail(conv)
+			if err != nil {
 				return err
+			}
+			if tail != 0 {
+				tailID = tail
+				hasTail = true
 			}
 		}
 		tx.Await(1) // await settleRun
@@ -226,8 +243,36 @@ func EndRun(tx *session.Tx, live *delta.Obj, conv, taskID session.ID, end RunEnd
 	live.Delete("nestedTools")
 	if ended {
 		// noteRunEnd reads AgentDoc (run-ends.ts noteRunEnd) so the Harness knows which onRunEnd hooks to call on publish.
-		if _, err := tx.Doc(docs.AgentDef, session.DocArgs{Owner: conv}); err != nil {
+		agentDoc, err := tx.Doc(docs.AgentDef, session.DocArgs{Owner: conv})
+		if err != nil {
 			return err
+		}
+		if !afterRun {
+			note := session.RunEndNote{
+				ConversationID: conv,
+				TaskID:         taskID,
+				First:          firstID,
+				HasFirst:       hasFirst,
+				Last:           tailID,
+				HasLast:        hasTail,
+			}
+			if end.Reason == "" {
+				note.Kind = "answered"
+				note.Answer = end.Answer
+				if !hasFirst {
+					note.First = end.Answer
+					note.HasFirst = true
+				}
+			} else {
+				note.Kind = "unanswered"
+				note.Reason = end.Reason
+				note.Detail = end.Detail
+				note.HasDetail = end.HasDetail
+			}
+			if ext := agentDoc.Get("extensions"); ext != nil {
+				note.Extensions = jv.Clone(ext)
+			}
+			tx.NoteRunEnd(note)
 		}
 		tx.Await(1) // await noteRunEnd
 	}

@@ -456,6 +456,47 @@ func (h *handler) publish(pub *session.Publication) {
 		}
 		out.Append(h.appendChanges(append(item[:0], `,"changes":`...), pub.StoredChanges(), storedMode(pub)))
 	}
+	if len(pub.Notes) > 0 {
+		out.Append(append(item[:0], `,"notes":[`...))
+		for i, n := range pub.Notes {
+			item = item[:0]
+			if i > 0 {
+				item = append(item, ',')
+			}
+			item = append(item, `{"conversationId":`...)
+			item = jv.AppendNumber(item, float64(n.ConversationID))
+			item = append(item, `,"taskId":`...)
+			item = jv.AppendNumber(item, float64(n.TaskID))
+			item = append(item, `,"kind":`...)
+			item = jv.AppendString(item, n.Kind)
+			if n.Kind == "answered" {
+				item = append(item, `,"answer":`...)
+				item = jv.AppendNumber(item, float64(n.Answer))
+			} else {
+				item = append(item, `,"reason":`...)
+				item = jv.AppendString(item, n.Reason)
+				if n.HasDetail {
+					item = append(item, `,"detail":`...)
+					item = jv.AppendString(item, n.Detail)
+				}
+			}
+			if n.HasFirst {
+				item = append(item, `,"first":`...)
+				item = jv.AppendNumber(item, float64(n.First))
+			}
+			if n.HasLast {
+				item = append(item, `,"last":`...)
+				item = jv.AppendNumber(item, float64(n.Last))
+			}
+			if n.Extensions != nil {
+				item = append(item, `,"extensions":`...)
+				item = jv.Append(item, n.Extensions)
+			}
+			item = append(item, '}')
+			out.Append(item)
+		}
+		out.Append(append(item[:0], ']'))
+	}
 	out.Append(append(item[:0], '}'))
 	h.b.NoticeChunks(abi.NoticePublished, out)
 	h.publishWatches(pub)

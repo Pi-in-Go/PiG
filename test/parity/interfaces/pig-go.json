@@ -43144,6 +43144,39 @@
       "shapeHash": "sha256:71e0cc6180a7062c93c3eb854ae26aa64d3331b56504735c61b0e6c41e2fd538"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalCapabilities",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalCapabilities",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a ModelCapabilities, b ModelCapabilities) bool"
+      },
+      "shapeHash": "sha256:6203c40baee7a820c22bbe08abb22706cf0a9dde953d91d2d7ff798099c5b0f8"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalCatalogModel",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalCatalogModel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a *Model, b *Model) bool"
+      },
+      "shapeHash": "sha256:0a4f3dc4d2f5b2dd42f5497e52388db011899bc84c4e24ab79635cf27157f295"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalInputLimits",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalInputLimits",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a *ModelInputLimits, b *ModelInputLimits) bool"
+      },
+      "shapeHash": "sha256:e07c7da5c9eb2115bb8c7a6ae75cddb966444a3edee93ed086d67ffaf8073ab2"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#equalPlainJSON",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "equalPlainJSON",
@@ -43164,6 +43197,50 @@
         "type": "func(left map[string]any, right map[string]any, walk *plainWalk) bool"
       },
       "shapeHash": "sha256:c8d42aba17ee62b9716419940a12e333bde127fd9b5d4df5df262e91104872bb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalPromptCache",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalPromptCache",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a ModelPromptCache, b ModelPromptCache) bool"
+      },
+      "shapeHash": "sha256:38e0c03542630c44859cee7991611eb2e40f09789c5c395938b9d6a88803bc94"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalProviderMetadata",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalProviderMetadata",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a ProviderMetadata, b ProviderMetadata) bool"
+      },
+      "shapeHash": "sha256:75cb16535386cd429f64eca86c86d55f488dff7adb10da4bb71df337b6d819bc"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalSlice",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalSlice",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func[T comparable](a []T, b []T) bool"
+      },
+      "shapeHash": "sha256:9604d5d7c00268075e6025ca53061b48e7753a039ca03314a37bc17146a9a89b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#equalThinkingLevelMap",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "equalThinkingLevelMap",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a ThinkingLevelMap, b ThinkingLevelMap) bool"
+      },
+      "shapeHash": "sha256:c5aa28d483c7cc62e427cde4b8fbb3012fa541a61a7bd3f4de1bc060ae42e9d8"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#errAnthropicRequestAborted",
@@ -97781,6 +97858,17 @@
       "shapeHash": "sha256:e8620310bf63bd7d62274db3fc32d492229b316c5596f7eadee2bbde37f758d0"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#buildModelFromRefWithRuntimeModel",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "buildModelFromRefWithRuntimeModel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, providerID string, modelID string, runtimeModel *github.com/Pi-in-Go/PiG/ai.Model, services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices) (*github.com/Pi-in-Go/PiG/ai.Model, error)"
+      },
+      "shapeHash": "sha256:00a4307eb54ab85beae2f13a3b89ce3109321a1228a13bcfc245f265aab7d100"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#buildProjectTrustContext",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "buildProjectTrustContext",
@@ -97790,6 +97878,17 @@
         "type": "func(cwd string, mode appMode, hasUI bool, ui github.com/Pi-in-Go/PiG/coding/extension.UIContext, live bool, stderr io.Writer, color bool) github.com/Pi-in-Go/PiG/coding/extension.ProjectTrustContext"
       },
       "shapeHash": "sha256:808af3f5478c03d9e7cfdab498edc978b27cbb0669668fd2a38edc25d47e1884"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#buildResourceSourceInfos",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "buildResourceSourceInfos",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cwd string, agentDir string, sm *github.com/Pi-in-Go/PiG/internal/codingagent.SettingsManager, flags Args, promptPaths []string, skillInputs []string, themePaths []string, items []github.com/Pi-in-Go/PiG/tui.ResourceItem, itemsErr error, extConfigs []github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ExtConfig) map[string]github.com/Pi-in-Go/PiG/internal/codingagent.ResourceSourceInfo"
+      },
+      "shapeHash": "sha256:d52b0ba4bfc33a3d07e2d9621b96e925a70a163149bb201a50b5c963c091750d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#buildSelectedModel",
@@ -99522,6 +99621,17 @@
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#collectConfigResourceItemsIn",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "collectConfigResourceItemsIn",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(scan *github.com/Pi-in-Go/PiG/internal/codingagent.AgentsSkillScan, cwd string, agentDir string, sm *github.com/Pi-in-Go/PiG/internal/codingagent.SettingsManager, resolvers ...github.com/Pi-in-Go/PiG/coding/extension/source.ResolveFunc) ([]github.com/Pi-in-Go/PiG/tui.ResourceItem, error)"
+      },
+      "shapeHash": "sha256:8166995afc862b52727831ebd93795d3b6165fbb0d46b630b5df30c37f4c939f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#collectConfigResourceItemsValidatedIn",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "collectConfigResourceItemsValidatedIn",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -107371,6 +107481,17 @@
         "type": "func(scan *github.com/Pi-in-Go/PiG/internal/codingagent.AgentsSkillScan, cwd string, agentDir string, sm *github.com/Pi-in-Go/PiG/internal/codingagent.SettingsManager, flags Args, extConfigs []github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ExtConfig, resolvers ...github.com/Pi-in-Go/PiG/coding/extension/source.ResolveFunc) map[string]github.com/Pi-in-Go/PiG/internal/codingagent.ResourceSourceInfo"
       },
       "shapeHash": "sha256:fc17055b45fc4d8b54e656aebd2816767087035f641b00f487138b2deeb77a12"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#resourceSourceInfosValidatedIn",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "resourceSourceInfosValidatedIn",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(scan *github.com/Pi-in-Go/PiG/internal/codingagent.AgentsSkillScan, cwd string, agentDir string, sm *github.com/Pi-in-Go/PiG/internal/codingagent.SettingsManager, flags Args, promptPaths []string, themePaths []string, extConfigs []github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ExtConfig, resolvers ...github.com/Pi-in-Go/PiG/coding/extension/source.ResolveFunc) map[string]github.com/Pi-in-Go/PiG/internal/codingagent.ResourceSourceInfo"
+      },
+      "shapeHash": "sha256:64f0cf1fdc0aed85f3af86c1bb61ab137ba1a3230096b2595eb2170b3af51345"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#restoreFiles",
@@ -263925,6 +264046,17 @@
       "shapeHash": "sha256:15743022df57fd702914a97ca87f7c5fcd08c64efda9f10613fb0aa2b8e3bd9c"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine#indexUnitPair",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine",
+      "name": "indexUnitPair",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(text []uint16, hi uint16, lo uint16, from int) int"
+      },
+      "shapeHash": "sha256:292e583dc9a7cedcce0d31d951b41273891beacbd59acce152c012b89a00c7ca"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine#indexUnits",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine",
       "name": "indexUnits",
@@ -321994,6 +322126,17 @@
       "shapeHash": "sha256:6482549d25a42ef5d6ee9e9b46fc671599203562f69bd9bfbb82d445f8e32f52"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#isModelEntryErrorLine",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "isModelEntryErrorLine",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(line string) bool"
+      },
+      "shapeHash": "sha256:4add4451cde5ca1b703833c1163306d08f2bfbb3d360bbf37460a110438ab273"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#isNewerCatalog",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "isNewerCatalog",
@@ -330220,6 +330363,17 @@
         "type": "func(value string, empty bool) *string"
       },
       "shapeHash": "sha256:c3f794648fa6249e514a96cc2576d33911b91e96311351bbe5b6f3f441476cbb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#orderModelsConfigErrors",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "orderModelsConfigErrors",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(errs []string) []string"
+      },
+      "shapeHash": "sha256:c153478facc4d8d62313058a8dc183365eadac6f576e72201f7a3bce2a9f8068"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#orderToolsByInitialNames",
@@ -417527,6 +417681,17 @@
         "type": "func(text []uint16, unit uint16, from int) int"
       },
       "shapeHash": "sha256:15743022df57fd702914a97ca87f7c5fcd08c64efda9f10613fb0aa2b8e3bd9c"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#indexUnitPair",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "indexUnitPair",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(text []uint16, hi uint16, lo uint16, from int) int"
+      },
+      "shapeHash": "sha256:292e583dc9a7cedcce0d31d951b41273891beacbd59acce152c012b89a00c7ca"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#indexUnits",

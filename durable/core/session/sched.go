@@ -884,11 +884,14 @@ func (s *Scheduler) dropIdleKey(id ID) {
 }
 
 // AbortConversation marks every task below a conversation for abort and waits
-// for idle; with background, background tasks too, waiting for each.
-func (s *Scheduler) AbortConversation(conversationID ID, background bool, cancel *Cancel, then func(error)) {
+// for idle; with background, background tasks too, waiting for each. It passes
+// the inputs it withdrew in its commit to then.
+func (s *Scheduler) AbortConversation(conversationID ID, background bool, cancel *Cancel, then func([]*jv.Object, error)) {
 	var reached []ID
+	var withdrawn []*jv.Object
 	s.commitWith(cancel, func(tx *Tx) error {
 		reached = nil
+		withdrawn = nil
 		if err := s.published(tx); err != nil {
 			return err
 		}
@@ -913,7 +916,7 @@ func (s *Scheduler) AbortConversation(conversationID ID, background bool, cancel
 		}
 		for _, id := range queued {
 			if s.inScope(up{id: id}, sc, background) == triTrue {
-				if err := s.env.WithdrawInputs(tx, id); err != nil {
+				if err := s.env.WithdrawInputs(tx, id, &withdrawn); err != nil {
 					return err
 				}
 			}
@@ -921,7 +924,7 @@ func (s *Scheduler) AbortConversation(conversationID ID, background bool, cancel
 		return nil
 	}, TxScope{}, func(err error) {
 		if err != nil {
-			then(err)
+			then(nil, err)
 			return
 		}
 		var wait func(i int)
@@ -929,12 +932,12 @@ func (s *Scheduler) AbortConversation(conversationID ID, background bool, cancel
 			if !background || i >= len(reached) {
 				// abortConversation is an async function whose last await is waitForIdle: its caller resumes a hop after the
 				// waiter does.
-				s.waitForIdle(conversationID, cancel, true, then)
+				s.waitForIdle(conversationID, cancel, true, func(err error) { then(withdrawn, err) })
 				return
 			}
 			s.WaitForTask(reached[i], cancel, func(_ *jv.Object, err error) {
 				if err != nil {
-					then(err)
+					then(nil, err)
 					return
 				}
 				wait(i + 1)

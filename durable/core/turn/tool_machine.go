@@ -1018,6 +1018,15 @@ func (x *toolExec) done(result *jv.Object, err error) {
 	}
 	x.ended = true
 	x.rep.output.End()
+	if err == nil && x.result != nil && str(x.result, "kind") == "wait" {
+		if _, ok := arrayField(x.result, "on"); ok {
+			park := x.result
+			x.prog.stop(func(pending []func(error)) {
+				x.parkWait(park, pending)
+			})
+			return
+		}
+	}
 	// Details still waiting for a progress commit settle with the terminal commit, the final flush. The host reports after
 	// `await tool.execute()` and `await Promise.allSettled(admissions)`; `await progress.stop()` takes executeReturnHops (tool.ts run).
 	if x.prog.idle() && r.finalResultPure(x.tool, x.result) {
@@ -1028,6 +1037,38 @@ func (x *toolExec) done(result *jv.Object, err error) {
 		return
 	}
 	r.hops(executeReturnHops, x.stopNow)
+}
+
+func (x *toolExec) parkWait(park *jv.Object, pending []func(error)) {
+	r := x.r
+	on, _ := arrayField(park, "on")
+	pol := str(park, "policy")
+	if pol == "" {
+		pol = "any"
+	}
+	cp := jv.Clone(checkpointOf(r.task))
+	r.commit(func(tx *session.Tx, _ *jv.Object) (*jv.Object, error) {
+		live, err := tx.Doc(LiveDef, session.DocArgs{Owner: r.conv})
+		if err != nil {
+			return nil, err
+		}
+		if slot := ToolSlotOf(live, r.rt.TaskID()); slot != nil {
+			if err := slot.Set("status", "waiting"); err != nil {
+				return nil, err
+			}
+		}
+		next := jv.NewObject()
+		next.Set("status", session.StatusWaiting)
+		next.Set("checkpoint", cp)
+		next.Set("on", jv.Clone(on))
+		next.Set("policy", pol)
+		return next, nil
+	}, func() {
+		for _, w := range pending {
+			w(nil)
+		}
+		r.done(nil)
+	})
 }
 
 func (x *toolExec) stopNow() { x.stop(0) }

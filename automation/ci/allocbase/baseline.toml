@@ -1456,7 +1456,7 @@ allocs = 11741
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkCatalogModelAuthCustomProvider"
-allocs = 161
+allocs = 143
 
 [[benchmark]]
 package = "./coding"
@@ -1501,7 +1501,7 @@ allocs = 327
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelAvailabilitySnapshot/1000"
-allocs = 9934
+allocs = 7902
 
 [[benchmark]]
 package = "./coding"

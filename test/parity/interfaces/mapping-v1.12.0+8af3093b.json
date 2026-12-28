@@ -22716,7 +22716,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/system_one.go#addSystemOneImages"
+        "call:ai/models_catalog_codec.go#equalInputLimits"
       ],
       "evidence": [
         "test:ai/cloudflare_workers_ai_system_one_upstream_test.go#TestCloudflareWorkersAISystemOneUpstream",
@@ -22760,7 +22760,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/radius.go#cloneRadiusClassifierModel"
+        "call:ai/models_catalog_codec.go#equalInputLimits"
       ],
       "evidence": [
         "test:ai/cloudflare_workers_ai_system_one_upstream_test.go#TestCloudflareWorkersAISystemOneUpstream",
@@ -22804,7 +22804,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/model_data.go#applyModelOverride"
+        "call:ai/models_catalog_codec.go#equalPromptCache"
       ],
       "evidence": [
         "test:internal/codingagent/cache_warmer_format_oracle_test.go#TestCacheWarmerPureFunctionsMatchPi",
@@ -24809,9 +24809,9 @@
         "call:ai/models_store.go#ModelsStoreEntry.MarshalJSON"
       ],
       "evidence": [
+        "test:internal/codingagent/credential_refresh_hang_upstream_test.go#TestPostLoginModelDiscoveryUpstream",
         "test:internal/codingagent/model_command_cached_upstream_test.go#TestModelCommandRefreshDoesNotBlockOwnerLoop",
-        "test:ai/radius_builtin_test.go#TestRadiusProviderModelsRestoreCachedCatalogOffline",
-        "test:ai/radius_provider_object_test.go#TestRadiusProviderObjectRestoresOnlyItsOwnStoredModels"
+        "test:ai/radius_builtin_test.go#TestRadiusProviderModelsRestoreCachedCatalogOffline"
       ]
     },
     {
@@ -73377,7 +73377,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/system_one.go#addSystemOneImages"
+        "call:ai/models_catalog_codec.go#equalInputLimits"
       ],
       "evidence": [
         "test:ai/cloudflare_workers_ai_system_one_upstream_test.go#TestCloudflareWorkersAISystemOneUpstream",
@@ -73421,7 +73421,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/radius.go#cloneRadiusClassifierModel"
+        "call:ai/models_catalog_codec.go#equalInputLimits"
       ],
       "evidence": [
         "test:ai/cloudflare_workers_ai_system_one_upstream_test.go#TestCloudflareWorkersAISystemOneUpstream",
@@ -73465,7 +73465,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/model_data.go#applyModelOverride"
+        "call:ai/models_catalog_codec.go#equalPromptCache"
       ],
       "evidence": [
         "test:internal/codingagent/cache_warmer_format_oracle_test.go#TestCacheWarmerPureFunctionsMatchPi",
@@ -75487,9 +75487,9 @@
         "call:ai/models_store.go#ModelsStoreEntry.MarshalJSON"
       ],
       "evidence": [
+        "test:internal/codingagent/credential_refresh_hang_upstream_test.go#TestPostLoginModelDiscoveryUpstream",
         "test:internal/codingagent/model_command_cached_upstream_test.go#TestModelCommandRefreshDoesNotBlockOwnerLoop",
-        "test:ai/radius_builtin_test.go#TestRadiusProviderModelsRestoreCachedCatalogOffline",
-        "test:ai/radius_provider_object_test.go#TestRadiusProviderObjectRestoresOnlyItsOwnStoredModels"
+        "test:ai/radius_builtin_test.go#TestRadiusProviderModelsRestoreCachedCatalogOffline"
       ]
     },
     {
@@ -102818,7 +102818,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/system_one.go#addSystemOneImages"
+        "call:ai/models_catalog_codec.go#equalInputLimits"
       ],
       "evidence": [
         "test:ai/cloudflare_workers_ai_system_one_upstream_test.go#TestCloudflareWorkersAISystemOneUpstream",
@@ -102904,7 +102904,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/radius.go#cloneRadiusClassifierModel"
+        "call:ai/models_catalog_codec.go#equalInputLimits"
       ],
       "evidence": [
         "test:ai/cloudflare_workers_ai_system_one_upstream_test.go#TestCloudflareWorkersAISystemOneUpstream",
@@ -102989,7 +102989,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/model_data.go#applyModelOverride"
+        "call:ai/models_catalog_codec.go#equalPromptCache"
       ],
       "evidence": [
         "test:internal/codingagent/cache_warmer_format_oracle_test.go#TestCacheWarmerPureFunctionsMatchPi",
@@ -156198,9 +156198,9 @@
         "public-api:codemode/types.go#CodemodeJsonSchema"
       ],
       "evidence": [
+        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
         "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply",
-        "test:coding/cli/rpc_post_ack_order_test.go#TestRPCSingleCommandPostAckOrderThroughResponseWriteSeam"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
       ]
     },
     {
@@ -160788,9 +160788,9 @@
         "public-api:codemode/types.go#CodemodeJsonSchema"
       ],
       "evidence": [
+        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
         "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply",
-        "test:coding/cli/rpc_post_ack_order_test.go#TestRPCSingleCommandPostAckOrderThroughResponseWriteSeam"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
       ]
     },
     {
@@ -165458,9 +165458,9 @@
         "public-api:codemode/types.go#CodemodeJsonSchema"
       ],
       "evidence": [
+        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
         "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply",
-        "test:coding/cli/rpc_post_ack_order_test.go#TestRPCSingleCommandPostAckOrderThroughResponseWriteSeam"
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
       ]
     },
     {
@@ -181453,8 +181453,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/session_context_upstream_test.go#TestContextEditableContentIsNormalizedForAssistantTargets",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall",
-        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckSecondHandlerAfterSynchronousFirstHandlerRunsAheadOfReply"
+        "test:bench/k8s/cmd/k8sbench/analyze_test.go#TestTrackLineMatchesTrackRow",
+        "test:coding/cli/rpc_post_ack_deadlock_trigger_test.go#TestRPCPostAckReleasePathsWithActuallyHeldCall"
       ]
     },
     {
@@ -232124,7 +232124,7 @@
       "id": "pkg:coding-agent/.#SettingsCallbacks::property:onShowLinkUrlsChange",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:9599515dc5d52d822d27bbfd4a2dfac688973b1a3f10e27797256883bbb0efaf",
-      "rationale": "Derived by the interface gap detector: SettingsCallbacks::property:onShowLinkUrlsChange is Go internal/codingagent/settings_selector.go#SettingsCallbacks.OnShowLinkUrlsChange (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: SettingsCallbacks::property:onShowLinkUrlsChange is Go internal/codingagent/settings_selector.go#SettingsCallbacks.OnShowLinkUrlsChange (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "internal/codingagent/settings_selector.go#SettingsCallbacks.OnShowLinkUrlsChange"
       ],
@@ -232137,14 +232137,14 @@
         "call:internal/codingagent/settings_selector.go#SettingsSelectorComponent.dispatch"
       ],
       "evidence": [
-        "reach:internal/codingagent/settings_selector.go#SettingsSelectorComponent.dispatch"
+        "test:internal/codingagent/settings_selector_oracle_test.go#TestSettingsSelectorMatchesPi"
       ]
     },
     {
       "id": "pkg:coding-agent/.#SettingsCallbacks::property:onShowLinkUrlsChange::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:80f9edf036d80fcbf45fb87c0890db6ac25c7221095cf6480943eb59d4a47484",
-      "rationale": "Derived by the interface gap detector: SettingsCallbacks::property:onShowLinkUrlsChange::call:0 is Go internal/codingagent/settings_selector.go#SettingsCallbacks.OnShowLinkUrlsChange (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: SettingsCallbacks::property:onShowLinkUrlsChange::call:0 is Go internal/codingagent/settings_selector.go#SettingsCallbacks.OnShowLinkUrlsChange (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "internal/codingagent/settings_selector.go#SettingsCallbacks.OnShowLinkUrlsChange"
       ],
@@ -232157,7 +232157,7 @@
         "call:internal/codingagent/settings_selector.go#SettingsSelectorComponent.dispatch"
       ],
       "evidence": [
-        "reach:internal/codingagent/settings_selector.go#SettingsSelectorComponent.dispatch"
+        "test:internal/codingagent/settings_selector_oracle_test.go#TestSettingsSelectorMatchesPi"
       ]
     },
     {
@@ -233188,7 +233188,7 @@
       "id": "pkg:coding-agent/.#SettingsConfig::property:showLinkUrls",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:c7cc6aca7383c949de038047b0ae39429f1790e96631b63ab9ebd04107e2f3c8",
-      "rationale": "Derived by the interface gap detector: SettingsConfig::property:showLinkUrls is Go internal/codingagent/settings_selector.go#SettingsConfig.ShowLinkUrls (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: SettingsConfig::property:showLinkUrls is Go internal/codingagent/settings_selector.go#SettingsConfig.ShowLinkUrls (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "internal/codingagent/settings_selector.go#SettingsConfig.ShowLinkUrls"
       ],
@@ -233201,7 +233201,7 @@
         "call:internal/codingagent/settings_selector.go#NewSettingsSelectorComponent"
       ],
       "evidence": [
-        "reach:internal/codingagent/settings_selector.go#NewSettingsSelectorComponent"
+        "test:internal/codingagent/settings_selector_oracle_test.go#TestSettingsSelectorMatchesPi"
       ]
     },
     {

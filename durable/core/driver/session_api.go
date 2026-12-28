@@ -886,13 +886,23 @@ func (c *conversation) AbortWithResult(ctx context.Context, options *durable.Con
 	if options != nil && options.Background {
 		body["background"] = true
 	}
-	if _, err := c.s.client.Abort(ctx, body); err != nil {
+	raw, err := c.s.client.Abort(ctx, body)
+	if err != nil {
 		return durable.ConversationAbortResult{}, err
 	}
 	if err := c.s.idle(ctx, &c.id); err != nil {
 		return durable.ConversationAbortResult{}, err
 	}
-	return durable.ConversationAbortResult{Withdrawn: []durable.WithdrawnInput{}}, nil
+	var result durable.ConversationAbortResult
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &result); err != nil {
+			return durable.ConversationAbortResult{}, err
+		}
+	}
+	if result.Withdrawn == nil {
+		result.Withdrawn = []durable.WithdrawnInput{}
+	}
+	return result, nil
 }
 
 func (c *conversation) WaitForIdle(ctx context.Context) error {

@@ -54,6 +54,7 @@ type settingsOracleConfig struct {
 	AvailableThemes            []string              `json:"availableThemes"`
 	HideThinkingBlock          bool                  `json:"hideThinkingBlock"`
 	MermaidRenderingMode       string                `json:"mermaidRenderingMode"`
+	ShowLinkUrls               bool                  `json:"showLinkUrls"`
 	Notices                    NoticeSettings        `json:"notices"`
 	CollapseChangelog          bool                  `json:"collapseChangelog"`
 	EnableInstallTelemetry     bool                  `json:"enableInstallTelemetry"`
@@ -106,6 +107,7 @@ func (c settingsOracleConfig) settingsConfig(t *testing.T) SettingsConfig {
 		CacheWarmingMode: CacheWarmingMode(c.CacheWarmingMode), ThinkingLevel: c.ThinkingLevel, AvailableThinkingLevels: c.AvailableThinkingLevels,
 		ModelThinkingLevels: c.ModelThinkingLevels, CurrentTheme: c.CurrentTheme, TerminalTheme: tui.TerminalTheme(c.TerminalTheme),
 		AvailableThemes: c.AvailableThemes, HideThinkingBlock: c.HideThinkingBlock, MermaidRenderingMode: MermaidRenderingMode(c.MermaidRenderingMode),
+		ShowLinkUrls: c.ShowLinkUrls,
 		Notices: c.Notices, CollapseChangelog: c.CollapseChangelog,
 		DoubleEscapeAction: c.DoubleEscapeAction, TreeFilterMode: c.TreeFilterMode, ShowHardwareCursor: c.ShowHardwareCursor,
 		EditorPaddingX: c.EditorPaddingX, OutputPad: OutputPad(c.OutputPad), AutocompleteMaxVisible: c.AutocompleteMaxVisible,
@@ -155,6 +157,7 @@ func settingsOracleCallbacks(record func(name string, args ...any)) SettingsCall
 		OnThemePreview:                 func(v string) { record("onThemePreview", v) },
 		OnHideThinkingBlockChange:      func(v bool) { record("onHideThinkingBlockChange", v) },
 		OnMermaidRenderingModeChange:   func(v MermaidRenderingMode) { record("onMermaidRenderingModeChange", string(v)) },
+		OnShowLinkUrlsChange:           func(v bool) { record("onShowLinkUrlsChange", v) },
 		OnNoticeChange:                 func(k NoticeKey, v bool) { record("onNoticeChange", k, v) },
 		OnCollapseChangelogChange:      func(v bool) { record("onCollapseChangelogChange", v) },
 		OnDoubleEscapeActionChange:     func(v string) { record("onDoubleEscapeActionChange", v) },

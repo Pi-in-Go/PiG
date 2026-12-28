@@ -593,6 +593,36 @@ func modelsConfigSchema() *configschema.Schema {
 	return modelsSchema.schema
 }
 
+// orderModelsConfigErrors matches upstream model-config.ts modelsConfigErrors:
+// ModelsConfigShapeSchema errors (including modelOverrides) are reported before
+// per-entry providers.<id>.models.<index> errors.
+func orderModelsConfigErrors(errs []string) []string {
+	var shape, entries []string
+	for _, line := range errs {
+		if isModelEntryErrorLine(line) {
+			entries = append(entries, line)
+		} else {
+			shape = append(shape, line)
+		}
+	}
+	if len(shape) == 0 || len(entries) == 0 {
+		return errs
+	}
+	return append(shape, entries...)
+}
+
+func isModelEntryErrorLine(line string) bool {
+	rest, ok := strings.CutPrefix(line, "  - providers.")
+	if !ok {
+		return false
+	}
+	_, after, ok := strings.Cut(rest, ".models.")
+	if !ok {
+		return false
+	}
+	return len(after) > 0 && after[0] >= '0' && after[0] <= '9'
+}
+
 func (r *ModelRegistry) readConfig() (*modelsConfig, string) {
 	path := r.modelConfigPath()
 	if path == "" {
@@ -615,7 +645,7 @@ func (r *ModelRegistry) readConfig() (*modelsConfig, string) {
 		return nil, "Failed to parse models.json: " + err.Error() + "\n\nFile: " + path
 	}
 	if len(errs) > 0 {
-		return nil, "Invalid models.json schema:\n" + strings.Join(errs, "\n") + "\n\nFile: " + path
+		return nil, "Invalid models.json schema:\n" + strings.Join(orderModelsConfigErrors(errs), "\n") + "\n\nFile: " + path
 	}
 	var cfg modelsConfig
 	// JSON.parse reads 128000.0 or 1.28e5 as the number 128000, which ModelDefinitionSchema's Type.Number() accepts, and keeps a lone UTF-16

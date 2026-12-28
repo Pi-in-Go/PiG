@@ -70,9 +70,6 @@ func (r *run) holdRun(tx *session.Tx, live *delta.Obj, reason string, answer, la
 	if err := run.Set("inputs", []any{}); err != nil {
 		return nil, false, err
 	}
-	if err := run.Set("afterRun", jv.NewObject()); err != nil {
-		return nil, false, err
-	}
 	live.Delete("generation")
 	live.Delete("tools")
 	live.Delete("nestedTools")
@@ -82,6 +79,9 @@ func (r *run) holdRun(tx *session.Tx, live *delta.Obj, reason string, answer, la
 		first = recorded
 	}
 	summary := jobj("reason", reason, "answer", float64(answer), "last", float64(last), "first", first)
+	if err := run.Set("afterRun", jobj("summary", summary)); err != nil {
+		return nil, false, err
+	}
 	return jobj("status", "running", "checkpoint", jobj("phase", phaseFinish, "run", summary)), true, nil
 }
 

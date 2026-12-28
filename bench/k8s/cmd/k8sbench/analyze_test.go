@@ -536,8 +536,8 @@ func TestTrackRetainedMemory(t *testing.T) {
 	if v["retainedMB"] != 22 || v["piRetainedMB"] != 32.5 {
 		t.Errorf("retainedMB %v, piRetainedMB %v; want 22 and 32.5", v["retainedMB"], v["piRetainedMB"])
 	}
-	var c map[string]any
-	if compare == nil || !compare.get("retainedMB", &c) || c["run"] != "win" {
+	var c *object
+	if compare == nil || !compare.get("retainedMB", &c) || c == nil || c.str("run") != "win" {
 		t.Errorf("retained comparison %v", c)
 	}
 	// The sample lines report MiB (bench.mjs divides by 1048576) and the deck's Miniflare tracker says "retained MB" for

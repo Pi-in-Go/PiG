@@ -84,7 +84,7 @@ func TestThinkingSelectorSearchSelectAndCancel(t *testing.T) {
 		func(level ai.ThinkingLevel) { selected = level }, func() { cancelled = true }, nil, "low")
 
 	rendered := stripANSI(strings.Join(selector.Render(80), "\n"))
-	for _, want := range []string{"Thinking Level", "Shift+Tab cycles thinking levels in-session", "Light reasoning (~2k tokens) · default", "Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel"} {
+	for _, want := range []string{"Thinking Level", "Shift+Tab cycles thinking levels in-session", "Light reasoning · default", "Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel"} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("render lacks %q:\n%s", want, rendered)
 		}
