@@ -201,23 +201,21 @@ func TestOpenAICompletionsToolChoicePayloadUpstream(t *testing.T) {
 }
 
 func TestOpenAICompletionsToolChoiceCatalogUpstream(t *testing.T) {
-	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:391
+	// .upstream/current/packages/ai/test/openai-completions-tool-choice.test.ts:421
 	t.Run("stores z.ai tool_stream support in model compat metadata", func(t *testing.T) {
-		for _, id := range []string{"glm-4.7", "glm-4.7", "glm-5-turbo", "glm-5.2"} {
+		for _, id := range []string{"glm-5.3", "glm-5.3-flash", "glm-5.4"} {
 			model := toolChoiceModel(t, "zai", id, false)
 			if model.ProviderMeta.Compat == nil || model.ProviderMeta.Compat.ZaiToolStream == nil || !*model.ProviderMeta.Compat.ZaiToolStream {
 				t.Fatalf("%s compat=%#v", id, model.ProviderMeta.Compat)
 			}
 		}
 	})
-	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:398
+	// .upstream/current/packages/ai/test/openai-completions-tool-choice.test.ts:427
 	t.Run("stores z.ai effort metadata", func(t *testing.T) {
 		for _, tc := range []struct {
 			provider, id string
 			want         ThinkingLevelMap
 		}{
-			{"zai", "glm-5.2", ThinkingLevelMap{ThinkingOff: new("none"), ThinkingMinimal: nil, ThinkingLow: nil, ThinkingMedium: nil, ThinkingHigh: new("high"), ThinkingXHigh: nil, ThinkingMax: new("max")}},
-			{"zai", "glm-5.2-highspeed", ThinkingLevelMap{ThinkingOff: new("none"), ThinkingMinimal: nil, ThinkingLow: nil, ThinkingMedium: nil, ThinkingHigh: new("high"), ThinkingXHigh: nil, ThinkingMax: new("max")}},
 			{"zai", "glm-5.3", ThinkingLevelMap{ThinkingOff: nil, ThinkingMinimal: nil, ThinkingLow: new("low"), ThinkingMedium: nil, ThinkingHigh: new("high"), ThinkingXHigh: nil, ThinkingMax: new("max")}},
 			{"zai-coding-cn", "glm-5.3", ThinkingLevelMap{ThinkingOff: nil, ThinkingMinimal: nil, ThinkingLow: new("low"), ThinkingMedium: nil, ThinkingHigh: new("high"), ThinkingXHigh: nil, ThinkingMax: new("max")}},
 		} {

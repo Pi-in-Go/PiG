@@ -334,9 +334,9 @@ func (t *ReadTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 		shown = lookup.Candidate.Spelling
 		switch lookup.Kind {
 		case pathLookupFailed:
-			failure = NodeFSError(lookup.Err, "access", lookup.Candidate.AbsolutePath)
+			failure = NodeFSError(lookup.Err, "lstat", lookup.Candidate.AbsolutePath)
 		case pathLookupMissing:
-			failure = NodeFSError(lookup.Absence, "access", lookup.Candidate.AbsolutePath)
+			failure = NodeFSError(lookup.Absence, "lstat", lookup.Candidate.AbsolutePath)
 		default:
 			src, failure = readLocalFile(lookup.Candidate.AbsolutePath, isStreamableRange(p))
 		}

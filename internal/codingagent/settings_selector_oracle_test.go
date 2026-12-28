@@ -108,7 +108,7 @@ func (c settingsOracleConfig) settingsConfig(t *testing.T) SettingsConfig {
 		ModelThinkingLevels: c.ModelThinkingLevels, CurrentTheme: c.CurrentTheme, TerminalTheme: tui.TerminalTheme(c.TerminalTheme),
 		AvailableThemes: c.AvailableThemes, HideThinkingBlock: c.HideThinkingBlock, MermaidRenderingMode: MermaidRenderingMode(c.MermaidRenderingMode),
 		ShowLinkUrls: c.ShowLinkUrls,
-		Notices: c.Notices, CollapseChangelog: c.CollapseChangelog,
+		Notices:      c.Notices, CollapseChangelog: c.CollapseChangelog,
 		DoubleEscapeAction: c.DoubleEscapeAction, TreeFilterMode: c.TreeFilterMode, ShowHardwareCursor: c.ShowHardwareCursor,
 		EditorPaddingX: c.EditorPaddingX, OutputPad: OutputPad(c.OutputPad), AutocompleteMaxVisible: c.AutocompleteMaxVisible,
 		DefaultProjectTrust: c.DefaultProjectTrust, ClearOnShrink: c.ClearOnShrink, ShowTerminalProgress: c.ShowTerminalProgress,

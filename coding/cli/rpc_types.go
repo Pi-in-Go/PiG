@@ -781,6 +781,8 @@ func rpcTemplateValue(value any) (string, error) {
 	return "[object Object]", nil
 }
 
+var unknownRPCModelCatalogJSON = json.RawMessage(`{"id":"unknown","name":"unknown","api":"unknown","provider":"unknown","baseUrl":"","reasoning":false,"input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}`)
+
 func rpcModelValue(model *ai.Model) *RPCModel {
 	if model == nil {
 		return &RPCModel{
@@ -789,6 +791,7 @@ func rpcModelValue(model *ai.Model) *RPCModel {
 			API:      ai.API("unknown"),
 			Provider: "unknown",
 			Input:    []string{},
+			catalog:  unknownRPCModelCatalogJSON,
 		}
 	}
 	provider := model.ProviderMeta.ProviderID

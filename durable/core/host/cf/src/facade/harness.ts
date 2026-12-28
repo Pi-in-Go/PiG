@@ -679,7 +679,7 @@ export class Harness {
               snapshot: harness.snapshot,
               snapshotAsOf: harness.snapshotAsOf,
               entries: (query: Record<string, unknown>, limit: number, cursor: unknown, context: Context) =>
-                harness.ConversationHandle(note.conversationId as never).entries(query, limit, cursor, context),
+                new Conversation(harness, note.conversationId).entries(query, limit, cursor, context),
             }
             calls.push({ note, extension: ext.name, observe, handlers: h.handlers as object, api })
           }

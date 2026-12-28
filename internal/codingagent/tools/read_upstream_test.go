@@ -71,7 +71,7 @@ func TestReadToolUpstreamCases(t *testing.T) {
 		}
 		args, _ := json.Marshal(map[string]any{"path": "nonexistent.txt"})
 		res, _ = (&ReadTool{CWD: t.TempDir()}).Execute(context.Background(), "", args, nil)
-		if !res.IsError || !strings.HasPrefix(res.Text(), "ENOENT: no such file or directory, access '") {
+		if !res.IsError || !strings.HasPrefix(res.Text(), "ENOENT: no such file or directory, lstat '") {
 			t.Fatalf("res = %+v", res)
 		}
 	})

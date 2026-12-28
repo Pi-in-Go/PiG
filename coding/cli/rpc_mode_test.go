@@ -422,7 +422,7 @@ func TestRPCModelValueUsesUnknownPiShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"id":"unknown","name":"unknown","provider":"unknown","baseUrl":"","input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"unknown","reasoning":false,"contextWindow":0,"maxTokens":0}`
+	want := `{"id":"unknown","name":"unknown","api":"unknown","provider":"unknown","baseUrl":"","reasoning":false,"input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}`
 	if string(data) != want {
 		t.Fatalf("unknown model = %s, want %s", data, want)
 	}
