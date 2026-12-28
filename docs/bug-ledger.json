@@ -1149,25 +1149,6 @@
       ]
     },
     {
-      "id": "BF-0546b35",
-      "title": "fix(compliance): remove LICENSES/go.mod so REUSE compliance passes",
-      "symptom": "fix(compliance): remove LICENSES/go.mod so REUSE compliance passes",
-      "rootCause": "",
-      "rootCauseSource": "",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "origin": "commit",
-      "commits": [
-        {
-          "hash": "0546b3566f",
-          "date": "2026-12-27"
-        }
-      ],
-      "tests": []
-    },
-    {
       "id": "BF-056bbfb",
       "title": "Key matching follows Pi for three terminal inputs",
       "symptom": "Key matching follows Pi for three terminal inputs.",
@@ -4661,25 +4642,6 @@
         {
           "hash": "14886f9f32",
           "date": "2026-10-29"
-        }
-      ],
-      "tests": []
-    },
-    {
-      "id": "BF-14a5949",
-      "title": "fix(tools): use slices.Concat in path spellings to avoid allocation overflow alerts",
-      "symptom": "fix(tools): use slices.Concat in path spellings to avoid allocation overflow alerts",
-      "rootCause": "",
-      "rootCauseSource": "",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "origin": "commit",
-      "commits": [
-        {
-          "hash": "14a5949f31",
-          "date": "2026-12-27"
         }
       ],
       "tests": []
@@ -33327,25 +33289,6 @@
         "durable/storage/sqlite/entry_surrogates_test.go::TestSqliteEntryTextKeepsLoneSurrogatesAtBothSidesOfTheBoundOfLargeRows",
         "internal/chord/chordjson/object_test.go::TestObjectWritesAdjacentSurrogateHalvesAsTheirCharacter"
       ]
-    },
-    {
-      "id": "BF-75a2b06",
-      "title": "fix(ci): resolve all #733 vet, lint, node-runtime, chord-web, durable-contract, portmap, divergence, and…",
-      "symptom": "fix(ci): resolve all #733 vet, lint, node-runtime, chord-web, durable-contract, portmap, divergence, and module-size gates",
-      "rootCause": "",
-      "rootCauseSource": "",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "origin": "commit",
-      "commits": [
-        {
-          "hash": "75a2b060c5",
-          "date": "2026-12-27"
-        }
-      ],
-      "tests": []
     },
     {
       "id": "BF-75a9cac",
@@ -75126,7 +75069,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 56,
+    "Follow-up to unreleased work": 59,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1
