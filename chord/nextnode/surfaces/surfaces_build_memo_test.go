@@ -224,7 +224,7 @@ func TestBuildMemoBuildsSymlinkOutOfDirectoriesEveryTime(t *testing.T) {
 	root := memoTempRoot(t)
 	outside := memoTempRoot(t)
 	memoWriteFiles(t, outside, map[string]string{"page.ts": "outside"})
-	testenv.Symlink(t, outside, filepath.Join(root, "linked"))
+	testenv.RequireDirectoryLink(t, outside, filepath.Join(root, "linked"))
 	memo := NewBuildMemo(BuildMemoOptions{Under: []string{root}})
 	entry := filepath.Join(root, "linked", "page.ts")
 	var builds atomic.Int32
@@ -578,7 +578,7 @@ func TestBuildMemoSpellingNotKept(t *testing.T) {
 		}
 		memoWriteFiles(t, root, map[string]string{"main.ts": "console.log(\"checkout\");\n"})
 		memoWriteFiles(t, outside, map[string]string{"main.ts": "console.log(\"outside\");\n"})
-		testenv.Symlink(t, filepath.Join(root, "nested"), filepath.Join(outside, "linked"))
+		testenv.RequireDirectoryLink(t, filepath.Join(root, "nested"), filepath.Join(outside, "linked"))
 		memo := NewBuildMemo(BuildMemoOptions{Under: []string{root}})
 		sep := string(os.PathSeparator)
 		linked := outside + sep + "linked" + sep + ".." + sep + "main.ts"

@@ -379,6 +379,7 @@ var (
 		`timed? out`,
 		`timeout`,
 		`terminated`,
+		`schema_enforcement_failed`,
 		`websocket.?closed`,
 		`websocket.?error`,
 		// Codex 60-minute WebSocket lifetime limit, as code `websocket_connection_limit_reached` or as text "Responses websocket connection limit reached" (#12124, Pi bb1a2b3542b5).
@@ -419,7 +420,6 @@ var (
 		`subscription_sharing_user_unavailable`,
 		`provider stopped with: error`,
 		`provider stopped with: malformed_response`,
-		`schema_enforcement_failed`,
 	)
 )
 

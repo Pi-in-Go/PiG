@@ -209,3 +209,10 @@ commit = "ce20b8c29b"
 class = "CITE"
 cite = "packages/coding-agent/src/modes/interactive/components/thinking-selector.ts:26"
 reason = "Pi v1.12.0+8af3093b dropped the token-budget suffix from the low thinking level description ('Light reasoning' instead of 'Light reasoning (~2k tokens)')."
+
+[[entry]]
+path = "coding/cli/rpc_mode_test.go"
+commit = "901a60c7d6"
+class = "CITE"
+cite = "packages/agent/src/agent.ts:58"
+reason = "Pi v1.12.0+8af3093b DEFAULT_MODEL orders api before provider and reasoning before input on the unknown RPCModel."

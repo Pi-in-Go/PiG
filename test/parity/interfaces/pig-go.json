@@ -36577,6 +36577,39 @@
       "shapeHash": "sha256:43fbbe4db8e5ebe187ec7e7b758ab886918c3c2199204fa4e3a4a09244883c5d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#classifierBuiltInsOnce",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "classifierBuiltInsOnce",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "sync.Once"
+      },
+      "shapeHash": "sha256:642d4e6801bec47f76a7435030bd6999c7a240f9dbe32973afd2fc646d25a826"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#classifierBuiltInsOnce.Do",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "classifierBuiltInsOnce.Do",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(f func())"
+      },
+      "shapeHash": "sha256:68e289131fd5e3f508eafc4a9635216800cdaae21d75faad62aa0496c8a28e80"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#classifierBuiltInsOnce.doSlow",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "classifierBuiltInsOnce.doSlow",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(f func())"
+      },
+      "shapeHash": "sha256:68e289131fd5e3f508eafc4a9635216800cdaae21d75faad62aa0496c8a28e80"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#classifierClient",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "classifierClient",
@@ -102731,6 +102764,17 @@
       "shapeHash": "sha256:8edf8d1e572a76ef6b801d97ca5d5c1dc02906b4fcfe6a9bd378671291c94dfe"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#isUnknownRPCModelSentinel",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "isUnknownRPCModelSentinel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(model *github.com/Pi-in-Go/PiG/ai.Model) bool"
+      },
+      "shapeHash": "sha256:d5fb23305adda4b0740a91231c21e9f7f18a4f67ffe689ba1835e9d7a4091c6a"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#isValidSessionID",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "isValidSessionID",
@@ -113806,6 +113850,17 @@
         "type": "func(flags map[string]any, name string) (bool, error)"
       },
       "shapeHash": "sha256:b2101f5a2d8e5b94ed8cfef7eeae97c21e9be54fc07d4dbe8906af2ee6d321dd"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#unknownRPCModelCatalogJSON",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "unknownRPCModelCatalogJSON",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "github.com/Pi-in-Go/PiG/extensions/sdk/json.RawMessage"
+      },
+      "shapeHash": "sha256:4ea6f1e6b60ef4c2443d0b98155543420983932f80a6e5bc300a3e43e4b9ca4e"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#unknownStringFlag",

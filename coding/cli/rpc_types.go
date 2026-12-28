@@ -783,8 +783,41 @@ func rpcTemplateValue(value any) (string, error) {
 
 var unknownRPCModelCatalogJSON = json.RawMessage(`{"id":"unknown","name":"unknown","api":"unknown","provider":"unknown","baseUrl":"","reasoning":false,"input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}`)
 
+// isUnknownRPCModelSentinel reports whether model is the absent-selection
+// DEFAULT_MODEL sentinel created by agent.New (agent/agent.go).
+func isUnknownRPCModelSentinel(model *ai.Model) bool {
+	return model.ID == "unknown" &&
+		model.DisplayName == "unknown" &&
+		model.ProviderMeta.ProviderID == "unknown" &&
+		model.ProviderMeta.API == "unknown" &&
+		model.ProviderMeta.BaseURL == "" &&
+		!model.ProviderMeta.Reasoning &&
+		model.Provider == nil &&
+		model.Type == "" &&
+		model.Input != nil && len(model.Input) == 0 &&
+		model.InputLimits == nil &&
+		model.Capabilities.ContextWindow == 0 &&
+		model.Capabilities.MaxOutputTokens == 0 &&
+		model.Capabilities.InputCostPer1M == 0 &&
+		model.Capabilities.OutputCostPer1M == 0 &&
+		model.Capabilities.CacheReadCostPer1M == 0 &&
+		model.Capabilities.CacheWriteCostPer1M == 0 &&
+		model.Capabilities.ImageOutputCostPer1M == nil &&
+		len(model.Capabilities.CostTiers) == 0 &&
+		model.Capabilities.MaxThinking == "" &&
+		!model.Capabilities.SupportsImages &&
+		len(model.ProviderMeta.Headers) == 0 &&
+		model.ProviderMeta.Compat == nil &&
+		len(model.ThinkingLevelMap) == 0 &&
+		len(model.PromptCache) == 0 &&
+		len(model.SamplingParams) == 0 &&
+		len(model.SamplingParamsByThinkingLevel) == 0 &&
+		model.Rank == 0 &&
+		model.Label == ""
+}
+
 func rpcModelValue(model *ai.Model) *RPCModel {
-	if model == nil {
+	if model == nil || isUnknownRPCModelSentinel(model) {
 		return &RPCModel{
 			ID:       "unknown",
 			Name:     "unknown",

@@ -418,13 +418,24 @@ func TestRPCSessionMutationEventShapes(t *testing.T) {
 // TestRPCStateCommand verifies that RPCSessionState serialises correctly and
 // that rpcSuccess / rpcError produce the expected shapes.
 func TestRPCModelValueUsesUnknownPiShape(t *testing.T) {
-	data, err := json.Marshal(rpcModelValue(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
 	want := `{"id":"unknown","name":"unknown","api":"unknown","provider":"unknown","baseUrl":"","reasoning":false,"input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}`
-	if string(data) != want {
-		t.Fatalf("unknown model = %s, want %s", data, want)
+	sentinel := &ai.Model{ID: "unknown", DisplayName: "unknown", Input: []string{}, ProviderMeta: ai.ProviderMetadata{ProviderID: "unknown", API: "unknown"}}
+	for _, tc := range []struct {
+		name  string
+		model *ai.Model
+	}{
+		{"nil", nil},
+		{"sentinel", sentinel},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(rpcModelValue(tc.model))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != want {
+				t.Fatalf("unknown model = %s, want %s", data, want)
+			}
+		})
 	}
 }
 

@@ -167,7 +167,7 @@ func TestOpenAICompletionsToolChoicePayloadUpstream(t *testing.T) {
 			name = "respects explicit z.ai tool_stream compat override"
 		}
 		t.Run(name, func(t *testing.T) {
-			model := toolChoiceModel(t, "zai", "glm-5.2", false)
+			model := toolChoiceModel(t, "zai", "glm-5.3", false)
 			if override {
 				model.ProviderMeta.Compat = cloneCompat(model.ProviderMeta.Compat)
 				model.ProviderMeta.Compat.ZaiToolStream = new(true)
@@ -176,26 +176,26 @@ func TestOpenAICompletionsToolChoicePayloadUpstream(t *testing.T) {
 			requireToolChoiceField(t, payload, "tool_stream", "true")
 		})
 	}
-	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:428
-	t.Run("maps z.ai GLM-5.2 thinking levels to reasoning_effort", func(t *testing.T) {
+	// .upstream/current/packages/ai/test/openai-completions-tool-choice.test.ts:428
+	t.Run("maps z.ai GLM-5.3 thinking levels to reasoning_effort", func(t *testing.T) {
 		for _, tc := range []struct {
 			level  ModelThinkingLevel
 			effort string
-		}{{ThinkingLow, "high"}, {ThinkingMedium, "high"}, {ThinkingHigh, "high"}, {ThinkingMax, "max"}} {
-			payload, _, _ := captureToolChoiceRequest(t, toolChoiceModel(t, "zai", "glm-5.2", false), toolChoiceHi(), StreamOptions{Thinking: tc.level.ReasoningOption()}, nil)
+		}{{ThinkingLow, "low"}, {ThinkingMedium, "high"}, {ThinkingHigh, "high"}, {ThinkingMax, "max"}} {
+			payload, _, _ := captureToolChoiceRequest(t, toolChoiceModel(t, "zai", "glm-5.3", false), toolChoiceHi(), StreamOptions{Thinking: tc.level.ReasoningOption()}, nil)
 			requireToolChoiceField(t, payload, "thinking", `{"type":"enabled","clear_thinking":false}`)
 			requireToolChoiceField(t, payload, "reasoning_effort", fmt.Sprintf("%q", tc.effort))
 		}
 	})
 	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:526
 	t.Run("omits z.ai GLM-5.2 reasoning_effort when thinking is off", func(t *testing.T) {
-		payload, _, _ := captureToolChoiceRequest(t, toolChoiceModel(t, "zai", "glm-5.2", false), toolChoiceHi(), StreamOptions{}, nil)
+		payload, _, _ := captureToolChoiceRequest(t, toolChoiceModel(t, "zai", "glm-5.3", false), toolChoiceHi(), StreamOptions{}, nil)
 		requireToolChoiceField(t, payload, "thinking", `{"type":"disabled"}`)
 		forbidToolChoiceFields(t, payload, "reasoning_effort")
 	})
 	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:598
 	t.Run("omits tool_stream when no tools are provided", func(t *testing.T) {
-		payload, _, _ := captureToolChoiceRequest(t, toolChoiceModel(t, "zai", "glm-5.2", false), toolChoiceHi(), StreamOptions{}, nil)
+		payload, _, _ := captureToolChoiceRequest(t, toolChoiceModel(t, "zai", "glm-5.3", false), toolChoiceHi(), StreamOptions{}, nil)
 		forbidToolChoiceFields(t, payload, "tool_stream")
 	})
 }

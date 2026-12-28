@@ -236045,6 +236045,7 @@
         "call:internal/codingagent/settings.go#SettingsManager.GetShowLinkUrls"
       ],
       "evidence": [
+        "test:internal/codingagent/settings_defaults_oracle_test.go#TestSettingsDefaultsMatchPiOnAnEmptySettingsManager",
         "test:internal/codingagent/wave1_interactive_delta_test.go#TestShowLinkUrlsSettingDefaultAndPersistence"
       ]
     },
@@ -236065,6 +236066,7 @@
         "call:internal/codingagent/settings.go#SettingsManager.GetShowLinkUrls"
       ],
       "evidence": [
+        "test:internal/codingagent/settings_defaults_oracle_test.go#TestSettingsDefaultsMatchPiOnAnEmptySettingsManager",
         "test:internal/codingagent/wave1_interactive_delta_test.go#TestShowLinkUrlsSettingDefaultAndPersistence"
       ]
     },

@@ -42,7 +42,7 @@ func TestNodeBaseInputsStaticGraph(t *testing.T) {
 			"node_modules/installed/package.json": `{"name":"installed","type":"module","exports":"./index.js"}`,
 			"node_modules/installed/index.js":     "export const where = \"installed\";\n",
 		})
-		testenv.Symlink(t, filepath.Join(dir, "workspace", "conditional"), filepath.Join(dir, "node_modules", "conditional"))
+		testenv.RequireDirectoryLink(t, filepath.Join(dir, "workspace", "conditional"), filepath.Join(dir, "node_modules", "conditional"))
 		beforeEntries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)

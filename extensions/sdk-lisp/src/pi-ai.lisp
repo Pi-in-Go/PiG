@@ -517,14 +517,14 @@ only the end of the text. Supported: literals, . [] [^] \\d \\w \\s \\S, (?:) ()
                ;; Pi 4699b5b26 (#12128): bare Node socket error codes, e.g. "read ECONNRESET", "write EPIPE", or "connect ETIMEDOUT 1.2.3.4:443", not part of a longer identifier.
                "(?<![a-z0-9_])(?:ECONNRESET|ECONNABORTED|ECONNREFUSED|ETIMEDOUT|EPIPE)(?![a-z0-9_])" "connection reset by peer"
                "ENOTFOUND" "EAI_AGAIN" "upstream.?connect" "reset before headers" "socket hang up" "socket connection was closed"
-               "timed? out" "timeout" "terminated" "websocket.?closed" "websocket.?error"
+               "timed? out" "timeout" "terminated" "schema_enforcement_failed" "websocket.?closed" "websocket.?error"
                ;; Pi bb1a2b3542b5 (#12124): the Codex 60-minute WebSocket lifetime limit, as code websocket_connection_limit_reached or as text "Responses websocket connection limit reached".
                "websocket.?connection.?limit.?reached"
                "ended without" "stream ended before message_stop"
                "stream ended before a terminal response event" "http2 request did not get a response" "provider finish_reason: error" "returned an empty response" "stopped before completing the response"
                "stream disconnected before completion" "cut short after the reply had begun" "ended the response before it was complete" "connection to the provider was reset" "reported a failure while generating the response"
                "pending stream has been canceled" "retry delay" "you can retry your request" "try your request again"
-               "please retry your request" "repeat the request later" "ResourceExhausted" "subscription_sharing_usage_unavailable" "subscription_sharing_user_unavailable" "provider stopped with: error" "provider stopped with: malformed_response" "schema_enforcement_failed")))
+               "please retry your request" "repeat the request later" "ResourceExhausted" "subscription_sharing_usage_unavailable" "subscription_sharing_user_unavailable" "provider stopped with: error" "provider stopped with: malformed_response")))
 
 (defun ai-assistant-error (message)
   "(values stop-reason error-text) of an assistant message."

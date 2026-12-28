@@ -319,6 +319,9 @@ func (m *Models) checkProviderAuth(ctx context.Context, provider *ModelsProvider
 	}
 	// Resolve with the credential read above. Reading it again could find an expired OAuth
 	// credential written meanwhile and refresh it, which checking auth must never do (#11692).
+	if provider.Auth.APIKey.Resolve == nil {
+		return nil, nil
+	}
 	input := APIKeyAuthInput{Ctx: m.authContext}
 	if credential != nil && credential.Type == CredentialAPIKey {
 		input.Credential = credential
