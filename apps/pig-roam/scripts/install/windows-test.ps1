@@ -21,6 +21,7 @@ function Offer([string]$version) {
     ConvertTo-Json | Set-Content "$web/releases.json"
 }
 
+$running = $null
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', $web -PassThru -WindowStyle Hidden
 try {
   $env:PIG_ROAM_DOWNLOAD_BASE = 'http://127.0.0.1:8099'
@@ -76,5 +77,6 @@ try {
   Check (-not (Test-Path $link)) 'the Start menu has it no more'
   Check ((Path-Now) -eq $before) 'PATH is as it was'
 } finally {
+  if ($running -and -not $running.HasExited) { Stop-Process $running -Force -ErrorAction SilentlyContinue }
   Stop-Process $server -ErrorAction SilentlyContinue
 }
