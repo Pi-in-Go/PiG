@@ -74,7 +74,7 @@ type class struct {
 	// hasRanges and hasNegs say whether any entry went into ranges (the members of the class) or negs (the members of the negated POSIX classes [:graph:] and [:print:]); an entry can leave a set empty.
 	hasRanges, hasNegs bool
 	ranges, negs       runeSet
-	fold bool
+	fold               bool
 }
 
 // test is re.test(c) for the one code point c.

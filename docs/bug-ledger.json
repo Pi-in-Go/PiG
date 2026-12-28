@@ -45937,13 +45937,6 @@
         "chord/nextnode/app/app_import_kill_test.go::TestOneAddressWhoseStoreFilesAreGarbageFailsItsOwnWorkerAndTheOthersServe",
         "chord/nextnode/app/app_import_kill_test.go::TestTheIntentIsFlushedBeforeTheFirstCommitAndItsRemovalAfterTheSecond",
         "chord/nextnode/app/app_import_kill_test.go::TestTheIntentStandsFromBeforeTheFirstCommitUntilTheOperationEnds",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiGArchiveRoundTripsThroughPiBackIntoPiG",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiGArchiveRoundTripsThroughPiGWithEverythingTheStoresHold",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiMadeArchiveRoundTripsThroughPiGBackIntoPi",
-        "chord/nextnode/app/archive_pi_export_test.go::TestPisOwnImportOfHostDataAcceptsAPiGArchivesServerPart",
-        "chord/nextnode/app/archive_pi_export_test.go::TestPisOwnUnpackStagingAcceptsAPiGArchive",
-        "chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis",
-        "chord/nextnode/app/archive_pi_interop_test.go::TestImportsAPiMadeArchiveWithItsFilesIndex",
         "chord/nextnode/app/data_export_test.go::TestPackRunningExportsBothStoresAtOnePointWhileTheyAreWritten"
       ]
     },
@@ -66756,7 +66749,6 @@
         }
       ],
       "tests": [
-        "chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis",
         "chord/nextnode/app/archive_split_test.go::TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMiscount",
         "chord/nextnode/app/archive_split_test.go::TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite",
         "chord/nextnode/app/archive_upstream_test.go::TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay",
@@ -75088,7 +75080,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 60,
+    "Follow-up to unreleased work": 61,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1

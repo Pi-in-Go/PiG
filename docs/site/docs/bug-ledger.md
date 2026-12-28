@@ -26321,7 +26321,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Pi issue:** none recorded
 - **Removed when Pi fixes it:** (1) the files: the plugins run in the server's (or worker's) own host process with one store, or one store file can be shared by two hosts. (2) the two commits and the intent: the same condition, or Pi imports and deletes an address's server data in more than one commit and adds the same guard. (3) the export at one point across two stores and its temporary space: the same condition.
 - **Fix commits:** `bdaa14582e` (2026-11-07), `d803ffa239` (2026-11-07), `5291c9268f` (2026-11-08), `95f0f0d040` (2026-11-08), `bdcd2b1248` (2026-11-08), `e7ea66b9cf` (2026-11-10), `ea821d5245` (2026-11-10), `ef70d995b6` (2026-11-10), `0d10161180` (2026-11-17), `4477d23ffb` (2026-11-17), `86891f6df1` (2026-11-17), `960bf047f9` (2026-11-17), `e90cd5ff37` (2026-11-17)
-- **Tests:** `chord/nextnode/app/app_import_kill_test.go::TestAKillAfterTheSecondCommitBeforeTheIntentIsRemovedUndoesTheFinishedImport`, `chord/nextnode/app/app_import_kill_test.go::TestAKillBetweenTheTwoCommitsOfADeleteFinishesTheDeleteAtTheNextStart`, `chord/nextnode/app/app_import_kill_test.go::TestAKillBetweenTheTwoCommitsOfAReplaceImportPutsTheOldDataBack`, `chord/nextnode/app/app_import_kill_test.go::TestAKillBetweenTheTwoCommitsOfAnImportLeavesTheAddressAllOrNothing`, `chord/nextnode/app/app_import_kill_test.go::TestAKillDuringTheUndoAtStartIsFinishedByTheNextStart`, `chord/nextnode/app/app_import_kill_test.go::TestAStartReportsTheInterruptedImportItUndid`, `chord/nextnode/app/app_import_kill_test.go::TestAnImportIsRefusedWhenItsIntentCannotBeWritten`, `chord/nextnode/app/app_import_kill_test.go::TestAnIntentThatCannotBeUsedBlocksItsAddressOnly` and 12 more in docs/bug-ledger.json
+- **Tests:** `chord/nextnode/app/app_import_kill_test.go::TestAKillAfterTheSecondCommitBeforeTheIntentIsRemovedUndoesTheFinishedImport`, `chord/nextnode/app/app_import_kill_test.go::TestAKillBetweenTheTwoCommitsOfADeleteFinishesTheDeleteAtTheNextStart`, `chord/nextnode/app/app_import_kill_test.go::TestAKillBetweenTheTwoCommitsOfAReplaceImportPutsTheOldDataBack`, `chord/nextnode/app/app_import_kill_test.go::TestAKillBetweenTheTwoCommitsOfAnImportLeavesTheAddressAllOrNothing`, `chord/nextnode/app/app_import_kill_test.go::TestAKillDuringTheUndoAtStartIsFinishedByTheNextStart`, `chord/nextnode/app/app_import_kill_test.go::TestAStartReportsTheInterruptedImportItUndid`, `chord/nextnode/app/app_import_kill_test.go::TestAnImportIsRefusedWhenItsIntentCannotBeWritten`, `chord/nextnode/app/app_import_kill_test.go::TestAnIntentThatCannotBeUsedBlocksItsAddressOnly` and 5 more in docs/bug-ledger.json
 
 ### BF-D465
 
@@ -36211,7 +36211,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `e90cd5ff37` (2026-11-17)
-- **Tests:** `chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis`, `chord/nextnode/app/archive_split_test.go::TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMiscount`, `chord/nextnode/app/archive_split_test.go::TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite`, `chord/nextnode/app/archive_upstream_test.go::TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay`, `chord/nextnode/app/files_copy_test.go::TestCopyCopiesARunningHostsIndexAndBlobsAndNothingElseOfItsStore`, `chord/nextnode/app/files_example_test.go::TestExample65Files`
+- **Tests:** `chord/nextnode/app/archive_split_test.go::TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMiscount`, `chord/nextnode/app/archive_split_test.go::TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite`, `chord/nextnode/app/archive_upstream_test.go::TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay`, `chord/nextnode/app/files_copy_test.go::TestCopyCopiesARunningHostsIndexAndBlobsAndNothingElseOfItsStore`, `chord/nextnode/app/files_example_test.go::TestExample65Files`
 - **Release note:** Importing an archive that Pi made now keeps the file index: a worker's files of an archive Pi exported arrive with their versions, folders and summary, where only the file bytes came before and the Go `Files` facet listed nothing. `CopyFiles` writes its copy's index where the `Files` facet reads it.
 
 ### BF-e90f6c8
@@ -39899,7 +39899,7 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 
 - Failure found by the integration build of unreleased work: 2
 - Fix reverted before release: 2
-- Follow-up to unreleased work: 60
+- Follow-up to unreleased work: 61
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
 - test-only: 1
