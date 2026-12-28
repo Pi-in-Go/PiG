@@ -47421,6 +47421,25 @@
       "tests": []
     },
     {
+      "id": "BF-a230202",
+      "title": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
+      "symptom": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
+      "rootCause": "v1.12.0+ added GetDefaultModelID, ChatAPIs, ImageAPIs, and ClassifierAPIs to ai.ModelsProvider without mirroring them onto extension.NativeProvider.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a230202334",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-a234831",
       "title": "fix(chord): refuse links for suspended/closing routes, add RouteHandle.Recover, and coordinate worker…",
       "symptom": "fix(chord): refuse links for suspended/closing routes, add RouteHandle.Recover, and coordinate worker stop-during-start (Pi ERNDL-1293)",

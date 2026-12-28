@@ -1769,6 +1769,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a1efda7](#bf-a1efda7) | The Durable core's host no longer reads the extensions of the Harness settings before every event it sends… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-a1fa6d1](#bf-a1fa6d1) | NO_PROXY entries and ports are trimmed with JavaScript's whitespace rules, as in Pi: an entry or port that… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a222037](#bf-a222037) | A Go program that embeds PiG and also links a reflection consumer such as protobuf is no longer about 6 MB… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-a230202](#bf-a230202) | fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider | PiG's own defect | All platforms | Unreleased |
 | [BF-a234831](#bf-a234831) | fix(chord): refuse links for suspended/closing routes, add RouteHandle.Recover, and coordinate worker… | PiG's own defect | All platforms | Unreleased |
 | [BF-a238095](#bf-a238095) | coding: fix session executor queue-prefix race and durable execMu waits | PiG's own defect | All platforms | Unreleased |
 | [BF-a24f919](#bf-a24f919) | chord: a client starts without its server (a page renders offline, from a service worker's kept page)… | PiG's own defect | All platforms | 0.8.0 |
@@ -26951,6 +26952,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `a222037a72` (2026-10-29, #385)
 - **Tests:** None recorded.
 - **Release note:** A Go program that embeds PiG and also links a reflection consumer such as protobuf is no longer about 6 MB larger because of `durable/internal/ordered`: its field metadata embedded `reflect.Type` anonymously, which promoted `MethodByName` onto it and made the linker keep every exported method of every reachable type; the field is now named.
+
+### BF-a230202
+
+**fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider
+- **Root cause:** v1.12.0+ added GetDefaultModelID, ChatAPIs, ImageAPIs, and ClassifierAPIs to ai.ModelsProvider without mirroring them onto extension.NativeProvider.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a230202334` (2026-12-28)
+- **Tests:** None recorded.
 
 ### BF-a234831
 
