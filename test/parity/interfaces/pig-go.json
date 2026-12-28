@@ -322181,17 +322181,6 @@
       "shapeHash": "sha256:6482549d25a42ef5d6ee9e9b46fc671599203562f69bd9bfbb82d445f8e32f52"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#isModelEntryErrorLine",
-      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "isModelEntryErrorLine",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(line string) bool"
-      },
-      "shapeHash": "sha256:4add4451cde5ca1b703833c1163306d08f2bfbb3d360bbf37460a110438ab273"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#isNewerCatalog",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "isNewerCatalog",
@@ -330418,17 +330407,6 @@
         "type": "func(value string, empty bool) *string"
       },
       "shapeHash": "sha256:c3f794648fa6249e514a96cc2576d33911b91e96311351bbe5b6f3f441476cbb"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#orderModelsConfigErrors",
-      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "orderModelsConfigErrors",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(errs []string) []string"
-      },
-      "shapeHash": "sha256:c153478facc4d8d62313058a8dc183365eadac6f576e72201f7a3bce2a9f8068"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#orderToolsByInitialNames",
