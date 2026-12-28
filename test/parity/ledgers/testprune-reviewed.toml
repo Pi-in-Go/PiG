@@ -237,3 +237,10 @@ commit = "52b0b0e09a"
 class = "CITE"
 cite = "packages/ai/src/utils/identity.ts:1"
 reason = "Pi v1.12.0+8af3093b appends the default 'pi-ai' client token to the short-form User-Agent."
+
+[[entry]]
+path = "chord/next/host/remote_remote_object_shared_seen_test.go"
+commit = "745820d69a"
+class = "CITE"
+cite = "packages/chord/src/host/reference.ts:1154"
+reason = "Pi v1.12.0+8af3093b (ERNDL-1797) changed binding.watch to wait on non-startable members; rsOpened matches upstream packages/chord/test/remote/remote-object.test.ts using cancellable watchThen."
