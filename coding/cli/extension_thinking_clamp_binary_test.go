@@ -37,9 +37,9 @@ func TestExtensionThinkingLevelIsClampedAsPi(t *testing.T) {
 	}{
 		{model: "test-faux/faux-1", level: "high", want: "off", env: []string{"PIG_TEST_FAUX=1"}},
 		{model: "test-faux/faux-1", level: "bogus", want: "off", env: []string{"PIG_TEST_FAUX=1"}},
-		{model: "openai/gpt-5", level: "max", want: "high", env: []string{"OPENAI_API_KEY=test"}},
+		{model: "opencode/gpt-5", level: "max", want: "high", env: []string{"OPENCODE_API_KEY=test"}}, // Pi 1.12.0 dropped openai/gpt-5; opencode/gpt-5 keeps minimal and clamps max to high
 		{model: "openai/gpt-5.1", level: "minimal", want: "low", env: []string{"OPENAI_API_KEY=test"}}, // Pi 1.2.0+b06c1f2c dropped openai/gpt-5.1-codex-max; gpt-5.1 also has no minimal
-		{model: "openai/gpt-5", level: "minimal", want: "minimal", env: []string{"OPENAI_API_KEY=test"}},
+		{model: "opencode/gpt-5", level: "minimal", want: "minimal", env: []string{"OPENCODE_API_KEY=test"}},
 	} {
 		t.Run(tc.model+" "+tc.level, func(t *testing.T) {
 			agentDir := t.TempDir()

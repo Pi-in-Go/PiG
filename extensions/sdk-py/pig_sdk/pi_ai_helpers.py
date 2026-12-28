@@ -513,6 +513,7 @@ _RETRYABLE_PROVIDER_ERROR_PATTERN = _js_regexp("|".join([
     "try your request again", "please retry your request", "repeat the request later", "ResourceExhausted", "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable",
     "provider stopped with: error",
     "provider stopped with: malformed_response",
+    "schema_enforcement_failed",
 ]))
 
 

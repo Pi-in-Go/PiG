@@ -232,19 +232,21 @@ func TestForcedAndImmediateFramesAreNeverPaced(t *testing.T) {
 	}
 }
 
-// A terminal that does not take the bytes blocks the frame's write. The blocked time is in the frame's cost, so the interval is Pi's again; once writes return at once it is the floor again.
+// A terminal that does not take the bytes blocks the frame's write. The blocked time is in the frame's cost, so the interval follows Pi's adaptive content-frame throttling (2x median cost, clamped to [minRenderInterval, maxRenderInterval]); once enough fast writes bring the median back down it is the floor again.
 func TestBlockedWriteReturnsTheIntervalToPisConstant(t *testing.T) {
 	s := newPacingScreen(t)
 	s.frame(500*time.Microsecond, 20*time.Millisecond)
 	if got, want := s.ui.lastFrameCost, 20500*time.Microsecond; got != want {
 		t.Fatalf("frame cost %v, want %v: layout and the blocked write", got, want)
 	}
-	if got := s.interval(); got != minRenderInterval {
-		t.Fatalf("after a write blocked for 20 ms the interval is %v, want Pi's %v", got, minRenderInterval)
+	wantBlocked := 2 * (20500 * time.Microsecond)
+	if got := s.interval(); got != wantBlocked {
+		t.Fatalf("after a write blocked for 20 ms the interval is %v, want Pi's %v", got, wantBlocked)
 	}
 	s.frame(500*time.Microsecond, 0)
+	s.frame(500*time.Microsecond, 0)
 	if got := s.interval(); got != frameIntervalFloor {
-		t.Fatalf("after a write that returned at once the interval is %v, want the floor %v", got, frameIntervalFloor)
+		t.Fatalf("after writes that returned at once the interval is %v, want the floor %v", got, frameIntervalFloor)
 	}
 }
 

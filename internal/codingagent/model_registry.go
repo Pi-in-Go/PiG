@@ -1994,13 +1994,17 @@ func cloneThinkingLevelMap(in ai.ThinkingLevelMap) ai.ThinkingLevelMap {
 		return nil
 	}
 	out := make(ai.ThinkingLevelMap, len(in))
+	var values []string
 	for k, v := range in {
 		if v == nil {
 			out[k] = nil
 			continue
 		}
-		value := *v
-		out[k] = &value
+		if values == nil {
+			values = make([]string, 0, len(in))
+		}
+		values = append(values, *v)
+		out[k] = &values[len(values)-1]
 	}
 	return out
 }

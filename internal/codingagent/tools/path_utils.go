@@ -353,17 +353,26 @@ func accessErrorText(err error) string {
 //
 // upstream: path-utils.ts resolveReadPath
 func resolveReadPath(filePath, cwd string) (string, error) {
+	written, err := resolveToCwd(filePath, cwd)
+	if err != nil {
+		return "", err
+	}
+	// Fast path: probe the path as written before generating macOS/Unicode spelling variants.
+	//perf:ok probing candidate paths for CLI @file argument resolution
+	if _, err := os.Lstat(written); err == nil || !isAbsence(err) {
+		return written, nil
+	}
 	candidates, err := readCandidates(filePath, cwd)
 	if err != nil {
 		return "", err
 	}
-	for _, candidate := range candidates {
+	for _, candidate := range candidates[1:] {
 		//perf:ok probing candidate paths for CLI @file argument resolution
 		if _, err := os.Lstat(candidate.AbsolutePath); err == nil || !isAbsence(err) {
 			return candidate.AbsolutePath, nil
 		}
 	}
-	return candidates[0].AbsolutePath, nil
+	return written, nil
 }
 
 // amPmRE matches " AM." or " PM." (case-insensitive) in screenshot filenames.

@@ -351,14 +351,16 @@ func (tx *Tx) Tail(conversationID ID) (ID, error) {
 	for i := len(tx.writes); i > 0; i-- {
 		w := tx.writes[i-1]
 		if w.Kind == WriteEntry {
-			if cid, ok := w.Record.Get("conversationId"); ok && cid == float64(conversationID) {
-				tx.charge(hopcost.KnownTail)
-				if id, ok := w.Record.Get("id"); ok {
-					if f, ok := id.(float64); ok {
-						return ID(f), nil
+			if cid, ok := w.Record.Get("conversationId"); ok {
+				if cf, ok := cid.(float64); ok && ID(cf) == conversationID {
+					tx.charge(hopcost.KnownTail)
+					if id, ok := w.Record.Get("id"); ok {
+						if f, ok := id.(float64); ok {
+							return ID(f), nil
+						}
 					}
+					return 0, nil
 				}
-				return 0, nil
 			}
 		}
 	}

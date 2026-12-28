@@ -227,7 +227,11 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 			return result, err
 		}
 		if selected == nil {
-			result.ModelFallbackMessage = codingagent.FormatNoModelsAvailableMessage()
+			if result.ModelFallbackMessage != "" {
+				result.ModelFallbackMessage += ". " + codingagent.FormatNoModelsAvailableMessage()
+			} else {
+				result.ModelFallbackMessage = codingagent.FormatNoModelsAvailableMessage()
+			}
 			return result, errors.Join(result.Errors...)
 		}
 		if result.ModelFallbackMessage != "" {
@@ -296,10 +300,11 @@ func selectSessionOptionModel(rt *startupModelRuntime, modelRuntime *coding.Mode
 // `options.model = resolved.model`). For an id no catalog carries that is resolveCliModel's copy of one of the provider's models
 // (model-resolver.ts:302-313 buildFallbackModel), which only the selection holds: the provider and id name no model to build.
 func buildSelectedModel(ctx context.Context, selected *codingagent.RuntimeModel, services *coding.AgentSessionServices) (*ai.Model, error) {
-	if fallback := selected.NativeModel; fallback != nil && services.ModelRuntime().GetModel(selected.Provider, selected.ID) == nil {
+	runtimeModel := services.ModelRuntime().GetModel(selected.Provider, selected.ID)
+	if fallback := selected.NativeModel; fallback != nil && runtimeModel == nil {
 		return coding.BuildFallbackModel(fallback, services)
 	}
-	return buildModelFromRef(ctx, selected.Provider, selected.ID, services)
+	return buildModelFromRefWithRuntimeModel(ctx, selected.Provider, selected.ID, runtimeModel, services)
 }
 
 // testFauxCLIModel selects the test-only test-faux provider's own model for a --model naming it, without the registry resolution a real --model

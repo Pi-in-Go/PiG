@@ -2775,31 +2775,31 @@ snippet = "Images            []RPCImageContent `json:\"images,omitempty\"`"
 check = "emptydrop"
 file = "coding/cli/rpc_types.go"
 func = "(decl)"
-snippet = "ThinkingLevelMap ai.ThinkingLevelMap `json:\"thinkingLevelMap,omitempty\"`"
+snippet = "Headers          map[string]string    `json:\"headers,omitempty\"`"
 
 [[hit]]
 check = "emptydrop"
 file = "coding/cli/rpc_types.go"
 func = "(decl)"
-snippet = "PromptCache      ai.ModelPromptCache `json:\"promptCache,omitempty\"`"
+snippet = "ThinkingLevelMap ai.ThinkingLevelMap  `json:\"thinkingLevelMap,omitempty\"`"
 
 [[hit]]
 check = "emptydrop"
 file = "coding/cli/rpc_types.go"
 func = "(decl)"
-snippet = "SamplingParams   map[string]any      `json:\"samplingParams,omitempty\"`"
+snippet = "PromptCache      ai.ModelPromptCache  `json:\"promptCache,omitempty\"`"
+
+[[hit]]
+check = "emptydrop"
+file = "coding/cli/rpc_types.go"
+func = "(decl)"
+snippet = "SamplingParams   map[string]any       `json:\"samplingParams,omitempty\"`"
 
 [[hit]]
 check = "emptydrop"
 file = "coding/cli/rpc_types.go"
 func = "(decl)"
 snippet = "SamplingParamsByThinkingLevel ai.SamplingParamsByThinkingLevel `json:\"samplingParamsByThinkingLevel,omitempty\"`"
-
-[[hit]]
-check = "emptydrop"
-file = "coding/cli/rpc_types.go"
-func = "(decl)"
-snippet = "Headers                       map[string]string                `json:\"headers,omitempty\"`"
 
 [[hit]]
 check = "emptydrop"

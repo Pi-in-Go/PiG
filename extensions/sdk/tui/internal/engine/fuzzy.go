@@ -99,17 +99,27 @@ func (a *alignmentScore) add(text []uint16, i int) {
 	a.last = i
 }
 
-// alignFrom performs greedy alignment from start: each query character at its first occurrence after the previous one.
+// alignFrom performs greedy alignment from start: each query code point (matching JS `for (const char of normalizedQuery)`)
+// at its first UTF-16 occurrence after the previous one.
 func alignFrom(query, text []uint16, start int) (score float64, firstPos int, ok bool) {
 	a := newAlignmentScore()
 	next := start
-	for idx, q := range query {
-		i := indexUnit(text, q, next)
+	first := true
+	for idx := 0; idx < len(query); {
+		var i int
+		if idx+1 < len(query) && query[idx] >= 0xD800 && query[idx] <= 0xDBFF && query[idx+1] >= 0xDC00 && query[idx+1] <= 0xDFFF {
+			i = indexUnitPair(text, query[idx], query[idx+1], next)
+			idx += 2
+		} else {
+			i = indexUnit(text, query[idx], next)
+			idx++
+		}
 		if i < 0 {
 			return 0, 0, false
 		}
-		if idx == 0 {
+		if first {
 			firstPos = i
+			first = false
 		}
 		a.add(text, i)
 		next = i + 1
@@ -180,6 +190,16 @@ func matchQuery(query, text []uint16) FuzzyMatch {
 func indexUnit(text []uint16, unit uint16, from int) int {
 	for i := from; i < len(text); i++ {
 		if text[i] == unit {
+			return i
+		}
+	}
+	return -1
+}
+
+// indexUnitPair is String.prototype.indexOf for a UTF-16 surrogate pair from index from.
+func indexUnitPair(text []uint16, hi, lo uint16, from int) int {
+	for i := from; i+1 < len(text); i++ {
+		if text[i] == hi && text[i+1] == lo {
 			return i
 		}
 	}

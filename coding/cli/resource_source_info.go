@@ -29,11 +29,23 @@ func resourceSourceInfos(cwd, agentDir string, sm *codingagent.SettingsManager, 
 // startup and the reload pass the scan their skill inputs were collected with, so one resolve walks the ancestors once, as Pi's
 // resolve() does.
 func resourceSourceInfosIn(scan *codingagent.AgentsSkillScan, cwd, agentDir string, sm *codingagent.SettingsManager, flags Args, extConfigs []subprocess.ExtConfig, resolvers ...extsource.ResolveFunc) map[string]codingagent.ResourceSourceInfo {
-	infos := map[string]codingagent.ResourceSourceInfo{}
 	promptPaths := collectPromptPaths(cwd, agentDir, sm, flags, sm.IsProjectTrusted(), resolvers...)
 	skillInputs := collectSkillInputsIn(scan, cwd, agentDir, sm, flags, nil, resolvers...)
 	themePaths := collectThemePaths(cwd, agentDir, sm, flags, sm.IsProjectTrusted(), resolvers...)
-	if items, err := collectConfigResourceItemsIn(scan, cwd, agentDir, sm, resolvers...); err == nil {
+	items, err := collectConfigResourceItemsIn(scan, cwd, agentDir, sm, resolvers...)
+	return buildResourceSourceInfos(cwd, agentDir, sm, flags, promptPaths, skillInputs, themePaths, items, err, extConfigs)
+}
+
+// resourceSourceInfosValidatedIn reuses already-validated settings and already-collected prompt/theme paths on startup.
+func resourceSourceInfosValidatedIn(scan *codingagent.AgentsSkillScan, cwd, agentDir string, sm *codingagent.SettingsManager, flags Args, promptPaths, themePaths []string, extConfigs []subprocess.ExtConfig, resolvers ...extsource.ResolveFunc) map[string]codingagent.ResourceSourceInfo {
+	skillInputs := collectSkillInputsIn(scan, cwd, agentDir, sm, flags, nil, resolvers...)
+	items, err := collectConfigResourceItemsValidatedIn(scan, cwd, agentDir, sm, resolvers...)
+	return buildResourceSourceInfos(cwd, agentDir, sm, flags, promptPaths, skillInputs, themePaths, items, err, extConfigs)
+}
+
+func buildResourceSourceInfos(cwd, agentDir string, sm *codingagent.SettingsManager, flags Args, promptPaths, skillInputs, themePaths []string, items []tui.ResourceItem, itemsErr error, extConfigs []subprocess.ExtConfig) map[string]codingagent.ResourceSourceInfo {
+	infos := map[string]codingagent.ResourceSourceInfo{}
+	if itemsErr == nil {
 		for _, item := range items {
 			info := sourceInfoFromResourceItem(item)
 			if _, exists := infos[info.Path]; !exists {

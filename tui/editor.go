@@ -405,7 +405,6 @@ func (e *Editor) Clear() {
 	e.snappedFromCursorCol = nil
 	e.AutocompleteCancel()
 	e.removedTrigger = nil
-	e.visualLayout = editorVisualLayout{}
 	e.inputHistIdx = -1 // exit history browsing mode on clear
 	e.inputHistSaved = nil
 	e.pastes = nil
@@ -2181,7 +2180,6 @@ func (e *Editor) shouldSubmitOnBackslashEnter(data string, kb *TUIKeybindingsMan
 func (e *Editor) submitValue() {
 	e.AutocompleteCancel()
 	e.removedTrigger = nil
-	e.visualLayout = editorVisualLayout{}
 	result := widthx.JSTrim(e.GetExpandedText())
 	e.lines = []string{""}
 	e.cursor = [2]int{0, 0}

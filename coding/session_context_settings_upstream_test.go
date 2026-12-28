@@ -65,19 +65,19 @@ func TestRestoreSessionRuntimeStateExplicitModelSelection(t *testing.T) {
 func TestRestoreSessionRuntimeStateUsesActiveBranchAssistantModel(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "test")
 	services := newTestServices(t)
-	fallback, err := BuildModel("openai/gpt-5", services)
+	fallback, err := BuildModel("openai/gpt-5.4", services)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := icodingagent.NewSession("restored", "/project")
-	if _, err := s.AppendModelChange("openai", "gpt-5"); err != nil {
+	if _, err := s.AppendModelChange("openai", "gpt-5.4"); err != nil {
 		t.Fatal(err)
 	}
 	assistant, err := s.AppendMessage(agent.AgentMessage{Assistant: &agent.AssistantMessage{Role: "assistant", Content: []ai.AssistantContentBlock{ai.TextContent{Text: "selected answer"}}, Provider: "openai", ModelID: "gpt-4o", API: "openai-completions", StopReason: ai.StopReasonStop}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AppendModelChange("openai", "gpt-5"); err != nil {
+	if _, err := s.AppendModelChange("openai", "gpt-5.4"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.AppendThinkingLevelChange("high"); err != nil {

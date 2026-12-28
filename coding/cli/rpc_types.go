@@ -425,25 +425,26 @@ type RPCModelCost struct {
 
 type RPCModel struct {
 	// Type is Model.type: absent for a model that does not set it (chat is the default).
-	Type             ai.ModelType        `json:"type,omitempty"`
-	ID               string              `json:"id"`
-	Name             string              `json:"name"`
-	API              ai.API              `json:"api"`
-	Provider         string              `json:"provider"`
-	BaseURL          string              `json:"baseUrl"`
-	Reasoning        bool                `json:"reasoning"`
-	ThinkingLevelMap ai.ThinkingLevelMap `json:"thinkingLevelMap,omitempty"`
-	Input            []string            `json:"input"`
-	Cost             RPCModelCost        `json:"cost"`
-	PromptCache      ai.ModelPromptCache `json:"promptCache,omitempty"`
-	ContextWindow    int                 `json:"contextWindow"`
-	MaxTokens        int                 `json:"maxTokens"`
-	SamplingParams   map[string]any      `json:"samplingParams,omitempty"`
+	// Member order follows provider-composer.ts:modelFromJson (sharedDefinitionFields, then chat fields).
+	Type             ai.ModelType         `json:"type,omitempty"`
+	ID               string               `json:"id"`
+	Name             string               `json:"name"`
+	Provider         string               `json:"provider"`
+	BaseURL          string               `json:"baseUrl"`
+	Input            []string             `json:"input"`
+	InputLimits      *ai.ModelInputLimits `json:"inputLimits,omitempty"`
+	Cost             RPCModelCost         `json:"cost"`
+	Headers          map[string]string    `json:"headers,omitempty"`
+	API              ai.API               `json:"api"`
+	Reasoning        bool                 `json:"reasoning"`
+	ThinkingLevelMap ai.ThinkingLevelMap  `json:"thinkingLevelMap,omitempty"`
+	PromptCache      ai.ModelPromptCache  `json:"promptCache,omitempty"`
+	ContextWindow    int                  `json:"contextWindow"`
+	MaxTokens        int                  `json:"maxTokens"`
+	SamplingParams   map[string]any       `json:"samplingParams,omitempty"`
 	// SamplingParamsByThinkingLevel is Model.samplingParamsByThinkingLevel.
 	SamplingParamsByThinkingLevel ai.SamplingParamsByThinkingLevel `json:"samplingParamsByThinkingLevel,omitempty"`
-	Headers                       map[string]string                `json:"headers,omitempty"`
 	Compat                        *ai.ModelCompat                  `json:"compat,omitempty"`
-	InputLimits                   *ai.ModelInputLimits             `json:"inputLimits,omitempty"`
 	Rank                          float64                          `json:"rank,omitempty"`
 	Label                         string                           `json:"label,omitempty"`
 	// catalog is the model's catalog JSON when it came from a catalog record (ai.CatalogModelJSON).

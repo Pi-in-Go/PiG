@@ -1155,11 +1155,14 @@ func cloneThinkingLevelMap(in ThinkingLevelMap) ThinkingLevelMap {
 	}
 	out := make(ThinkingLevelMap, len(in))
 	// Each copied value is its own element of one array, so the copy costs one allocation for its values rather than one per level.
-	values := make([]string, 0, len(in))
+	var values []string
 	for k, v := range in {
 		if v == nil {
 			out[k] = nil
 			continue
+		}
+		if values == nil {
+			values = make([]string, 0, len(in))
 		}
 		values = append(values, *v)
 		out[k] = &values[len(values)-1]

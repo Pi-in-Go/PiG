@@ -257,6 +257,7 @@ func (c *Container) renderedChildLinesLocked() *ChildLines {
 	entries := make([]childEntry, n)
 	height := 0
 	start := 0
+	leafTotal := 0
 	for i, ch := range children {
 		end := c.builtEnds[i]
 		if nested, ok := ch.(*Container); ok {
@@ -267,9 +268,27 @@ func (c *Container) renderedChildLinesLocked() *ChildLines {
 				continue
 			}
 		}
-		part := slices.Clone(c.renderedLines[start:end])
+		leafTotal += end - start
+		start = end
+	}
+	var leafLines []string
+	if leafTotal > 0 {
+		leafLines = make([]string, leafTotal)
+	}
+	leafPos := 0
+	start = 0
+	for i := range children {
+		end := c.builtEnds[i]
+		if entries[i].nested {
+			start = end
+			continue
+		}
+		count := end - start
+		part := leafLines[leafPos : leafPos+count : leafPos+count]
+		copy(part, c.renderedLines[start:end])
 		entries[i] = childEntry{lines: part}
-		height += len(part)
+		leafPos += count
+		height += count
 		start = end
 	}
 	cl := &ChildLines{
