@@ -65,6 +65,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-051ca70-2](#bf-051ca70-2) | The bug fix ledger no longer gives a wrong root cause for a fix, the paragraph of its commit message that… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-051ca70-3](#bf-051ca70-3) | `make bug-ledger` writes the same ledger in every clone of a commit, and an entry no longer keeps the hash of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-053d96d](#bf-053d96d) | RPC mode: when an extension command calls `pi.sendUserMessage()` or `pi.sendMessage(..., { triggerTurn: true… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-0546b35](#bf-0546b35) | fix(compliance): remove LICENSES/go.mod so REUSE compliance passes | PiG's own defect | All platforms | Unreleased |
 | [BF-056bbfb](#bf-056bbfb) | Key matching follows Pi for three terminal inputs | PiG's own defect | All platforms | 0.5.0 |
 | [BF-058e7a0](#bf-058e7a0) | The Go, Rust and Python SDKs export Pi's compaction helpers `calculateContextTokens`, `shouldCompact`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-05b3416](#bf-05b3416) | Aborting a compaction or a session-tree move while extensions were handling `session_before_compact` or… | PiG's own defect | All platforms | 0.8.0 |
@@ -202,6 +203,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1407bdf](#bf-1407bdf) | A Mermaid class named `__proto__` (`classDef __proto__ fill:#f00` with `class A __proto__` or… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-142baa3](#bf-142baa3) | Every strict and packed Go cell of the extension conformance suite (the theme, child-session, markdown… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-14886f9](#bf-14886f9) | A call to `Session.DeferUntilPublished` from a goroutine other than the publishing one (a Harness's wait for… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-14a5949](#bf-14a5949) | fix(tools): use slices.Concat in path spellings to avoid allocation overflow alerts | PiG's own defect | All platforms | Unreleased |
 | [BF-14c9304](#bf-14c9304) | fix(schema/internal/ecmaregex): modifier groups, V8's mid-pair and repeated-name rules, lone surrogates, V8… | PiG's own defect | All platforms | Unreleased |
 | [BF-154d2c5](#bf-154d2c5) | The terminal title that a session sets (the session name, or an extension's title) is written where Pi writes… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-155d0f3](#bf-155d0f3) | In RPC mode, SIGTERM or SIGHUP during a tool call likewise stops the run while the `session_shutdown`… | PiG's own defect | All platforms | 0.5.0 |
@@ -1254,6 +1256,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-75426aa-2](#bf-75426aa-2) | A Node extension's `tool_call` handler can edit `event.input` in place and the tool runs with the edit, as in… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-756cac8](#bf-756cac8) | A streaming run no longer hangs, rarely and mostly under load, when a response turn resumes just as the drain… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-7570ee8](#bf-7570ee8) | A Durable entry record is written and read as Pi's JSON.stringify and JSON.parse do for every UTF-16 string | PiG's own defect | All platforms | 0.8.0 |
+| [BF-75a2b06](#bf-75a2b06) | fix(ci): resolve all #733 vet, lint, node-runtime, chord-web, durable-contract, portmap, divergence, and… | PiG's own defect | All platforms | Unreleased |
 | [BF-75a9cac](#bf-75a9cac) | `TestPlugin` reports a Go stub's setup failure and the tested plugin's own failure together in one… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-75c6ccb](#bf-75c6ccb) | fix(codingagent): context edits leave system messages unchanged | PiG's own defect | All platforms | Unreleased |
 | [BF-75dd64c](#bf-75dd64c) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -3330,6 +3333,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/cli/rpc_command_send_order_test.go::TestRPCCommandTurnStartOrderMatchesPi`, `coding/cli/rpc_command_send_order_test.go::TestRPCInlineCommandTurnStartOrderMatchesPi`, `internal/codingagent/extension_ui_phase_shutdown_test.go::TestAwaitedExtensionPhaseWithoutShutdownReturnsItsResult`, `internal/codingagent/extension_ui_phase_shutdown_test.go::TestNewSessionEndedByShutdownIsNotAFatalRuntimeError`, `internal/codingagent/extension_ui_phase_shutdown_test.go::TestShutdownDuringAwaitedExtensionPhaseDoesNotWaitForAHandlerThatIgnoresCancellation`, `internal/codingagent/extension_ui_phase_shutdown_test.go::TestShutdownDuringAwaitedExtensionPhaseEndsThePhase`, `test/parity/scenarios/extensions-runtime/73-shutdown-from-session-before-fork.toml`, `test/parity/scenarios/extensions-runtime/73-shutdown-from-session-before-switch.toml` and 2 more in docs/bug-ledger.json
 - **Release note:** RPC mode: when an extension command calls `pi.sendUserMessage()` or `pi.sendMessage(..., { triggerTurn: true })` without awaiting it, the run's `before_agent_start` handlers run before the command's `prompt` response, and `agent_start` follows the response, as in Pi. PiG used to emit `agent_start`, `turn_start` and the run's first messages before the response.
 
+### BF-0546b35
+
+**fix(compliance): remove LICENSES/go.mod so REUSE compliance passes**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(compliance): remove LICENSES/go.mod so REUSE compliance passes
+- **Root cause:** Not recorded.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `0546b3566f` (2026-12-27)
+- **Tests:** None recorded.
+
 ### BF-056bbfb
 
 **Key matching follows Pi for three terminal inputs**
@@ -5218,6 +5234,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `14886f9f32` (2026-10-29)
 - **Tests:** None recorded.
 - **Release note:** A call to `Session.DeferUntilPublished` from a goroutine other than the publishing one (a Harness's wait for idleness makes it from its caller's) no longer races the commit that arms the publication it lands on: the commit read the publication's queue without the lock the call appends under, which the race detector reported.
+
+### BF-14a5949
+
+**fix(tools): use slices.Concat in path spellings to avoid allocation overflow alerts**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(tools): use slices.Concat in path spellings to avoid allocation overflow alerts
+- **Root cause:** Not recorded.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `14a5949f31` (2026-12-27)
+- **Tests:** None recorded.
 
 ### BF-14c9304
 
@@ -19765,6 +19794,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `7570ee804d` (2026-11-08)
 - **Tests:** `durable/entry_utf16_test.go::TestEntryRecordJSONMatchesNodeOnEveryUTF16String`, `durable/storage/sqlite/entry_surrogates_test.go::TestSqliteEntryTextKeepsLoneSurrogatesAtBothSidesOfTheBoundOfLargeRows`, `internal/chord/chordjson/object_test.go::TestObjectWritesAdjacentSurrogateHalvesAsTheirCharacter`
 - **Release note:** A Durable entry record is written and read as Pi's JSON.stringify and JSON.parse do for every UTF-16 string. A lone surrogate in an entry's kind or in a data value that is not an object was written as U+FFFD by `EntryRecord.MarshalJSON` (Pi keeps the escape `\ud83d`); a lone surrogate in a message, kind or data string read back as U+FFFD (Pi reads the unit); a surrogate pair held as two adjacent lone halves was written as two escapes by the Chord `Object` (Pi writes the character). `MarshalJSON` and `AppendStringify` now write the same text, which a Node differential test over random UTF-16 strings (lone, paired and reversed surrogates in the kind, the messages, the edits and every data string and key) compares with JSON.stringify and JSON.parse; the general encoder path (`json.Marshal` of an entry) writes a float -0 as 0, as JSON.stringify does; SQLite stores the escape, so rows of up to and above 8 Ki characters hold the same text.
+
+### BF-75a2b06
+
+**fix(ci): resolve all #733 vet, lint, node-runtime, chord-web, durable-contract, portmap, divergence, and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(ci): resolve all #733 vet, lint, node-runtime, chord-web, durable-contract, portmap, divergence, and module-size gates
+- **Root cause:** Not recorded.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `75a2b060c5` (2026-12-27)
+- **Tests:** None recorded.
 
 ### BF-75a9cac
 
