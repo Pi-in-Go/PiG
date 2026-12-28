@@ -13,6 +13,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/chord/next/host"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/http"
+	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
 // Ports packages/chord/src/node/surfaces/served.ts. The files the surfaces serve (slice 11 §1, §4): base bundles, plugin
@@ -129,7 +130,7 @@ func acceptsCoding(accepts, target string) bool {
 	}
 	for coding := range strings.SplitSeq(accepts, ",") {
 		parts := strings.Split(coding, ";")
-		if strings.ToLower(strings.TrimSpace(parts[0])) != target {
+		if jsstring.ToLower(strings.TrimSpace(parts[0])) != target {
 			continue
 		}
 		return !slices.ContainsFunc(parts[1:], refusedCoding.MatchString)

@@ -306,6 +306,9 @@ var settingRuntimeEffectConcepts = map[string][]runtimeEffectConcept{
 		{sourceAny: []string{"this.chatContainer.invalidate"}, targetAny: []string{"m.chatContainer.Invalidate"}},
 		{sourceAny: []string{"this.ui.requestRender"}, targetAny: []string{"m.tuiInst.RequestRender"}},
 	},
+	"show-link-urls": {
+		{sourceAny: []string{"this.rebuildChatFromMessages"}, targetAny: []string{"m.rebuildChatFromSession"}},
+	},
 	"notices": {
 		{sourceAny: []string{"this.rebuildChatFromMessages"}, targetAny: []string{"m.rebuildChatFromSession"}},
 	},

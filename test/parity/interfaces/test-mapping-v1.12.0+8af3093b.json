@@ -969,7 +969,7 @@
         "coding/google_thinking_level_map_test.go#TestModelRuntimeGoogleThinkingMapReachesProvider",
         "test/parity/scenarios/providers-faux-streaming/14-google-thinking-level-maps.toml",
         "ai/google_thinking_level_map_upstream_test.go#TestGoogleThinkingLevelMapRegression",
-        "ai/v112_hotpath_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID"
+        "ai/google_thinking_level_map_upstream_test.go#TestV112_GoogleThinkingLevelMap_CompatOverridesModelID"
       ],
       "rationale": "Ports all nine sites and table rows: exhaustive default/mapped logical resolution and exact errors, both adapter fallback/medium/disable cases, extended and uppercase values, and mapped custom budgets. Three pure regressions fail before the fix; the Model Runtime regression exposes missing reasoning metadata propagation. Compiling overlay mutations fail pure, provider and Model Runtime tests and the exact Pi probe. Pi 3daa2028\u2192b06c1f2c: Pi 1692bba6 adds the Gemini 4 thinkingLevel case; ported in TestGoogleThinkingLevelMapRegression. Updated and verified for Pi v1.12.0+8af3093b delta."
     },

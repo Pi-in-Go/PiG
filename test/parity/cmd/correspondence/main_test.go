@@ -91,8 +91,8 @@ func TestPacketCurrentPin(t *testing.T) {
 	// and closing the correspondence gaps places every row in the work
 	// packet. Reproduce with:
 	//   go run ./test/parity/cmd/correspondence packet -root . -upstream-version 0.99.2 -target-commit <commit> -node "$(command -v node)"
-	if len(packet.Questions) != 33 || len(packet.Functions) != 10 {
-		t.Fatalf("packet settings/functions = %d/%d, want 33/10", len(packet.Questions), len(packet.Functions))
+	if len(packet.Questions) != 34 || len(packet.Functions) != 10 {
+		t.Fatalf("packet settings/functions = %d/%d, want 34/10", len(packet.Questions), len(packet.Functions))
 	}
 	foundPersistence := false
 	for _, question := range packet.Functions {

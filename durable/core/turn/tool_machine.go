@@ -942,7 +942,11 @@ func (r *toolRun) runTool(call *jv.Object, tool *Tool, args *jv.Object) {
 	x := &toolExec{r: r, call: call, tool: tool, rep: &reported{output: NewOutputBuffer(limits), limits: limits}}
 	x.prog = r.publishProgress(x.rep)
 	io := &ToolIO{Output: x.output, Diagnostic: x.diagnostic, Details: x.details}
-	run := &ToolRun{Task: r.rt.TaskID(), Conversation: r.conv, CallID: str(call, "id"), Name: str(call, "name"), Arguments: args}
+	caller := "model"
+	if r.isNested() {
+		caller = "tools"
+	}
+	run := &ToolRun{Task: r.rt.TaskID(), Conversation: r.conv, CallID: str(call, "id"), Name: str(call, "name"), Caller: caller, Arguments: args}
 	if limits.Retain == "tail" {
 		run.OutputWindow = jobj("maxBytes", float64(limits.MaxBytes), "maxLines", float64(limits.MaxLines),
 			"minIntervalMs", h.Settings().OutputIntervalMs, "bytesPerSecond", float64(ProgressBytesPerSecond))

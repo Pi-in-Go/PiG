@@ -419,6 +419,7 @@ var (
 		`subscription_sharing_user_unavailable`,
 		`provider stopped with: error`,
 		`provider stopped with: malformed_response`,
+		`schema_enforcement_failed`,
 	)
 )
 

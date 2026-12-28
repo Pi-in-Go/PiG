@@ -55,11 +55,11 @@ func main() {
 		}))
 		var provider ai.Provider
 		if api == ai.APIOpenAIResponses {
-			provider = ai.NewOpenAIResponsesProvider(ai.OpenAIResponsesConfig{BaseURL: server.URL, APIKey: "test", Model: "gpt-5-mini", ProviderID: "openai", IsReasoning: true})
+			provider = ai.NewOpenAIResponsesProvider(ai.OpenAIResponsesConfig{BaseURL: server.URL, APIKey: "test", Model: "gpt-5.1", ProviderID: "openai", IsReasoning: true})
 		} else {
-			provider = ai.NewOpenAIProvider(ai.OpenAIConfig{BaseURL: server.URL, APIKey: "test", Model: "gpt-5-mini", ProviderID: "openai", Compat: &ai.OpenAICompat{SupportsReasoningEffort: new(true)}})
+			provider = ai.NewOpenAIProvider(ai.OpenAIConfig{BaseURL: server.URL, APIKey: "test", Model: "gpt-5.1", ProviderID: "openai", Compat: &ai.OpenAICompat{SupportsReasoningEffort: new(true)}})
 		}
-		model := &ai.Model{ID: "gpt-5-mini", Provider: provider, ProviderMeta: ai.ProviderMetadata{API: api, Reasoning: true}}
+		model := &ai.Model{ID: "gpt-5.1", Provider: provider, ProviderMeta: ai.ProviderMetadata{API: api, Reasoning: true}}
 		result := services.ModelRuntime().Complete(context.Background(), model, ai.Context{Messages: []ai.Message{ai.UserMessage{Content: ai.UserText("What is 17 + 23? Think step by step."), Timestamp: 1}}}, ai.StreamOptions{ReasoningEffort: "xhigh"})
 		rows = append(rows, []any{api, <-captured, result.StopReason, strings.Contains(result.ErrorMessage, "xhigh")})
 		if err := provider.Close(); err != nil {

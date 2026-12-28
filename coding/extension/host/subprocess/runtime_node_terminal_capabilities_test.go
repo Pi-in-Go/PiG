@@ -36,7 +36,7 @@ func TestNodeStateSeedsTerminalCapabilitiesForMarkdown(t *testing.T) {
 import assert from "node:assert/strict";
 import { Runtime } from %q;
 import { Markdown } from %q;
-const theme = new Proxy({}, { get: () => (s) => s });
+const theme = new Proxy({ showLinkUrls: false, resolveLink: undefined }, { get: (target, prop) => (prop in target ? target[prop] : (s) => s) });
 const runtime = new Runtime("/ext/caps.mjs");
 const render = () => new Markdown("see [docs](https://example.com)", 0, 0, theme).render(40)[0].trimEnd();
 runtime.applyState({ terminalCapabilities: { trueColor: true, hyperlinks: false } });

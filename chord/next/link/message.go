@@ -336,43 +336,43 @@ type GoneMessage struct {
 	Error  WireError
 }
 
-func (*HelloMessage) Kind() string   { return "hello" }
-func (*HoldMessage) Kind() string    { return "hold" }
-func (*FollowMessage) Kind() string  { return "follow" }
-func (*ReleaseMessage) Kind() string { return "release" }
-func (*CallMessage) Kind() string    { return "call" }
-func (*AbortMessage) Kind() string   { return "abort" }
-func (*RetryMessage) Kind() string   { return "retry" }
-func (*BoundMessage) Kind() string   { return "bound" }
-func (*StateMessage) Kind() string   { return "state" }
-func (*AckMessage) Kind() string     { return "ack" }
-func (*ClosedMessage) Kind() string  { return "closed" }
+func (*HelloMessage) Kind() string     { return "hello" }
+func (*HoldMessage) Kind() string      { return "hold" }
+func (*FollowMessage) Kind() string    { return "follow" }
+func (*ReleaseMessage) Kind() string   { return "release" }
+func (*CallMessage) Kind() string      { return "call" }
+func (*AbortMessage) Kind() string     { return "abort" }
+func (*RetryMessage) Kind() string     { return "retry" }
+func (*BoundMessage) Kind() string     { return "bound" }
+func (*StateMessage) Kind() string     { return "state" }
+func (*AckMessage) Kind() string       { return "ack" }
+func (*ClosedMessage) Kind() string    { return "closed" }
 func (*RevokeMessage) Kind() string    { return "revoke" }
 func (*PrincipalMessage) Kind() string { return "principal" }
 func (*PingMessage) Kind() string      { return "ping" }
-func (*PongMessage) Kind() string    { return "pong" }
-func (*FailedMessage) Kind() string  { return "failed" }
-func (*LoadingMessage) Kind() string { return "loading" }
-func (*ResultMessage) Kind() string  { return "result" }
-func (*ErrorMessage) Kind() string   { return "error" }
-func (*GoneMessage) Kind() string    { return "gone" }
-func (*EventMessage) Kind() string   { return "event" }
+func (*PongMessage) Kind() string      { return "pong" }
+func (*FailedMessage) Kind() string    { return "failed" }
+func (*LoadingMessage) Kind() string   { return "loading" }
+func (*ResultMessage) Kind() string    { return "result" }
+func (*ErrorMessage) Kind() string     { return "error" }
+func (*GoneMessage) Kind() string      { return "gone" }
+func (*EventMessage) Kind() string     { return "event" }
 
-func (message *HoldMessage) origin() Optional[int]    { return message.Origin }
-func (message *FollowMessage) origin() Optional[int]  { return message.Origin }
-func (message *ReleaseMessage) origin() Optional[int] { return message.Origin }
-func (message *CallMessage) origin() Optional[int]    { return message.Origin }
-func (message *AbortMessage) origin() Optional[int]   { return message.Origin }
-func (message *RetryMessage) origin() Optional[int]   { return message.Origin }
-func (message *BoundMessage) origin() Optional[int]   { return message.Origin }
-func (message *StateMessage) origin() Optional[int]   { return message.Origin }
-func (message *AckMessage) origin() Optional[int]     { return message.Origin }
-func (message *ClosedMessage) origin() Optional[int]  { return Some(message.Origin) }
-func (message *FailedMessage) origin() Optional[int]  { return message.Origin }
-func (message *LoadingMessage) origin() Optional[int] { return message.Origin }
-func (message *ResultMessage) origin() Optional[int]  { return message.Origin }
-func (message *ErrorMessage) origin() Optional[int]   { return message.Origin }
-func (message *GoneMessage) origin() Optional[int]    { return message.Origin }
+func (message *HoldMessage) origin() Optional[int]      { return message.Origin }
+func (message *FollowMessage) origin() Optional[int]    { return message.Origin }
+func (message *ReleaseMessage) origin() Optional[int]   { return message.Origin }
+func (message *CallMessage) origin() Optional[int]      { return message.Origin }
+func (message *AbortMessage) origin() Optional[int]     { return message.Origin }
+func (message *RetryMessage) origin() Optional[int]     { return message.Origin }
+func (message *BoundMessage) origin() Optional[int]     { return message.Origin }
+func (message *StateMessage) origin() Optional[int]     { return message.Origin }
+func (message *AckMessage) origin() Optional[int]       { return message.Origin }
+func (message *ClosedMessage) origin() Optional[int]    { return Some(message.Origin) }
+func (message *FailedMessage) origin() Optional[int]    { return message.Origin }
+func (message *LoadingMessage) origin() Optional[int]   { return message.Origin }
+func (message *ResultMessage) origin() Optional[int]    { return message.Origin }
+func (message *ErrorMessage) origin() Optional[int]     { return message.Origin }
+func (message *GoneMessage) origin() Optional[int]      { return message.Origin }
 func (message *EventMessage) origin() Optional[int]     { return message.Origin }
 func (message *PrincipalMessage) origin() Optional[int] { return message.Origin }
 
@@ -474,12 +474,12 @@ func (message *PrincipalMessage) withOrigin(origin Optional[int]) OriginMessage 
 	return &copied
 }
 
-func (*HoldMessage) providerMessage()    {}
-func (*FollowMessage) providerMessage()  {}
-func (*ReleaseMessage) providerMessage() {}
-func (*CallMessage) providerMessage()    {}
-func (*AbortMessage) providerMessage()   {}
-func (*RetryMessage) providerMessage()   {}
+func (*HoldMessage) providerMessage()      {}
+func (*FollowMessage) providerMessage()    {}
+func (*ReleaseMessage) providerMessage()   {}
+func (*CallMessage) providerMessage()      {}
+func (*AbortMessage) providerMessage()     {}
+func (*RetryMessage) providerMessage()     {}
 func (*AckMessage) providerMessage()       {}
 func (*PrincipalMessage) providerMessage() {}
 

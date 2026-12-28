@@ -10,9 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
 const (
@@ -324,7 +325,7 @@ func isNullBodyStatus(status int) bool {
 }
 
 func isFramingHeader(name string) bool {
-	lower := strings.ToLower(name)
+	lower := jsstring.ToLower(name)
 	return lower == "content-length" || lower == "transfer-encoding"
 }
 
@@ -357,7 +358,7 @@ func fetchThrough(ctx context.Context, httpConn *Connection, rawURL string, init
 	var bodyReader io.Reader
 	if init != nil {
 		if init.Method != "" {
-			method = strings.ToUpper(init.Method)
+			method = jsstring.ToUpper(init.Method)
 		}
 		if init.Redirect != "" {
 			redirectMode = init.Redirect
@@ -399,7 +400,7 @@ func fetchThrough(ctx context.Context, httpConn *Connection, rawURL string, init
 			return nil, fmt.Errorf("fetch failed: invalid redirect location %q: %w", location, err)
 		}
 		next := currentURL.ResolveReference(ref)
-		scheme := strings.ToLower(next.Scheme)
+		scheme := jsstring.ToLower(next.Scheme)
 		if redirectMode == HttpRedirectError || redirects >= httpMaxRedirects || (scheme != "http" && scheme != "https") {
 			return nil, fmt.Errorf("fetch failed: Redirect to %s not followed", next.String())
 		}
@@ -423,8 +424,8 @@ func fetchThrough(ctx context.Context, httpConn *Connection, rawURL string, init
 }
 
 func urlOrigin(u *url.URL) string {
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
+	scheme := jsstring.ToLower(u.Scheme)
+	host := jsstring.ToLower(u.Hostname())
 	port := u.Port()
 	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
 		port = ""
@@ -467,7 +468,7 @@ func sendHttp(ctx context.Context, httpConn *Connection, exchange httpExchange) 
 			continue
 		}
 		for _, value := range values {
-			pairs = append(pairs, [2]string{strings.ToLower(name), value})
+			pairs = append(pairs, [2]string{jsstring.ToLower(name), value})
 		}
 	}
 	if pairs == nil {

@@ -1074,7 +1074,9 @@ func TestCodemodeV112SubjectsDefaultBudgetAndDirectCallHint(t *testing.T) {
 		setup := chatSetup()
 		modelsOff := false
 		sb := must(cm.NewSandbox(cm.SandboxOptions{}))
-		setup.registry.Install(CreateExtension(ToolOptions{Sandbox: sb, Models: &modelsOff}))
+		if err := setup.registry.Install(CreateExtension(ToolOptions{Sandbox: sb, Models: &modelsOff})); err != nil {
+			t.Fatal(err)
+		}
 		grepTool := tool("grep", func(context.Context, toolArgs, durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
 			return durable.ToolExecutionResult{}, nil
 		}, durable.ReplaySafe)

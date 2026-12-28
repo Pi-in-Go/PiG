@@ -198,6 +198,9 @@ func (h *handler) startTool(run *turn.ToolRun, io *turn.ToolIO, cancel *session.
 	body.Set("conversationId", float64(run.Conversation))
 	body.Set("toolName", run.Name)
 	body.Set("callId", run.CallID)
+	if run.Caller != "" {
+		body.Set("caller", run.Caller)
+	}
 	body.Set("arguments", run.Arguments)
 	if run.OutputWindow != nil {
 		body.Set("outputWindow", run.OutputWindow)

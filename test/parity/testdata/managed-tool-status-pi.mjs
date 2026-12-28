@@ -20,7 +20,7 @@ const dependencies = {
   'child_process': 'import { spawnSync as spawn } from "node:child_process"; export const spawnSync = (cmd, args, options) => cmd === "tar" ? spawn(cmd, args, options) : ({ error: new Error("not found") });',
   '../config.ts': `export { VERSION } from ${JSON.stringify(pathToFileURL(join(root, 'dist/config.js')).href)}; export const APP_NAME = "pi"; export const getBinDir = () => process.env.PI_CODING_AGENT_DIR;`,
   './management-http.ts': 'export const fetchWithRetry = (...args) => globalThis.fetch(...args);',
-  './pi-user-agent.ts': `export { getPiUserAgent } from ${JSON.stringify(pathToFileURL(join(root, 'dist/utils/pi-user-agent.js')).href)};`,
+  '@earendil-works/pi-ai': `export { formatUserAgent } from ${JSON.stringify(pathToFileURL(join(root, 'node_modules/@earendil-works/pi-ai/dist/index.js')).href)};`,
 };
 for (const [specifier, stub] of Object.entries(dependencies)) {
   const needle = `from "${specifier}"`;

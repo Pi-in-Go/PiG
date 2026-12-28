@@ -8,6 +8,22 @@ import (
 	"sync"
 )
 
+type oauthCatchRedirectKey struct{}
+
+// withOAuthCatchRedirect carries AuthInteraction.CatchRedirect through ctx into LoginContext without adding a
+// non-upstream field to OAuthLoginCallbacks.
+func withOAuthCatchRedirect(ctx context.Context, catcher func(context.Context, AuthRedirectRequest) (*AuthRedirect, error)) context.Context {
+	if catcher == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, oauthCatchRedirectKey{}, catcher)
+}
+
+func oauthCatchRedirectFromContext(ctx context.Context) func(context.Context, AuthRedirectRequest) (*AuthRedirect, error) {
+	catcher, _ := ctx.Value(oauthCatchRedirectKey{}).(func(context.Context, AuthRedirectRequest) (*AuthRedirect, error))
+	return catcher
+}
+
 func oauthNativeLogin(provider OAuthProviderInterface) func(context.Context, AuthInteraction, LoginOptions) (Credential, error) {
 	return func(ctx context.Context, interaction AuthInteraction, options LoginOptions) (Credential, error) {
 		if ctx.Err() != nil {
@@ -63,16 +79,15 @@ func oauthNativeLogin(provider OAuthProviderInterface) func(context.Context, Aut
 			OnManualCodePromptContext: func(promptCtx context.Context, prompt AuthManualCodePrompt) (string, error) {
 				return interaction.Prompt(promptCtx, prompt)
 			},
-			GetDeviceID:   options.GetDeviceID,
-			AgentName:     options.AgentName,
-			CatchRedirect: interaction.CatchRedirect,
+			GetDeviceID: options.GetDeviceID,
+			AgentName:   options.AgentName,
 		}
 		var credential OAuthCredentials
 		var err error
 		if login, ok := provider.(interface {
 			LoginContext(context.Context, OAuthLoginCallbacks) (OAuthCredentials, error)
 		}); ok {
-			credential, err = login.LoginContext(ctx, callbacks)
+			credential, err = login.LoginContext(withOAuthCatchRedirect(ctx, interaction.CatchRedirect), callbacks)
 		} else {
 			credential, err = provider.Login(callbacks)
 		}

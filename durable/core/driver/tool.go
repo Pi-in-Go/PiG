@@ -99,7 +99,11 @@ func (t *Tools) run(ctx context.Context, call *sqlhost.Call) error {
 		return fmt.Errorf("tool %s arguments: %w", p.ToolName, err)
 	}
 	limits := harness.ToolOutputLimits(&registration)
-	api := &toolAPI{ToolBackend: t.Backend(info), call: call, info: info, waits: &t.waits, nested: harness.NewNestedCalls(info.CallID, registration.Replay == durable.ReplaySafe)}
+	caller := durable.CallerModel
+	if p.Caller == string(durable.CallerTools) {
+		caller = durable.CallerTools
+	}
+	api := &toolAPI{ToolBackend: t.Backend(info), call: call, info: info, caller: caller, waits: &t.waits, nested: harness.NewNestedCalls(info.CallID, registration.Replay == durable.ReplaySafe)}
 	if len(p.OutputWindow) > 0 {
 		var w struct{ MaxBytes, MaxLines int }
 		if err := json.Unmarshal(p.OutputWindow, &w); err != nil {
@@ -161,6 +165,7 @@ type toolAPI struct {
 	ToolBackend
 	call   *sqlhost.Call
 	info   ToolCall
+	caller durable.ToolCaller
 	window *env.ShellOutputWindow
 	ended  atomic.Bool
 	// retained mirrors the output buffer the core keeps for the call, so RetainedOutput answers without a round trip.
@@ -181,7 +186,7 @@ func (a *toolAPI) live() {
 func (a *toolAPI) TaskId() durable.TaskId                 { return a.info.TaskID }
 func (a *toolAPI) ConversationId() durable.ConversationId { return a.info.ConversationID }
 func (a *toolAPI) CallId() string                         { return a.info.CallID }
-func (a *toolAPI) Caller() durable.ToolCaller             { return durable.CallerModel }
+func (a *toolAPI) Caller() durable.ToolCaller             { return a.caller }
 func (a *toolAPI) OutputWindow() *env.ShellOutputWindow   { return a.window }
 
 func (a *toolAPI) Output(chunk any, skipped ...env.ShellOutputSkip) {

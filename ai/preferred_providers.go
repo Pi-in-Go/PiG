@@ -5,6 +5,8 @@ package ai
 import (
 	"slices"
 	"strings"
+
+	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
 // PreferredProviderIDs lists the preferred partner provider IDs, most preferred first.
@@ -28,7 +30,7 @@ func CompareProviders(a, b ProviderSummary) int {
 	if rankA != rankB {
 		return rankA - rankB
 	}
-	return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	return strings.Compare(jsstring.ToLower(a.Name), jsstring.ToLower(b.Name))
 }
 
 func preferredProviderRank(providerID string) int {

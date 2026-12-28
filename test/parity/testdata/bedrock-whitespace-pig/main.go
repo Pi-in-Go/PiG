@@ -34,7 +34,7 @@ func main() {
 	if err := json.Unmarshal(data, &cases); err != nil {
 		panic(err)
 	}
-	for _, model := range []string{"anthropic.claude-sonnet-4-5-20250929-v1:0", "amazon.nova-lite-v1:0"} {
+	for _, model := range []string{"us.anthropic.claude-sonnet-4-5-20250929-v1:0", "amazon.nova-lite-v1:0"} {
 		for _, tc := range cases {
 			messages := probe(model, tc.Text)
 			if err := json.NewEncoder(os.Stdout).Encode(struct {

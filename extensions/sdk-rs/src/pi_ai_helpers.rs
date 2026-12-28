@@ -1029,6 +1029,7 @@ static RETRYABLE_PROVIDER_ERROR_PATTERN: LazyLock<Pattern> = LazyLock::new(|| {
         "subscription_sharing_user_unavailable",
         "provider stopped with: error",
         "provider stopped with: malformed_response",
+        "schema_enforcement_failed",
     ])
 });
 

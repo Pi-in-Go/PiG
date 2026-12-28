@@ -27,6 +27,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/internal/text"
 )
 
@@ -234,8 +235,7 @@ type imageModelOverrideJSON struct {
 	Cost        *modelCostOverrideJSON `json:"cost,omitempty"`
 	Output      *[]string              `json:"output,omitempty"`
 	//portlint:allow emptydrop optional models.json config field; omitted when empty
-	Headers       map[string]*string `json:"headers,omitempty"`
-	headerEntries []orderedHeaderEntry
+	Headers map[string]*string `json:"headers,omitempty"`
 }
 
 type classifierModelOverrideJSON struct {
@@ -246,8 +246,7 @@ type classifierModelOverrideJSON struct {
 	ContextWindow *int                   `json:"contextWindow,omitempty"`
 	Compat        *ai.SystemOneCompat    `json:"compat,omitempty"`
 	//portlint:allow emptydrop optional models.json config field; omitted when empty
-	Headers       map[string]*string `json:"headers,omitempty"`
-	headerEntries []orderedHeaderEntry
+	Headers map[string]*string `json:"headers,omitempty"`
 }
 
 type orderedHeaderEntry struct {
@@ -1492,7 +1491,7 @@ func (r *ModelRegistry) GetAll() []ModelEntry {
 }
 
 func sortModelEntries(entries []ModelEntry) {
-	slices.SortFunc(entries, func(a, b ModelEntry) int {
+	sortx.Func(entries, func(a, b ModelEntry) int {
 		if a.ProviderID != b.ProviderID {
 			return strings.Compare(a.ProviderID, b.ProviderID)
 		}
@@ -1995,13 +1994,17 @@ func cloneThinkingLevelMap(in ai.ThinkingLevelMap) ai.ThinkingLevelMap {
 		return nil
 	}
 	out := make(ai.ThinkingLevelMap, len(in))
+	var values []string
 	for k, v := range in {
 		if v == nil {
 			out[k] = nil
 			continue
 		}
-		value := *v
-		out[k] = &value
+		if values == nil {
+			values = make([]string, 0, len(in))
+		}
+		values = append(values, *v)
+		out[k] = &values[len(values)-1]
 	}
 	return out
 }

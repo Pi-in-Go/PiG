@@ -119,7 +119,7 @@ func FindInitialModel(options FindInitialModelOptions) (InitialModelResult, erro
 	// Only dynamic recommendations need an authenticated catalog, possibly before the
 	// provider has any cached models. Share one deadline and one attempt per provider
 	// across restoration, saved preferences and automatic selection.
-	pending := make(map[string]string)
+	var pending map[string]string
 	var pendingOrder []string
 	dynamicRT, isDynamic := runtime.(DynamicInitialModelRuntime)
 	if isDynamic {
@@ -128,6 +128,9 @@ func FindInitialModel(options FindInitialModelOptions) (InitialModelResult, erro
 			for _, info := range dynamicRT.DynamicDefaultProviders() {
 				if runtime.HasConfiguredAuth(info.ID) {
 					if _, seen := pending[info.ID]; !seen {
+						if pending == nil {
+							pending = make(map[string]string)
+						}
 						pending[info.ID] = info.Name
 						pendingOrder = append(pendingOrder, info.ID)
 					}

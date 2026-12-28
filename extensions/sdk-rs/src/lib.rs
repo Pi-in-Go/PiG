@@ -60,11 +60,11 @@ pub use autocomplete::{
 mod provider;
 pub use provider::{
     APIKeyAuth, APIKeyAuthInput, AuthCheck, AuthContext, AuthInteraction, AuthResult, LoginOptions,
-    ModelsPublication, OAuthAuth, Provider, ProviderAuth, ProviderFilterFn, ProviderModel,
-    ProviderGetDefaultModelIdFn, ProviderOperationFn, ProviderOperationOptions, ProviderOperations,
-    ProviderRefreshModelsFn,
-    ProviderResult, ProviderSignal, ProviderSignalSubscription, ProviderStreamFn,
-    ProviderStreamOptions, ProviderStreamSimpleFn, RefreshModelsContext,
+    ModelsPublication, OAuthAuth, Provider, ProviderAuth, ProviderFilterFn,
+    ProviderGetDefaultModelIdFn, ProviderModel, ProviderOperationFn, ProviderOperationOptions,
+    ProviderOperations, ProviderRefreshModelsFn, ProviderResult, ProviderSignal,
+    ProviderSignalSubscription, ProviderStreamFn, ProviderStreamOptions, ProviderStreamSimpleFn,
+    RefreshModelsContext,
 };
 mod constrained_sampling;
 pub use constrained_sampling::ToolConstrainedSampling;
@@ -88,11 +88,12 @@ mod before_agent_start;
 mod events;
 mod extension_api;
 mod footer_data;
+mod session_before_compact;
 pub use extension_api::{
     AgentTool, AgentToolCall, AgentToolCallOutcome, AgentToolResult, ExecuteToolOptions,
     ExecuteToolUpdate, ModelRoute, ModelRouteFn, ModelRouteRequest, PendingNamespace,
-    RegisteredMcpServer, ToolAnnotations, ToolExposure, ToolLoadout, ToolLoadoutChanges,
-    ToolDirectCallError, ToolNamespace, ToolPrepareLoadout, ToolReach, ToolReachesTools,
+    RegisteredMcpServer, ToolAnnotations, ToolDirectCallError, ToolExposure, ToolLoadout,
+    ToolLoadoutChanges, ToolNamespace, ToolPrepareLoadout, ToolReach, ToolReachesTools,
     VirtualModel,
 };
 pub use footer_data::{BranchChangeSubscription, FooterData};
@@ -296,6 +297,7 @@ pub use context::{
     message_role, message_text,
 };
 pub use events::*;
+pub use session_before_compact::SessionBeforeCompactEvent;
 mod child_session;
 mod child_session_members;
 pub use child_session::{

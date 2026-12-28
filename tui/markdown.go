@@ -148,6 +148,8 @@ func (m *Markdown) memos() *markdownMemos {
 // inlineContext is everything besides the text and the lexer state that an inline rendering in the default style reads.
 type inlineContext struct {
 	theme                            *Theme
+	markdownTheme                    *MarkdownTheme
+	resolveLink                      uintptr
 	hyperlinks                       bool
 	showLinkUrls                     bool
 	styles                           [7]uintptr
@@ -177,8 +179,9 @@ func (m *Markdown) currentInlineContext() (inlineContext, bool) {
 		context.bold, context.styleItalic, context.strike, context.under = style.Bold, style.Italic, style.Strikethrough, style.Underline
 	}
 	theme := m.markdownTheme()
+	context.markdownTheme = m.theme
 	if theme.ResolveLink != nil {
-		return context, false
+		context.resolveLink = reflect.ValueOf(theme.ResolveLink).Pointer()
 	}
 	context.showLinkUrls = theme.ShowLinkUrls
 	for i, style := range [...]func(string) string{theme.Bold, theme.Italic, theme.Strikethrough, theme.Underline, theme.Code, theme.Link, theme.LinkUrl} {

@@ -194,7 +194,7 @@ func (r *run) endAnsweredRun(answer ID) {
 		if err != nil {
 			return nil, err
 		}
-		if err := EndRun(tx, live, r.rt.TaskID(), Answered(answer)); err != nil {
+		if err := EndRun(tx, live, r.conv, r.rt.TaskID(), Answered(answer)); err != nil {
 			return nil, err
 		}
 		if len(applied.Users) > 0 {
@@ -217,7 +217,7 @@ func (r *run) endAnsweredCutOff(answer ID) {
 		if err != nil {
 			return nil, err
 		}
-		if err := EndRun(tx, live, r.rt.TaskID(), Answered(answer)); err != nil {
+		if err := EndRun(tx, live, r.conv, r.rt.TaskID(), Answered(answer)); err != nil {
 			return nil, err
 		}
 		r.rt.MarkEndedByCrashes(text)

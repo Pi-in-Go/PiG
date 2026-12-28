@@ -72,3 +72,5 @@ c3c06b6d0add31f06d7692f96cd515c838b60502 Follow-up to unreleased work: review cu
 affc0ddec724ec92c0d648fe12b9397c8daefbab Follow-up to unreleased work: aligns Python and Lisp SDK retryable pattern order on unreleased Pi 1.6.1 integration branch (no shipped release affected)
 8761ea569540ba41c607337f7b508d64c5abab60 Follow-up to unreleased work: regenerates settings.schema.json, restores intl_gen.go, and aligns 4 tests on unreleased Pi 1.6.1 integration branch (no shipped release affected)
 950bdce618 Follow-up to unreleased work: gofmt and lint cleanup after merging v1.9.0 port branches (no shipped release behavior changes)
+bcf88bb277 Follow-up to unreleased work: CI/perf cleanup on PR #726 (bandit B101, node-runtime archive refresh, and binary size trimming under ceilings; no shipped release behavior changes)
+850409b9c5 Follow-up to unreleased work: CI cleanup on PR #726 (module-size, port-lint, any-trap, perf-lint, and contracts drift; no shipped release behavior changes)

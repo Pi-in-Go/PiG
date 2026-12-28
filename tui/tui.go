@@ -152,10 +152,10 @@ type Container struct {
 	// uncapped, so mouse dispatch reads the children's heights from the window
 	// (upstream Container.mouseLayout); a capped render does not render every
 	// child.
-	builtKids   []Component
-	builtEnds   []int
-	builtVers   []uint64
-	builtSame   []bool
+	builtKids         []Component
+	builtEnds         []int
+	builtVers         []uint64
+	builtSame         []bool
 	windowValid       bool
 	layoutValid       bool
 	layoutWidth       int

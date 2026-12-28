@@ -1078,11 +1078,12 @@ func copiedRule(plugin model.Plugin) string {
 // applies.
 func describe(plugin model.Plugin, message api.Message) string {
 	text := message.Text
-	if message.ID == "empty-import-meta" {
+	switch {
+	case message.ID == "empty-import-meta":
 		text = noModuleIdentity
-	} else if strings.HasPrefix(text, "Top-level await") {
+	case strings.HasPrefix(text, "Top-level await"):
 		text = "a plugin script has no top-level await (a facet declares synchronously)"
-	} else {
+	default:
 		// A name a host package lacks: the package by its specifier, not its module proxy's namespace.
 		text = strings.ReplaceAll(text, `"`+hostStubNamespace+":", `"`)
 	}

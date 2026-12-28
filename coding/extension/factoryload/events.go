@@ -8,29 +8,42 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension"
 )
 
-// handlerEvent returns the event a runner passed to a handler as E, whether the runner passed it by value or by pointer.
-func handlerEvent[E any](event string, args []any) (E, context.Context, []any, error) {
-	var zero E
+func handlerContext(event string, args []any) (context.Context, []any, error) {
 	if len(args) < 2 {
-		return zero, nil, nil, fmt.Errorf("%s handler called with %d arguments, want the event and its context", event, len(args))
-	}
-	var evt E
-	switch v := args[0].(type) {
-	case *E:
-		if v == nil {
-			return zero, nil, nil, fmt.Errorf("%s handler called with a nil event", event)
-		}
-		evt = *v
-	case E:
-		evt = v
-	default:
-		return zero, nil, nil, fmt.Errorf("%s handler called with event %T", event, args[0])
+		return nil, nil, fmt.Errorf("%s handler called with %d arguments, want the event and its context", event, len(args))
 	}
 	ctx, ok := args[1].(context.Context)
 	if !ok {
-		return zero, nil, nil, fmt.Errorf("%s handler called with context %T", event, args[1])
+		return nil, nil, fmt.Errorf("%s handler called with context %T", event, args[1])
 	}
-	return evt, ctx, args[2:], nil
+	return ctx, args[2:], nil
+}
+
+func handlerEventErr(event string, arg any, isNil bool) error {
+	if isNil {
+		return fmt.Errorf("%s handler called with a nil event", event)
+	}
+	return fmt.Errorf("%s handler called with event %T", event, arg)
+}
+
+// handlerEvent returns the event a runner passed to a handler as E, whether the runner passed it by value or by pointer.
+func handlerEvent[E any](event string, args []any) (E, context.Context, []any, error) {
+	var zero E
+	ctx, rest, err := handlerContext(event, args)
+	if err != nil {
+		return zero, nil, nil, err
+	}
+	switch v := args[0].(type) {
+	case *E:
+		if v == nil {
+			return zero, nil, nil, handlerEventErr(event, nil, true)
+		}
+		return *v, ctx, rest, nil
+	case E:
+		return v, ctx, rest, nil
+	default:
+		return zero, nil, nil, handlerEventErr(event, args[0], false)
+	}
 }
 
 // resultOrNil is a handler result that carries nothing as nil, as a handler that returns `undefined` upstream, and as a pointer

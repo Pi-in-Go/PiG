@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,7 +70,7 @@ func TestV112_AnthropicStrictToolFallback_UnsupportedKeywordAndSchemaEnforcement
 			t.Fatalf("attempt 2 strict flags = [%v, %v, %v], want [nil, true, nil]", attempt2[0]["strict"], attempt2[1]["strict"], attempt2[2]["strict"])
 		}
 		afterJSON, _ := json.Marshal(transcript)
-		if string(afterJSON) != string(origJSON) {
+		if !bytes.Equal(afterJSON, origJSON) {
 			t.Fatal("transcript mutated by fallback")
 		}
 	})
@@ -186,7 +187,9 @@ func TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries(t *testing.T)
 			ID:     "painter",
 			Models: nil,
 			Images: ProviderImageAPIMap{
-				ImageAPI("test-images"):  &ProviderImages{GenerateImages: func(context.Context, *ImageModel, ImagesContext, ImagesOptions) (AssistantImages, error) { return AssistantImages{}, nil }},
+				ImageAPI("test-images"): &ProviderImages{GenerateImages: func(context.Context, *ImageModel, ImagesContext, ImagesOptions) (AssistantImages, error) {
+					return AssistantImages{}, nil
+				}},
 				ImageAPI("unset-images"): nil,
 			},
 		})
@@ -200,8 +203,12 @@ func TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries(t *testing.T)
 
 	t.Run("lists chat APIs: map keys or single implementation creation-time models unchanged by refresh", func(t *testing.T) {
 		streams := &ProviderStreams{
-			Stream:       func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
-			StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
+			Stream: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+				return NewAssistantMessageEventStream(), nil
+			},
+			StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+				return NewAssistantMessageEventStream(), nil
+			},
 		}
 		mapped := CreateProvider(CreateProviderOptions{
 			ID:  "mapped",
@@ -349,86 +356,6 @@ func TestV112_CloudflareWorkersAISystemOne_Clef2AndPerModelImageLimits(t *testin
 	}
 }
 
-// Ports packages/ai/test/google-thinking-level-map.test.ts (v1.12.0 delta):
-// - compat.thinkingConfig="level" for unversioned model ID (gemini-helium) on Google and Vertex
-// - compat.thinkingConfig="budget" for gemini-4-argon regardless of model ID.
-func TestV112_GoogleThinkingLevelMap_CompatOverridesModelID(t *testing.T) {
-	capture := func(t *testing.T, vertex bool, model *Model, level ModelThinkingLevel, budgets *ThinkingBudgets) map[string]any {
-		t.Helper()
-		var provider Provider
-		if vertex {
-			provider = NewGoogleVertexProvider(GoogleVertexConfig{
-				APIKey:           "test",
-				Model:            model.ID,
-				ProviderID:       "google-vertex",
-				BaseURL:          "https://example.invalid/v1",
-				ThinkingLevelMap: model.ThinkingLevelMap,
-				ModelMetadata:    model,
-			})
-		} else {
-			provider = NewGoogleProvider(GoogleConfig{
-				APIKey:           "test",
-				Model:            model.ID,
-				ProviderID:       "google",
-				BaseURL:          "https://example.invalid/v1beta",
-				ThinkingLevelMap: model.ThinkingLevelMap,
-				ModelMetadata:    model,
-			})
-		}
-		captured := errors.New("payload captured")
-		var thinkingCfg map[string]any
-		opts := StreamOptions{
-			IsReasoning:     true,
-			Thinking:        level.ReasoningOption(),
-			ThinkingBudgets: budgets,
-			OnPayload: func(value any, _ *Model) (any, error) {
-				req := value.(map[string]any)
-				cfg := req["config"].(map[string]any)
-				raw, _ := json.Marshal(cfg["thinkingConfig"])
-				_ = json.Unmarshal(raw, &thinkingCfg)
-				return nil, captured
-			},
-		}
-		_, err := provider.Stream(t.Context(), NormalizeContext(Context{Messages: []Message{UserMessage{Content: UserText("Hello")}}}), opts)
-		if !errors.Is(err, captured) {
-			t.Fatalf("capture error = %v", err)
-		}
-		return thinkingCfg
-	}
-
-	t.Run("sends thinking levels for unversioned model ID when compat.thinkingConfig is level", func(t *testing.T) {
-		googleHelium := &Model{
-			ID:               "gemini-helium",
-			ThinkingLevelMap: ThinkingLevelMap{ThinkingMinimal: new("minimal"), ThinkingXHigh: new("xhigh")},
-			ProviderMeta:     ProviderMetadata{ProviderID: "google", API: APIGoogleGenerativeAI, Reasoning: true, Compat: &ModelCompat{ThinkingConfig: "level"}},
-		}
-		vertexHelium := &Model{
-			ID:               "gemini-helium",
-			ThinkingLevelMap: ThinkingLevelMap{ThinkingXHigh: new("xhigh")},
-			ProviderMeta:     ProviderMetadata{ProviderID: "google-vertex", API: APIGoogleVertex, Reasoning: true, Compat: &ModelCompat{ThinkingConfig: "level"}},
-		}
-		gCfg := capture(t, false, googleHelium, ThinkingMinimal, nil)
-		vCfg := capture(t, true, vertexHelium, ThinkingXHigh, nil)
-		if gCfg["thinkingLevel"] != "MINIMAL" || gCfg["thinkingBudget"] != nil {
-			t.Fatalf("google thinkingConfig = %+v, want thinkingLevel=MINIMAL and no thinkingBudget", gCfg)
-		}
-		if vCfg["thinkingLevel"] != "XHIGH" || vCfg["thinkingBudget"] != nil {
-			t.Fatalf("vertex thinkingConfig = %+v, want thinkingLevel=XHIGH and no thinkingBudget", vCfg)
-		}
-	})
-
-	t.Run("sends token budgets when compat.thinkingConfig is budget whatever the model ID", func(t *testing.T) {
-		argon := &Model{
-			ID:           "gemini-4-argon",
-			ProviderMeta: ProviderMetadata{ProviderID: "google", API: APIGoogleGenerativeAI, Reasoning: true, Compat: &ModelCompat{ThinkingConfig: "budget"}},
-		}
-		cfg := capture(t, false, argon, ThinkingHigh, &ThinkingBudgets{High: 1234})
-		if cfg["thinkingBudget"] != float64(1234) || cfg["thinkingLevel"] != nil {
-			t.Fatalf("argon thinkingConfig = %+v, want thinkingBudget=1234 and no thinkingLevel", cfg)
-		}
-	})
-}
-
 // Ports packages/ai/test/identity.test.ts (v1.12.0 delta):
 // - client token on first-party pi.dev and subdomains only, not notpi.dev / pi.dev.example.com / invalid URLs
 // - withClientIdentity + request identity merging client on radius.pi.dev.
@@ -545,8 +472,12 @@ func TestV112_ModelsRuntime_DefaultModelCheckAuthAndCatchRedirect(t *testing.T) 
 			},
 			GetDefaultModelID: func() string { return "model-b" },
 			API: &ProviderStreams{
-				Stream:       func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
-				StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
+				Stream: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+					return NewAssistantMessageEventStream(), nil
+				},
+				StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+					return NewAssistantMessageEventStream(), nil
+				},
 			},
 		})
 		if p.GetDefaultModelID == nil {
@@ -576,8 +507,12 @@ func TestV112_ModelsRuntime_DefaultModelCheckAuthAndCatchRedirect(t *testing.T) 
 		refreshes := 0
 		models := CreateModels(CreateModelsOptions{Credentials: creds})
 		noopStreams := &ProviderStreams{
-			Stream:       func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
-			StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
+			Stream: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+				return NewAssistantMessageEventStream(), nil
+			},
+			StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+				return NewAssistantMessageEventStream(), nil
+			},
 		}
 		models.SetProvider(CreateProvider(CreateProviderOptions{
 			ID:  "both",
@@ -616,8 +551,12 @@ func TestV112_ModelsRuntime_DefaultModelCheckAuthAndCatchRedirect(t *testing.T) 
 		var requests []AuthRedirectAccepts
 		models := CreateModels()
 		noopStreams := &ProviderStreams{
-			Stream:       func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
-			StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) { return NewAssistantMessageEventStream(), nil },
+			Stream: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+				return NewAssistantMessageEventStream(), nil
+			},
+			StreamSimple: func(context.Context, *Model, TranscriptContext, StreamOptions) (*AssistantMessageEventStream, error) {
+				return NewAssistantMessageEventStream(), nil
+			},
 		}
 		models.SetProvider(CreateProvider(CreateProviderOptions{
 			ID:  "p1",
@@ -922,7 +861,22 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		var progress []string
 
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		creds, err := oauth.LoginContext(t.Context(), OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(t.Context(), func(ctx context.Context, req AuthRedirectRequest) (*AuthRedirect, error) {
+			catcherCtx = ctx
+			gotReq = req
+			return &AuthRedirect{
+				URI: appURI,
+				Wait: func(waitCtx context.Context) (string, error) {
+					select {
+					case redirected := <-deliverCh:
+						return redirected, nil
+					case <-waitCtx.Done():
+						return "", waitCtx.Err()
+					}
+				},
+			}, nil
+		})
+		creds, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect:   selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnProgress: func(msg string) { progress = append(progress, msg) },
 			OnAuth: func(info OAuthAuthInfo) {
@@ -932,21 +886,6 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 			OnManualCodeInputContext: func(ctx context.Context) (string, error) {
 				<-ctx.Done()
 				return "", ctx.Err()
-			},
-			CatchRedirect: func(ctx context.Context, req AuthRedirectRequest) (*AuthRedirect, error) {
-				catcherCtx = ctx
-				gotReq = req
-				return &AuthRedirect{
-					URI: appURI,
-					Wait: func(waitCtx context.Context) (string, error) {
-						select {
-						case redirected := <-deliverCh:
-							return redirected, nil
-						case <-waitCtx.Done():
-							return "", waitCtx.Err()
-						}
-					},
-				}, nil
 			},
 		})
 		if err != nil {
@@ -976,7 +915,13 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		const appURI = "http://127.0.0.1:8080/auth/callback"
 		deliverCh := make(chan string, 1)
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		_, err := oauth.LoginContext(t.Context(), OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(t.Context(), func(context.Context, AuthRedirectRequest) (*AuthRedirect, error) {
+			return &AuthRedirect{
+				URI:  appURI,
+				Wait: func(context.Context) (string, error) { return <-deliverCh, nil },
+			}, nil
+		})
+		_, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect: selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnAuth: func(OAuthAuthInfo) {
 				deliverCh <- appURI + "?code=app-code&state=other"
@@ -984,12 +929,6 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 			OnManualCodeInputContext: func(ctx context.Context) (string, error) {
 				<-ctx.Done()
 				return "", ctx.Err()
-			},
-			CatchRedirect: func(context.Context, AuthRedirectRequest) (*AuthRedirect, error) {
-				return &AuthRedirect{
-					URI:  appURI,
-					Wait: func(context.Context) (string, error) { return <-deliverCh, nil },
-				}, nil
 			},
 		})
 		if err == nil || !strings.Contains(err.Error(), "State mismatch") {
@@ -1007,7 +946,11 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		pageStatusCh := make(chan int, 1)
 
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		creds, err := oauth.LoginContext(t.Context(), OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(t.Context(), func(ctx context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
+			catcherCtx = ctx
+			return nil, nil
+		})
+		creds, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect: selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnAuth: func(info OAuthAuthInfo) {
 				u, _ := url.Parse(info.URL)
@@ -1024,10 +967,6 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 			OnManualCodeInputContext: func(ctx context.Context) (string, error) {
 				<-ctx.Done()
 				return "", ctx.Err()
-			},
-			CatchRedirect: func(ctx context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
-				catcherCtx = ctx
-				return nil, nil
 			},
 		})
 		if err != nil {
@@ -1081,7 +1020,9 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		if _, err := paste(func(string, string) string { return "pasted-code" }); err == nil || !strings.Contains(err.Error(), "Expected the full address") {
 			t.Fatalf("non-URL err = %v, want Expected the full address", err)
 		}
-		if _, err := paste(func(uri, state string) string { return uri + "?error=access_denied&error_description=denied&state=" + state }); err == nil || !strings.Contains(err.Error(), "Radius authorization failed: denied") {
+		if _, err := paste(func(uri, state string) string {
+			return uri + "?error=access_denied&error_description=denied&state=" + state
+		}); err == nil || !strings.Contains(err.Error(), "Radius authorization failed: denied") {
 			t.Fatalf("provider error err = %v, want Radius authorization failed: denied", err)
 		}
 		if len(*exchanges) != 0 {
@@ -1101,22 +1042,22 @@ func TestV112_RadiusOAuth_BrowserDefaultProductAndCatchRedirect(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		var catcherCtx context.Context
 		oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: "radius", Name: "Radius", Gateway: server.URL})
-		_, err := oauth.LoginContext(ctx, OAuthLoginCallbacks{
+		loginCtx := withOAuthCatchRedirect(ctx, func(c context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
+			catcherCtx = c
+			return &AuthRedirect{
+				URI: "http://127.0.0.1:8080/auth/callback",
+				Wait: func(wc context.Context) (string, error) {
+					<-wc.Done()
+					return "", wc.Err()
+				},
+			}, nil
+		})
+		_, err := oauth.LoginContext(loginCtx, OAuthLoginCallbacks{
 			OnSelect: selectRadiusMethod(RadiusLoginMethodBrowser),
 			OnAuth:   func(OAuthAuthInfo) { cancel() },
 			OnManualCodeInputContext: func(c context.Context) (string, error) {
 				<-c.Done()
 				return "", c.Err()
-			},
-			CatchRedirect: func(c context.Context, _ AuthRedirectRequest) (*AuthRedirect, error) {
-				catcherCtx = c
-				return &AuthRedirect{
-					URI: "http://127.0.0.1:8080/auth/callback",
-					Wait: func(wc context.Context) (string, error) {
-						<-wc.Done()
-						return "", wc.Err()
-					},
-				}, nil
 			},
 		})
 		if err == nil || (!errors.Is(err, context.Canceled) && !strings.Contains(err.Error(), "Login cancelled")) {

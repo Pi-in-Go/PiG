@@ -316,7 +316,6 @@ func (s *followSource) Deliver(ctx context.Context) error {
 	return nil
 }
 
-
 // advance is a call of the runtime: before the attachment, queued; inside a running batch, applied there (after what was
 // queued); outside one, queued for one batch on the next microtask.
 func (s *followSource) advance(call chord.WatchCall[delta.JsonValue]) {

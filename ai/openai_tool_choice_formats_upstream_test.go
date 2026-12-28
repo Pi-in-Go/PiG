@@ -35,10 +35,10 @@ func firstToolChoiceAssistant(t *testing.T, payload map[string]json.RawMessage) 
 }
 
 func TestOpenAICompletionsToolChoiceReplayAndFormatsUpstream(t *testing.T) {
-	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:466
+	// .upstream/current/packages/ai/test/openai-completions-tool-choice.test.ts:481
 	t.Run("preserves z.ai thinking when replaying reasoning_content", func(t *testing.T) {
-		model := toolChoiceModel(t, "zai", "glm-5.2", false)
-		payload, _, _ := captureToolChoiceRequest(t, model, replayToolChoiceContext("zai", "glm-5.2", "prior reasoning", "reasoning_content", true), StreamOptions{Thinking: ThinkingLevelHigh}, nil)
+		model := toolChoiceModel(t, "zai", "glm-5.4", false)
+		payload, _, _ := captureToolChoiceRequest(t, model, replayToolChoiceContext("zai", "glm-5.4", "prior reasoning", "reasoning_content", true), StreamOptions{Thinking: ThinkingLevelHigh}, nil)
 		requireToolChoiceField(t, firstToolChoiceAssistant(t, payload), "reasoning_content", `"prior reasoning"`)
 		requireToolChoiceField(t, payload, "thinking", `{"type":"enabled","clear_thinking":false}`)
 	})

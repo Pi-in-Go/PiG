@@ -347,7 +347,7 @@ func (o *RadiusOAuth) loginWithBrowser(ctx context.Context, authorizationEndpoin
 
 	// Radius accepts any loopback redirect with an explicit port. The app's catcher comes first; else this flow listens
 	// on its usual port, then on a free one.
-	caught, err := CatchOAuthRedirectInApp(ctx, callbacks.CatchRedirect, AppOAuthRedirectOptions[OAuthCredentials]{
+	caught, err := CatchOAuthRedirectInApp(ctx, oauthCatchRedirectFromContext(ctx), AppOAuthRedirectOptions[OAuthCredentials]{
 		ProviderName: "Radius",
 		Accepts:      AuthRedirectLoopback{},
 		State:        &state,

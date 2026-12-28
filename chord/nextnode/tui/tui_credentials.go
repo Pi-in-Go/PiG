@@ -182,7 +182,7 @@ func saveToken(path, token string) error {
 	}
 	writeErr := func() error {
 		defer func() { _ = handle.Close() }()
-		if _, err := io.WriteString(handle, token+"\n"); err != nil {
+		if _, err := handle.WriteString(token + "\n"); err != nil {
 			return err
 		}
 		return handle.Sync()

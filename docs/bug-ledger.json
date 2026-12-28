@@ -5090,6 +5090,28 @@
       ]
     },
     {
+      "id": "BF-1653402",
+      "title": "Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches…",
+      "symptom": "Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches in CI pre-flight `test-expectation` checks.",
+      "rootCause": "preflight test-expectation only checked main's old inventory, rejecting Pi-Behavior-Change citations to newly added Pi files in a pin bump",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches in CI pre-flight `test-expectation` checks.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "165340260d",
+          "date": "2026-12-27"
+        }
+      ],
+      "tests": [
+        "automation/ci/preflight/rules_test.go"
+      ]
+    },
+    {
       "id": "BF-165cf58",
       "title": "`pig package publish --to npm` and `pig piglet publish --to npm` no longer run an `npm` that the published…",
       "symptom": "Windows' `cmd.exe` could pick a Package's own `npm.cmd` ahead of the author's npm, and a relative `npmCommand` was resolved inside the Package directory.",
@@ -17013,6 +17035,29 @@
       "tests": [
         "tui/assistant_mouse_upstream_test.go::TestAssistantThinkingClicksThroughTerminal",
         "tui/tui_osc133_main_screen_test.go::TestMainScreenDropsOSC133PromptMarkers"
+      ]
+    },
+    {
+      "id": "BF-448b3a9",
+      "title": "Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration…",
+      "symptom": "Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.",
+      "rootCause": "session_before_compact previously serialized all branch entries into a single IPC request frame",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "448b3a949b",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/compaction_branch_test.go::TestSessionBeforeCompactLargeBranchDispatchesUnderMaxFrameSize",
+        "extensions/sdk/compaction_branch_test.go::TestOnSessionBeforeCompactLazyTransfersZeroPagesWhenUntouched"
       ]
     },
     {
@@ -75024,7 +75069,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 54,
+    "Follow-up to unreleased work": 56,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1

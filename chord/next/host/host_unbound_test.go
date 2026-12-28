@@ -27,10 +27,12 @@ type recordingRequest struct {
 	log []string
 }
 
-func (r *recordingRequest) principal() data.Principal       { return r.who }
-func (r *recordingRequest) wake()                           { r.log = append(r.log, "wake") }
-func (r *recordingRequest) end(err *data.ChordError)        { r.log = append(r.log, "end "+err.Message) }
-func (r *recordingRequest) wakeFailed(err *data.ChordError) { r.log = append(r.log, "wakeFailed "+err.Message) }
+func (r *recordingRequest) principal() data.Principal { return r.who }
+func (r *recordingRequest) wake()                     { r.log = append(r.log, "wake") }
+func (r *recordingRequest) end(err *data.ChordError)  { r.log = append(r.log, "end "+err.Message) }
+func (r *recordingRequest) wakeFailed(err *data.ChordError) {
+	r.log = append(r.log, "wakeFailed "+err.Message)
+}
 
 func unboundRequestOf(principal data.Principal) *recordingRequest {
 	return &recordingRequest{who: principal}

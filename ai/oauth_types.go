@@ -98,8 +98,6 @@ type OAuthLoginCallbacks struct {
 	GetDeviceID func() string
 	// AgentName comes from LoginOptions.AgentName; nil means the flow's own default name.
 	AgentName *string
-	// CatchRedirect comes from AuthInteraction.CatchRedirect; nil means the app does not catch redirects.
-	CatchRedirect func(ctx context.Context, request AuthRedirectRequest) (*AuthRedirect, error)
 }
 
 // OAuthCredentialStatus describes a stored credential owned by a registered

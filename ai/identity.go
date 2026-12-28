@@ -239,7 +239,7 @@ func identityURLHostname(baseURL string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	switch strings.ToLower(scheme) {
+	switch jsstring.ToLower(scheme) {
 	case "http", "https":
 	case "ws", "wss", "ftp":
 		// The other special schemes with a network host parse their host as http does.
@@ -259,14 +259,51 @@ func identityURLHostname(baseURL string) (string, bool) {
 	return parsed.Hostname, true
 }
 
+// mayContainHost reports whether raw could parse to host (or a subdomain of host) without allocating.
+// Any percent-escape or non-ASCII byte falls through to the full WHATWG URL parser.
+func mayContainHost(raw, host string) bool {
+	if len(raw) < len(host) {
+		return false
+	}
+	for i := range len(raw) {
+		if raw[i] == '%' || raw[i] < 0x20 || raw[i] >= 0x80 {
+			return true
+		}
+	}
+	n := len(host)
+	for i := range len(raw) - n + 1 {
+		match := true
+		for j := range n {
+			c := raw[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != host[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
 // matchesHost is `new URL(baseUrl).hostname === expectedHost`; a URL the WHATWG parser rejects never matches.
 func matchesHost(baseURL, expectedHost string) bool {
+	if !mayContainHost(baseURL, expectedHost) {
+		return false
+	}
 	host, ok := identityURLHostname(baseURL)
 	return ok && host == expectedHost
 }
 
 // isFirstParty reports whether a request goes to pi's own services: pi.dev and its subdomains, such as Radius.
 func isFirstParty(target ClientIdentityTarget) bool {
+	if !mayContainHost(target.BaseURL, firstPartyHost) {
+		return false
+	}
 	host, ok := identityURLHostname(target.BaseURL)
 	return ok && (host == firstPartyHost || strings.HasSuffix(host, "."+firstPartyHost))
 }

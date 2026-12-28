@@ -61,7 +61,7 @@ type CreateProviderOptions struct {
 	// GetDefaultModelID returns an optional provider-recommended default chat model ID.
 	GetDefaultModelID func() string
 	FilterModels      func([]*Model, *Credential) []*Model
-	FilterAllModels func([]AnyModel, *Credential) []AnyModel
+	FilterAllModels   func([]AnyModel, *Credential) []AnyModel
 	// API is the chat implementation. It is optional when Images or Classifiers is given.
 	API         ProviderAPIs
 	Images      ProviderImageAPIMap

@@ -39,13 +39,42 @@ func NativeModelEntry(model *ai.Model) ModelEntry {
 }
 
 func nativeModelFromEntry(entry ModelEntry) *ai.Model {
-	generated := ai.GeneratedModel{Record: entry.CatalogRecord, ID: entry.ModelID, Provider: entry.ProviderID, DisplayName: entry.DisplayName, API: ai.API(entry.API), BaseURL: entry.BaseURL, Headers: entry.ModelHeaders, Compat: entry.Compat, Reasoning: entry.Reasoning, Capabilities: entry.Input, ContextWindow: entry.ContextWindow, MaxOutputTokens: entry.MaxTokens, InputCostPerMTokens: entry.InputCost, OutputCostPerMTokens: entry.OutputCost, CacheReadCost: entry.CacheReadCost, CacheWriteCost: entry.CacheWriteCost, Tiers: entry.CostTiers, ThinkingLevelMap: entry.ThinkingLevelMap, SamplingParams: entry.SamplingParams, PromptCache: entry.PromptCache, InputLimits: entry.InputLimits}
+	// Pass only scalar fields and Record through ToModel so catalogRecord is set without re-cloning entry's already-owned slices, maps, and pointers.
+	generated := ai.GeneratedModel{
+		Record:               entry.CatalogRecord,
+		ID:                   entry.ModelID,
+		Provider:             entry.ProviderID,
+		DisplayName:          entry.DisplayName,
+		API:                  ai.API(entry.API),
+		BaseURL:              entry.BaseURL,
+		Reasoning:            entry.Reasoning,
+		ContextWindow:        entry.ContextWindow,
+		MaxOutputTokens:      entry.MaxTokens,
+		InputCostPerMTokens:  entry.InputCost,
+		OutputCostPerMTokens: entry.OutputCost,
+		CacheReadCost:        entry.CacheReadCost,
+		CacheWriteCost:       entry.CacheWriteCost,
+		Tiers:                entry.CostTiers,
+	}
 	model := generated.ToModel()
 	model.Type = entry.Type
-	model.Capabilities = generated.ToCapabilities()
-	model.SamplingParamsByThinkingLevel = cloneSamplingParamsByThinkingLevel(entry.SamplingParamsByThinkingLevel)
+	model.Input = entry.Input
+	if len(entry.ThinkingLevelMap) > 0 {
+		model.ThinkingLevelMap = entry.ThinkingLevelMap
+	}
+	model.SamplingParams = entry.SamplingParams
+	model.PromptCache = entry.PromptCache
+	model.InputLimits = entry.InputLimits
+	if len(entry.ModelHeaders) > 0 {
+		model.ProviderMeta.Headers = entry.ModelHeaders
+	}
+	model.ProviderMeta.Compat = entry.Compat
+	model.SamplingParamsByThinkingLevel = entry.SamplingParamsByThinkingLevel
 	model.SamplingParamsOrder, model.SamplingParamsByThinkingLevelOrder = entry.SamplingParamsOrder, entry.SamplingParamsByThinkingLevelOrder
 	model.Rank, model.Label = entry.Rank, entry.Label
+	generated.Capabilities = entry.Input
+	generated.ThinkingLevelMap = model.ThinkingLevelMap
+	model.Capabilities = generated.ToCapabilities()
 	return model
 }
 
@@ -383,41 +412,48 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 		}
 		models = slices.Clone(models)
 		if configured {
-			for i, model := range models {
-				entry := NativeModelEntry(model)
-				if config.OAuth == nil || config.OAuth.Kind != "radius" {
-					entry.BaseURL = firstModelValue(config.BaseURL, entry.BaseURL)
-				}
-				entry.Compat = mergeCompat((*providerCompat)(entry.Compat), config.Compat)
-				models[i] = nativeModelFromEntry(entry)
-			}
-			// The definitions replace or extend the list one by one, each looking up the list as the definitions before it left it;
-			// the index answers those lookups without a scan of the list per definition.
-			composed := newNativeModelIndex(models)
-			for _, definition := range config.Models {
-				entry := modelDefinitionEntry(base.ID, config, definition)
-				index := composed.indexOf(definition.ID)
-				defaults := composed.find(definition.ID, ai.API(firstModelValue(definition.API, config.API)))
-				if defaults != nil {
-					entry.API = firstModelValue(entry.API, string(defaults.ProviderMeta.API))
-					entry.BaseURL = firstModelValue(entry.BaseURL, defaults.ProviderMeta.BaseURL)
-				}
-				// provider-composer.ts modelFromJson:216-223: the api is checked before the base URL; the base models above are the provider's
-				// current catalog, so an "oauth" provider whose catalog has no model to take them from fails here.
-				if entry.API == "" {
-					return nil, fmt.Errorf(`Provider %s, model %s: no "api" specified. Set at provider or model level.`, base.ID, definition.ID)
-				}
-				if entry.BaseURL == "" {
-					return nil, fmt.Errorf(`Provider %s: "baseUrl" is required when defining custom models.`, base.ID)
-				}
-				model := nativeModelFromEntry(entry)
-				if index >= 0 {
-					composed.replace(index, model)
-				} else {
-					composed.add(model)
+			applyBaseURL := (config.OAuth == nil || config.OAuth.Kind != "radius") && config.BaseURL != ""
+			if applyBaseURL || config.Compat != nil {
+				for i, model := range models {
+					updated := *model
+					if applyBaseURL {
+						updated.ProviderMeta.BaseURL = config.BaseURL
+					}
+					if config.Compat != nil {
+						updated.ProviderMeta.Compat = mergeCompat((*providerCompat)(model.ProviderMeta.Compat), config.Compat)
+					}
+					models[i] = &updated
 				}
 			}
-			models = composed.models
+			if len(config.Models) > 0 {
+				// The definitions replace or extend the list one by one, each looking up the list as the definitions before it left it;
+				// the index answers those lookups without a scan of the list per definition.
+				composed := newNativeModelIndex(models)
+				for _, definition := range config.Models {
+					entry := modelDefinitionEntry(base.ID, config, definition)
+					index := composed.indexOf(definition.ID)
+					defaults := composed.find(definition.ID, ai.API(firstModelValue(definition.API, config.API)))
+					if defaults != nil {
+						entry.API = firstModelValue(entry.API, string(defaults.ProviderMeta.API))
+						entry.BaseURL = firstModelValue(entry.BaseURL, defaults.ProviderMeta.BaseURL)
+					}
+					// provider-composer.ts modelFromJson:216-223: the api is checked before the base URL; the base models above are the provider's
+					// current catalog, so an "oauth" provider whose catalog has no model to take them from fails here.
+					if entry.API == "" {
+						return nil, fmt.Errorf(`Provider %s, model %s: no "api" specified. Set at provider or model level.`, base.ID, definition.ID)
+					}
+					if entry.BaseURL == "" {
+						return nil, fmt.Errorf(`Provider %s: "baseUrl" is required when defining custom models.`, base.ID)
+					}
+					model := nativeModelFromEntry(entry)
+					if index >= 0 {
+						composed.replace(index, model)
+					} else {
+						composed.add(model)
+					}
+				}
+				models = composed.models
+			}
 		}
 		return models, nil
 	}
@@ -517,11 +553,12 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 				all = append(all, model)
 			}
 		} else {
+			all = make([]ai.AnyModel, 0, max(len(configuredAll), len(chat)))
 			chatByID := make(map[string]*ai.Model, len(chat))
 			for _, model := range chat {
 				chatByID[model.ID] = model
 			}
-			emitted := map[string]bool{}
+			emitted := make(map[string]bool, len(chat))
 			for _, model := range configuredAll {
 				if ai.IsModelType(model, ai.ModelTypeChat) {
 					if replacement := chatByID[model.ModelID()]; replacement != nil {

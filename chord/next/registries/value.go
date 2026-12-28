@@ -87,8 +87,8 @@ type RegistryValueSource struct {
 	last    state.NativeStart[any]
 	readers map[*readToken]struct{}
 	waiters []*waitToken
-	told   *told
-	mapped *mapping
+	told    *told
+	mapped  *mapping
 	// retold: an input left since its waiters were last told: the next start tells them its failure again though it reads
 	// the same, so none keeps an error of retired code.
 	retold  bool

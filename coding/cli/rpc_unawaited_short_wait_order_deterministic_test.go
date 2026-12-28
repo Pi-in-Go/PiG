@@ -158,7 +158,7 @@ func TestRPCUnawaitedShortWaitPromptInputHolderOrderDeterministic(t *testing.T) 
 	factory := func(ctx context.Context, opts coding.CreateAgentSessionRuntimeOptions) (coding.CreateAgentSessionRuntimeResult, error) {
 		base, err := coding.NewRuntime(coding.RuntimeOptions{
 			Services:      services,
-			ExtensionHost: &cliExtensionHost[struct{}]{host: subHost, bridge: bridge, factory: newCLISessionFactory(t.Context(), cliSessionInputs{Host: subHost, Bridge: bridge}, struct{}{}, nil)},
+			ExtensionHost: &cliExtensionHost{host: subHost, bridge: bridge, factory: newCLISessionFactory(t.Context(), cliSessionInputs{Host: subHost, Bridge: bridge}, struct{}{}, nil).cliSessionFactoryCore},
 		})
 		if err != nil {
 			return coding.CreateAgentSessionRuntimeResult{}, err
