@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 package imageprocessing
 
 // allowsTransparentJPEGProtectionDivergence is the explicit parity allowance for D663:
