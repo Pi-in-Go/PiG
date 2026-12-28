@@ -218,6 +218,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1631753](#bf-1631753) | Queueing a steering or follow-up message while the agent streams prints no status line, as Pi does | PiG's own defect | All platforms | 0.5.0 |
 | [BF-163f7b7](#bf-163f7b7) | Empty quoted prompt-template arguments (`""` or `''`) are kept as empty arguments, so later positional… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-1643578](#bf-1643578) | Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as… | PiG's own defect | All platforms | 0.9.5 |
+| [BF-1653402](#bf-1653402) | Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches… | PiG's own defect | All platforms | Unreleased |
 | [BF-165cf58](#bf-165cf58) | `pig package publish --to npm` and `pig piglet publish --to npm` no longer run an `npm` that the published… | PiG's own defect | Windows | 0.5.0 |
 | [BF-165cf58-2](#bf-165cf58-2) | On Windows, publishing to npm now works when npm is an `npm.cmd` at a path with spaces, such as `C:\Program… | PiG's own defect | Windows | 0.5.0 |
 | [BF-1662063](#bf-1662063) | When a provider's server resets or closes the connection before it answers, the retry notice and the turn's… | PiG's own defect | All platforms | 0.8.0 |
@@ -5438,6 +5439,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `6d8d05f166` (2026-12-06), `b15184147b` (2026-12-06, #626)
 - **Tests:** `internal/codingagent/interactive_quit_sync_ui_call_test.go::TestFinishInteractiveShutdownDoesNotDeadlockOnSyncHostUICalls`
 - **Release note:** Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).
+
+### BF-1653402
+
+**Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches in CI pre-flight `test-expectation` checks.
+- **Root cause:** preflight test-expectation only checked main's old inventory, rejecting Pi-Behavior-Change citations to newly added Pi files in a pin bump
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `165340260d` (2026-12-27)
+- **Tests:** `automation/ci/preflight/rules_test.go`
+- **Release note:** Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches in CI pre-flight `test-expectation` checks.
 
 ### BF-165cf58
 

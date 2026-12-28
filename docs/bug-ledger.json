@@ -5090,6 +5090,28 @@
       ]
     },
     {
+      "id": "BF-1653402",
+      "title": "Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches…",
+      "symptom": "Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches in CI pre-flight `test-expectation` checks.",
+      "rootCause": "preflight test-expectation only checked main's old inventory, rejecting Pi-Behavior-Change citations to newly added Pi files in a pin bump",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Recognize newly added upstream Pi source files from pin-bump `PORT_MAP.md` and `upstream-sync/*.toml` patches in CI pre-flight `test-expectation` checks.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "165340260d",
+          "date": "2026-12-27"
+        }
+      ],
+      "tests": [
+        "automation/ci/preflight/rules_test.go"
+      ]
+    },
+    {
       "id": "BF-165cf58",
       "title": "`pig package publish --to npm` and `pig piglet publish --to npm` no longer run an `npm` that the published…",
       "symptom": "Windows' `cmd.exe` could pick a Package's own `npm.cmd` ahead of the author's npm, and a relative `npmCommand` was resolved inside the Package directory.",

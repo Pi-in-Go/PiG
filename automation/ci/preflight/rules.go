@@ -691,6 +691,22 @@ func ruleTestExpectation(d *data, p params, env *ruleEnv) outcome {
 			known[path.Base(m)] = true
 		}
 	}
+	pinChanged := false
+	for _, f := range d.Files {
+		if f.Filename == ".upstream/pin" {
+			pinChanged = true
+			break
+		}
+	}
+	if pinChanged {
+		for _, f := range d.Files {
+			if f.Filename == "docs/parity/PORT_MAP.md" || (strings.HasPrefix(f.Filename, "test/parity/upstream-sync/") && strings.HasSuffix(f.Filename, ".toml")) {
+				for _, m := range piPathRE.FindAllString(f.Patch, -1) {
+					known[path.Base(m)] = true
+				}
+			}
+		}
+	}
 	ledger, err := reviewed.Parse(d.ReviewedLedger)
 	if err != nil {
 		o := fail("%s change expected values together with production code, and the reviewed ledger at the PR head cannot be read, so no row admits them: %v", joinEdited(edited), err)
