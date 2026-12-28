@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 
@@ -201,12 +202,25 @@ type RegisterPayload struct {
 	flagDefaults map[string]any
 }
 
-func (p *RegisterPayload) UnmarshalJSON(data []byte) error {
-	type registerPayload RegisterPayload
+func decodeStrictJSON(data []byte, dst any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		if err != nil {
+			return err
+		}
+		return errors.New("trailing data after JSON value")
+	}
+	return nil
+}
+
+func (p *RegisterPayload) UnmarshalJSON(data []byte) error {
+	type registerPayload RegisterPayload
 	var decoded registerPayload
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := decodeStrictJSON(data, &decoded); err != nil {
 		return fmt.Errorf("decode register payload: %w", err)
 	}
 	*p = RegisterPayload(decoded)
@@ -837,10 +851,8 @@ type ToolCallResponsePayload struct {
 
 func (p *ToolCallResponsePayload) UnmarshalJSON(data []byte) error {
 	type toolCallResponsePayload ToolCallResponsePayload
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var decoded toolCallResponsePayload
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := decodeStrictJSON(data, &decoded); err != nil {
 		return err
 	}
 	*p = ToolCallResponsePayload(decoded)
@@ -855,10 +867,8 @@ type EventResponsePayload struct {
 
 func (p *EventResponsePayload) UnmarshalJSON(data []byte) error {
 	type eventResponsePayload EventResponsePayload
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var decoded eventResponsePayload
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := decodeStrictJSON(data, &decoded); err != nil {
 		return err
 	}
 	*p = EventResponsePayload(decoded)
@@ -903,10 +913,8 @@ type ToolResultEditsPayload struct {
 
 func (p *ToolResultResponsePayload) UnmarshalJSON(data []byte) error {
 	type toolResultResponsePayload ToolResultResponsePayload
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var decoded toolResultResponsePayload
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := decodeStrictJSON(data, &decoded); err != nil {
 		return err
 	}
 	*p = ToolResultResponsePayload(decoded)

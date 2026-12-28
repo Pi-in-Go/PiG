@@ -159,11 +159,8 @@ func runProviderBridge(in io.Reader, out io.Writer) int {
 		if len(line) == 0 {
 			return true
 		}
-		// The request line has one strict shape: an unknown field is an error, as for every Pig-owned subprocess format.
-		var request providerBridgeRequest
-		decoder := json.NewDecoder(bytes.NewReader(line))
-		decoder.DisallowUnknownFields()
-		jsonErr := decoder.Decode(&request)
+		// The request line has one strict shape: an unknown field or trailing token is an error, as for every Pig-owned subprocess format.
+		request, jsonErr := decodeProviderBridgeRequest(line)
 		switch {
 		case jsonErr != nil:
 			send(providerBridgeReply{ID: request.ID, Type: "error", Error: fmt.Sprintf("provider bridge: invalid request line: %v", jsonErr)})
@@ -252,6 +249,22 @@ func serveBridgeStream(ctx context.Context, request providerBridgeRequest, send 
 	if delivered {
 		send(providerBridgeReply{ID: request.ID, Type: "result", Result: stream.Result()})
 	}
+}
+
+func decodeProviderBridgeRequest(line []byte) (providerBridgeRequest, error) {
+	var request providerBridgeRequest
+	decoder := json.NewDecoder(bytes.NewReader(line))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		return request, err
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return request, fmt.Errorf("unexpected trailing data after JSON value")
+		}
+		return request, err
+	}
+	return request, nil
 }
 
 func decodeBridgeRequest(raw json.RawMessage) (map[string]any, error) {

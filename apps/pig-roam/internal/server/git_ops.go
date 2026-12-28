@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -90,14 +89,7 @@ func decodeJSONBody(r *http.Request, dst any, allowEmpty bool) error {
 		}
 		return errors.New("request body is required")
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
-	if err := dec.Decode(dst); err != nil {
-		if allowEmpty && errors.Is(err, io.EOF) {
-			return nil
-		}
-		return err
-	}
-	return nil
+	return decodeSingleJSON(json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)), dst, allowEmpty)
 }
 
 // sanitizeGitRelPath validates that raw is a non-empty relative path inside root

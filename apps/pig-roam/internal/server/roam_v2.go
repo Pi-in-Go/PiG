@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -392,7 +391,7 @@ func (s *Server) handleV2TransportPair(w http.ResponseWriter, r *http.Request) {
 	var req v2PairRequest
 	if r.Body != nil {
 		dec := json.NewDecoder(io.LimitReader(r.Body, 16<<10))
-		if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		if err := decodeSingleJSON(dec, &req, true); err != nil {
 			writeJSONError(w, http.StatusBadRequest, "invalid JSON body")
 			return
 		}
