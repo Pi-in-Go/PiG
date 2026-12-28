@@ -35888,15 +35888,16 @@
     },
     {
       "id": "BF-80b4ea8",
-      "title": "fix(pig-roam): retry Windows installer binary backup rename on transient AV locks",
-      "symptom": "fix(pig-roam): retry Windows installer binary backup rename on transient AV locks",
-      "rootCause": "BackupBinary in apps/pig-roam/automation/release/installer.nsi performed a single Rename without retry, so transient Windows Defender scan handles aborted live updates with exit code 3, and windows-test.ps1 left pig-roam.exe running on failure.",
-      "rootCauseSource": "commit",
+      "title": "Retry `BackupBinary` rename in the PiG Roam Windows NSIS installer when Windows Defender/SmartScreen briefly…",
+      "symptom": "Retry `BackupBinary` rename in the PiG Roam Windows NSIS installer when Windows Defender/SmartScreen briefly holds the freshly installed binary, and terminate the background test server in `windows-test.ps1`'s `finally` block.",
+      "rootCause": "single-shot Rename failed with exit code 3 under transient Windows antivirus file locks during upgrade tests",
+      "rootCauseSource": "release note",
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
       "fixedIn": "Unreleased",
-      "origin": "commit",
+      "releaseNote": "Retry `BackupBinary` rename in the PiG Roam Windows NSIS installer when Windows Defender/SmartScreen briefly holds the freshly installed binary, and terminate the background test server in `windows-test.ps1`'s `finally` block.",
+      "origin": "release note",
       "commits": [
         {
           "hash": "80b4ea8ccf",
