@@ -79,3 +79,4 @@ bcf88bb277 Follow-up to unreleased work: CI/perf cleanup on PR #726 (bandit B101
 0546b3566f Follow-up to unreleased work: remove LICENSES/go.mod for REUSE compliance on unmerged Pi 1.12.0+8af3093b pin-bump branch (no shipped release behavior changes)
 901a60c7d6 Follow-up to unreleased work: CI test/SDK/parity/CF cleanup on unmerged Pi 1.12.0+8af3093b pin-bump branch (no shipped release behavior changes)
 745820d69a Follow-up to unreleased work: final test-fast and Windows native-4 cleanup on unmerged Pi 1.12.0+8af3093b pin-bump branch (no shipped release behavior changes)
+e21096f6c6 Follow-up to unreleased work: minimatch gofmt and ModelsConfigErrors schema error formatting on unmerged Pi 1.12.0+8af3093b pin-bump branch (no shipped release behavior changes)
