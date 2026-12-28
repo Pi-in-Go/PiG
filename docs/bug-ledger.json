@@ -35887,6 +35887,25 @@
       "tests": []
     },
     {
+      "id": "BF-80b4ea8",
+      "title": "fix(pig-roam): retry Windows installer binary backup rename on transient AV locks",
+      "symptom": "fix(pig-roam): retry Windows installer binary backup rename on transient AV locks",
+      "rootCause": "BackupBinary in apps/pig-roam/automation/release/installer.nsi performed a single Rename without retry, so transient Windows Defender scan handles aborted live updates with exit code 3, and windows-test.ps1 left pig-roam.exe running on failure.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "80b4ea8ccf",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-80b912a",
       "title": "A failed install-receipt write during `pig update` or install, such as one rejected because the update CA…",
       "symptom": "A failed install-receipt write during `pig update` or install, such as one rejected because the update CA file is not owner-only, no longer keeps its staged `.install-receipt-*` temp file open.",
