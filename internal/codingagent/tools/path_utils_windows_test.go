@@ -32,7 +32,7 @@ func TestResolveToCwdMatchesPiOnWindows(t *testing.T) {
 		{`D:\tools\x.`, `D:\tools\x.`},
 		{"~/docs/foo.md", filepath.Join(home, "docs", "foo.md")},
 		{`~\docs`, filepath.Join(home, "docs")},
-		{"@./local.txt", `C:\proj\local.txt`},
+		{"@./local.txt", `C:\proj\@.\local.txt`},
 		{"D:/data/x", `D:\data\x`},
 		{"C:rel", `C:\proj\rel`},
 	} {

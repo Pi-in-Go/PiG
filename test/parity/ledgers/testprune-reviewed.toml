@@ -216,3 +216,24 @@ commit = "901a60c7d6"
 class = "CITE"
 cite = "packages/agent/src/agent.ts:58"
 reason = "Pi v1.12.0+8af3093b DEFAULT_MODEL orders api before provider and reasoning before input on the unknown RPCModel."
+
+[[entry]]
+path = "ai/openai_responses_model_resolution_test.go"
+commit = "52b0b0e09a"
+class = "CITE"
+cite = "packages/ai/src/providers/openai.models.ts:1"
+reason = "Pi v1.12.0+8af3093b updated the openai model catalog; switch provider-first resolution fixture from gpt-5 to gpt-5.1."
+
+[[entry]]
+path = "ai/usage_cost_test.go"
+commit = "52b0b0e09a"
+class = "CITE"
+cite = "packages/ai/src/providers/google.models.ts:1"
+reason = "Pi v1.12.0+8af3093b prices gemini-2.5-pro flat at 1.5/7.5/0.15 with no >200000-token tier in providers/data/google.json."
+
+[[entry]]
+path = "ai/user_agent_version_oracle_test.go"
+commit = "52b0b0e09a"
+class = "CITE"
+cite = "packages/ai/src/utils/identity.ts:1"
+reason = "Pi v1.12.0+8af3093b appends the default 'pi-ai' client token to the short-form User-Agent."
