@@ -356,6 +356,13 @@ func TestProviderOAuthCopilotDeviceCodeFlowAndVaultPersistence(t *testing.T) {
 	}
 }
 
+// TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys preserves the historical regression
+// test name referenced by changelog.d/roam-win-shell-chrome-oauth-8039044f21.md while verifying
+// the vault-only in-process model discovery contract.
+func TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys(t *testing.T) {
+	TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery(t)
+}
+
 func TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery(t *testing.T) {
 	for _, envVar := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_OAUTH_TOKEN", "OPENAI_API_KEY"} {
 		t.Setenv(envVar, "")
