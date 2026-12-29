@@ -577,15 +577,16 @@ jobs:
           node --check internal/server/testdata/things_views_e2e.mjs
           node --check internal/server/testdata/p4gui_plugins_e2e.mjs
           node --check internal/server/testdata/remote_browser_e2e.mjs
+          node --check internal/server/testdata/titlebar_geometry_e2e.mjs
           node --check internal/server/testdata/sign_in.mjs
 
-      - name: Run headless Chromium E2E suite (when Chrome is present)
+      - name: Run headless Chromium E2E suite
         run: |
           set -euo pipefail
           CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           if [ -z "$CHROME_PATH" ]; then
-            echo "No Chromium/Chrome binary available on runner; skipping headless browser run."
-            exit 0
+            echo "ERROR: No Chromium/Chrome binary available on runner; failing closed." >&2
+            exit 1
           fi
           export CHROME_BIN="$CHROME_PATH"
           echo "Using Chrome: $CHROME_PATH ($("$CHROME_PATH" --version || true))"
@@ -593,3 +594,4 @@ jobs:
           bun internal/server/testdata/things_views_e2e.mjs
           bun internal/server/testdata/p4gui_plugins_e2e.mjs
           bun internal/server/testdata/remote_browser_e2e.mjs
+          bun internal/server/testdata/titlebar_geometry_e2e.mjs
