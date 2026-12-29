@@ -1658,6 +1658,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-98f0403](#bf-98f0403) | `AgentSessionRuntime.dispose` in the Go, Python, Rust and Lisp extension SDKs now settles a run still in… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-98f0403-2](#bf-98f0403-2) | `pig --help` in a build that strips a built-in no longer shows the `pig --tools +codemode` example when… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-9910d00](#bf-9910d00) | An extension that declared one provider name in several `registerProvider` calls while it loaded kept only… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-992b90b](#bf-992b90b) | PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in… | PiG's own defect | Windows | Unreleased |
 | [BF-992f3cb](#bf-992f3cb) | A `before_provider_request` replacement that is not an object leaves Anthropic Messages as Pi's `{ ...value… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-994aab4](#bf-994aab4) | In RPC mode `ctx.reload()` loads the extensions that are on disk, as it does in Pi and in PiG's print and… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-99826d7](#bf-99826d7) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -25374,6 +25375,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `9910d00910` (2026-11-09)
 - **Tests:** `coding/extension/host/subprocess/provider_refresh_entries_test.go::TestConfigRefreshEntryIsFreedWhenTheRequestSettles`, `test/extension-conformance/provider_oauth_refresh_test.go::TestProviderOAuthModifyModelsNonIterableNode`
 - **Release note:** An extension that declared one provider name in several `registerProvider` calls while it loaded kept only the last call on the host: `refreshModels` or `oauth` declared first and the other fields declared second lost the first. Pi pushes every call onto an array and applies each in order through the registry, which merges the defined values over the earlier registration (`loader.ts:221-231`, `runner.ts:471-487`, `agent-session-services.ts:158-169`, `model-runtime.ts:965-986`), so the host now queues every declaration of a name in order, which fixes it for Go, Rust, Python and Lisp extensions. Node extensions were never affected: the Node runtime merges the registrations of a name before it sends them. Tools, commands, shortcuts, flags and renderers still keep the last of a name, as the Maps of Pi's loader do.
+
+### BF-992b90b
+
+**PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in `OnDidFailLoad` to stop flashing `load-failed` loops during sign-in redirects, queued document-start titlebar CSS variables, bound `chord/plugins` via an unprivileged NTFS directory junction (`mklink /J`) when `os.Symlink` is denied without Developer Mode, reserved Windows caption-control right padding so window buttons never overlap top-bar tabs, bounded model/harness loading states, fixed logo click spin animation, and promoted `/_pig-roam/` as the canonical sign-in route prefix (keeping `/_pi-roam/` and `/_p4/` as compatibility aliases).
+- **Root cause:** On Windows WebView2, client-side redirects emit COREWEBVIEW2_WEB_ERROR_STATUS 0/14 which OnDidFailLoad treated as fatal load failures, document-start titlebar events dropped CSS variables when documentElement was null, os.Symlink failed without Developer Mode leaving chord/plugins empty, and canonical sign-in links still emitted /_p4/.
+- **User impact:** An operation failed or was rejected
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `992b90badb` (2026-12-28)
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/webview_error_test.go::TestHostBridgePreloadQueuesDocumentStartTitleBarValues`, `apps/pig-roam/cmd/pig-roam-desktop/webview_error_test.go::TestIsBenignLoadError`, `apps/pig-roam/internal/runtime/plugin_binding_test.go::TestEnsureUserPluginsBinding`, `apps/pig-roam/internal/runtime/windows_reliability_test.go`, `apps/pig-roam/internal/signin/signin_test.go::TestCanonicalAndAliasSignInRoutesWorkIdentically`, `apps/pig-roam/internal/signin/signin_test.go::TestSignInUIBrandingUsesPiGRoam`
+- **Release note:** PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in `OnDidFailLoad` to stop flashing `load-failed` loops during sign-in redirects, queued document-start titlebar CSS variables, bound `chord/plugins` via an unprivileged NTFS directory junction (`mklink /J`) when `os.Symlink` is denied without Developer Mode, reserved Windows caption-control right padding so window buttons never overlap top-bar tabs, bounded model/harness loading states, fixed logo click spin animation, and promoted `/_pig-roam/` as the canonical sign-in route prefix (keeping `/_pi-roam/` and `/_p4/` as compatibility aliases).
 
 ### BF-992f3cb
 

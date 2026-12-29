@@ -43786,6 +43786,33 @@
       ]
     },
     {
+      "id": "BF-992b90b",
+      "title": "PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in…",
+      "symptom": "PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in `OnDidFailLoad` to stop flashing `load-failed` loops during sign-in redirects, queued document-start titlebar CSS variables, bound `chord/plugins` via an unprivileged NTFS directory junction (`mklink /J`) when `os.Symlink` is denied without Developer Mode, reserved Windows caption-control right padding so window buttons never overlap top-bar tabs, bounded model/harness loading states, fixed logo click spin animation, and promoted `/_pig-roam/` as the canonical sign-in route prefix (keeping `/_pi-roam/` and `/_p4/` as compatibility aliases).",
+      "rootCause": "On Windows WebView2, client-side redirects emit COREWEBVIEW2_WEB_ERROR_STATUS 0/14 which OnDidFailLoad treated as fatal load failures, document-start titlebar events dropped CSS variables when documentElement was null, os.Symlink failed without Developer Mode leaving chord/plugins empty, and canonical sign-in links still emitted /_p4/.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in `OnDidFailLoad` to stop flashing `load-failed` loops during sign-in redirects, queued document-start titlebar CSS variables, bound `chord/plugins` via an unprivileged NTFS directory junction (`mklink /J`) when `os.Symlink` is denied without Developer Mode, reserved Windows caption-control right padding so window buttons never overlap top-bar tabs, bounded model/harness loading states, fixed logo click spin animation, and promoted `/_pig-roam/` as the canonical sign-in route prefix (keeping `/_pi-roam/` and `/_p4/` as compatibility aliases).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "992b90badb",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/webview_error_test.go::TestHostBridgePreloadQueuesDocumentStartTitleBarValues",
+        "apps/pig-roam/cmd/pig-roam-desktop/webview_error_test.go::TestIsBenignLoadError",
+        "apps/pig-roam/internal/runtime/plugin_binding_test.go::TestEnsureUserPluginsBinding",
+        "apps/pig-roam/internal/runtime/windows_reliability_test.go",
+        "apps/pig-roam/internal/signin/signin_test.go::TestCanonicalAndAliasSignInRoutesWorkIdentically",
+        "apps/pig-roam/internal/signin/signin_test.go::TestSignInUIBrandingUsesPiGRoam"
+      ]
+    },
+    {
       "id": "BF-992f3cb",
       "title": "A `before_provider_request` replacement that is not an object leaves Anthropic Messages as Pi's `{ ...value…",
       "symptom": "A `before_provider_request` replacement that is not an object leaves Anthropic Messages as Pi's `{ ...value, stream: true }` (`null`, a number or a boolean send `{\"stream\":true}`, an array or string its index members), `\"betas\": null` sends no `anthropic-beta` header, array-index keys lead a replacement body as in JavaScript, and a Codex WebSocket body's own `type` keeps the first position; a Codex payload hook that returns `null` no longer crashes PiG.",
