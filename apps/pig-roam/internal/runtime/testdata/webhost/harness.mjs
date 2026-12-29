@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compileFunction } from "node:vm";
-import { createTestDOM } from "../../p4gui/dom_test_helper.mjs";
+import { createTestDOM } from "../../roamgui/dom_test_helper.mjs";
 
 const proto = Object.getPrototypeOf(createTestDOM().documentElement);
 Object.defineProperties(proto, {
