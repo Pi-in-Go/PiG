@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -729,7 +730,11 @@ func Realpath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(absolute)
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fmt.Errorf("realpath %s: %w", absolute, err)
+	}
+	return resolved, nil
 }
 
 // manifest is a package's `package.json`: missing, unreadable (why), or its value (a trust boundary, checked where it is

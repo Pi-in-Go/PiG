@@ -402,6 +402,45 @@ jobs:
           path: apps/pig-roam/dist/
           retention-days: 7
 
+  windows-runtime-boot:
+    name: Windows runtime boot
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    env:
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Restore Go module cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+          restore-keys: |
+            pig-roam-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Boot Chord runtime with user plugin and legacy junction cleanup
+        run: go test -v -count=1 ./internal/runtime -run TestRuntimeBootsChordWithUserPlugin
+
   windows-installer:
     name: Windows installer
     needs: changes

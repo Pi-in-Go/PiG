@@ -212,6 +212,8 @@ type AppOptions struct {
 	Root string
 	// RootInstalled marks Root as shipped with the app (listed once, never watched or read at an apply, D26/D210).
 	RootInstalled bool
+	// PluginsDir is an optional user plugins root; defaults to opened.layout.Plugins when empty.
+	PluginsDir string
 	// Listen is where the server listens: `127.0.0.1`, a free port by default.
 	Listen *chordhttp.ListenAddress
 	API    AppAPI
@@ -364,6 +366,8 @@ type App struct {
 	// OwnerTokenFile is the owner token file's path (a device sign-in of the owner, mode 0600).
 	OwnerTokenFile string
 
+	// pluginsDir is the resolved user plugins root used for discovery and installs.
+	pluginsDir string
 	// blocked are the addresses whose interrupted import or delete the start could not resolve (D462).
 	blocked blockedAddresses
 	store   store.Store
@@ -546,6 +550,17 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	pluginsDir := opened.layout.Plugins
+	if options.PluginsDir != "" {
+		pluginsDir, err = filepath.Abs(options.PluginsDir)
+		if err != nil {
+			return err
+		}
+		if err := PrivateDirectory(pluginsDir); err != nil {
+			return err
+		}
+	}
+	a.pluginsDir = pluginsDir
 	kinds := make([]plugins.KindEntry, len(options.Kinds))
 	for i, kind := range options.Kinds {
 		kinds[i] = plugins.KindEntry{Name: kind.Name, Definition: plugins.KindDefinition{Platform: kind.Kind.Platform, HostPackages: hostPackagesOf(options.API, kind)}}
@@ -559,7 +574,7 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	// The web surface serves a browser build's assets under its prefix (Pi's `publicPath: ${WEB_PREFIX}assets/`).
 	assetsPath := nodesurfaces.WebPrefix + "assets/"
 	component := plugins.CreatePlugins(plugins.PluginsOptions{
-		Build: build.BuildFacet, Roots: []model.PluginRoot{{Path: root, Required: true, Installed: options.RootInstalled}, {Path: opened.layout.Plugins}}, Kinds: kinds, Install: options.Install, Base: base,
+		Build: build.BuildFacet, Roots: []model.PluginRoot{{Path: root, Required: true, Installed: options.RootInstalled}, {Path: pluginsDir}}, Kinds: kinds, Install: options.Install, Base: base,
 		Api:        &model.AppApi{Name: options.API.Name, Versions: options.API.Versions},
 		PublicPath: &assetsPath,
 		OnError:    func(err plugins.PluginsError) { a.report(AppErrorPlugins, err) }, Node: options.Node,
@@ -947,7 +962,11 @@ func linkHost(listened string, port int) string {
 // installPlugin is AppPlugins.Install: it installs plugins from git or npm into the user's root and returns their names (it binds
 // the user's root where Plugins.InstallPlugin takes any root); applying changes loads them.
 func (a *App) installPlugin(ctx context.Context, source plugins.PluginSource) ([]string, error) {
-	return a.Plugins.Component.InstallPlugin(source, filepath.Join(a.DataDir, "plugins"), ctx)
+	target := a.pluginsDir
+	if target == "" {
+		target = filepath.Join(a.DataDir, "plugins")
+	}
+	return a.Plugins.Component.InstallPlugin(source, target, ctx)
 }
 
 // ApplyChanges builds the dirty plugins and rolls them out: the server, every worker kind, then the web and terminal surfaces;
