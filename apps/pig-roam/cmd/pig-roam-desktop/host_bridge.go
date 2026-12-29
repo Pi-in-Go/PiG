@@ -819,9 +819,27 @@ func hostBridgePreloadScript(allowedOrigin string) string {
     if (el.closest(INTERACTIVE)) return false;
     return readAppRegion(el) === "drag";
   };
+  let pendingHostValues = null;
+  let flushHostValuesBound = false;
+  const flushPendingHostValues = () => {
+    if (!pendingHostValues || !document.documentElement) return;
+    const vals = pendingHostValues;
+    pendingHostValues = null;
+    applyHostValuesCSS(vals);
+  };
   const applyHostValuesCSS = (vals) => {
+    if (!vals) return;
     const root = document.documentElement;
-    if (!root || !vals) return;
+    if (!root) {
+      pendingHostValues = vals;
+      if (!flushHostValuesBound) {
+        flushHostValuesBound = true;
+        document.addEventListener("readystatechange", flushPendingHostValues);
+        document.addEventListener("DOMContentLoaded", flushPendingHostValues, { once: true });
+      }
+      return;
+    }
+    pendingHostValues = null;
     const ta = vals.titlebarArea || {};
     const ins = vals.insets || {};
     const x = Number(ta.x) || 0;
