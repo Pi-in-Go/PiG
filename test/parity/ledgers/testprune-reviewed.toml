@@ -258,10 +258,3 @@ commit = "5b837aa750"
 class = "CITE"
 cite = "packages/chord/src/node/app/layout.ts:68"
 reason = "PiG Roam Windows user plugin binding changed from NTFS junction to real mirrored directory to avoid filepath.EvalSymlinks ERROR_PATH_NOT_FOUND; plugin_binding_test.go updated to assert real directory mirroring on Windows."
-
-[[entry]]
-path = "apps/pig-roam/internal/runtime/plugin_host_test.go"
-commit = "7e1eefa278"
-class = "CITE"
-cite = "packages/chord/src/node/app/layout.ts:68"
-reason = "PiG Roam Windows user plugin binding changed from NTFS junction to real mirrored directory; TestPluginsThatEndTheProcessAreLeftOutOneByOne asserts a real mirrored dir on Windows and keeps os.Readlink on Unix."
