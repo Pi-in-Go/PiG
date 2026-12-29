@@ -666,7 +666,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	for _, problem := range adoptPiRoamPlugins(r.userPluginsDir) {
 		r.noteChordError("plugins: " + problem)
 	}
-	if err := ensureUserPluginsBinding(filepath.Join(r.chordDir, "plugins"), r.userPluginsDir); err != nil {
+	if err := r.bindPlugins(); err != nil {
 		r.noteChordError("plugins: " + err.Error())
 	}
 	appOpts := chordapp.AppOptions{
