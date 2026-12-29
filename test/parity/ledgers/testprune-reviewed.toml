@@ -279,3 +279,10 @@ commit = "84f877779c"
 class = "CITE"
 cite = "apps/p4/plugins/sessions/contract.ts:517"
 reason = "Pi gives everybody who may read a chat the agent's view, which holds the messages waiting in its inbox. The port hid them from invited people; TestWhoReadsAChatIsToldWhatWaitsInIt now expects a guest to be told, as the owner is."
+
+[[entry]]
+path = "apps/pig-roam/internal/server/skin_extras_test.go"
+commit = "992b90badb"
+class = "CITE"
+cite = "apps/p4/plugins/sign-in/owner.ts:40"
+reason = "PiG Roam canonicalizes sign-in links from /_p4/sign-in/owner/ to /_pig-roam/sign-in/owner/ (keeping /_pi-roam/ and /_p4/ as backwards-compatibility aliases), so skin_extras_test.go now asserts the canonical /_pig-roam/sign-in/owner/ URL."
