@@ -235,9 +235,12 @@ func TestContributionsAnObjectsContributionIsInTheTableFromLiveUntilItFailsAgain
 		t.Fatalf("names.value after the retry = %v, want %v", got, want)
 	}
 	must(t, run.Host.Close(background))
-	// Closed: nothing composes any more; a value a reader keeps reads the last composition.
-	if got, want := read(), []string{"@test/app:app.store=attempt 2"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("names.value after the close = %v, want %v", got, want)
+	// Closed: nothing composes any more. The object ended before the registries closed, so its entry and the
+	// composition built from it are gone: a value a reader keeps says the host closed.
+	_, thrown := rvRead(names)
+	var closedErr *data.ChordError
+	if !errors.As(thrown, &closedErr) || closedErr.Code != data.CodeReleased || closedErr.Reason != data.ReasonClosed || closedErr.Message != "registry app.names: closed" {
+		t.Fatalf("names.value after the close = %v, want released/closed: registry app.names: closed", thrown)
 	}
 }
 

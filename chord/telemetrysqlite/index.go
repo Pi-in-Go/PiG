@@ -21,12 +21,11 @@ package telemetrysqlite
 //   - there is no cancellation: upstream has no AbortSignal here, and Close is the shutdown that drains.
 
 import (
-	"crypto/rand"
-	"fmt"
 	"math"
 	"sync"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/chord/next/host"
 	"github.com/Pi-in-Go/PiG/chord/next/telemetryingest"
 	chordsqlite "github.com/Pi-in-Go/PiG/chord/sqlite"
 	"github.com/Pi-in-Go/PiG/internal/jsclock"
@@ -150,14 +149,8 @@ func (store *SqliteTelemetry) runTimer(ticks <-chan time.Time, stopTicks func())
 	}
 }
 
-// newScope is crypto.randomUUID(): a random (version 4) UUID.
-func newScope() string {
-	var id [16]byte
-	_, _ = rand.Read(id[:])
-	id[6] = id[6]&0x0f | 0x40
-	id[8] = id[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", id[0:4], id[4:6], id[6:8], id[8:10], id[10:16])
-}
+// newScope mints a time-ordered UUIDv7 for the store's span scope.
+func newScope() string { return host.UUIDv7() }
 
 func (store *SqliteTelemetry) haltTimer() { store.stopTimer.Do(func() { close(store.stop) }) }
 

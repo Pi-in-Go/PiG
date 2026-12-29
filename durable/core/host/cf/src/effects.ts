@@ -246,6 +246,7 @@ export function createEffectHandlers(rt: EffectRuntime): Partial<Record<number, 
     const api = {
       ...base,
       callId: p.callId,
+      caller: p.caller ?? "model",
       // The current models at each access (tool.ts: `get models()`).
       get models() { return rt.models },
       registry: rt.snapshot?.(),
@@ -295,6 +296,12 @@ export function createEffectHandlers(rt: EffectRuntime): Partial<Record<number, 
       executeTool: undefined as unknown,
     }
     api.executeTool = nestedExecutor(api as any, p.callId, resumes, live, admissions)
+    // tool.ts intendedOf/listedSubject: capture final arguments before execute() for nested calls whose tool declares subject().
+    let intendedArgs: unknown
+    const trackSubject = p.caller === "tools" && typeof registration.subject === "function"
+    if (trackSubject) {
+      try { intendedArgs = copyJson(p.arguments as JsonValue, { omitUndefinedProperties: true }) } catch { intendedArgs = undefined }
+    }
     try {
       const result = await registration.execute(p.arguments, api, context)
       ended = true
@@ -305,6 +312,26 @@ export function createEffectHandlers(rt: EffectRuntime): Partial<Record<number, 
       // Pi records the result through a strict-JSON copy at the settle commit; a function or a cycle faults the call there.
       try { copyJson((result ?? null) as JsonValue, { omitUndefinedProperties: true }) } catch (error) {
         host.toolDone(effect.id, 2, thrown(error))
+        return
+      }
+      if (trackSubject) {
+        const res = (result ?? {}) as Record<string, unknown>
+        const outcome = res.isError === true ? undefined : { structuredOutput: res.structuredOutput, details: res.details }
+        try {
+          const subject = copyJson(registration.subject!(intendedArgs, outcome) as JsonValue, { omitUndefinedProperties: true })
+          const length = JSON.stringify(subject).length
+          if (length <= 1024) {
+            host.toolDone(effect.id, 0, { ...res, subject })
+          } else {
+            const diagnostics = Array.isArray(res.diagnostics) ? res.diagnostics : []
+            const dropped = { severity: "warn", code: "subject_dropped", message: `Tool ${registration.name}'s subject has ${length} characters of JSON, more than 1024: not kept` }
+            host.toolDone(effect.id, 0, { ...res, diagnostics: [...diagnostics, dropped] })
+          }
+        } catch (error) {
+          const diagnostics = Array.isArray(res.diagnostics) ? res.diagnostics : []
+          const dropped = { severity: "warn", code: "subject_dropped", message: `Tool ${registration.name}'s subject() failed: ${error instanceof Error ? error.message : String(error)}` }
+          host.toolDone(effect.id, 0, { ...res, diagnostics: [...diagnostics, dropped] })
+        }
         return
       }
       host.toolDone(effect.id, 0, result ?? null)
@@ -378,7 +405,7 @@ export function createEffectHandlers(rt: EffectRuntime): Partial<Record<number, 
     const args = argumentsOf(p.payload, rt.models)
     const api = invocationApi(rt.hostApi, { taskId: p.taskId, conversationId: p.conversationId })
     try {
-      const value = await fn(...args, { taskId: api.taskId, conversationId: api.conversationId, get models() { return rt.models }, memo: api.memo, snapshot: api.snapshot, snapshotAsOf: api.snapshotAsOf, entry: api.entry, entries: api.entries }, context)
+      const value = await fn(...args, { taskId: api.taskId, conversationId: api.conversationId, get models() { return rt.models }, agent: api.agent, memo: api.memo, snapshot: api.snapshot, snapshotAsOf: api.snapshotAsOf, entry: api.entry, entries: api.entries }, context)
       host.hookDone(effect.id, 0, p.name === "afterRun" ? runEndAnswer(rt.registry, value) : value)
     } catch (error) {
       host.hookDone(effect.id, 1, thrown(error))

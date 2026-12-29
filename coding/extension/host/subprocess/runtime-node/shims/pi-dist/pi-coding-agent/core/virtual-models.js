@@ -111,6 +111,7 @@ export function withVirtualModels(providerId, provider, virtualModels) {
         ...provider,
         getModels: () => [...physical(provider.getModels()), ...virtualModels],
         getAllModels: () => [...physical(provider.getAllModels?.() ?? provider.getModels()), ...virtualModels],
+        getDefaultModelId: provider.getDefaultModelId?.bind(provider),
         filterModels: (models, credential) => {
             const real = physical(models);
             return [...(filterModels?.(real, credential) ?? real), ...virtual(models)];

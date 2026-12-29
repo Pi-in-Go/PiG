@@ -39,13 +39,42 @@ func NativeModelEntry(model *ai.Model) ModelEntry {
 }
 
 func nativeModelFromEntry(entry ModelEntry) *ai.Model {
-	generated := ai.GeneratedModel{Record: entry.CatalogRecord, ID: entry.ModelID, Provider: entry.ProviderID, DisplayName: entry.DisplayName, API: ai.API(entry.API), BaseURL: entry.BaseURL, Headers: entry.ModelHeaders, Compat: entry.Compat, Reasoning: entry.Reasoning, Capabilities: entry.Input, ContextWindow: entry.ContextWindow, MaxOutputTokens: entry.MaxTokens, InputCostPerMTokens: entry.InputCost, OutputCostPerMTokens: entry.OutputCost, CacheReadCost: entry.CacheReadCost, CacheWriteCost: entry.CacheWriteCost, Tiers: entry.CostTiers, ThinkingLevelMap: entry.ThinkingLevelMap, SamplingParams: entry.SamplingParams, PromptCache: entry.PromptCache, InputLimits: entry.InputLimits}
+	// Pass only scalar fields and Record through ToModel so catalogRecord is set without re-cloning entry's already-owned slices, maps, and pointers.
+	generated := ai.GeneratedModel{
+		Record:               entry.CatalogRecord,
+		ID:                   entry.ModelID,
+		Provider:             entry.ProviderID,
+		DisplayName:          entry.DisplayName,
+		API:                  ai.API(entry.API),
+		BaseURL:              entry.BaseURL,
+		Reasoning:            entry.Reasoning,
+		ContextWindow:        entry.ContextWindow,
+		MaxOutputTokens:      entry.MaxTokens,
+		InputCostPerMTokens:  entry.InputCost,
+		OutputCostPerMTokens: entry.OutputCost,
+		CacheReadCost:        entry.CacheReadCost,
+		CacheWriteCost:       entry.CacheWriteCost,
+		Tiers:                entry.CostTiers,
+	}
 	model := generated.ToModel()
 	model.Type = entry.Type
-	model.Capabilities = generated.ToCapabilities()
-	model.SamplingParamsByThinkingLevel = cloneSamplingParamsByThinkingLevel(entry.SamplingParamsByThinkingLevel)
+	model.Input = entry.Input
+	if len(entry.ThinkingLevelMap) > 0 {
+		model.ThinkingLevelMap = entry.ThinkingLevelMap
+	}
+	model.SamplingParams = entry.SamplingParams
+	model.PromptCache = entry.PromptCache
+	model.InputLimits = entry.InputLimits
+	if len(entry.ModelHeaders) > 0 {
+		model.ProviderMeta.Headers = entry.ModelHeaders
+	}
+	model.ProviderMeta.Compat = entry.Compat
+	model.SamplingParamsByThinkingLevel = entry.SamplingParamsByThinkingLevel
 	model.SamplingParamsOrder, model.SamplingParamsByThinkingLevelOrder = entry.SamplingParamsOrder, entry.SamplingParamsByThinkingLevelOrder
 	model.Rank, model.Label = entry.Rank, entry.Label
+	generated.Capabilities = entry.Input
+	generated.ThinkingLevelMap = model.ThinkingLevelMap
+	model.Capabilities = generated.ToCapabilities()
 	return model
 }
 
@@ -383,41 +412,48 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 		}
 		models = slices.Clone(models)
 		if configured {
-			for i, model := range models {
-				entry := NativeModelEntry(model)
-				if config.OAuth == nil || config.OAuth.Kind != "radius" {
-					entry.BaseURL = firstModelValue(config.BaseURL, entry.BaseURL)
-				}
-				entry.Compat = mergeCompat((*providerCompat)(entry.Compat), config.Compat)
-				models[i] = nativeModelFromEntry(entry)
-			}
-			// The definitions replace or extend the list one by one, each looking up the list as the definitions before it left it;
-			// the index answers those lookups without a scan of the list per definition.
-			composed := newNativeModelIndex(models)
-			for _, definition := range config.Models {
-				entry := modelDefinitionEntry(base.ID, config, definition)
-				index := composed.indexOf(definition.ID)
-				defaults := composed.find(definition.ID, ai.API(firstModelValue(definition.API, config.API)))
-				if defaults != nil {
-					entry.API = firstModelValue(entry.API, string(defaults.ProviderMeta.API))
-					entry.BaseURL = firstModelValue(entry.BaseURL, defaults.ProviderMeta.BaseURL)
-				}
-				// provider-composer.ts modelFromJson:216-223: the api is checked before the base URL; the base models above are the provider's
-				// current catalog, so an "oauth" provider whose catalog has no model to take them from fails here.
-				if entry.API == "" {
-					return nil, fmt.Errorf(`Provider %s, model %s: no "api" specified. Set at provider or model level.`, base.ID, definition.ID)
-				}
-				if entry.BaseURL == "" {
-					return nil, fmt.Errorf(`Provider %s: "baseUrl" is required when defining custom models.`, base.ID)
-				}
-				model := nativeModelFromEntry(entry)
-				if index >= 0 {
-					composed.replace(index, model)
-				} else {
-					composed.add(model)
+			applyBaseURL := (config.OAuth == nil || config.OAuth.Kind != "radius") && config.BaseURL != ""
+			if applyBaseURL || config.Compat != nil {
+				for i, model := range models {
+					updated := *model
+					if applyBaseURL {
+						updated.ProviderMeta.BaseURL = config.BaseURL
+					}
+					if config.Compat != nil {
+						updated.ProviderMeta.Compat = mergeCompat((*providerCompat)(model.ProviderMeta.Compat), config.Compat)
+					}
+					models[i] = &updated
 				}
 			}
-			models = composed.models
+			if len(config.Models) > 0 {
+				// The definitions replace or extend the list one by one, each looking up the list as the definitions before it left it;
+				// the index answers those lookups without a scan of the list per definition.
+				composed := newNativeModelIndex(models)
+				for _, definition := range config.Models {
+					entry := modelDefinitionEntry(base.ID, config, definition)
+					index := composed.indexOf(definition.ID)
+					defaults := composed.find(definition.ID, ai.API(firstModelValue(definition.API, config.API)))
+					if defaults != nil {
+						entry.API = firstModelValue(entry.API, string(defaults.ProviderMeta.API))
+						entry.BaseURL = firstModelValue(entry.BaseURL, defaults.ProviderMeta.BaseURL)
+					}
+					// provider-composer.ts modelFromJson:216-223: the api is checked before the base URL; the base models above are the provider's
+					// current catalog, so an "oauth" provider whose catalog has no model to take them from fails here.
+					if entry.API == "" {
+						return nil, fmt.Errorf(`Provider %s, model %s: no "api" specified. Set at provider or model level.`, base.ID, definition.ID)
+					}
+					if entry.BaseURL == "" {
+						return nil, fmt.Errorf(`Provider %s: "baseUrl" is required when defining custom models.`, base.ID)
+					}
+					model := nativeModelFromEntry(entry)
+					if index >= 0 {
+						composed.replace(index, model)
+					} else {
+						composed.add(model)
+					}
+				}
+				models = composed.models
+			}
 		}
 		return models, nil
 	}
@@ -517,11 +553,12 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 				all = append(all, model)
 			}
 		} else {
+			all = make([]ai.AnyModel, 0, max(len(configuredAll), len(chat)))
 			chatByID := make(map[string]*ai.Model, len(chat))
 			for _, model := range chat {
 				chatByID[model.ID] = model
 			}
-			emitted := map[string]bool{}
+			emitted := make(map[string]bool, len(chat))
 			for _, model := range configuredAll {
 				if ai.IsModelType(model, ai.ModelTypeChat) {
 					if replacement := chatByID[model.ModelID()]; replacement != nil {
@@ -549,6 +586,9 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 				}
 			}
 			all = projected
+		}
+		for i, model := range all {
+			all[i] = applyNonChatModelOverrides(model, config)
 		}
 		return all, nil
 	}
@@ -605,6 +645,28 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 	}
 	provider.GetModels = currentModels
 	provider.GetAllModels = currentAllModels
+	if (extension != nil && extension.GetDefaultModelID != nil) || base.GetDefaultModelID != nil {
+		extDefault := func() string { return "" }
+		if extension != nil && extension.GetDefaultModelID != nil {
+			extDefault = extension.GetDefaultModelID
+		}
+		baseDefault := base.GetDefaultModelID
+		provider.GetDefaultModelID = func() string {
+			var id string
+			func() {
+				// upstream: packages/coding-agent/src/core/provider-composer.ts:getDefaultModelId
+				defer func() { _ = recover() }()
+				id = extDefault()
+			}()
+			if id != "" {
+				return id
+			}
+			if baseDefault != nil {
+				return baseDefault()
+			}
+			return ""
+		}
+	}
 	// Extension hooks read context.credential, so they need the default credential refresh.
 	if extension != nil && (extension.RefreshModels != nil || extension.OAuth != nil && extension.OAuth.ModifyModels != nil) {
 		provider.RefreshModelsAuth = ""
@@ -671,35 +733,195 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 		provider.Stream = composedExtensionStream(custom, api, base.Stream)
 		provider.StreamSimple = composedExtensionStream(custom, api, base.StreamSimple)
 	}
-	if baseImages := base.GenerateImages; baseImages != nil || (extension != nil && len(extension.Images) > 0) {
+	// The base implements an api it lists for the model's type, or one it has a model of that type on.
+	baseImplements := func(model ai.AnyModel) bool {
+		if base == nil || model == nil {
+			return false
+		}
+		switch m := model.(type) {
+		case *ai.ImageModel:
+			if slices.Contains(base.ImageAPIs, m.API) {
+				return true
+			}
+			all, _ := allProviderModels(base)
+			for _, entry := range all {
+				if im, ok := entry.(*ai.ImageModel); ok && im.API == m.API {
+					return true
+				}
+			}
+			return false
+		case *ai.ClassifierModel:
+			if slices.Contains(base.ClassifierAPIs, m.API) {
+				return true
+			}
+			all, _ := allProviderModels(base)
+			for _, entry := range all {
+				if cm, ok := entry.(*ai.ClassifierModel); ok && cm.API == m.API {
+					return true
+				}
+			}
+			return false
+		case *ai.Model:
+			if slices.Contains(base.ChatAPIs, m.ProviderMeta.API) {
+				return true
+			}
+			all, _ := allProviderModels(base)
+			for _, entry := range all {
+				if chat, ok := entry.(*ai.Model); ok && chat.ProviderMeta.API == m.ProviderMeta.API {
+					return true
+				}
+			}
+			return false
+		}
+		return false
+	}
+	holds := func(modelType ai.ModelType) bool {
+		for _, def := range config.Models {
+			t := def.Type
+			if t == "" {
+				t = ai.ModelTypeChat
+			}
+			if t == modelType {
+				return true
+			}
+		}
+		if extension != nil {
+			if extension.RefreshModels != nil {
+				return true
+			}
+			for _, m := range extension.Models {
+				if ai.IsModelType(m, modelType) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if baseImages := base.GenerateImages; baseImages != nil || (extension != nil && len(extension.Images) > 0) || holds(ai.ModelTypeImage) {
 		provider.GenerateImages = func(ctx context.Context, model *ai.ImageModel, request ai.ImagesContext, options ai.ImagesOptions) (ai.AssistantImages, error) {
 			if extension != nil {
 				if implementation := extension.Images[model.API]; implementation != nil && implementation.GenerateImages != nil {
 					return implementation.GenerateImages(ctx, model, request, options)
 				}
 			}
-			if baseImages != nil {
+			if baseImages != nil && baseImplements(model) {
 				return baseImages(ctx, model, request, options)
+			}
+			if builtin, ok := ai.GetImagesAPIProvider(model.API); ok && builtin.GenerateImages != nil {
+				return builtin.GenerateImages(ctx, *model, request, options), nil
 			}
 			// upstream: provider-composer.ts:composeModelProvider resolves imageErrorResult for an image API without an implementation.
 			return ai.ImageErrorResult(model, fmt.Errorf("Provider %s has no image implementation for %q", base.ID, model.API), false), nil
 		}
 	}
-	if baseClassify := base.Classify; baseClassify != nil || (extension != nil && len(extension.Classifiers) > 0) {
+	if baseClassify := base.Classify; baseClassify != nil || (extension != nil && len(extension.Classifiers) > 0) || holds(ai.ModelTypeClassifier) {
 		provider.Classify = func(ctx context.Context, model *ai.ClassifierModel, request ai.ClassifierContext, options ai.ClassifierOptions) (ai.ClassifierResult, error) {
 			if extension != nil {
 				if implementation := extension.Classifiers[model.API]; implementation != nil && implementation.Classify != nil {
 					return implementation.Classify(ctx, model, request, options)
 				}
 			}
-			if baseClassify != nil {
+			if baseClassify != nil && baseImplements(model) {
 				return baseClassify(ctx, model, request, options)
+			}
+			if builtin, ok := ai.GetClassifierAPIProvider(model.API); ok && builtin.Classify != nil {
+				return builtin.Classify(ctx, *model, request, options), nil
 			}
 			// upstream: provider-composer.ts:composeModelProvider resolves classifierErrorResult for a classifier API without an implementation.
 			return ai.ClassifierErrorResult(model, fmt.Errorf("Provider %s has no classifier implementation for %q", base.ID, model.API), false), nil
 		}
 	}
 	return provider, nil
+}
+
+func applyNonChatModelOverrides(model ai.AnyModel, config providerConfig) ai.AnyModel {
+	switch m := model.(type) {
+	case *ai.ImageModel:
+		ovr, ok := config.ImageModelOverrides[m.ID]
+		if !ok {
+			return model
+		}
+		updated := *m
+		if ovr.Name != "" {
+			updated.Name = ovr.Name
+		}
+		if ovr.Input != nil {
+			updated.Input = slices.Clone(*ovr.Input)
+		}
+		if ovr.InputLimits != nil {
+			updated.InputLimits = mergeModelInputLimits(updated.InputLimits, ovr.InputLimits)
+		}
+		if ovr.Cost != nil {
+			updated.Cost = applyModelCostOverride(updated.Cost, ovr.Cost)
+		}
+		if ovr.Output != nil {
+			updated.Output = slices.Clone(*ovr.Output)
+		}
+		return &updated
+	case *ai.ClassifierModel:
+		ovr, ok := config.ClassifierModelOverrides[m.ID]
+		if !ok {
+			return model
+		}
+		updated := *m
+		if ovr.Name != "" {
+			updated.Name = ovr.Name
+		}
+		if ovr.Input != nil {
+			updated.Input = slices.Clone(*ovr.Input)
+		}
+		if ovr.InputLimits != nil {
+			updated.InputLimits = mergeModelInputLimits(updated.InputLimits, ovr.InputLimits)
+		}
+		if ovr.Cost != nil {
+			updated.Cost = applyModelCostOverride(updated.Cost, ovr.Cost)
+		}
+		if ovr.ContextWindow != nil {
+			updated.ContextWindow = *ovr.ContextWindow
+		}
+		if ovr.Compat != nil {
+			merged := ai.SystemOneCompat{}
+			if updated.Compat != nil {
+				merged = *updated.Compat
+			}
+			if ovr.Compat.ImageInput != "" {
+				merged.ImageInput = ovr.Compat.ImageInput
+			}
+			if ovr.Compat.SendImageOptInHeader != nil {
+				v := *ovr.Compat.SendImageOptInHeader
+				merged.SendImageOptInHeader = &v
+			}
+			updated.Compat = &merged
+		}
+		return &updated
+	}
+	return model
+}
+
+func applyModelCostOverride(base ai.ModelCost, ovr *modelCostOverrideJSON) ai.ModelCost {
+	if ovr == nil {
+		return base
+	}
+	if ovr.Input != nil {
+		base.Input = *ovr.Input
+	}
+	if ovr.Output != nil {
+		base.Output = *ovr.Output
+	}
+	if ovr.CacheRead != nil {
+		base.CacheRead = *ovr.CacheRead
+	}
+	if ovr.CacheWrite != nil {
+		base.CacheWrite = *ovr.CacheWrite
+	}
+	if ovr.ImageOutput != nil {
+		v := *ovr.ImageOutput
+		base.ImageOutput = &v
+	}
+	if ovr.Tiers != nil {
+		base.Tiers = slices.Clone(*ovr.Tiers)
+	}
+	return base
 }
 
 // composedExtensionStream is the stream function of a provider an extension composed with its own streamSimple: a model of the extension's api runs that callback, and any other model runs the base stream function.

@@ -38,13 +38,14 @@ import (
 //   - Pi's `once` (Node's EventEmitter) arms its wrapper as it registers it; WebSocket.once builds its listener whole before
 //     attaching it, so a close on another goroutine cannot reach it first.
 
-// UpgradeAdmission is what admitted an upgrade: the allowed host or the relay it came through (local: neither), and its
-// principal (nil for a public socket).
+// UpgradeAdmission is what admitted an upgrade: the allowed host or the relay it came through (local: neither), its
+// principal (nil for a public socket), and the origin it was admitted from (`request.Origin()`).
 type UpgradeAdmission struct {
 	// Allowed is the allowed host, "" for none.
 	Allowed   string
 	Relay     *HttpRelay
 	Principal data.Principal
+	Origin    string
 }
 
 // LinkOptions is what the links endpoint gives one socket: its parts' limits and its largest frame (1 MiB by default, 0).
@@ -193,7 +194,7 @@ func (u *Upgrades) Link(w nethttp.ResponseWriter, request *nethttp.Request, admi
 		linkEnd := link.WebSocketLink(limitedSocket(socket))
 		connection := &upgraded{socket: socket, allowed: admission.Allowed, relay: admission.Relay, seal: linkEnd.Close, checked: checked.order}
 		u.keep(connection)
-		if err := h.Accept(linkEnd, host.LinkOptions{Principal: admission.Principal, Limits: options.Limits}, ctx); err != nil {
+		if err := h.Accept(linkEnd, host.LinkOptions{Principal: admission.Principal, Limits: options.Limits, AdmittedOrigin: admission.Origin}, ctx); err != nil {
 			socket.Terminate()
 		}
 		// Node emits a terminated socket's `close` on a later turn, so what the hook returned is always registered in time; here the

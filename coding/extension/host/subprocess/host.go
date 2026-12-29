@@ -4339,6 +4339,9 @@ func (h *Host) buildExtension(me *managedExt, reg *RegisterPayload) *extension.E
 		if tool.PreparesLoadout {
 			definition.PrepareLoadout = h.makeToolPrepareLoadout(me, tool.Name)
 		}
+		if tool.DirectCallError {
+			definition.DirectCallError = h.makeToolDirectCallError(me, tool.Name)
+		}
 		if tool.ReachesTools {
 			definition.ReachesTools = h.makeToolReachesTools(me, tool.Name)
 		}

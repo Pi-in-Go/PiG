@@ -23,7 +23,7 @@ func TestThinkingSelectorLabelColumnIsAtLeastTwelveWide(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("rows = %q, want 2", rows)
 	}
-	for i, description := range []string{"No reasoning", "Very brief reasoning (~1k tokens)"} {
+	for i, description := range []string{"No reasoning", "Very brief reasoning"} {
 		column := strings.Index(rows[i], description)
 		if column < 0 || len([]rune(rows[i][:column])) != 14 {
 			t.Fatalf("row %q: description %q starts at column %d, want 14", rows[i], description, len([]rune(rows[i][:max(column, 0)])))

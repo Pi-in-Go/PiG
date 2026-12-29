@@ -32,8 +32,8 @@ func TestPiUserAgentFormat(t *testing.T) {
 	}
 	// pig/<version> (<platform> <release>; <arch>), mirroring upstream's
 	// "pi (<platform> <release>; <arch>)" shape with PiG's product name.
-	if !regexp.MustCompile(`^pig/\S+ \([^;()]+; [^()]+\)$`).MatchString(got) {
-		t.Fatalf("FormatUserAgent(nil) = %q, want pig/<version> (<platform> <release>; <arch>)", got)
+	if !regexp.MustCompile(`^pig/\S+ \([^;()]+; [^()]+\) pi-ai$`).MatchString(got) {
+		t.Fatalf("FormatUserAgent(nil) = %q, want pig/<version> (<platform> <release>; <arch>) pi-ai", got)
 	}
 
 	// Upstream's AI helper reads node:os. Obtain its machine identity independently of PiG's mappings; D65 changes only the product identity on this surface.
@@ -42,7 +42,7 @@ func TestPiUserAgentFormat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read Node OS identity: %v", err)
 	}
-	if want := "pig/" + pigversion.Version + string(machine); got != want {
+	if want := "pig/" + pigversion.Version + string(machine) + " pi-ai"; got != want {
 		t.Fatalf("FormatUserAgent(nil) = %q, want independent Node OS identity %q", got, want)
 	}
 }
@@ -206,7 +206,7 @@ func userAgentProviderCases(t *testing.T) []userAgentProviderCase {
 // stamps FormatUserAgent(nil) as its default User-Agent, mirroring upstream's
 // `{ "User-Agent": getPiUserAgent(), ...model.headers }` seed.
 func TestProviderDefaultUserAgent(t *testing.T) {
-	want := FormatUserAgent(nil)
+	want := FormatUserAgent(&ClientIdentity{Client: new("")})
 	for _, tc := range userAgentProviderCases(t) {
 		if !BuiltAPI(API(tc.name)) {
 			// A build with this API's pig_strip tag has no provider for the row.
@@ -343,7 +343,7 @@ func TestCodexModelAndCallerHeadersOverrideOriginatorAndUserAgent(t *testing.T) 
 	if ws.Get("originator") != "my-app" || ws.Get("User-Agent") != "my-app/1.0" {
 		t.Errorf("websocket originator = %q, User-Agent = %q", ws.Get("originator"), ws.Get("User-Agent"))
 	}
-	if defaults := codexWebSocketHeaders(ClientIdentityTarget{}, nil, nil, nil, "token", "acct", "request"); defaults.Get("User-Agent") != FormatUserAgent(nil) || defaults.Get("originator") != pigidentity.CodexOriginator {
+	if defaults := codexWebSocketHeaders(ClientIdentityTarget{}, nil, nil, nil, "token", "acct", "request"); defaults.Get("User-Agent") != FormatUserAgent(&ClientIdentity{Client: new("")}) || defaults.Get("originator") != pigidentity.CodexOriginator {
 		t.Errorf("default websocket identity = %q / %q", defaults.Get("originator"), defaults.Get("User-Agent"))
 	}
 }

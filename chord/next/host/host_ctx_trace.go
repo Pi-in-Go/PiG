@@ -72,6 +72,9 @@ func (s *spanCtx) Principal() data.Principal { return s.parent.Principal() }
 // Incarnation implements Ctx.
 func (s *spanCtx) Incarnation() string { return s.parent.Incarnation() }
 
+// AdmittedOrigin implements Ctx.
+func (s *spanCtx) AdmittedOrigin() string { return s.parent.AdmittedOrigin() }
+
 // Get implements Ctx: the parent's, under the parent itself (its references).
 func (s *spanCtx) Get(typ *contracts.Contract, params any, options GetOptions) (*Reference, error) {
 	return s.parent.Get(typ, params, options)

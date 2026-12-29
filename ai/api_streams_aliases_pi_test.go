@@ -31,7 +31,7 @@ func TestLegacyAPIAliasesSendTheRequestOfTheirOwnAPIStreamUpstream(t *testing.T)
 		stream, simple alias
 		model, apiKey  string
 	}{
-		{"anthropic-messages", AnthropicMessagesAPI, StreamAnthropic, StreamSimpleAnthropic, "claude-sonnet-4-5", "k"},
+		{"anthropic-messages", func() *ProviderStreams { return AnthropicMessagesAPI() }, StreamAnthropic, StreamSimpleAnthropic, "claude-sonnet-4-5", "k"},
 		{"azure-openai-responses", AzureOpenAIResponsesAPI, StreamAzureOpenAIResponses, StreamSimpleAzureOpenAIResponses, "gpt-4o", "k"},
 		{"google-generative-ai", GoogleGenerativeAIAPI, StreamGoogle, StreamSimpleGoogle, "gemini-2.5-flash", "k"},
 		{"google-vertex", GoogleVertexAPI, StreamGoogleVertex, StreamSimpleGoogleVertex, "gemini-2.5-flash", "k"},

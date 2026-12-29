@@ -1,24 +1,21 @@
 package plugins
 
 import (
-	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
-	"unicode"
 
-	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 )
@@ -48,6 +45,33 @@ type InstallPluginOptions struct {
 	// Roots are every root of the app: a new plugin named like one in any of them is refused (`[root]` when nil).
 	Roots []model.PluginRoot
 }
+
+// FetchOptions is what FetchPlugin takes besides the source: the npm command, and the most bytes an npm package may
+// unpack to.
+type FetchOptions struct {
+	InstallOptions
+	// MaxUnpackedBytes is the most bytes an npm package's archive may hold decompressed (its entries with their tar
+	// headers: the most extracting it can write, a little more than npm's unpackedSize): a larger one is refused before
+	// it is extracted. Nil: no bound.
+	MaxUnpackedBytes *int64
+}
+
+// FetchRefusedReason is why FetchPlugin refused a source before writing anything of it.
+type FetchRefusedReason string
+
+const (
+	// FetchRefusedUnpackedTooLarge indicates an npm package whose decompressed archive exceeds MaxUnpackedBytes.
+	FetchRefusedUnpackedTooLarge FetchRefusedReason = "unpacked_too_large"
+)
+
+// FetchRefused is returned by FetchPlugin when it refuses a source by what it holds, before anything of it is written.
+type FetchRefused struct {
+	Reason  FetchRefusedReason
+	Max     int64
+	Message string
+}
+
+func (e *FetchRefused) Error() string { return e.Message }
 
 // PluginSourceKind tags a PluginSource: a git repository or an npm package.
 type PluginSourceKind string
@@ -85,8 +109,7 @@ func InstallDependencies(plugin model.Plugin, ctx context.Context, options Insta
 	if err != nil {
 		return err
 	}
-	_, err = run(command, append(append([]string{}, prefix...), installArgs...), plugin.Dir, ctx, `plugin "`+plugin.Name+`": `+command+" install")
-	return err
+	return runCommand(command, append(append([]string{}, prefix...), installArgs...), plugin.Dir, `plugin "`+plugin.Name+`": `+command+" install", ctx)
 }
 
 // InstallPlugin installs new plugins into root from source, then their dependencies: from git, a shallow clone of the ref
@@ -131,12 +154,7 @@ func InstallPlugin(source PluginSource, root string, ctx context.Context, option
 			return nil, err
 		}
 		staged := filepath.Join(staging, "package")
-		if source.Kind == PluginSourceGit {
-			err = clone(source.Git, source.Ref, staged, ctx)
-		} else {
-			err = unpack(source.Npm, source.Version, staged, ctx, options.InstallOptions)
-		}
-		if err != nil {
+		if err := FetchPlugin(source, staged, ctx, FetchOptions{InstallOptions: options.InstallOptions}); err != nil {
 			return nil, err
 		}
 		if err := checkPackage(staged, made.target, root, ctx, options); err != nil {
@@ -189,6 +207,47 @@ func InstallPlugin(source PluginSource, root string, ctx context.Context, option
 	return names, err
 }
 
+// FetchPlugin fetches source's repository into dir (made here: its parent must exist, it must not; a relative one from
+// the working directory) and does nothing else: no discovery, no naming, no dependencies, nothing of the repository read
+// or run. From git a shallow fetch of the ref, checked out; from npm the packed package (`npm pack --ignore-scripts`,
+// in a hidden folder beside dir, removed after), refused when its archive holds more than options.MaxUnpackedBytes
+// decompressed (*FetchRefused, reason unpacked_too_large), then extracted. On a failure or an abort (returning
+// context.Cause) the folder it made is removed, every command's process group killed and awaited first.
+func FetchPlugin(source PluginSource, dir string, ctx context.Context, options FetchOptions) error {
+	source = normalizePluginSource(source)
+	if err := refuseSource(source, "fetchPlugin"); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	target, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	// Claimed first: an existing folder refuses the fetch (and of two fetches into one folder one wins) before anything
+	// could remove it.
+	if err := os.Mkdir(target, 0o777); err != nil {
+		return err
+	}
+	var fetchErr error
+	if source.Kind == PluginSourceGit {
+		fetchErr = clone(source.Git, source.Ref, target, ctx)
+	} else {
+		fetchErr = unpack(source.Npm, source.Version, target, ctx, options)
+	}
+	if fetchErr == nil && ctx.Err() != nil {
+		fetchErr = context.Cause(ctx)
+	}
+	if fetchErr != nil {
+		if removeErr := os.RemoveAll(target); removeErr != nil {
+			return removeErr
+		}
+		return fetchErr
+	}
+	return nil
+}
+
 // stagingPrefix is the prefix of an install's staging directory in a root (hidden: discovery skips it).
 const stagingPrefix = ".chord-install-"
 
@@ -222,43 +281,56 @@ func removeStaleStaging(root string) error {
 	return nil
 }
 
-// refuse is upstream's local `option`: a source value that is empty or starts with `-` could be taken for an option.
-func refuse(value, what string) error {
-	if value == "" || strings.HasPrefix(value, "-") {
-		return errors.New("installPlugin: " + what + ` "` + value + `" is refused`)
+// npmNamePattern matches an npm package name, scoped or not.
+var npmNamePattern = regexp.MustCompile(`^(?:@[a-z0-9~-][a-z0-9._~-]*/)?[a-z0-9~-][a-z0-9._~-]*$`)
+
+// refuseSource returns an error (starting "<caller>: ") when a value of source could reach git or npm as an option
+// (empty, or starting with `-`), or its npm package name is none.
+func refuseSource(source PluginSource, caller string) error {
+	option := func(value, what string) error {
+		if value == "" || strings.HasPrefix(value, "-") {
+			return errors.New(caller + ": " + what + ` "` + value + `" is refused`)
+		}
+		return nil
 	}
-	return nil
+	switch source.Kind {
+	case PluginSourceGit:
+		if err := option(source.Git, "repository"); err != nil {
+			return err
+		}
+		return option(source.Ref, "ref")
+	case PluginSourceNpm:
+		if err := option(source.Npm, "package"); err != nil {
+			return err
+		}
+		if err := option(source.Version, "version"); err != nil {
+			return err
+		}
+		if !npmNamePattern.MatchString(source.Npm) {
+			return errors.New(caller + `: "` + source.Npm + `" is not an npm package name`)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%s: source kind %q is refused", caller, source.Kind)
+	}
 }
 
 // targetName is the directory name a source installs into: the repository's name, or the package's (validated) name.
 func targetName(source PluginSource) (string, error) {
-	switch source.Kind {
-	case PluginSourceGit:
-		if err := refuse(source.Git, "repository"); err != nil {
-			return "", err
-		}
-		if err := refuse(source.Ref, "ref"); err != nil {
-			return "", err
-		}
+	if err := refuseSource(source, "installPlugin"); err != nil {
+		return "", err
+	}
+	if source.Kind == PluginSourceGit {
 		name := strings.TrimSuffix(nodeBasename(strings.TrimRight(source.Git, "/")), ".git")
-		if name == "" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "-") {
-			return "", errors.New(`installPlugin: "` + source.Git + `" names no repository directory`)
+		if name == "" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "-") || !host.IsPluginName(name) {
+			return "", errors.New(`installPlugin: "` + source.Git + `" names no repository directory a plugin may be named by`)
 		}
 		return name, nil
-	case PluginSourceNpm:
-		if err := refuse(source.Npm, "package"); err != nil {
-			return "", err
-		}
-		if err := refuse(source.Version, "version"); err != nil {
-			return "", err
-		}
-		if !host.IsPluginName(source.Npm) {
-			return "", errors.New(`installPlugin: "` + source.Npm + `" is not an npm package name`)
-		}
-		return source.Npm, nil
-	default:
-		return "", fmt.Errorf("installPlugin: source kind %q is refused", source.Kind)
 	}
+	if !host.IsPluginName(source.Npm) {
+		return "", errors.New(`installPlugin: "` + source.Npm + `" can't name a plugin's folder`)
+	}
+	return source.Npm, nil
 }
 
 // nodeBasename is Node's `path.basename(path)`: the last element of a path, ignoring trailing separators.
@@ -337,9 +409,16 @@ func checkPackage(staged, target, root string, ctx context.Context, options Inst
 	if err != nil {
 		return err
 	}
+	// Shadowed plugins too: the install's own empty claim of its directory may shadow a plugin of a later root of its
+	// stack, which it would displace.
+	taken := make([]model.Plugin, 0, len(installed.Plugins)+len(installed.Shadowed))
+	taken = append(taken, installed.Plugins...)
+	for _, s := range installed.Shadowed {
+		taken = append(taken, s.Plugin)
+	}
 	for _, plugin := range discovery.Plugins {
-		if i := slices.IndexFunc(installed.Plugins, func(each model.Plugin) bool { return each.Name == plugin.Name }); i >= 0 {
-			return errors.New(`installPlugin: plugin "` + plugin.Name + `" is in ` + installed.Plugins[i].Dir + " already")
+		if i := slices.IndexFunc(taken, func(each model.Plugin) bool { return each.Name == plugin.Name }); i >= 0 {
+			return errors.New(`installPlugin: plugin "` + plugin.Name + `" is in ` + taken[i].Dir + " already")
 		}
 	}
 	return nil
@@ -357,154 +436,109 @@ func npmCommandOf(options InstallOptions) (string, []string, error) {
 	return command[0], command[1:], nil
 }
 
-// syncBuffer is a buffer two copying goroutines (the child's stdout and stderr) write to.
-type syncBuffer struct {
-	mu   sync.Mutex
-	data bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.data.Write(p)
-}
-
-// stdoutTee writes to the combined output and to the child's stdout alone.
-type stdoutTee struct {
-	combined *syncBuffer
-	stdout   bytes.Buffer
-}
-
-func (t *stdoutTee) Write(p []byte) (int, error) {
-	t.stdout.Write(p)
-	return t.combined.Write(p)
-}
-
-// run runs command in cwd and returns its stdout; the error names what with the command's output when it fails, and is the
-// abort's reason (context.Cause) when ctx aborts (the command is sent SIGTERM, as Node's `spawn` signal does).
-func run(command string, args []string, cwd string, ctx context.Context, what string) (string, error) {
-	if ctx.Err() != nil {
-		return "", context.Cause(ctx)
-	}
-	//nolint:gosec // G204 (class c): the command is the app's npmCommand option (default npm), git or tar, run by Pi's install the same way; every argument after the app's own follows `--` where git or npm take a source's value.
-	child := exec.CommandContext(ctx, command, args...)
-	child.Dir = cwd
-	// Never a prompt for credentials: an install runs unattended.
-	child.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	child.Cancel = func() error {
-		if err := child.Process.Signal(syscall.SIGTERM); err != nil {
-			return child.Process.Kill()
-		}
-		return nil
-	}
-	// The output of both streams in the order it was written, and stdout alone.
-	output := &syncBuffer{}
-	stdout := &stdoutTee{combined: output}
-	child.Stdout = stdout
-	child.Stderr = output
-	// pig divergence (D267): Pi's `spawn` settles on the child's `close`, which waits for the end of its output, so a process the
-	// install started that inherited the pipes (a daemon npm left behind) holds the install for as long as it lives. The install
-	// ends with the command's exit, and what holds its pipes is waited for only for the stop grace after that.
-	child.WaitDelay = defaultStopGrace
-	err := child.Run()
-	if errors.Is(err, exec.ErrWaitDelay) {
-		// pig divergence (D267): the command exited with code 0; what it started held its output pipes past the grace.
-		err = nil
-	}
-	if ctx.Err() != nil && err != nil {
-		return "", context.Cause(ctx)
-	}
-	if err == nil {
-		return stdout.stdout.String(), nil
-	}
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) {
-		return "", err
-	}
-	// Node's `code` is null for a command a signal ended.
-	code := "null"
-	if exit.ExitCode() >= 0 {
-		code = strconv.Itoa(exit.ExitCode())
-	}
-	return "", fmt.Errorf("%s failed (exit %s): %s", what, code, strings.TrimFunc(output.data.String(), func(r rune) bool { return unicode.IsSpace(r) || r == '\uFEFF' }))
-}
-
-// clone is a shallow clone of ref (a branch, tag or commit) of url into dir (made), detached at it.
+// clone is a shallow clone of ref (a branch, tag or commit) of url into dir (empty), detached at it.
 func clone(url, ref, dir string, ctx context.Context) error {
-	if err := os.Mkdir(dir, 0o777); err != nil {
-		return err
-	}
 	what := "git clone of " + url + " at " + ref
-	if _, err := run("git", []string{"init", "--quiet"}, dir, ctx, what); err != nil {
+	if err := runCommand("git", []string{"init", "--quiet"}, dir, what, ctx); err != nil {
 		return err
 	}
-	if _, err := run("git", []string{"fetch", "--quiet", "--depth", "1", "--", url, ref}, dir, ctx, what); err != nil {
+	if err := runCommand("git", []string{"fetch", "--quiet", "--depth", "1", "--", url, ref}, dir, what, ctx); err != nil {
 		return err
 	}
-	_, err := run("git", []string{"-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD", "--"}, dir, ctx, what)
-	return err
+	return runCommand("git", []string{"-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD", "--"}, dir, what, ctx)
 }
 
-// unpack is npm package name at version packed (`npm pack`) and extracted into dir (made).
-func unpack(name, version, dir string, ctx context.Context, options InstallOptions) error {
-	command, prefix, err := npmCommandOf(options)
+// unpack is npm package name at version packed (`npm pack`, its scripts not run) into a hidden folder beside dir,
+// refused when its archive holds more than options.MaxUnpackedBytes decompressed, and extracted into dir (empty); the
+// packed folder is removed. npm's output is not read: the folder holds the one tarball it packed.
+func unpack(name, version, dir string, ctx context.Context, options FetchOptions) error {
+	command, prefix, err := npmCommandOf(options.InstallOptions)
 	if err != nil {
 		return err
 	}
-	packed, err := os.MkdirTemp(filepath.Dir(dir), "pack-")
+	packed, err := os.MkdirTemp(filepath.Dir(dir), ".chord-pack-")
 	if err != nil {
 		return err
 	}
+	defer func() {
+		_ = os.RemoveAll(packed)
+	}()
 	what := command + " pack " + name + "@" + version
-	args := append(append([]string{}, prefix...), "pack", "--json", "--pack-destination", packed, "--", name+"@"+version)
-	stdout, err := run(command, args, packed, ctx, what)
+	args := append(append([]string{}, prefix...), "pack", "--ignore-scripts", "--pack-destination", packed, "--", name+"@"+version)
+	if err := runCommand(command, args, packed, what, ctx); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(packed)
 	if err != nil {
 		return err
 	}
-	filename, err := packedTarball(stdout, name, what)
-	if err != nil {
-		return err
+	var tarballs []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".tgz") {
+			tarballs = append(tarballs, entry.Name())
+		}
 	}
-	if err := os.Mkdir(dir, 0o777); err != nil {
-		return err
+	if len(tarballs) != 1 {
+		return fmt.Errorf("%s: packed %d tarballs, not one", what, len(tarballs))
+	}
+	file := filepath.Join(packed, tarballs[0])
+	if options.MaxUnpackedBytes != nil {
+		max := *options.MaxUnpackedBytes
+		size, err := archiveSize(file, max, what, ctx)
+		if err != nil {
+			return err
+		}
+		if size > max {
+			return &FetchRefused{
+				Reason:  FetchRefusedUnpackedTooLarge,
+				Max:     max,
+				Message: fmt.Sprintf("%s: unpacks to more than %d bytes", what, max),
+			}
+		}
 	}
 	// pig divergence (D616): the archive and the destination are named relative to the pack directory (tar's cwd; dir is its sibling), where Pi passes join(packed, basename) and dir; GNU tar reads an archive `C:\...` as host `C`, and resolves a `-C C:\...` against its cwd, so both fail.
-	file := "./" + nodeBasename(filename)
-	_, err = run("tar", []string{"-xzf", file, "--strip-components=1", "-C", "../" + filepath.Base(dir)}, packed, ctx, "extracting "+name)
-	return err
+	relFile := "./" + tarballs[0]
+	return runCommand("tar", []string{"-xzf", relFile, "--strip-components=1", "-C", "../" + filepath.Base(dir)}, packed, "extracting "+name, ctx)
 }
 
-// packedTarball is the file name of the tarball npm's `pack --json` output lists: Pi's `Array.isArray(output) ? output[0] :
-// output[name]`, the first of the list of packed tarballs (npm 11 and earlier) or the one an object keyed by package name
-// holds (npm 12). A missing one is "packed nothing"; reading a member of a JSON null throws, as JavaScript's does.
-func packedTarball(output, name, what string) (string, error) {
-	value, err := delta.DecodeJson([]byte(output))
+// archiveSize returns the bytes the gzipped archive file holds decompressed, reading until past max (then returning the
+// count so far): the most extracting it can write, whatever its tar headers say. The file is closed before returning.
+func archiveSize(file string, max int64, what string, ctx context.Context) (int64, error) {
+	if ctx.Err() != nil {
+		return 0, context.Cause(ctx)
+	}
+	f, err := os.Open(file)
 	if err != nil {
-		return "", err
+		return 0, fmt.Errorf("%s: the packed archive can't be read: %w", what, err)
 	}
-	var tarball any
-	found := false
-	switch typed := value.(type) {
-	case []any:
-		if len(typed) > 0 {
-			tarball, found = typed[0], true
+	defer func() { _ = f.Close() }()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, context.Cause(ctx)
 		}
-	case *delta.JsonObject:
-		tarball, found = typed.Get(name)
-	case nil:
-		return "", errors.New("Cannot read properties of null (reading '" + name + "')")
+		return 0, fmt.Errorf("%s: the packed archive can't be read: %w", what, err)
 	}
-	if !found {
-		return "", errors.New(what + ": packed nothing")
+	defer func() { _ = gz.Close() }()
+	var total int64
+	buf := make([]byte, 32*1024)
+	for {
+		if ctx.Err() != nil {
+			return 0, context.Cause(ctx)
+		}
+		n, readErr := gz.Read(buf)
+		total += int64(n)
+		if total > max {
+			return total, nil
+		}
+		if errors.Is(readErr, io.EOF) {
+			return total, nil
+		}
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return 0, context.Cause(ctx)
+			}
+			return 0, fmt.Errorf("%s: the packed archive can't be read: %w", what, readErr)
+		}
 	}
-	object, ok := tarball.(*delta.JsonObject)
-	if !ok {
-		return "", errors.New("Cannot read properties of " + map[bool]string{true: "null", false: "a primitive"}[tarball == nil] + " (reading 'filename')")
-	}
-	filename, _ := object.Get("filename")
-	text, ok := filename.(string)
-	if !ok {
-		return "", errors.New(`The "path" argument must be of type string`)
-	}
-	return text, nil
 }

@@ -425,25 +425,26 @@ type RPCModelCost struct {
 
 type RPCModel struct {
 	// Type is Model.type: absent for a model that does not set it (chat is the default).
-	Type             ai.ModelType        `json:"type,omitempty"`
-	ID               string              `json:"id"`
-	Name             string              `json:"name"`
-	API              ai.API              `json:"api"`
-	Provider         string              `json:"provider"`
-	BaseURL          string              `json:"baseUrl"`
-	Reasoning        bool                `json:"reasoning"`
-	ThinkingLevelMap ai.ThinkingLevelMap `json:"thinkingLevelMap,omitempty"`
-	Input            []string            `json:"input"`
-	Cost             RPCModelCost        `json:"cost"`
-	PromptCache      ai.ModelPromptCache `json:"promptCache,omitempty"`
-	ContextWindow    int                 `json:"contextWindow"`
-	MaxTokens        int                 `json:"maxTokens"`
-	SamplingParams   map[string]any      `json:"samplingParams,omitempty"`
+	// Member order follows provider-composer.ts:modelFromJson (sharedDefinitionFields, then chat fields).
+	Type             ai.ModelType         `json:"type,omitempty"`
+	ID               string               `json:"id"`
+	Name             string               `json:"name"`
+	Provider         string               `json:"provider"`
+	BaseURL          string               `json:"baseUrl"`
+	Input            []string             `json:"input"`
+	InputLimits      *ai.ModelInputLimits `json:"inputLimits,omitempty"`
+	Cost             RPCModelCost         `json:"cost"`
+	Headers          map[string]string    `json:"headers,omitempty"`
+	API              ai.API               `json:"api"`
+	Reasoning        bool                 `json:"reasoning"`
+	ThinkingLevelMap ai.ThinkingLevelMap  `json:"thinkingLevelMap,omitempty"`
+	PromptCache      ai.ModelPromptCache  `json:"promptCache,omitempty"`
+	ContextWindow    int                  `json:"contextWindow"`
+	MaxTokens        int                  `json:"maxTokens"`
+	SamplingParams   map[string]any       `json:"samplingParams,omitempty"`
 	// SamplingParamsByThinkingLevel is Model.samplingParamsByThinkingLevel.
 	SamplingParamsByThinkingLevel ai.SamplingParamsByThinkingLevel `json:"samplingParamsByThinkingLevel,omitempty"`
-	Headers                       map[string]string                `json:"headers,omitempty"`
 	Compat                        *ai.ModelCompat                  `json:"compat,omitempty"`
-	InputLimits                   *ai.ModelInputLimits             `json:"inputLimits,omitempty"`
 	Rank                          float64                          `json:"rank,omitempty"`
 	Label                         string                           `json:"label,omitempty"`
 	// catalog is the model's catalog JSON when it came from a catalog record (ai.CatalogModelJSON).
@@ -780,14 +781,50 @@ func rpcTemplateValue(value any) (string, error) {
 	return "[object Object]", nil
 }
 
+var unknownRPCModelCatalogJSON = json.RawMessage(`{"id":"unknown","name":"unknown","api":"unknown","provider":"unknown","baseUrl":"","reasoning":false,"input":[],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}`)
+
+// isUnknownRPCModelSentinel reports whether model is the absent-selection
+// DEFAULT_MODEL sentinel created by agent.New (agent/agent.go).
+func isUnknownRPCModelSentinel(model *ai.Model) bool {
+	return model.ID == "unknown" &&
+		model.DisplayName == "unknown" &&
+		model.ProviderMeta.ProviderID == "unknown" &&
+		model.ProviderMeta.API == "unknown" &&
+		model.ProviderMeta.BaseURL == "" &&
+		!model.ProviderMeta.Reasoning &&
+		model.Provider == nil &&
+		model.Type == "" &&
+		model.Input != nil && len(model.Input) == 0 &&
+		model.InputLimits == nil &&
+		model.Capabilities.ContextWindow == 0 &&
+		model.Capabilities.MaxOutputTokens == 0 &&
+		model.Capabilities.InputCostPer1M == 0 &&
+		model.Capabilities.OutputCostPer1M == 0 &&
+		model.Capabilities.CacheReadCostPer1M == 0 &&
+		model.Capabilities.CacheWriteCostPer1M == 0 &&
+		model.Capabilities.ImageOutputCostPer1M == nil &&
+		len(model.Capabilities.CostTiers) == 0 &&
+		model.Capabilities.MaxThinking == "" &&
+		!model.Capabilities.SupportsImages &&
+		len(model.ProviderMeta.Headers) == 0 &&
+		model.ProviderMeta.Compat == nil &&
+		len(model.ThinkingLevelMap) == 0 &&
+		len(model.PromptCache) == 0 &&
+		len(model.SamplingParams) == 0 &&
+		len(model.SamplingParamsByThinkingLevel) == 0 &&
+		model.Rank == 0 &&
+		model.Label == ""
+}
+
 func rpcModelValue(model *ai.Model) *RPCModel {
-	if model == nil {
+	if model == nil || isUnknownRPCModelSentinel(model) {
 		return &RPCModel{
 			ID:       "unknown",
 			Name:     "unknown",
 			API:      ai.API("unknown"),
 			Provider: "unknown",
 			Input:    []string{},
+			catalog:  unknownRPCModelCatalogJSON,
 		}
 	}
 	provider := model.ProviderMeta.ProviderID

@@ -60,10 +60,18 @@ func NewFileMutationQueue() *FileMutationQueue {
 // slot). If q is nil (e.g. in tests that construct tools directly), fn is
 // called without serialisation: safe for single-threaded test contexts.
 func (q *FileMutationQueue) With(filePath string, fn func() error) error {
+	return q.WithMultiple([]string{filePath}, fn)
+}
+
+// WithMultiple runs fn once every mutation registered earlier for any of filePaths has completed.
+// The first path is the path as written (whose canonical resolution error is returned); any other
+// path that fails canonical resolution falls back to its lexical comparison key so it never fails
+// the mutation.
+func (q *FileMutationQueue) WithMultiple(filePaths []string, fn func() error) error {
 	if q == nil {
 		return fn()
 	}
-	ticket, err := q.Reserve(filePath)
+	ticket, err := q.ReserveMultiple(filePaths)
 	if err != nil {
 		return err
 	}
@@ -74,8 +82,14 @@ func (q *FileMutationQueue) With(filePath string, fn func() error) error {
 
 // WithFileMutationQueue is upstream's withFileMutationQueue (file-mutation-queue.ts:32): it runs fn once every mutation registered earlier for the same file has completed (the same canonical path, or the same existing file under another path, D190), through the process-wide queue that every edit and write tool made by the Create functions shares, and returns fn's result. Mutations of different files run in parallel. An error from resolving the path's canonical form is returned without running fn, as upstream's rejection is.
 func WithFileMutationQueue[T any](filePath string, fn func() (T, error)) (T, error) {
+	return WithFileMutationQueues([]string{filePath}, fn)
+}
+
+// WithFileMutationQueues is upstream's withFileMutationQueues: serializes a mutation with every
+// mutation of any of filePaths requested before it, in request order.
+func WithFileMutationQueues[T any](filePaths []string, fn func() (T, error)) (T, error) {
 	var result T
-	err := processFileMutationQueue.With(filePath, func() error {
+	err := processFileMutationQueue.WithMultiple(filePaths, func() error {
 		var err error
 		result, err = fn()
 		return err
@@ -94,7 +108,7 @@ func ReserveFileMutation(filePath string) (*MutationTicket, error) {
 // inseparable step (With).
 type MutationTicket struct {
 	q    *FileMutationQueue
-	key  string
+	keys []string
 	prev []<-chan struct{}
 	next chan struct{}
 }
@@ -106,39 +120,92 @@ type MutationTicket struct {
 // admission order itself, in its own call-ordered loop, decoupled from when
 // the reserving goroutine actually runs its mutation.
 func (q *FileMutationQueue) Reserve(filePath string) (*MutationTicket, error) {
+	return q.ReserveMultiple([]string{filePath})
+}
+
+// ReserveMultiple registers a single queue position across all filePaths, in request order.
+// The first path is the path as written; other paths that fail canonical resolution fall back
+// to their lexical comparison key so they never fail the mutation.
+func (q *FileMutationQueue) ReserveMultiple(filePaths []string) (*MutationTicket, error) {
 	q.mu.Lock()
-	realPath, key, err := canonicalPathAndKey(filePath)
-	if err != nil {
-		q.mu.Unlock()
-		return nil, err
+	type resolvedEntry struct {
+		key      string
+		realPath string
+		info     os.FileInfo
 	}
-	//perf:ok once per file mutation call, which reads and writes the file; the identity of the file is what D190 orders by
-	info, err := os.Stat(realPath)
-	if err != nil && !isMissingPathError(err) {
-		q.mu.Unlock()
-		return nil, err
+	seenKeys := make(map[string]struct{}, len(filePaths))
+	entries := make([]resolvedEntry, 0, len(filePaths))
+	for i, filePath := range filePaths {
+		realPath, key, err := canonicalPathAndKey(filePath)
+		if err != nil {
+			if i == 0 {
+				q.mu.Unlock()
+				return nil, err
+			}
+			abs, absErr := nodepath.Resolve(filePath)
+			if absErr != nil {
+				abs = filePath
+			}
+			realPath = abs
+			key = resolvepath.ComparisonKey(abs)
+		}
+		if _, dup := seenKeys[key]; dup {
+			continue
+		}
+		seenKeys[key] = struct{}{}
+		//perf:ok once per file mutation call, which reads and writes the file; the identity of the file is what D190 orders by
+		info, statErr := os.Stat(realPath)
+		if statErr != nil && !isMissingPathError(statErr) {
+			if i == 0 {
+				q.mu.Unlock()
+				return nil, statErr
+			}
+			info = nil
+		}
+		entries = append(entries, resolvedEntry{key: key, realPath: realPath, info: pinned(info)})
 	}
-	info = pinned(info)
+	seenPrev := make(map[chan struct{}]struct{})
 	var prev []<-chan struct{}
 	for pathKey, pending := range q.chains {
 		entry := q.files[pathKey]
 		observed := entry.info
-		if observed == nil && info != nil {
-			// A queued write may have created a file that was missing at registration.
-			//perf:ok only for a queued call whose file was missing when it queued, and only while a call for an existing file is queued behind it
-			observed, _ = os.Stat(entry.path)
-			observed = pinned(observed)
+		matched := false
+		if _, direct := seenKeys[pathKey]; direct {
+			matched = true
+		} else {
+			for _, re := range entries {
+				if re.info == nil {
+					continue
+				}
+				if observed == nil {
+					// A queued write may have created a file that was missing at registration.
+					//perf:ok only for a queued call whose file was missing when it queued, and only while a call for an existing file is queued behind it
+					observed, _ = os.Stat(entry.path)
+					observed = pinned(observed)
+				}
+				// pig divergence (D190): a mutation also waits for earlier mutations of the same existing file reached by another canonical path (a hard link, or a case alias on a case-insensitive filesystem); Pi keys only by realpath, so it runs them at once and one overwrites the other.
+				if observed != nil && os.SameFile(re.info, observed) {
+					matched = true
+					break
+				}
+			}
 		}
-		// pig divergence (D190): a mutation also waits for earlier mutations of the same existing file reached by another canonical path (a hard link, or a case alias on a case-insensitive filesystem); Pi keys only by realpath, so it runs them at once and one overwrites the other.
-		if pathKey == key || (info != nil && observed != nil && os.SameFile(info, observed)) {
-			prev = append(prev, pending)
+		if matched {
+			if _, dup := seenPrev[pending]; !dup {
+				seenPrev[pending] = struct{}{}
+				prev = append(prev, pending)
+			}
 		}
 	}
 	next := make(chan struct{})
-	q.chains[key] = next
-	q.files[key] = queuedFile{path: realPath, info: info}
+	keys := make([]string, len(entries))
+	for i, re := range entries {
+		keys[i] = re.key
+		q.chains[re.key] = next
+		q.files[re.key] = queuedFile{path: re.realPath, info: re.info}
+	}
 	q.mu.Unlock()
-	return &MutationTicket{q: q, key: key, prev: prev, next: next}, nil
+	return &MutationTicket{q: q, keys: keys, prev: prev, next: next}, nil
 }
 
 // Wait blocks until earlier mutations of this ticket's path or file identity complete.
@@ -182,9 +249,11 @@ func (t *MutationTicket) handOff(rest []<-chan struct{}) {
 func (t *MutationTicket) Release() {
 	close(t.next)
 	t.q.mu.Lock()
-	if t.q.chains[t.key] == t.next {
-		delete(t.q.chains, t.key)
-		delete(t.q.files, t.key)
+	for _, key := range t.keys {
+		if t.q.chains[key] == t.next {
+			delete(t.q.chains, key)
+			delete(t.q.files, key)
+		}
 	}
 	t.q.mu.Unlock()
 }
@@ -253,10 +322,14 @@ func isMissingPathError(err error) bool {
 // dispatch order (see mutation_reservation.go) must call this instead of
 // q.With directly, or their reservation is never waited on or released.
 func runQueued(ctx context.Context, q *FileMutationQueue, path string, fn func() error) error {
+	return runQueuedMultiple(ctx, q, []string{path}, fn)
+}
+
+func runQueuedMultiple(ctx context.Context, q *FileMutationQueue, paths []string, fn func() error) error {
 	if ticket, ok := agent.MutationTicketFromContext(ctx); ok {
 		ticket.Wait()
 		defer ticket.Release()
 		return fn()
 	}
-	return q.With(path, fn)
+	return q.WithMultiple(paths, fn)
 }

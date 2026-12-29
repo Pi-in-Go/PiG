@@ -94,6 +94,7 @@ func TestSettingsDefaultsMatchPiOnAnEmptySettingsManager(t *testing.T) {
 		{"autocompleteMaxVisible", `s.getAutocompleteMaxVisible()`, func(sm *SettingsManager) any { return sm.GetAutocompleteMaxVisible() }},
 		{"markdown.codeBlockIndent", `s.getCodeBlockIndent()`, func(sm *SettingsManager) any { return sm.GetCodeBlockIndent() }},
 		{"markdown.mermaid", `s.getMermaidRenderingMode()`, func(sm *SettingsManager) any { return sm.GetMermaidRenderingMode() }},
+		{"markdown.showLinkUrls", `s.getShowLinkUrls()`, func(sm *SettingsManager) any { return sm.GetShowLinkUrls() }},
 		{"warnings.anthropicExtraUsage", `s.getWarnings().anthropicExtraUsage !== false`, func(sm *SettingsManager) any { return sm.GetWarnings().AnthropicExtraUsage }},
 		{"cacheWarming", `s.getCacheWarmingMode()`, func(sm *SettingsManager) any { return sm.GetCacheWarmingMode() }},
 		{"tuiMode", `s.getTuiMode()`, func(sm *SettingsManager) any { return sm.GetTuiMode() }},

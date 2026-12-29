@@ -16,7 +16,7 @@ func TestOpenRouterImagesHeaderUndefinedOverride(t *testing.T) {
 	model := map[string]string{"X-Removed": "remove-me", "X-Kept": "keep-me", "X-Shared": "model"}
 	options := ProviderHeaders{"X-Removed": nil, "x-kept": nil, "X-Shared": new("request")}
 	got := openRouterImagesHeaders("key", ClientIdentityTarget{}, nil, model, options)
-	want := http.Header{"Authorization": {"Bearer key"}, "Content-Type": {"application/json"}, "User-Agent": {FormatUserAgent(nil)}, "X-Shared": {"request"}}
+	want := http.Header{"Authorization": {"Bearer key"}, "Content-Type": {"application/json"}, "User-Agent": {FormatUserAgent(&ClientIdentity{Client: new("")})}, "X-Shared": {"request"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("headers=%v, want %v", got, want)
 	}

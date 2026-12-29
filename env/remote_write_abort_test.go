@@ -49,7 +49,8 @@ func TestRemoteWriteFileAbortedBetweenChunksSettlesTheChunksInFlightAndStops(t *
 	}
 	const sentBeforeAbort = 3
 	content := chunkedContent(10)
-	ctx := &countedAbort{Context: context.Background(), after: probe.reads.Load() + sentBeforeAbort}
+	// Multi-chunk writeFile also calls Connection.Info(signal) once to check the `stagedWrite` feature before sending chunks.
+	ctx := &countedAbort{Context: context.Background(), after: probe.reads.Load() + 1 + sentBeforeAbort}
 	err := env.WriteFile(ctx, "big.bin", content)
 	var fileError *durableenv.FileError
 	if !errors.As(err, &fileError) || fileError.Code != durableenv.FileErrorAborted || fileError.Message != "The operation was aborted" {

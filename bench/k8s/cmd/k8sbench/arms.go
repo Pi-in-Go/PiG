@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // armsLock is bench/evals/arms.lock, the one place the benchmarks pin the agents they compare with PiG. The bundle and
@@ -128,7 +129,7 @@ func installArms(ctx context.Context, root, outDir, arch string, ids []string, s
 		case "npm":
 			bin, err = installNpmArm(ctx, root, dest, id, pin, arch, stderr)
 		case "release":
-			bin, err = installReleaseArm(ctx, http.DefaultClient, dest, id, pin, arch, stderr)
+			bin, err = installReleaseArm(ctx, &http.Client{Timeout: 5 * time.Minute}, dest, id, pin, arch, stderr)
 		default:
 			err = fmt.Errorf("arm %s: source %q; the bundle installs npm and release arms", id, pin.Source)
 		}

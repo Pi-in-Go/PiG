@@ -228,6 +228,8 @@ func ownTuple(message Message) string {
 		return jsonText([]any{"g", float64(typed.Hold), typed.Error})
 	case *RevokeMessage:
 		return jsonText([]any{"V", typed.Revocation})
+	case *PrincipalMessage:
+		return jsonText([]any{"A", intList(typed.Holds), typed.Principal})
 	case *RetryMessage:
 		return jsonText([]any{"T", float64(typed.Hold), float64(typed.Hops)})
 	case *LoadingMessage:
@@ -611,6 +613,14 @@ func fromFields(fields []any, rest []byte) Message {
 	case "V":
 		arity(1)
 		return &RevokeMessage{Revocation: f[0]}
+	case "A":
+		arity(2)
+		rawHolds := list(f[0])
+		holds := make([]int, len(rawHolds))
+		for i, h := range rawHolds {
+			holds[i] = asInt(h)
+		}
+		return &PrincipalMessage{Holds: holds, Principal: asObject(f[1], "a principal")}
 	case "T":
 		arity(2)
 		return &RetryMessage{Hold: asInt(f[0]), Hops: asInt(f[1])}

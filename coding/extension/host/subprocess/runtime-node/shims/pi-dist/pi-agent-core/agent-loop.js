@@ -5,10 +5,10 @@
 import { EventStream, getCurrentTools, getToolStateChanges, mergeClientIdentity, normalizeContext, PI_ATTRIBUTION, toToolDeclaration, validateToolArguments, } from "../pi-ai/sdk-bundle/index.js";
 import { getDefaultStreamFn } from "./stream-fn.js";
 /**
- * Request identity of agent loops: pi-ai's defaults with provider attribution to pi. `AgentLoopConfig.identity`
- * overrides it field by field.
+ * Request identity of agent loops: pi-ai's defaults with `client: "pi-agent-core"` and provider attribution to pi.
+ * `AgentLoopConfig.identity` overrides it field by field.
  */
-export const DEFAULT_AGENT_IDENTITY = { attribution: PI_ATTRIBUTION };
+export const DEFAULT_AGENT_IDENTITY = { attribution: PI_ATTRIBUTION, client: "pi-agent-core" };
 /**
  * Start an agent loop with a new prompt message.
  * The prompt is added to the context and events are emitted for it.
@@ -489,7 +489,7 @@ async function prepareToolCall(currentContext, assistantMessage, toolCall, confi
     if (!tool) {
         return {
             kind: "immediate",
-            result: createErrorToolResult(`Tool ${toolCall.name} not found`),
+            result: createErrorToolResult(config.missingToolError?.(toolCall) ?? `Tool ${toolCall.name} not found`),
             isError: true,
         };
     }

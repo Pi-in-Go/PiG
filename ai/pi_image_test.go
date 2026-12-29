@@ -307,6 +307,7 @@ func TestRadiusProviderImageModelsSupport(t *testing.T) {
 	})
 	var published []AnyModel
 	err := provider.RefreshModels(context.Background(), RefreshModelsContext{
+		Credential:   &Credential{Type: CredentialAPIKey, Key: "test-key"},
 		AllowNetwork: true,
 		Publish: func(pub ModelsPublication) (bool, error) {
 			if pub.Update != nil {

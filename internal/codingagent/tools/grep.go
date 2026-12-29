@@ -130,14 +130,60 @@ func (t *GrepTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
-	searchPath, err := resolvePath(cwd, searchDir)
+	if ctx.Err() != nil {
+		return grepError("Operation aborted"), nil
+	}
+	candidates, err := readCandidates(searchDir, cwd)
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
 	ops := t.operations()
-	isDirectory, err := ops.IsDirectory(searchPath)
-	if err != nil {
+	type grepProbeResult struct {
+		entryOnly bool
+		isDir     bool
+	}
+	var probe PathProbe[grepProbeResult]
+	if t.Operations != nil {
+		probe = func(candidate string) (grepProbeResult, bool, error) {
+			isDir, err := ops.IsDirectory(candidate)
+			if err != nil {
+				return grepProbeResult{}, false, err
+			}
+			return grepProbeResult{isDir: isDir}, true, nil
+		}
+	} else {
+		probe = func(candidate string) (grepProbeResult, bool, error) {
+			if _, ok, err := localEntry(candidate); err != nil || !ok {
+				return grepProbeResult{}, false, err
+			}
+			return grepProbeResult{entryOnly: true}, true, nil
+		}
+	}
+	lookup, err := findExisting(ctx, candidates, probe)
+	if err != nil || ctx.Err() != nil {
+		return grepError("Operation aborted"), nil
+	}
+	searchPath := lookup.Candidate.AbsolutePath
+	if lookup.Kind == pathLookupMissing {
 		return grepError("Path not found: " + searchPath), nil
+	}
+	if lookup.Kind == pathLookupFailed {
+		return grepError(lookupFailure(lookup.Candidate, lookup.Err).Error()), nil
+	}
+	var isDirectory bool
+	if lookup.Kind == pathLookupFound && !lookup.Answer.entryOnly {
+		isDirectory = lookup.Answer.isDir
+	} else {
+		isDirectory, err = ops.IsDirectory(searchPath)
+		if err != nil {
+			if isAbsence(err) {
+				return grepError("Path not found: " + searchPath), nil
+			}
+			return grepError(lookupFailure(lookup.Candidate, err).Error()), nil
+		}
+		if ctx.Err() != nil {
+			return grepError("Operation aborted"), nil
+		}
 	}
 
 	// Clamp so the number never takes exponent notation, which rg rejects.

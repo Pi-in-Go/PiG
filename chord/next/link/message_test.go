@@ -131,6 +131,8 @@ func everyKind() []link.Message {
 		chained,
 		limited,
 		&link.RevokeMessage{Revocation: object("grant", "g1")},
+		&link.PrincipalMessage{Holds: []int{3}, Principal: object("kind", "person", "name", "Ann")},
+		&link.PrincipalMessage{Origin: some(2), Holds: []int{3, 300}, Principal: object("kind", "person", "name", "Zoë")},
 		&link.PingMessage{},
 		&link.PongMessage{},
 	}
@@ -532,6 +534,9 @@ func TestTheTextCodec(t *testing.T) {
 		requireCanon(t, decode(t, link.TextCodec, encode(t, link.TextCodec, shaped)), shaped)
 		if got := text(&link.RevokeMessage{Revocation: object("grant", "g")}); got != `["V",{"grant":"g"}]` {
 			t.Fatalf("revoke = %s", got)
+		}
+		if got := text(&link.PrincipalMessage{Origin: some(2), Holds: []int{3, 4}, Principal: object("kind", "owner")}); got != `["@",2,["A",[3,4],{"kind":"owner"}]]` {
+			t.Fatalf("principal = %s", got)
 		}
 	})
 

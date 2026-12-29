@@ -32,6 +32,7 @@ const aiUA = await load("pi-ai/utils/identity.js");
 out.codingAgentUserAgent = agentUA.getPiUserAgent("0.87.1");
 out.aiUserAgent = aiUA.formatUserAgent();
 out.aiShortUserAgent = aiUA.formatUserAgent({ userAgent: "short" });
+out.aiShortNoClientUserAgent = aiUA.formatUserAgent({ userAgent: "short", client: "" });
 out.attribution = aiUA.PI_ATTRIBUTION;
 
 const version = await load("pi-coding-agent/utils/version-check.js");
@@ -61,10 +62,11 @@ func TestVendoredRuntimeRequestsAreNeverMadeAsPi(t *testing.T) {
 		t.Fatalf("node: %v\n%s", err, output)
 	}
 	var got struct {
-		CodingAgentUserAgent string
-		AIUserAgent          string
-		AIShortUserAgent     string
-		Attribution          struct {
+		CodingAgentUserAgent     string
+		AIUserAgent              string
+		AIShortUserAgent         string
+		AIShortNoClientUserAgent string
+		Attribution              struct {
 			Name, URL  string
 			Categories []string
 		}
@@ -85,8 +87,11 @@ func TestVendoredRuntimeRequestsAreNeverMadeAsPi(t *testing.T) {
 			t.Errorf("%s user agent = %q, want %q prefix (D65 shape: pig/<version> (<platform> <release>; <arch>))", name, ua, want)
 		}
 	}
-	if got.AIShortUserAgent != pigidentity.UserAgentProduct {
-		t.Errorf("short user agent = %q, want %q", got.AIShortUserAgent, pigidentity.UserAgentProduct)
+	if want := pigidentity.UserAgentProduct + " pi-ai"; got.AIShortUserAgent != want {
+		t.Errorf("short user agent = %q, want %q", got.AIShortUserAgent, want)
+	}
+	if got.AIShortNoClientUserAgent != pigidentity.UserAgentProduct {
+		t.Errorf("short user agent (no client) = %q, want %q", got.AIShortNoClientUserAgent, pigidentity.UserAgentProduct)
 	}
 	if got.Attribution.Name != pigidentity.AttributionName || got.Attribution.URL != pigidentity.AttributionURL || len(got.Attribution.Categories) != 1 || got.Attribution.Categories[0] != pigidentity.AttributionCategory {
 		t.Errorf("PI_ATTRIBUTION = %+v, want PiG's (D26)", got.Attribution)

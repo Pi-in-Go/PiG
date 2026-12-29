@@ -75,14 +75,24 @@ func (s *Scheduler) anyRunnable(now float64) bool {
 		}
 		aborted := getBool(rec, "abortRequested")
 		if status == StatusWaiting && !aborted {
-			live := false
-			for _, id := range idsOf(getObj(rec, "state"), "on") {
-				if _, ok := s.live.get(id); ok {
-					live = true
+			state := getObj(rec, "state")
+			pol, _ := getStr(state, "policy")
+			anyPolicy := pol == "any"
+			blocked := false
+			for _, id := range idsOf(state, "on") {
+				_, live := s.live.get(id)
+				if anyPolicy {
+					if !live {
+						blocked = false
+						break
+					}
+					blocked = true
+				} else if live {
+					blocked = true
 					break
 				}
 			}
-			if live {
+			if blocked {
 				continue
 			}
 		}

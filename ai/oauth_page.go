@@ -14,31 +14,26 @@ func escapeOAuthPageHTML(value string) string {
 	return strings.ReplaceAll(html.EscapeString(value), "&#34;", "&quot;")
 }
 
-// renderOAuthPage is Pi's renderPage template; every interpolated value is escaped and empty details omit the details block.
-func renderOAuthPage(title, heading, message, details string) string {
-	detailsHTML := ""
-	if details != "" {
-		detailsHTML = `<div class="details">` + escapeOAuthPageHTML(details) + `</div>`
-	}
-	var b strings.Builder
-	b.WriteString(`<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>`)
-	b.WriteString(escapeOAuthPageHTML(title))
-	b.WriteString(`</title>
-  <style>
+// OAuthPageStyle is the page's one inline stylesheet (light or dark as the system is),
+// exactly as it appears between <style> and </style>: a server sending a Content-Security-Policy
+// allows it by this text's hash. Mirrors upstream OAUTH_PAGE_STYLE.
+const OAuthPageStyle = `
     :root {
-      --text: #fafafa;
-      --text-dim: #a1a1aa;
-      --page-bg: #09090b;
+      --text: #18181b;
+      --text-dim: #52525b;
+      --page-bg: #fafafa;
       --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --text: #fafafa;
+        --text-dim: #a1a1aa;
+        --page-bg: #09090b;
+      }
+    }
     * { box-sizing: border-box; }
-    html { color-scheme: dark; }
+    html { color-scheme: light dark; }
     body {
       margin: 0;
       min-height: 100vh;
@@ -86,7 +81,38 @@ func renderOAuthPage(title, heading, message, details string) string {
       white-space: pre-wrap;
       word-break: break-word;
     }
-  </style>
+  `
+
+// OAuthPageOptions holds the texts of an OAuth landing page; all are escaped.
+// Mirrors upstream OAuthPageOptions.
+type OAuthPageOptions struct {
+	Title   string
+	Heading string
+	Message string
+	// Details is shown below the message in a monospace font when non-empty.
+	Details string
+}
+
+// OAuthPageHTML renders the OAuth landing page with Pi's logo and the given texts.
+// Mirrors upstream oauthPageHtml.
+func OAuthPageHTML(options OAuthPageOptions) string {
+	detailsHTML := ""
+	if options.Details != "" {
+		detailsHTML = `<div class="details">` + escapeOAuthPageHTML(options.Details) + `</div>`
+	}
+	var b strings.Builder
+	b.WriteString(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>`)
+	b.WriteString(escapeOAuthPageHTML(options.Title))
+	b.WriteString(`</title>
+  <style>`)
+	b.WriteString(OAuthPageStyle)
+	b.WriteString(`</style>
 </head>
 <body>
   <main>
@@ -94,10 +120,10 @@ func renderOAuthPage(title, heading, message, details string) string {
 	b.WriteString(logoSVG)
 	b.WriteString(`</div>
     <h1>`)
-	b.WriteString(escapeOAuthPageHTML(heading))
+	b.WriteString(escapeOAuthPageHTML(options.Heading))
 	b.WriteString(`</h1>
     <p>`)
-	b.WriteString(escapeOAuthPageHTML(message))
+	b.WriteString(escapeOAuthPageHTML(options.Message))
 	b.WriteString(`</p>
     `)
 	b.WriteString(detailsHTML)
@@ -110,10 +136,19 @@ func renderOAuthPage(title, heading, message, details string) string {
 
 // OAuthSuccessHTML returns the HTML page shown on successful OAuth callback.
 func OAuthSuccessHTML(message string) string {
-	return renderOAuthPage("Authentication successful", "Authentication successful", message, "")
+	return OAuthPageHTML(OAuthPageOptions{
+		Title:   "Authentication successful",
+		Heading: "Authentication successful",
+		Message: message,
+	})
 }
 
 // OAuthErrorHTML returns the HTML page shown on OAuth callback error.
 func OAuthErrorHTML(message, details string) string {
-	return renderOAuthPage("Authentication failed", "Authentication failed", message, details)
+	return OAuthPageHTML(OAuthPageOptions{
+		Title:   "Authentication failed",
+		Heading: "Authentication failed",
+		Message: message,
+		Details: details,
+	})
 }

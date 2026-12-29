@@ -1,8 +1,9 @@
 import { PI_ATTRIBUTION } from "../../pi-ai/sdk-bundle/index.js";
 import { VERSION } from "../config.js";
 /**
- * pi's Google `Desktop app` OAuth client for the Google AI Ultra plan, approved by Google for pi only. Forks and other
- * apps must register their own client. The secret is public by design: an installed app's secret cannot be kept
+ * pi's Google `Desktop app` OAuth client for the Google AI Ultra plan. Pi Roam signs in with the same client and keeps
+ * its own copy (`apps/roam/src/api/v1/shared/providers.ts`): change both together. Google approved it for pi only: forks
+ * and other apps must register their own client. The secret is public by design: an installed app's secret cannot be kept
  * secret (RFC 8252 8.5), and Google treats it as non-confidential. Loopback redirect, PKCE and DPoP protect the
  * user's sign-in.
  */
@@ -20,6 +21,7 @@ export function getClientIdentity() {
         userAgent: "detailed",
 // pig divergence (D26, D65): PiG's product identity replaces Pi's; see automation/gen/pi-identity-patches.mjs.
         version: process.env.PIG_PRODUCT_VERSION ?? VERSION,
+        client: "pi-coding-agent",
         attribution: PI_ATTRIBUTION,
     };
 }

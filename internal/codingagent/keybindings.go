@@ -279,20 +279,23 @@ func NewKeybindingsManager(agentDir string) *KeybindingsManager {
 	}
 	configPath := KeybindingsFile(agentDir)
 	bindings, loadError := loadKeybindingsFile(configPath)
-	km := NewKeybindingsManagerFromBindings(bindings, configPath)
-	km.loadError = loadError
-	return km
+	return NewKeybindingsManagerFromBindings(bindings, configPath, loadError)
 }
 
-// NewKeybindingsManagerFromBindings is upstream's `new KeybindingsManager(userBindings, configPath)` (keybindings.ts:374): the
-// merged KEYBINDINGS table with the given user bindings, and the file Reload reads. An empty configPath has no file.
-func NewKeybindingsManagerFromBindings(userBindings map[string][]KeyID, configPath string) *KeybindingsManager {
+// NewKeybindingsManagerFromBindings is upstream's `new KeybindingsManager(userBindings, configPath, loadError)` (keybindings.ts:338): the
+// merged KEYBINDINGS table with the given user bindings, the file Reload reads, and any initial load error. An empty configPath has no file.
+func NewKeybindingsManagerFromBindings(userBindings map[string][]KeyID, configPath string, loadError ...string) *KeybindingsManager {
+	var initialLoadError string
+	if len(loadError) > 0 {
+		initialLoadError = loadError[0]
+	}
 	km := &KeybindingsManager{
 		definitions:  appKeybindingDefinitions,
 		ordered:      slices.Clone(appKeybindingOrder),
 		userBindings: map[string][]KeyID{},
 		resolved:     map[string][]KeyID{},
 		configPath:   configPath,
+		loadError:    initialLoadError,
 		platform:     tui.HostKeybindingPlatform(),
 	}
 	for action, keys := range userBindings {

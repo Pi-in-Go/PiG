@@ -10,23 +10,23 @@ Use counts (`uses`) are the number of the 255 scanned npm packages that import t
 
 | Module | Rows | type-only (identity by kind) | Node served | Go gaps | Rust gaps | Python gaps | Lisp gaps |
 |---|---|---|---|---|---|---|---|
-| `pi-coding-agent` | 933 | 314 | 922 | 260 | 260 | 260 | 260 |
-| `pi-tui` | 376 | 87 | 375 | 106 | 106 | 106 | 106 |
-| `pi-ai` | 114 | 209 | 114 | 82 | 82 | 82 | 82 |
-| `pi-ai/compat` | 176 | 216 | 176 | 141 | 141 | 141 | 141 |
-| `pi-agent-core` | 45 | 35 | 45 | 45 | 45 | 45 | 45 |
+| `pi-coding-agent` | 974 | 314 | 963 | 289 | 289 | 289 | 289 |
+| `pi-tui` | 388 | 87 | 387 | 108 | 108 | 108 | 108 |
+| `pi-ai` | 115 | 212 | 115 | 83 | 83 | 83 | 83 |
+| `pi-ai/compat` | 180 | 221 | 180 | 145 | 145 | 145 | 145 |
+| `pi-agent-core` | 46 | 35 | 46 | 46 | 46 | 46 | 46 |
 
 ## Lanes that own gaps
 
 | Lane | Owner | Opened | Gap cells | Closing row |
 |---|---|---|---|---|
-| C2AgentLoop | C2Sessions lane follow-up (pi-agent-core Agent loop in the SDKs) | 0.5.2 | 172 | The pi-agent-core Agent class and its loop functions (agentLoop, runAgentLoop, runToolCall, streamProxy, setDefaultStreamFn) as an in-process loop in each SDK over the host's model streaming, with a conformance row per SDK that runs a turn through the hooks |
+| C2AgentLoop | C2Sessions lane follow-up (pi-agent-core Agent loop in the SDKs) | 0.5.2 | 176 | The pi-agent-core Agent class and its loop functions (agentLoop, runAgentLoop, runToolCall, streamProxy, setDefaultStreamFn) as an in-process loop in each SDK over the host's model streaming, with a conformance row per SDK that runs a turn through the hooks |
 | C2SessionsEmbedder | C2Sessions lane (createAgentSession family, E1/E6), designed out pending an owner divergence | 0.5.2 | 8 | AgentSession.agent returns pi-agent-core's Agent, the object whose beforeToolCall, afterToolCall, convertToLlm, transformContext, getApiKey and streamFunction hooks are in-process functions of the embedder that drive the model loop; and createReplacedSessionContext returns an object of closures over the replaced session. Neither value has a wire form (a function does not cross the extension socket, and the host owns the loop), so they are not ported to any SDK. Closing row: an owner-approved numbered divergence for these two members, after which the cells become divergence:D<n> |
 | C2SessionsGraph | C2Sessions lane follow-up (session graph objects of a child session) | 0.5.2 | 16 | AgentSession.extensionRunner, settingsManager, resourceLoader and modelRuntime as session graph handles of the child's own objects (the way AgentSession.sessionManager is one, CallChildSessionSessionManager), for each SDK, with a conformance row that reads the child's value through the handle |
-| SdkExportsLedger | SdkExportsLedger lane (Pi application internals no extension scan imports) | 0.5.2 | 1612 | Owner decision per export, listed with usage counts in handoffs/0.5.2/sdk-exports-internals.md: a numbered divergence in docs/parity/DIVERGENCES.md (cells become divergence:D<n>), or a real lane with a port and a conformance row |
-| SdkPiAiHelpers | SdkPiAiHelpers lane (pi-ai pure helpers, StringEnum, host getters, E17-E22) | 0.5.2 | 328 | Pure helpers with vector tests from Pi at the pin; host getters and the pi-ai compat calls with a conformance row per SDK |
-| SdkSessionGraph | SdkSessionGraph lane (SessionManager/SettingsManager/ModelRuntime/resource loader, E2-E5) | 0.5.2 | 252 | Host calls for session open/list/inMemory, scoped settings, standalone model runtime, resource loader and package manager, with a conformance row per SDK |
-| SdkTuiHelpers | SdkTuiHelpers lane (pi-tui helpers, keys, keybindings, theme and rendering helpers, E8-E16) | 0.5.2 | 148 | Pure helpers ported per SDK with vector tests from Pi at the pin (test/parity/sdk-vectors), keybinding and theme helpers with a conformance row per SDK |
+| SdkExportsLedger | SdkExportsLedger lane (Pi application internals no extension scan imports) | 0.5.2 | 1728 | Owner decision per export, listed with usage counts in handoffs/0.5.2/sdk-exports-internals.md: a numbered divergence in docs/parity/DIVERGENCES.md (cells become divergence:D<n>), or a real lane with a port and a conformance row |
+| SdkPiAiHelpers | SdkPiAiHelpers lane (pi-ai pure helpers, StringEnum, host getters, E17-E22) | 0.5.2 | 336 | Pure helpers with vector tests from Pi at the pin; host getters and the pi-ai compat calls with a conformance row per SDK |
+| SdkSessionGraph | SdkSessionGraph lane (SessionManager/SettingsManager/ModelRuntime/resource loader, E2-E5) | 0.5.2 | 264 | Host calls for session open/list/inMemory, scoped settings, standalone model runtime, resource loader and package manager, with a conformance row per SDK |
+| SdkTuiHelpers | SdkTuiHelpers lane (pi-tui helpers, keys, keybindings, theme and rendering helpers, E8-E16) | 0.5.2 | 156 | Pure helpers ported per SDK with vector tests from Pi at the pin (test/parity/sdk-vectors), keybinding and theme helpers with a conformance row per SDK |
 
 ## High-use gaps (block the release gate)
 
@@ -144,6 +144,8 @@ None.
 | `ArminComponent.invalidate` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ArminComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `AssistantMessageComponent` | 6 | served | kit:AssistantMessage | kit:AssistantMessage | kit:AssistantMessage | kit:pig:kit-assistant-message |
+| `AssistantMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `AssistantMessageComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `AssistantMessageComponent.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `AssistantMessageComponent.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `AssistantMessageComponent.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -156,6 +158,8 @@ None.
 | `AssistantMessageComponent.setOutputPad` | 0 | served | kit:AssistantMessage | kit:AssistantMessage | kit:AssistantMessage | kit:pig:kit-assistant-message |
 | `AssistantMessageComponent.updateContent` | 0 | served | kit:AssistantMessage | kit:AssistantMessage | kit:AssistantMessage | kit:pig:kit-assistant-message |
 | `BashExecutionComponent` | 1 | served | kit:BashExecution | kit:BashExecution | kit:BashExecution | kit:pig:kit-bash-execution |
+| `BashExecutionComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `BashExecutionComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `BashExecutionComponent.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `BashExecutionComponent.appendOutput` | 0 | served | kit:BashExecution | kit:BashExecution | kit:BashExecution | kit:pig:kit-bash-execution |
 | `BashExecutionComponent.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -170,6 +174,8 @@ None.
 | `BashExecutionComponent.setExpanded` | 0 | served | kit:BashExecution | kit:BashExecution | kit:BashExecution | kit:pig:kit-bash-execution |
 | `BashExecutionComponent.setOutputPad` | 0 | served | kit:BashExecution | kit:BashExecution | kit:BashExecution | kit:pig:kit-bash-execution |
 | `BorderedLoader` | 6 | served | kit:BorderedLoader | kit:BorderedLoader | kit:BorderedLoader | kit:pig:kit-bordered-loader |
+| `BorderedLoader.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `BorderedLoader.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `BorderedLoader.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `BorderedLoader.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `BorderedLoader.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -248,6 +254,8 @@ None.
 | `CustomEditor.setText` | 0 | served | native:EditorComponent.SetText | native:EditorComponent::set_text | native:EditorComponent.set_text | native:pig:editor-component-set-text |
 | `CustomEditor.setWorkingStatusIndicator` | 0 | served | native:Editor.SetWorkingStatusIndicator | native:EditorComponent::set_working_status_indicator | native:EditorComponent.set_working_status_indicator | native:pig:editor-component-set-working-status-indicator |
 | `CustomMessageComponent` | 0 | served | kit:CustomMessage | kit:CustomMessage | kit:CustomMessage | kit:pig:kit-custom-message |
+| `CustomMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `CustomMessageComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `CustomMessageComponent.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `CustomMessageComponent.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `CustomMessageComponent.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -291,6 +299,8 @@ None.
 | `DynamicBorder.invalidate` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `DynamicBorder.render` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ExtensionEditorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ExtensionEditorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ExtensionEditorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionEditorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionEditorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionEditorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -301,6 +311,8 @@ None.
 | `ExtensionEditorComponent.removeChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionEditorComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionInputComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ExtensionInputComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ExtensionInputComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionInputComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionInputComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionInputComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -357,6 +369,8 @@ None.
 | `ExtensionRunner.setUIContext` | 0 | served | native:ExtensionRunner.SetUIContext | native:ExtensionRunner::set_ui_context | native:ExtensionRunner.set_ui_context | native:pig:runner-set-ui-context |
 | `ExtensionRunner.shutdown` | 0 | served | native:ExtensionRunner.Shutdown | native:ExtensionRunner::shutdown | native:ExtensionRunner.shutdown | native:pig:runner-shutdown |
 | `ExtensionSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ExtensionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ExtensionSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ExtensionSelectorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -395,6 +409,8 @@ None.
 | `KeybindingsManager.reload` | 0 | identity | identity | identity | identity | identity |
 | `KeybindingsManager.setUserBindings` | 0 | identity | identity | identity | identity | identity |
 | `LoginDialogComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `LoginDialogComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `LoginDialogComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `LoginDialogComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `LoginDialogComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `LoginDialogComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -449,6 +465,7 @@ None.
 | `ModelRuntime.classify` | 0 | served | native:ModelRuntime.Classify | native:ModelRuntime::classify | native:ModelRuntime.classify | native:pig:runtime-classify |
 | `ModelRuntime.complete` | 0 | served | native:ModelRuntime.Complete | native:ModelRuntime::complete | native:ModelRuntime.complete | native:pig:runtime-complete |
 | `ModelRuntime.completeSimple` | 0 | served | native:ModelRuntime.CompleteSimple | native:ModelRuntime::complete_simple | native:ModelRuntime.complete_simple | native:pig:runtime-complete-simple |
+| `ModelRuntime.dispose` | 0 | served | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph |
 | `ModelRuntime.fetchDeferred` | 0 | served | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph |
 | `ModelRuntime.generateImages` | 0 | served | native:ModelRuntime.GenerateImages | native:ModelRuntime::generate_images | native:ModelRuntime.generate_images | native:pig:runtime-generate-images |
 | `ModelRuntime.getAllAvailable` | 0 | served | native:ModelRuntime.GetAllAvailable | native:ModelRuntime::get_all_available | native:ModelRuntime.get_all_available | native:pig:runtime-get-all-available |
@@ -490,6 +507,8 @@ None.
 | `ModelRuntime.unregisterProvider` | 0 | served | native:ModelRuntime.UnregisterProvider | native:ModelRuntime::unregister_provider | native:ModelRuntime.unregister_provider | native:pig:runtime-unregister-provider |
 | `ModelRuntime.unregisterVirtualModel` | 0 | served | native:ModelRuntime.UnregisterVirtualModel | native:ModelRuntime::unregister_virtual_model | native:ModelRuntime.unregister_virtual_model | native:pig:runtime-unregister-virtual-model |
 | `ModelSelectorComponent` | 3 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ModelSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ModelSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ModelSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ModelSelectorComponent.capturesViewportInput` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ModelSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -503,6 +522,8 @@ None.
 | `ModelSelectorComponent.removeChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ModelSelectorComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `OAuthSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `OAuthSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `OAuthSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `OAuthSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `OAuthSelectorComponent.capturesViewportInput` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `OAuthSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -601,6 +622,8 @@ None.
 | `SessionManager.setSessionFile` | 0 | served | native:SessionManager.SetSessionFile | native:SessionManager::set_session_file | native:SessionManager.set_session_file | native:pig:sm-set-session-file |
 | `SessionManager.usesDefaultSessionDir` | 0 | served | native:SessionManager.UsesDefaultSessionDir | native:SessionManager::uses_default_session_dir | native:SessionManager.uses_default_session_dir | native:pig:sm-uses-default-session-dir |
 | `SessionSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `SessionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `SessionSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SessionSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SessionSelectorComponent.capturesViewportInput` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SessionSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -674,6 +697,7 @@ None.
 | `SettingsManager.getShellPath` | 0 | served | native:SettingsManager.GetShellPath | native:SettingsManager::get_shell_path | native:SettingsManager.get_shell_path | native:pig:settings-get-shell-path |
 | `SettingsManager.getShowHardwareCursor` | 0 | served | native:SettingsManager.GetShowHardwareCursor | native:SettingsManager::get_show_hardware_cursor | native:SettingsManager.get_show_hardware_cursor | native:pig:settings-get-show-hardware-cursor |
 | `SettingsManager.getShowImages` | 0 | served | native:SettingsManager.GetShowImages | native:SettingsManager::get_show_images | native:SettingsManager.get_show_images | native:pig:settings-get-show-images |
+| `SettingsManager.getShowLinkUrls` | 0 | served | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph |
 | `SettingsManager.getShowTerminalProgress` | 0 | served | native:SettingsManager.GetShowTerminalProgress | native:SettingsManager::get_show_terminal_progress | native:SettingsManager.get_show_terminal_progress | native:pig:settings-get-show-terminal-progress |
 | `SettingsManager.getSkillPaths` | 0 | served | native:SettingsManager.GetSkillPaths | native:SettingsManager::get_skill_paths | native:SettingsManager.get_skill_paths | native:pig:settings-get-skill-paths |
 | `SettingsManager.getSteeringMode` | 0 | served | native:SettingsManager.GetSteeringMode | native:SettingsManager::get_steering_mode | native:SettingsManager.get_steering_mode | native:pig:settings-get-steering-mode |
@@ -740,6 +764,7 @@ None.
 | `SettingsManager.setShellPath` | 0 | served | native:SettingsManager.SetShellPath | native:SettingsManager::set_shell_path | native:SettingsManager.set_shell_path | native:pig:settings-set-shell-path |
 | `SettingsManager.setShowHardwareCursor` | 0 | served | native:SettingsManager.SetShowHardwareCursor | native:SettingsManager::set_show_hardware_cursor | native:SettingsManager.set_show_hardware_cursor | native:pig:settings-set-show-hardware-cursor |
 | `SettingsManager.setShowImages` | 0 | served | native:SettingsManager.SetShowImages | native:SettingsManager::set_show_images | native:SettingsManager.set_show_images | native:pig:settings-set-show-images |
+| `SettingsManager.setShowLinkUrls` | 0 | served | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph | gap:SdkSessionGraph |
 | `SettingsManager.setShowTerminalProgress` | 0 | served | native:SettingsManager.SetShowTerminalProgress | native:SettingsManager::set_show_terminal_progress | native:SettingsManager.set_show_terminal_progress | native:pig:settings-set-show-terminal-progress |
 | `SettingsManager.setSkillPaths` | 0 | served | native:SettingsManager.SetSkillPaths | native:SettingsManager::set_skill_paths | native:SettingsManager.set_skill_paths | native:pig:settings-set-skill-paths |
 | `SettingsManager.setSteeringMode` | 0 | served | native:SettingsManager.SetSteeringMode | native:SettingsManager::set_steering_mode | native:SettingsManager.set_steering_mode | native:pig:settings-set-steering-mode |
@@ -750,6 +775,8 @@ None.
 | `SettingsManager.setTuiMode` | 0 | served | native:SettingsManager.SetTuiMode | native:SettingsManager::set_tui_mode | native:SettingsManager.set_tui_mode | native:pig:settings-set-tui-mode |
 | `SettingsManager.setWarnings` | 0 | served | native:SettingsManager.SetWarnings | native:SettingsManager::set_warnings | native:SettingsManager.set_warnings | native:pig:settings-set-warnings |
 | `SettingsSelectorComponent` | 1 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `SettingsSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `SettingsSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SettingsSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SettingsSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SettingsSelectorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -759,6 +786,8 @@ None.
 | `SettingsSelectorComponent.removeChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `SettingsSelectorComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ShowImagesSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ShowImagesSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ShowImagesSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ShowImagesSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ShowImagesSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ShowImagesSelectorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -799,6 +828,8 @@ None.
 | `Theme.style` | 0 | served | native:UITheme.Style | native:Theme::style | native:Theme.style | native:pig:theme-style |
 | `Theme.underline` | 0 | served | native:UITheme.Underline | native:Theme::underline | native:Theme.underline | native:pig:theme-underline |
 | `ThemeSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ThemeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ThemeSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThemeSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThemeSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThemeSelectorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -808,6 +839,8 @@ None.
 | `ThemeSelectorComponent.removeChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThemeSelectorComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThinkingSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ThinkingSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `ThinkingSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThinkingSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThinkingSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThinkingSelectorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -819,6 +852,8 @@ None.
 | `ThinkingSelectorComponent.removeChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ThinkingSelectorComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ToolExecutionComponent` | 5 | served | kit:ToolExecution | kit:ToolExecution | kit:ToolExecution | kit:pig:kit-tool-execution |
+| `ToolExecutionComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `ToolExecutionComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ToolExecutionComponent.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ToolExecutionComponent.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ToolExecutionComponent.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -835,6 +870,8 @@ None.
 | `ToolExecutionComponent.updateArgs` | 0 | served | kit:ToolExecution | kit:ToolExecution | kit:ToolExecution | kit:pig:kit-tool-execution |
 | `ToolExecutionComponent.updateResult` | 0 | served | kit:ToolExecution | kit:ToolExecution | kit:ToolExecution | kit:pig:kit-tool-execution |
 | `TreeSelectorComponent` | 1 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `TreeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `TreeSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `TreeSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `TreeSelectorComponent.capturesViewportInput` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `TreeSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -848,6 +885,8 @@ None.
 | `TreeSelectorComponent.removeChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `TreeSelectorComponent.render` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `UserMessageComponent` | 7 | served | kit:UserMessage | kit:UserMessage | kit:UserMessage | kit:pig:kit-user-message |
+| `UserMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `UserMessageComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `UserMessageComponent.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `UserMessageComponent.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `UserMessageComponent.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -857,6 +896,8 @@ None.
 | `UserMessageComponent.render` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `UserMessageComponent.setOutputPad` | 0 | served | kit:UserMessage | kit:UserMessage | kit:UserMessage | kit:pig:kit-user-message |
 | `UserMessageSelectorComponent` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `UserMessageSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `UserMessageSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `UserMessageSelectorComponent.addChild` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `UserMessageSelectorComponent.children` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `UserMessageSelectorComponent.clear` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -1013,6 +1054,8 @@ None.
 | `CombinedAutocompleteProvider.getSuggestions` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `CombinedAutocompleteProvider.shouldTriggerFileCompletion` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `Container` | 53 | served | kit:Container | kit:Container | kit:Container | kit:pig:kit-container |
+| `Container.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `Container.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `Container.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `Container.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `Container.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -1046,6 +1089,8 @@ None.
 | `Editor.setText` | 0 | served | native:Editor.SetText | native:EditorBase::set_text | native:EditorBase.set_text | native:pig:editor-base-set-text |
 | `HStack` | 2 | served | kit:HStack | kit:HStack | kit:HStack | kit:pig:kit-hstack |
 | `HStack.[Symbol.LAYOUT_NODE]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `HStack.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `HStack.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `HStack.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `HStack.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `HStack.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -1116,6 +1161,8 @@ None.
 | `ProcessTerminal.write` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `ScrollView` | 8 | served | kit:ScrollView | kit:ScrollView | kit:ScrollView | kit:pig:kit-scroll-view |
 | `ScrollView.[Symbol.LAYOUT_NODE]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `ScrollView.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `ScrollView.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ScrollView.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ScrollView.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `ScrollView.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -1199,6 +1246,8 @@ None.
 | `TruncatedText.invalidate` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `TruncatedText.render` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `TuiAltScreen` | 6 | served | native:TuiAltScreen | native:TuiAltScreen | native:TuiAltScreen | native:pig:make-tui-alt-screen |
+| `TuiAltScreen.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `TuiAltScreen.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `TuiAltScreen.[Symbol.VIEWPORT_TUI]` | 0 | served | native:TuiAltScreen.ViewportTui | native:TuiAltScreen::viewport_tui | native:TuiAltScreen.viewport_tui | native:pig:tui-alt-screen-viewport-tui-p |
 | `TuiAltScreen.addChild` | 0 | served | native:TuiAltScreen.AddChild | native:TuiAltScreen::add_child | native:TuiAltScreen.add_child | native:pig:tui-alt-screen-add-child |
 | `TuiAltScreen.addInputListener` | 0 | served | native:TuiAltScreen.AddInputListener | native:TuiAltScreen::add_input_listener | native:TuiAltScreen.add_input_listener | native:pig:tui-alt-screen-add-input-listener |
@@ -1246,6 +1295,8 @@ None.
 | `TuiAltScreen.terminal` | 0 | served | native:TuiAltScreen.Terminal | native:TuiAltScreen::terminal | native:TuiAltScreen.terminal | native:pig:tui-alt-screen-terminal |
 | `TuiAltScreen.viewportTop` | 0 | served | native:TuiAltScreen.ViewportTop | native:TuiAltScreen::viewport_top | native:TuiAltScreen.viewport_top | native:pig:tui-alt-screen-viewport-top |
 | `TuiMainScreen` | 4 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
+| `TuiMainScreen.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
+| `TuiMainScreen.[Symbol.RENDER_CHILD_LINES]` | 0 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
 | `TuiMainScreen.addChild` | 0 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
 | `TuiMainScreen.addInputListener` | 0 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
 | `TuiMainScreen.captureRenderState` | 0 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
@@ -1281,6 +1332,8 @@ None.
 | `TuiMainScreen.terminal` | 0 | served | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers | gap:SdkTuiHelpers |
 | `VStack` | 4 | served | kit:VStack | kit:VStack | kit:VStack | kit:pig:kit-vstack |
 | `VStack.[Symbol.LAYOUT_NODE]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `VStack.[Symbol.RENDERED_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
+| `VStack.[Symbol.RENDER_CHILD_LINES]` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `VStack.addChild` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `VStack.children` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
 | `VStack.clear` | 0 | served | divergence:D107 | divergence:D107 | divergence:D107 | divergence:D107 |
@@ -1459,6 +1512,7 @@ None.
 | `lazyOAuth` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `lazyStream` | 1 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `mergeClientIdentity` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `mergeHeaders` | 0 | served | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers |
 | `modelsAreEqual` | 2 | served | native:ModelsAreEqual | native:models_are_equal | native:models_are_equal | native:pig:models-are-equal-p |
 | `normalizeContext` | 6 | served | native:NormalizeContext | native:normalize_context | native:normalize_context | native:pig:normalize-context |
 | `parseJsonWithRepair` | 0 | served | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers |
@@ -1571,6 +1625,7 @@ None.
 | `getAttributionHeaders` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `getCacheWarmingDelayMs` | 0 | served | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers |
 | `getCacheWarmingRequestOptions` | 0 | served | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers |
+| `getClassifierApiProvider` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `getClientVersion` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `getCurrentSystemMessage` | 6 | served | native:GetCurrentSystemMessage | native:get_current_system_message | native:get_current_system_message | native:pig:get-current-system-message |
 | `getCurrentSystemPrompt` | 5 | served | native:GetCurrentSystemPrompt | native:get_current_system_prompt | native:get_current_system_prompt | native:pig:get-current-system-prompt |
@@ -1608,6 +1663,7 @@ None.
 | `lazyOAuth` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `lazyStream` | 1 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `mergeClientIdentity` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `mergeHeaders` | 0 | served | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers | gap:SdkPiAiHelpers |
 | `mistralConversationsApi` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `modelsAreEqual` | 3 | served | native:ModelsAreEqual | native:models_are_equal | native:models_are_equal | native:pig:models-are-equal-p |
 | `normalizeContext` | 6 | served | native:NormalizeContext | native:normalize_context | native:normalize_context | native:pig:normalize-context |
@@ -1620,7 +1676,9 @@ None.
 | `piMessagesApi` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `registerApiProvider` | 3 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `registerBuiltInApiProviders` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `registerBuiltInClassifierApiProviders` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `registerBuiltInImagesApiProviders` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
+| `registerClassifierApiProvider` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `registerFauxProvider` | 1 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `registerImagesApiProvider` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `registerSessionResourceCleanup` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
@@ -1679,6 +1737,7 @@ None.
 | `Agent.hasQueuedMessages` | 0 | served | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop |
 | `Agent.identity` | 0 | served | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger | gap:SdkExportsLedger |
 | `Agent.maxRetryDelayMs` | 0 | served | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop |
+| `Agent.missingToolError` | 0 | served | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop |
 | `Agent.onPayload` | 0 | served | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop |
 | `Agent.onProviderStreamEvent` | 0 | served | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop |
 | `Agent.onResponse` | 0 | served | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop | gap:C2AgentLoop |

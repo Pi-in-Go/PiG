@@ -2,10 +2,11 @@ package state
 
 import (
 	"context"
-	"sync"
+	"errors"
 	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/chord"
+	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
@@ -44,6 +45,15 @@ type Subscriber interface {
 	EndAfterDelivery()
 }
 
+// RecheckSubscriber is an optional interface a Subscriber implements to be told to check the source again though this
+// batch gave no call (ERNDL-1797): its subscribers were told a failure with no last good value, and in this batch it
+// gained one (a value and a failure in one batch, a derive read mid-batch, a reference's move to a member failed after
+// a value) or, for a reference's member, its move made it ended. No second failure call is sent; only a subscriber
+// waiting to open a watch (OpenWhenValued) takes it.
+type RecheckSubscriber interface {
+	Recheck()
+}
+
 // WatchStart is what a new watch of a source starts at (design §11): its value (Kind StartValue, Value), or, while it is
 // failed, the failure (Kind StartFailed, Error) and its last good value Last, when HasLast; with no last value a watch
 // cannot start, there is nothing to start at. Pi's `last: undefined` is HasLast false, which a JSON null Last is not.
@@ -55,10 +65,8 @@ type WatchStart struct {
 	Last    delta.JsonValue
 }
 
-// HandedOut returns an error Chord hands to apps (a failure call, a report). Pi makes its stack text first, because V8
-// keeps the frames' receivers, which would keep the host behind the throw alive for as long as an app keeps the error; a
-// Go error keeps no frames, so it is returned as it is.
-func HandedOut(err error) error { return err }
+// HandedOut forwards to data.HandedOut (kept here for callers that still import it from state).
+func HandedOut(err error) error { return data.HandedOut(err) }
 
 // Dependent is what reads a source and is marked by its changes: a derive, or a reference's member forwarding to derives
 // (Source.dependents). A Dependent must be comparable (a pointer).
@@ -115,6 +123,8 @@ type SourceImpl interface {
 	Value() (delta.JsonValue, error)
 	// Deliver delivers this batch's frame to its watches; called once per batch that listed it with Changed.
 	Deliver(ctx context.Context) error
+	// Ended reports whether this source ended for good (promoted from Source as false unless overridden).
+	Ended() bool
 	// Start is what a new watch starts at; a source that can fail and recover tells its failure (WatchStart).
 	Start() WatchStart
 	// OpenWatch is Watch without the Promise.
@@ -131,7 +141,9 @@ type SourceHandle interface {
 	Unfollow()
 	Watch(ctx context.Context) (chord.WatchHandle[delta.JsonValue], error)
 	OpenWatch(ctx context.Context) (*chord.Watch[delta.JsonValue], error)
+	Ended() bool
 	Start() WatchStart
+	NotifyFirstFailure(notify func(), ctx context.Context)
 	Subscribe(subscriber Subscriber)
 	Unsubscribe(subscriber Subscriber)
 	Deliver(ctx context.Context) error
@@ -198,10 +210,19 @@ func (s *Source) Unfollow() {
 // Watched reports whether a watch or a subscriber follows this source.
 func (s *Source) Watched() bool { return s.watches.Len() > 0 || s.subscribers.Len() > 0 }
 
-// Watch is Pi's `watch(context)`: a source with no value yet because nothing followed it (a paused reader) is followed
-// until its first value or failure (OpenWhenValued), then watched.
+// Ended reports whether this source ended for good (its owner or reference ended): nothing reaches a watch or a
+// subscriber of it any more, so a watch waiting for its first value rejects (OpenWhenValued). A source that can end
+// overrides Ended() on its embedder.
+func (s *Source) Ended() bool { return false }
+
+// Watch is Pi's `watch(context)`: a source with nothing to start a watch at (no value yet, or failed before its first
+// value) is followed until it has (OpenWhenValued), then watched; rejects only when it ends or ctx aborts first.
 func (s *Source) Watch(ctx context.Context) (chord.WatchHandle[delta.JsonValue], error) {
-	if handle, ok := s.impl.(SourceHandle); ok && Valueless(handle) {
+	// Checked before the wait too: a reentrant watch never subscribes (OpenWatch checks for its direct callers).
+	if err := s.batch.AssertOutside("watch"); err != nil {
+		return nil, err
+	}
+	if handle, ok := s.impl.(SourceHandle); ok && !Startable(handle) {
 		watch, err := OpenWhenValued(handle, s.batch, func() (*chord.Watch[delta.JsonValue], error) {
 			return s.impl.OpenWatch(ctx)
 		}, ctx)
@@ -273,6 +294,30 @@ func (s *Source) Start() WatchStart {
 	return WatchStart{Kind: StartValue, Value: value}
 }
 
+// NotifyFirstFailure lets a store ask to re-read a failure before a watch can start. Never called inside Subscribe or
+// inside a batch.
+func (s *Source) NotifyFirstFailure(notify func(), ctx context.Context) {
+	s.batch.QueueMicrotask(func() {
+		if ctx.Err() != nil || s.impl.Ended() {
+			return
+		}
+		start := s.impl.Start()
+		if start.Kind != StartFailed || start.HasLast {
+			return
+		}
+		defer func() {
+			if r := recover(); r != nil {
+				if err, ok := r.(error); ok {
+					s.batch.ReportListener(err)
+				} else {
+					s.batch.ReportListener(errors.New(data.ThrownMessage(r)))
+				}
+			}
+		}()
+		notify()
+	})
+}
+
 // Subscribe feeds subscriber every frame from now on, inside each batch; the caller took the current value first.
 func (s *Source) Subscribe(subscriber Subscriber) {
 	if s.subscribers.Has(subscriber) {
@@ -322,6 +367,16 @@ func (s *Source) RetiredInBatch() {
 	}
 }
 
+// TellRecheck tells its subscribers to check it again though this batch gives them no call (RecheckSubscriber): called
+// only when a failure they were told with no last good value gained one, so a repeated failure walks no subscriber.
+func (s *Source) TellRecheck() {
+	for _, subscriber := range s.subscribers.Snapshot() {
+		if r, ok := subscriber.(RecheckSubscriber); ok {
+			r.Recheck()
+		}
+	}
+}
+
 // Publish queues one frame on every watch and feeds it to every subscriber.
 func (s *Source) Publish(value delta.JsonValue, ops []delta.Op, retired bool, ctx context.Context) {
 	s.Forward(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallValue, Value: value, Ops: ops, Retired: retired}, ctx)
@@ -340,7 +395,8 @@ func (s *Source) Forward(call chord.WatchCall[delta.JsonValue], ctx context.Cont
 // FailWatches gives every watch and subscriber one failure call (design §11): the source cannot compute its value now
 // and may recover; they stay open, and its next value is [["r", value]].
 func (s *Source) FailWatches(err error, ctx context.Context) {
-	s.Forward(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: HandedOut(err)}, ctx)
+	// Told the source's kept failure (an inert copy): a watch's call may wait for a busy listener.
+	s.Forward(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: data.KeptError(err)}, ctx)
 }
 
 // EndWatchesAfterDelivery ends every watch and subscriber for good once what they were given is delivered (a followed
@@ -434,48 +490,94 @@ func Valueless(source SourceHandle) bool {
 	return source.Start().Kind == StartNone
 }
 
+// Startable reports whether a watch can open at source now: it has a value, or a failure with a last good value.
+func Startable(source SourceHandle) bool {
+	return hasStartValue(source.Start())
+}
+
+func hasStartValue(start WatchStart) bool {
+	return start.Kind == StartValue || (start.Kind == StartFailed && start.HasLast)
+}
+
 // NotReady reports whether err is a ChordError with code not_ready.
 func NotReady(err error) bool {
 	ce, ok := data.IsChordError(err)
 	return ok && ce.Code == data.CodeNotReady
 }
 
+// FirstFailure is a watch store's optional notification while waiting for a JSON source's first value.
+var FirstFailure = chordctx.NewKey[func()]("chord.firstFailure")
+
 type waitingSubscriber struct {
-	once sync.Once
-	done chan struct{}
+	ended  atomic.Bool
+	wakeCh chan struct{}
 }
 
-func (w *waitingSubscriber) signal()                                                   { w.once.Do(func() { close(w.done) }) }
-func (w *waitingSubscriber) Advance(chord.WatchCall[delta.JsonValue], context.Context) { w.signal() }
-func (w *waitingSubscriber) End(chord.WatchEnd)                                        { w.signal() }
-func (w *waitingSubscriber) EndAfterDelivery()                                         { w.signal() }
+func (w *waitingSubscriber) wake() {
+	select {
+	case w.wakeCh <- struct{}{}:
+	default:
+	}
+}
+func (w *waitingSubscriber) Advance(chord.WatchCall[delta.JsonValue], context.Context) { w.wake() }
+func (w *waitingSubscriber) Recheck()                                                  { w.wake() }
+func (w *waitingSubscriber) End(chord.WatchEnd)                                        { w.ended.Store(true); w.wake() }
+func (w *waitingSubscriber) EndAfterDelivery()                                         { w.ended.Store(true); w.wake() }
 
-// OpenWhenValued calls open() once source (currently Valueless) has a value or failure to start a watch at, following
-// it meanwhile so nothing pauses it before open() adds its own follower. Returns ctx.Err() if ctx aborts while waiting.
+// OpenWhenValued calls open() once source (not Startable now) has something to start a watch at (ERNDL-1797: a value,
+// or a failure after one), following it meanwhile so nothing pauses it before open() adds its own follower. A failure
+// before the first value is waited through: the source recovers by itself. Rejects only when the source ends (open
+// returns the end's error) or ctx aborts.
 func OpenWhenValued[W any](source SourceHandle, batch *Batch, open func() (W, error), ctx context.Context) (W, error) {
 	var zero W
-	waiting := &waitingSubscriber{done: make(chan struct{})}
-	var needWait bool
+	var alreadyEnded bool
+	var result W
+	var err error
+	batch.Section(func() {
+		if source.Ended() {
+			alreadyEnded = true
+			result, err = open()
+		}
+	})
+	if alreadyEnded {
+		return result, err
+	}
+	waiting := &waitingSubscriber{wakeCh: make(chan struct{}, 1)}
 	batch.Section(func() {
 		source.Subscribe(waiting)
-		needWait = Valueless(source)
 	})
 	defer func() {
 		batch.Section(func() {
 			source.Unsubscribe(waiting)
 		})
 	}()
-	if needWait {
+	onFirstFailure, _ := chordctx.Value(ctx, FirstFailure)
+	for {
+		var ready bool
+		batch.Section(func() {
+			if waiting.ended.Load() || source.Ended() {
+				ready = true
+				return
+			}
+			start := source.Start()
+			if hasStartValue(start) {
+				ready = true
+				return
+			}
+			if start.Kind == StartFailed && onFirstFailure != nil {
+				source.NotifyFirstFailure(onFirstFailure, ctx)
+				onFirstFailure = nil
+			}
+		})
+		if ready {
+			break
+		}
 		select {
-		case <-waiting.done:
+		case <-waiting.wakeCh:
 		case <-ctx.Done():
-			return zero, ctx.Err()
+			return zero, context.Cause(ctx)
 		}
 	}
-	var (
-		result W
-		err    error
-	)
 	batch.Section(func() {
 		result, err = open()
 	})

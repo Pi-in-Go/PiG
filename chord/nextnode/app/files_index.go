@@ -10,8 +10,6 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/google/uuid"
-
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
@@ -1046,7 +1044,7 @@ func (index *FilesIndex) missingFolders(space, path string, ctx context.Context)
 		if file != nil {
 			return nil, clash(space, folder, "is a file")
 		}
-		missing = append(missing, store.Row{"id": uuid.NewString(), "space": space, "parent": ParentOf(folder), "path": folder, "created": created})
+		missing = append(missing, store.Row{"id": host.UUIDv7(), "space": space, "parent": ParentOf(folder), "path": folder, "created": created})
 	}
 	return missing, nil
 }

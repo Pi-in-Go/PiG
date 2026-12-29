@@ -401,7 +401,7 @@ allocs = 24
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkCatalogModelJSONAll/per-1000-entries"
-allocs = 7352
+allocs = 2010
 
 [[benchmark]]
 package = "./ai"
@@ -556,7 +556,7 @@ allocs = 2
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkGoogleMappedThinkingRequest"
-allocs = 65
+allocs = 55
 
 [[benchmark]]
 package = "./ai"
@@ -1456,7 +1456,7 @@ allocs = 11741
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkCatalogModelAuthCustomProvider"
-allocs = 161
+allocs = 143
 
 [[benchmark]]
 package = "./coding"
@@ -1501,7 +1501,7 @@ allocs = 327
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelAvailabilitySnapshot/1000"
-allocs = 9934
+allocs = 7902
 
 [[benchmark]]
 package = "./coding"
@@ -3111,7 +3111,7 @@ allocs = 17333
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkExtensionCatalogEncoding/uncached/per-1000-entries"
-allocs = 20286
+allocs = 14641
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3286,17 +3286,17 @@ allocs = 63954
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerScopedReopenCustomProvider"
-allocs = 54268
+allocs = 40646
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerSnapshotAndRender/per-1000-entries"
-allocs = 22775
+allocs = 15740
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerSnapshotAndRenderCustomProvider"
-allocs = 12268
+allocs = 8821
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3406,7 +3406,7 @@ allocs = 77
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRequestAuthProviderProjection/per-1000-entries"
-allocs = 20294
+allocs = 18734
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3431,7 +3431,7 @@ allocs = 46755
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRuntimeModelsSelection/per-1000-entries"
-allocs = 18416
+allocs = 12511
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3751,12 +3751,12 @@ allocs = 109
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWireModelCatalogBinding/encoded/per-1000-entries"
-allocs = 40106
+allocs = 35110
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWireModelCatalogBinding/legacy/per-1000-entries"
-allocs = 41492
+allocs = 36498
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -4081,7 +4081,7 @@ allocs = 115
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkEditorWrappingUpstream/scroll"
-allocs = 152
+allocs = 90
 
 [[benchmark]]
 package = "./tui"

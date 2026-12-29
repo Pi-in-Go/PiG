@@ -107,7 +107,7 @@ func TestBuiltinProvidersUpstream(t *testing.T) {
 		for _, row := range []struct {
 			provider, id                  string
 			bytes, perRequest, perMessage int
-		}{{"anthropic", "claude-haiku-4-5", 32 * 1024 * 1024, 100, 0}, {"anthropic", "claude-opus-5", 0, 600, 0}, {"amazon-bedrock", "anthropic.claude-haiku-4-5-20251001-v1:0", 0, 0, 20}, {"openai", "gpt-4o", 512 * 1024 * 1024, 1500, 0}, {"google", "gemini-2.5-flash", 20 * 1024 * 1024, 3600, 0}} {
+		}{{"anthropic", "claude-haiku-4-5", 32 * 1024 * 1024, 100, 0}, {"anthropic", "claude-opus-5", 0, 600, 0}, {"amazon-bedrock", "global.anthropic.claude-haiku-4-5-20251001-v1:0", 0, 0, 20}, {"openai", "gpt-4o", 512 * 1024 * 1024, 1500, 0}, {"google", "gemini-2.5-flash", 20 * 1024 * 1024, 3600, 0}} {
 			limits := providerModelUpstream(t, row.provider, row.id).InputLimits
 			if limits == nil || limits.Images == nil || (row.bytes != 0 && limits.MaxRequestBytes != row.bytes) || (row.perRequest != 0 && limits.Images.MaxPerRequest != row.perRequest) || (row.perMessage != 0 && limits.Images.MaxPerMessage != row.perMessage) {
 				t.Fatalf("limits for %s/%s=%#v", row.provider, row.id, limits)

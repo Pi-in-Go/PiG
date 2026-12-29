@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -543,5 +544,46 @@ func TestRemoteCatalogProviderUpstream(t *testing.T) {
 		if err != nil || entry == nil || len(entry.Models) != 0 || entry.CheckedAt == nil {
 			t.Fatalf("stored = %+v, %v, want no models and a checkedAt", entry, err)
 		}
+	})
+
+	// remote-catalog-provider.test.ts:247 (v1.12.0+8af3093b)
+	t.Run("keeps a discovered model available when the next scoped catalog request times out", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		var reqNum atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if reqNum.Add(1) == 1 {
+				w.Header().Set("content-type", "application/json")
+				w.Header().Set("last-modified", time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC).Format(http.TimeFormat))
+				_ = json.NewEncoder(w).Encode([]map[string]any{catalogChatModel("remote-only")})
+				return
+			}
+			cancel()
+			<-r.Context().Done()
+		}))
+		t.Cleanup(server.Close)
+
+		provider := remoteCatalogTestProvider(server.URL, nil)
+		store := ai.NewInMemoryModelsStore()
+		credentials := ai.NewInMemoryCredentialStore()
+		if _, err := credentials.Modify(t.Context(), "test-provider", func(*ai.Credential) (*ai.Credential, error) {
+			return &ai.Credential{Type: ai.CredentialAPIKey, Key: "test-key"}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		models := ai.CreateModels(ai.CreateModelsOptions{Credentials: credentials, ModelsStore: store})
+		models.SetProvider(provider)
+
+		res1 := models.Refresh(t.Context(), ai.ModelsRefreshOptions{Providers: []string{"test-provider"}, AllowNetwork: new(true), Force: force})
+		if len(res1.Errors) != 0 {
+			t.Fatalf("first refresh errors = %v", res1.Errors)
+		}
+		requireIDs(t, "after first refresh", catalogModelIDs(t, provider), []string{"static", "remote-only"})
+
+		res2 := models.Refresh(ctx, ai.ModelsRefreshOptions{Providers: []string{"test-provider"}, AllowNetwork: new(true), Force: force})
+		if !res2.Aborted {
+			t.Fatalf("second refresh aborted = %v, want true", res2.Aborted)
+		}
+		requireIDs(t, "after timed-out refresh", catalogModelIDs(t, provider), []string{"static", "remote-only"})
 	})
 }

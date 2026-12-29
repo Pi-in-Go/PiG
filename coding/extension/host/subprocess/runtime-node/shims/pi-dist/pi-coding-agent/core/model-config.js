@@ -5,7 +5,7 @@ import { Compile } from "../../../typebox-compile.mjs";
 import { stripJsonComments } from "../utils/json.js";
 import { normalizePath } from "../utils/paths.js";
 import { stripBom } from "../utils/text.js";
-import { ModelCostSchema, ModelInputLimitsSchema, ModelInputModalitySchema, ModelPromptCacheSchema, PartialModelCostSchema, ProviderCompatSchema, ThinkingLevelMapSchema, } from "./pi-ai-schemas.js";
+import { ModelCostSchema, ModelInputLimitsSchema, ModelInputModalitySchema, ModelPromptCacheSchema, PartialModelCostSchema, ProviderCompatSchema, SystemOneCompatSchema, ThinkingLevelMapSchema, } from "./pi-ai-schemas.js";
 const SamplingParamsSchema = Type.Record(Type.String(), Type.Unknown());
 const SamplingParamsByThinkingLevelSchema = Type.Object({
     off: Type.Optional(SamplingParamsSchema),
@@ -28,41 +28,102 @@ const ModelFieldDescriptions = {
     reasoning: "Whether the model supports thinking.",
     contextWindow: "Context window in tokens.",
     maxTokens: "Maximum output tokens.",
+    output: 'Output modalities. Must include "image"; "text" means the model can also return text.',
 };
-const ModelDefinitionSchema = Type.Object({
+/** An image model's output modalities, with the default a models entry fills in. */
+function modelOutputSchema(defaultValue) {
+    return Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")]), {
+        contains: Type.Literal("image"),
+        description: ModelFieldDescriptions.output,
+        ...(defaultValue && { default: defaultValue }),
+    });
+}
+/** The ID and name every models entry has, listed before its api. */
+const ModelIdentityFields = {
     id: Type.String({ minLength: 1, description: "Model ID sent to the API." }),
     name: Type.Optional(Type.String({ minLength: 1, description: ModelFieldDescriptions.name })),
-    api: Type.Optional(Type.String({ minLength: 1, description: "Overrides the provider api." })),
+};
+/** The other fields every models entry has, whatever its type. */
+const ModelDefinitionFields = {
     baseUrl: Type.Optional(Type.String({ minLength: 1, description: "Overrides the provider baseUrl." })),
-    reasoning: Type.Optional(Type.Boolean({ default: false, description: ModelFieldDescriptions.reasoning })),
-    thinkingLevelMap: Type.Optional(ThinkingLevelMapSchema),
     input: Type.Optional(Type.Array(ModelInputModalitySchema, { default: ["text"] })),
     inputLimits: Type.Optional(ModelInputLimitsSchema),
     cost: Type.Optional(ModelCostSchema),
+    headers: Type.Optional(HeadersSchema),
+};
+/** The api of image and classifier entries: the provider api describes its chat models. */
+const NonChatApiSchema = Type.Optional(Type.String({
+    minLength: 1,
+    description: "API for this model. Required unless the entry replaces the provider's model of the same type and ID, whose api it then keeps; the provider api applies to chat models only.",
+}));
+const ChatModelDefinitionSchema = Type.Object({
+    type: Type.Optional(Type.Literal("chat", { default: "chat", description: "A chat model." })),
+    ...ModelIdentityFields,
+    api: Type.Optional(Type.String({ minLength: 1, description: "Overrides the provider api." })),
+    ...ModelDefinitionFields,
+    reasoning: Type.Optional(Type.Boolean({ default: false, description: ModelFieldDescriptions.reasoning })),
+    thinkingLevelMap: Type.Optional(ThinkingLevelMapSchema),
     promptCache: Type.Optional(ModelPromptCacheSchema),
     contextWindow: Type.Optional(Type.Number({ exclusiveMinimum: 0, default: 128000, description: ModelFieldDescriptions.contextWindow })),
     maxTokens: Type.Optional(Type.Number({ exclusiveMinimum: 0, default: 16384, description: ModelFieldDescriptions.maxTokens })),
     samplingParams: Type.Optional(SamplingParamsFieldSchema),
     samplingParamsByThinkingLevel: Type.Optional(SamplingParamsByThinkingLevelSchema),
-    headers: Type.Optional(HeadersSchema),
     compat: Type.Optional(ProviderCompatSchema),
 });
-const ModelOverrideSchema = Type.Object({
+const ImageModelDefinitionSchema = Type.Object({
+    type: Type.Literal("image", { description: "An image generation model." }),
+    ...ModelIdentityFields,
+    api: NonChatApiSchema,
+    ...ModelDefinitionFields,
+    output: Type.Optional(modelOutputSchema(["image"])),
+});
+const ClassifierModelDefinitionSchema = Type.Object({
+    type: Type.Literal("classifier", { description: "A decision model." }),
+    ...ModelIdentityFields,
+    api: NonChatApiSchema,
+    ...ModelDefinitionFields,
+    contextWindow: Type.Number({ exclusiveMinimum: 0, description: ModelFieldDescriptions.contextWindow }),
+    compat: Type.Optional(SystemOneCompatSchema),
+});
+const ModelDefinitionSchema = Type.Union([
+    ChatModelDefinitionSchema,
+    ImageModelDefinitionSchema,
+    ClassifierModelDefinitionSchema,
+]);
+/** Override fields every model type has. */
+const ModelOverrideFields = {
     name: Type.Optional(Type.String({ minLength: 1, description: ModelFieldDescriptions.name })),
-    reasoning: Type.Optional(Type.Boolean({ description: ModelFieldDescriptions.reasoning })),
-    thinkingLevelMap: Type.Optional(ThinkingLevelMapSchema),
     input: Type.Optional(Type.Array(ModelInputModalitySchema)),
     inputLimits: Type.Optional(ModelInputLimitsSchema),
     cost: Type.Optional(PartialModelCostSchema),
+    headers: Type.Optional(HeadersSchema),
+};
+const ModelOverrideSchema = Type.Object({
+    name: ModelOverrideFields.name,
+    reasoning: Type.Optional(Type.Boolean({ description: ModelFieldDescriptions.reasoning })),
+    thinkingLevelMap: Type.Optional(ThinkingLevelMapSchema),
+    input: ModelOverrideFields.input,
+    inputLimits: ModelOverrideFields.inputLimits,
+    cost: ModelOverrideFields.cost,
     promptCache: Type.Optional(ModelPromptCacheSchema),
     contextWindow: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: ModelFieldDescriptions.contextWindow })),
     maxTokens: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: ModelFieldDescriptions.maxTokens })),
     samplingParams: Type.Optional(SamplingParamsFieldSchema),
     samplingParamsByThinkingLevel: Type.Optional(SamplingParamsByThinkingLevelSchema),
-    headers: Type.Optional(HeadersSchema),
+    headers: ModelOverrideFields.headers,
     compat: Type.Optional(ProviderCompatSchema),
 });
-const ProviderConfigSchema = Type.Object({
+const ImageModelOverrideSchema = Type.Object({
+    ...ModelOverrideFields,
+    output: Type.Optional(modelOutputSchema()),
+});
+const ClassifierModelOverrideSchema = Type.Object({
+    ...ModelOverrideFields,
+    contextWindow: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: ModelFieldDescriptions.contextWindow })),
+    compat: Type.Optional(SystemOneCompatSchema),
+});
+/** Provider fields besides its models and model override maps. */
+const ProviderFields = {
     name: Type.Optional(Type.String({ minLength: 1, description: "Display name." })),
     baseUrl: Type.Optional(Type.String({ minLength: 1, description: "API base URL. Also applies to the provider's built-in models." })),
     apiKey: Type.Optional(Type.String({
@@ -71,14 +132,19 @@ const ProviderConfigSchema = Type.Object({
     })),
     api: Type.Optional(Type.String({
         minLength: 1,
-        description: 'API for the provider\'s models, such as "openai-completions", "openai-responses", "anthropic-messages", or "google-generative-ai".',
+        description: 'API for the provider\'s chat models, such as "openai-completions", "openai-responses", "anthropic-messages", or "google-generative-ai".',
     })),
     oauth: Type.Optional(Type.Literal("radius", { description: "OAuth login flow. Requires baseUrl." })),
     headers: Type.Optional(HeadersSchema),
     compat: Type.Optional(ProviderCompatSchema),
     authHeader: Type.Optional(Type.Boolean({ default: false, description: "Whether to send the resolved API key as Authorization: Bearer." })),
+};
+const ProviderConfigSchema = Type.Object({
+    ...ProviderFields,
     models: Type.Optional(Type.Array(ModelDefinitionSchema)),
     modelOverrides: Type.Optional(Type.Record(Type.String(), ModelOverrideSchema)),
+    imageModelOverrides: Type.Optional(Type.Record(Type.String(), ImageModelOverrideSchema)),
+    classifierModelOverrides: Type.Optional(Type.Record(Type.String(), ClassifierModelOverrideSchema)),
 });
 const ModelsConfigProperties = {
     providers: Type.Record(Type.String(), ProviderConfigSchema),
@@ -90,10 +156,35 @@ export const ModelsConfigSchema = Type.Object({
 /** Entry schemas rendered into docs/models-configuration.md. */
 export const ModelsJsonSchemas = {
     provider: ProviderConfigSchema,
-    model: ModelDefinitionSchema,
+    models: {
+        chat: ChatModelDefinitionSchema,
+        image: ImageModelDefinitionSchema,
+        classifier: ClassifierModelDefinitionSchema,
+    },
     modelOverride: ModelOverrideSchema,
+    imageModelOverride: ImageModelOverrideSchema,
+    classifierModelOverride: ClassifierModelOverrideSchema,
 };
 const validateModelsConfig = Compile(ModelsConfigSchema);
+/**
+ * models.json with its models entries left open. Each entry matches one of three schemas; errors are
+ * reported against the one its `type` selects, not against all three.
+ */
+const ModelsConfigShapeSchema = Type.Object({
+    $schema: Type.Optional(Type.String()),
+    providers: Type.Record(Type.String(), Type.Object({
+        ...ProviderFields,
+        models: Type.Optional(Type.Array(Type.Unknown())),
+        modelOverrides: Type.Optional(Type.Record(Type.String(), ModelOverrideSchema)),
+        imageModelOverrides: Type.Optional(Type.Record(Type.String(), ImageModelOverrideSchema)),
+        classifierModelOverrides: Type.Optional(Type.Record(Type.String(), ClassifierModelOverrideSchema)),
+    })),
+});
+const modelDefinitionSchemas = {
+    chat: ChatModelDefinitionSchema,
+    image: ImageModelDefinitionSchema,
+    classifier: ClassifierModelDefinitionSchema,
+};
 function formatValidationPath(error) {
     if (error.keyword === "required") {
         const requiredProperties = error.params.requiredProperties;
@@ -105,6 +196,36 @@ function formatValidationPath(error) {
     }
     const path = error.instancePath.replace(/^\//, "").replace(/\//g, ".");
     return path || "root";
+}
+/** The schema errors of a models.json value, one line each. Runs only for a file that failed validation. */
+function modelsConfigErrors(value) {
+    // Compiled here, not at startup: they serve only a file that failed validation.
+    const lines = [...Compile(ModelsConfigShapeSchema).Errors(value)].map(formatValidationError);
+    // The value failed validation, so any part of it may be malformed: walk only what is there.
+    const providers = isRecord(value) && isRecord(value.providers) ? value.providers : {};
+    for (const [providerId, provider] of Object.entries(providers)) {
+        const models = isRecord(provider) && Array.isArray(provider.models) ? provider.models : [];
+        const path = `/providers/${providerId.replaceAll("~", "~0").replaceAll("/", "~1")}/models`;
+        for (const [index, entry] of models.entries())
+            lines.push(...modelEntryErrors(entry, `${path}/${index}`));
+    }
+    return lines;
+}
+function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function formatValidationError(error) {
+    return `  - ${formatValidationPath(error)}: ${error.message}`;
+}
+/** The errors of one models entry against the schema its `type` (omitted: chat) selects. */
+function modelEntryErrors(entry, path) {
+    const type = isRecord(entry) ? entry.type : undefined;
+    const selected = type === undefined ? "chat" : type;
+    if (selected !== "chat" && selected !== "image" && selected !== "classifier") {
+        return [`  - ${path.slice(1).replaceAll("/", ".")}.type: must be "chat", "image" or "classifier"`];
+    }
+    const validator = Compile(modelDefinitionSchemas[selected]);
+    return [...validator.Errors(entry)].map((error) => formatValidationError({ ...error, instancePath: `${path}${error.instancePath}` }));
 }
 function deepFreeze(value) {
     if (typeof value !== "object" || value === null || Object.isFrozen(value))
@@ -142,10 +263,7 @@ export class ModelConfig {
             return new ModelConfig(new Map(), `Failed to parse models.json: ${error instanceof Error ? error.message : error}\n\nFile: ${path}`);
         }
         if (!validateModelsConfig.Check(parsed)) {
-            const errors = validateModelsConfig
-                .Errors(parsed)
-                .map((error) => `  - ${formatValidationPath(error)}: ${error.message}`)
-                .join("\n") || "Unknown schema error";
+            const errors = modelsConfigErrors(parsed).join("\n") || "Unknown schema error";
             return new ModelConfig(new Map(), `Invalid models.json schema:\n${errors}\n\nFile: ${path}`);
         }
         const providers = new Map();

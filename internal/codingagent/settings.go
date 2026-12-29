@@ -216,6 +216,7 @@ type MarkdownSettings struct {
 	// CodeBlockIndent is a pointer because Pi keeps an authored empty string (no indent) and defaults only an absent value.
 	CodeBlockIndent *string `json:"codeBlockIndent,omitempty"`
 	Mermaid         string  `json:"mermaid,omitempty"`
+	ShowLinkUrls    *bool   `json:"showLinkUrls,omitempty"`
 	// codeBlockIndentNull records an authored `"codeBlockIndent": null`: Pi's merge lets it override the other layer, and `?? "  "` then reads the default.
 	codeBlockIndentNull bool
 }
@@ -223,6 +224,7 @@ type MarkdownSettings struct {
 type markdownSettingsWire struct {
 	CodeBlockIndent json.RawMessage `json:"codeBlockIndent,omitempty"`
 	Mermaid         string          `json:"mermaid,omitempty"`
+	ShowLinkUrls    *bool           `json:"showLinkUrls,omitempty"`
 }
 
 // UnmarshalJSON keeps an authored null codeBlockIndent apart from an absent one.
@@ -230,11 +232,12 @@ func (m *MarkdownSettings) UnmarshalJSON(data []byte) error {
 	var w struct {
 		CodeBlockIndent json.RawMessage `json:"codeBlockIndent"`
 		Mermaid         string          `json:"mermaid"`
+		ShowLinkUrls    *bool           `json:"showLinkUrls"`
 	}
 	if err := json.Unmarshal(data, &w); err != nil {
 		return err
 	}
-	*m = MarkdownSettings{Mermaid: w.Mermaid}
+	*m = MarkdownSettings{Mermaid: w.Mermaid, ShowLinkUrls: w.ShowLinkUrls}
 	if len(w.CodeBlockIndent) == 0 {
 		return nil
 	}
@@ -252,7 +255,7 @@ func (m *MarkdownSettings) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON writes an authored null codeBlockIndent back as null.
 func (m MarkdownSettings) MarshalJSON() ([]byte, error) {
-	w := markdownSettingsWire{Mermaid: m.Mermaid}
+	w := markdownSettingsWire{Mermaid: m.Mermaid, ShowLinkUrls: m.ShowLinkUrls}
 	switch {
 	case m.CodeBlockIndent != nil:
 		raw, err := json.Marshal(*m.CodeBlockIndent)
@@ -1081,7 +1084,7 @@ func cloneMarkdownSettings(v *MarkdownSettings) *MarkdownSettings {
 	if v == nil {
 		return nil
 	}
-	return &MarkdownSettings{CodeBlockIndent: cloneStringPtr(v.CodeBlockIndent), Mermaid: v.Mermaid, codeBlockIndentNull: v.codeBlockIndentNull}
+	return &MarkdownSettings{CodeBlockIndent: cloneStringPtr(v.CodeBlockIndent), Mermaid: v.Mermaid, ShowLinkUrls: cloneBoolPtr(v.ShowLinkUrls), codeBlockIndentNull: v.codeBlockIndentNull}
 }
 
 func cloneWarningSettings(v *WarningSettings) *WarningSettings {
@@ -2863,6 +2866,17 @@ func (sm *SettingsManager) GetMermaidRenderingMode() MermaidRenderingMode {
 	})
 }
 
+// GetShowLinkUrls returns whether link targets are printed after link text even when clickable.
+// Default: false. Mirrors upstream getShowLinkUrls (settings-manager.ts).
+func (sm *SettingsManager) GetShowLinkUrls() bool {
+	return readMerged(sm, func(s *Settings) bool {
+		if s.Markdown != nil && s.Markdown.ShowLinkUrls != nil {
+			return *s.Markdown.ShowLinkUrls
+		}
+		return false
+	})
+}
+
 // GetEnableSkillCommands returns whether skill commands are shown in autocomplete.
 // Default: true. Mirrors upstream getEnableSkillCommands (settings-manager.ts:1264-1266).
 func (sm *SettingsManager) GetEnableSkillCommands() bool {
@@ -3493,6 +3507,17 @@ func (sm *SettingsManager) SetMermaidRenderingMode(mode MermaidRenderingMode) er
 			s.Markdown = &MarkdownSettings{}
 		}
 		s.Markdown.Mermaid = string(mode)
+	})
+}
+
+// SetShowLinkUrls persists markdown.showLinkUrls. Mirrors upstream setShowLinkUrls.
+func (sm *SettingsManager) SetShowLinkUrls(show bool) error {
+	return sm.UpdateGlobal(func(s *Settings) {
+		if s.Markdown == nil {
+			s.Markdown = &MarkdownSettings{}
+		}
+		v := show
+		s.Markdown.ShowLinkUrls = &v
 	})
 }
 
@@ -4664,6 +4689,9 @@ func mergeSettings(global, project Settings) Settings {
 		}
 		if project.Markdown.Mermaid != "" {
 			m.Markdown.Mermaid = project.Markdown.Mermaid
+		}
+		if project.Markdown.ShowLinkUrls != nil {
+			m.Markdown.ShowLinkUrls = cloneBoolPtr(project.Markdown.ShowLinkUrls)
 		}
 	}
 	if project.Warnings != nil {

@@ -158,7 +158,7 @@ func TestClassifyGoogleInteractionsError(t *testing.T) {
 	t.Run("asks to sign in again on 401 bodies sent as JSON arrays", func(t *testing.T) {
 		body := `[{"error":{"code":401,"message":"Request had invalid authentication credentials.","status":"UNAUTHENTICATED"}}]`
 		got := classifyInteractionsTest(401, body, nil)
-		want := "401 Request had invalid authentication credentials. Run /login to sign in again."
+		want := "401 Request had invalid authentication credentials. Please sign in again."
 		if got.Message != want {
 			t.Fatalf("got %q, want %q", got.Message, want)
 		}
@@ -177,10 +177,10 @@ func TestClassifyGoogleInteractionsError(t *testing.T) {
 			})
 			return string(b)
 		}
-		if got := classifyInteractionsTest(403, errorInfo("ACCESS_TOKEN_SCOPE_INSUFFICIENT"), nil).Message; got != "403 Permission denied. Run /login to sign in again." {
+		if got := classifyInteractionsTest(403, errorInfo("ACCESS_TOKEN_SCOPE_INSUFFICIENT"), nil).Message; got != "403 Permission denied. Please sign in again." {
 			t.Fatalf("got %q", got)
 		}
-		if got := classifyInteractionsTest(403, `{"error":{"message":"Request had insufficient authentication scopes."}}`, nil).Message; got != "403 Request had insufficient authentication scopes. Run /login to sign in again." {
+		if got := classifyInteractionsTest(403, `{"error":{"message":"Request had insufficient authentication scopes."}}`, nil).Message; got != "403 Request had insufficient authentication scopes. Please sign in again." {
 			t.Fatalf("got %q", got)
 		}
 		if got := classifyInteractionsTest(403, errorInfo("SERVICE_DISABLED"), nil).Message; got != "403 Permission denied. The Google AI Ultra plan is currently unavailable in Pi." {

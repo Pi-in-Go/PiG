@@ -21,15 +21,15 @@ func TestToolTaskInputWireShape(t *testing.T) {
 
 // Pi packages/durable/src/harness/compaction.ts:46-49 CompactionCheckpoint: select carries no request members, summarize and retry carry the pinned SummaryRequest, and only retry carries until.
 func TestCompactionCheckpointWireShapes(t *testing.T) {
-	request := &SummaryRequest{Attempt: 1, Model: durable.ModelRef{Provider: "p", ModelId: "m"}, ThinkingLevel: "off", MaxTokens: 100, Tail: 9, FirstKept: 5}
+	request := &SummaryRequest{Attempt: 1, Model: durable.ModelRef{Provider: "p", ModelId: "m"}, ThinkingLevel: "off", Tail: 9, FirstKept: 5}
 	until := 12.5
 	for name, tc := range map[string]struct {
 		checkpoint CompactionCheckpoint
 		members    map[string]bool
 	}{
 		"select":    {CompactionCheckpoint{Phase: "select"}, map[string]bool{"phase": true}},
-		"summarize": {CompactionCheckpoint{Phase: "summarize", SummaryRequest: request}, map[string]bool{"phase": true, "attempt": true, "model": true, "thinkingLevel": true, "streamOptions": true, "maxTokens": true, "tail": true, "firstKept": true}},
-		"retry":     {CompactionCheckpoint{Phase: "retry", SummaryRequest: request, Until: &until}, map[string]bool{"phase": true, "until": true, "attempt": true, "model": true, "thinkingLevel": true, "streamOptions": true, "maxTokens": true, "tail": true, "firstKept": true}},
+		"summarize": {CompactionCheckpoint{Phase: "summarize", SummaryRequest: request}, map[string]bool{"phase": true, "attempt": true, "model": true, "thinkingLevel": true, "streamOptions": true, "tail": true, "firstKept": true}},
+		"retry":     {CompactionCheckpoint{Phase: "retry", SummaryRequest: request, Until: &until}, map[string]bool{"phase": true, "until": true, "attempt": true, "model": true, "thinkingLevel": true, "streamOptions": true, "tail": true, "firstKept": true}},
 	} {
 		data, err := json.Marshal(tc.checkpoint)
 		if err != nil {

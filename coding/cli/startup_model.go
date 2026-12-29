@@ -29,6 +29,8 @@ type startupModelRuntime struct {
 	auth    map[string]bool
 	// availableOf selects the entries of the composed models that the availability lists, in its order.
 	availableOf func([]codingagent.RuntimeModel) []codingagent.RuntimeModel
+	// availableSnapshot returns the available selection metadata directly without loading the full catalog, when set.
+	availableSnapshot func() []codingagent.RuntimeModel
 }
 
 // newStartupModelRuntime is a runtime over a fixed model list whose availability is its providers' configured auth.
@@ -93,6 +95,9 @@ func (rt *startupModelRuntime) getModel(providerID, modelID string) *codingagent
 
 // getAvailable mirrors upstream ModelRuntime.getAvailableSnapshot: the composed models the published availability lists, which a provider may narrow per credential.
 func (rt *startupModelRuntime) getAvailable() []codingagent.RuntimeModel {
+	if rt.availableSnapshot != nil {
+		return rt.availableSnapshot()
+	}
 	return rt.availableOf(rt.models())
 }
 
@@ -178,6 +183,7 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 	// upstream: main.ts:803-819 resolves against modelRuntime, whose catalog and auth include the virtual models the services registered (agent-session-services.ts:182-193).
 	modelRuntime := services.ModelRuntime()
 	rt := newLazyStartupModelRuntime(modelRuntime.RuntimeModels, modelRuntime.HasConfiguredAuth, modelRuntime.AvailableRuntimeModels)
+	rt.availableSnapshot = modelRuntime.AvailableRuntimeModelsSnapshot
 	var result startupModel
 	selected, err := selectSessionOptionModel(rt, modelRuntime, options, settings, &result)
 	if err != nil {
@@ -221,7 +227,11 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 			return result, err
 		}
 		if selected == nil {
-			result.ModelFallbackMessage = codingagent.FormatNoModelsAvailableMessage()
+			if result.ModelFallbackMessage != "" {
+				result.ModelFallbackMessage += ". " + codingagent.FormatNoModelsAvailableMessage()
+			} else {
+				result.ModelFallbackMessage = codingagent.FormatNoModelsAvailableMessage()
+			}
 			return result, errors.Join(result.Errors...)
 		}
 		if result.ModelFallbackMessage != "" {
@@ -290,10 +300,11 @@ func selectSessionOptionModel(rt *startupModelRuntime, modelRuntime *coding.Mode
 // `options.model = resolved.model`). For an id no catalog carries that is resolveCliModel's copy of one of the provider's models
 // (model-resolver.ts:302-313 buildFallbackModel), which only the selection holds: the provider and id name no model to build.
 func buildSelectedModel(ctx context.Context, selected *codingagent.RuntimeModel, services *coding.AgentSessionServices) (*ai.Model, error) {
-	if fallback := selected.NativeModel; fallback != nil && services.ModelRuntime().GetModel(selected.Provider, selected.ID) == nil {
+	runtimeModel := services.ModelRuntime().GetModel(selected.Provider, selected.ID)
+	if fallback := selected.NativeModel; fallback != nil && runtimeModel == nil {
 		return coding.BuildFallbackModel(fallback, services)
 	}
-	return buildModelFromRef(ctx, selected.Provider, selected.ID, services)
+	return buildModelFromRefWithRuntimeModel(ctx, selected.Provider, selected.ID, runtimeModel, services)
 }
 
 // testFauxCLIModel selects the test-only test-faux provider's own model for a --model naming it, without the registry resolution a real --model

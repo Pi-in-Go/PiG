@@ -45,7 +45,7 @@ enableCompileCache(fileURLToPath(new URL("./v8/", import.meta.url)));
 
 const tree = new URL("./pi/chord/src/", import.meta.url);
 const pi = (path) => import(new URL(path, tree).href);
-const [chordNext, { ipcLink }, { createPluginRuntime, PluginError }, { mapStack }, { BACKGROUND_CONTEXT, withAbortSignal, withTelemetry }, { nodeCompression }, { canonicalJson }] =
+const [chordNext, { ipcLink }, { CodeCache, createPluginRuntime, PluginError }, { mapStack }, { BACKGROUND_CONTEXT, withAbortSignal, withTelemetry }, { nodeCompression }, { canonicalJson }] =
 	await Promise.all([
 		pi("index.ts"),
 		pi("link/index.ts"),
@@ -168,7 +168,9 @@ async function load(request, context) {
 		...(request.revokedBy === true ? { revokedBy: (principal) => callbacks.callSync("revokedBy", principal) } : {}),
 		onError: (error) => port.control({ event: "error", error: hostError(error) }),
 	});
-	const runtime = createPluginRuntime();
+	const runtime = createPluginRuntime(
+		request.codeCacheDir === undefined ? {} : { codeCache: new CodeCache(request.codeCacheDir) },
+	);
 	// The names the runtime offered the host (`TestPlugin` tells a plugin that failed before the host, in its build or
 	// evaluation, from one whose setup failed in it: a plugin that never reached the host was not offered).
 	const offered = [];

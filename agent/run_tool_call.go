@@ -24,10 +24,11 @@ type OutputSchemaProvider interface {
 	OutputSchema() json.RawMessage
 }
 
-// ToolCallHooks are the hooks a tool call runs through. Mirrors upstream ToolCallHooks.
+// ToolCallHooks are the hooks a tool call runs through, and its missingToolError. Mirrors upstream ToolCallHooks.
 type ToolCallHooks struct {
 	BeforeToolCall      BeforeToolCallFunc
 	AfterToolCall       AfterToolCallFunc
+	MissingToolError    MissingToolErrorFunc
 	BeforeToolCallHooks []BeforeToolCallHook
 	AfterToolCallHooks  []AfterToolCallHook
 	PrepareToolResult   func(context.Context, AgentToolResult) AgentToolResult

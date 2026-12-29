@@ -353,7 +353,7 @@ func TestBashShellPathHonored(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		shell = filepath.Join(filepath.Dir(bash.Path), "sh.exe")
+		shell = filepath.Join(filepath.Dir(bash.Shell), "sh.exe")
 	}
 	bt := &BashTool{
 		CWD:      t.TempDir(),

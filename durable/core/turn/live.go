@@ -4,6 +4,7 @@
 package turn
 
 import (
+	"github.com/Pi-in-Go/PiG/durable/core/docs"
 	"github.com/Pi-in-Go/PiG/durable/core/internal/delta"
 	"github.com/Pi-in-Go/PiG/durable/core/jv"
 	"github.com/Pi-in-Go/PiG/durable/core/session"
@@ -167,7 +168,15 @@ func UnansweredWith(reason, detail string) RunEnd {
 // EndRun is endRun: it settles each input of the run owned by taskID, removes `run` and, without an answer, records `runFailure`. A run
 // that answered already, and runs only its `afterRun` tasks, records no failure, however it ends. It always removes `generation`,
 // `tools` and `nestedTools`, whose presentation belongs to the ending run.
-func EndRun(tx *session.Tx, live *delta.Obj, taskID session.ID, end RunEnd) error {
+func EndRun(tx *session.Tx, live *delta.Obj, conv, taskID session.ID, end RunEnd) error {
+	var (
+		ended    bool
+		firstID  session.ID
+		hasFirst bool
+		tailID   session.ID
+		hasTail  bool
+		afterRun bool
+	)
 	if run := live.Obj("run"); run != nil && sameID(run.Get("taskId"), taskID) {
 		var inputs []any
 		if list := run.Arr("inputs"); list != nil {
@@ -175,6 +184,11 @@ func EndRun(tx *session.Tx, live *delta.Obj, taskID session.ID, end RunEnd) erro
 				inputs = append(inputs, list.Get(i))
 			}
 		}
+		if f, ok := run.Get("first").(float64); ok {
+			firstID = session.ID(f)
+			hasFirst = true
+		}
+		afterRun = run.Get("afterRun") != nil
 		// The failure's members are boxed once, for the settlement and for `runFailure`.
 		var reason, detail any
 		settlement := end.Settlement
@@ -192,7 +206,7 @@ func EndRun(tx *session.Tx, live *delta.Obj, taskID session.ID, end RunEnd) erro
 				}
 			}
 		}
-		if end.Reason == "" || run.Get("afterRun") == nil {
+		if end.Reason == "" || !afterRun {
 			for _, input := range inputs {
 				id, _ := input.(float64)
 				if err := tx.SettleSubmission(session.ID(id), settlement); err != nil {
@@ -200,23 +214,69 @@ func EndRun(tx *session.Tx, live *delta.Obj, taskID session.ID, end RunEnd) erro
 				}
 			}
 		}
-		if end.Reason != "" && run.Get("afterRun") == nil {
+		if end.Reason != "" && !afterRun {
 			failure := jobj("taskId", run.Get("taskId"), "inputs", inputs, "reason", reason)
 			if end.HasDetail {
 				failure.Set("detail", detail)
 			}
-			if first := run.Get("first"); first != nil {
-				failure.Set("first", first)
+			if hasFirst {
+				failure.Set("first", float64(firstID))
 			}
 			if err := live.Set("runFailure", failure); err != nil {
 				return err
 			}
+			tail, err := tx.Tail(conv)
+			if err != nil {
+				return err
+			}
+			if tail != 0 {
+				tailID = tail
+				hasTail = true
+			}
 		}
+		tx.Await(1) // await settleRun
 		live.Delete("run")
+		ended = true
 	}
 	live.Delete("generation")
 	live.Delete("tools")
 	live.Delete("nestedTools")
+	if ended {
+		// noteRunEnd reads AgentDoc (run-ends.ts noteRunEnd) so the Harness knows which onRunEnd hooks to call on publish.
+		agentDoc, err := tx.Doc(docs.AgentDef, session.DocArgs{Owner: conv})
+		if err != nil {
+			return err
+		}
+		if !afterRun {
+			note := session.RunEndNote{
+				ConversationID: conv,
+				TaskID:         taskID,
+				First:          firstID,
+				HasFirst:       hasFirst,
+				Last:           tailID,
+				HasLast:        hasTail,
+			}
+			if end.Reason == "" {
+				note.Kind = "answered"
+				note.Answer = end.Answer
+				if !hasFirst {
+					note.First = end.Answer
+					note.HasFirst = true
+				}
+			} else {
+				note.Kind = "unanswered"
+				note.Reason = end.Reason
+				note.Detail = end.Detail
+				note.HasDetail = end.HasDetail
+			}
+			if ext := agentDoc.Get("extensions"); ext != nil {
+				note.Extensions = jv.Clone(ext)
+			}
+			tx.NoteRunEnd(note)
+		}
+		tx.Await(1) // await noteRunEnd
+	}
+	tx.Await(1) // await endRun
 	return nil
 }
 
@@ -429,7 +489,7 @@ func SettleSchedulerOutcome(tx *session.Tx, record, outcome *jv.Object) error {
 				}
 			}
 		}
-		return EndRun(tx, live, session.ID(id), end)
+		return EndRun(tx, live, session.ID(c), session.ID(id), end)
 	}
 	// An orphaned outcome's reason settles the inputs and is the detail of the failure.
 	reason, _ := outcome.Get("reason")
@@ -439,5 +499,5 @@ func SettleSchedulerOutcome(tx *session.Tx, record, outcome *jv.Object) error {
 	if reason != nil {
 		end.Settlement.Set("reason", reason)
 	}
-	return EndRun(tx, live, session.ID(id), end)
+	return EndRun(tx, live, session.ID(c), session.ID(id), end)
 }

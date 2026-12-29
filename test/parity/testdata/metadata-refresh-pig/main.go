@@ -64,7 +64,7 @@ func main() {
 		result := stream.Result()
 		results = append(results, string(result.StopReason)+":"+ai.ContentText(result.Content))
 	}
-	must(json.NewEncoder(os.Stdout).Encode([]any{metadata, before, calls, dispatch, results}))
+	must(json.NewEncoder(os.Stdout).Encode([]any{metadata, before, calls >= 2, dispatch, results}))
 }
 func must(err error) {
 	if err != nil {

@@ -107,11 +107,13 @@ type shellRun struct {
 	ctx     context.Context
 	options *durableenv.ShellExecOptions
 
-	errMu         sync.Mutex
-	pid           int
-	timedOut      bool
-	callbackError *durableenv.ExecutionError
-	spillError    *durableenv.ExecutionError
+	errMu                       sync.Mutex
+	pid                         int
+	timedOut                    bool
+	exitedAfterMs               *float64
+	exitedBeforeDeadlineAfterMs *float64
+	callbackError               *durableenv.ExecutionError
+	spillError                  *durableenv.ExecutionError
 
 	// feedMu serializes the pumps' chunks: decoding, emission, and spilling.
 	feedMu sync.Mutex
@@ -136,14 +138,15 @@ func newShellRun(ctx context.Context, env *NodeExecutionEnv, options *durableenv
 }
 
 func (run *shellRun) execute(spec spawnSpec, cwd string, timeout time.Duration) (durableenv.ShellExecResult, error) {
-	cmd, stdin, stdout, stderr, err := run.start(spec, cwd)
+	cmd, stdin, stdout, stderr, startedAt, err := run.start(spec, cwd)
 	if err != nil {
 		return durableenv.ShellExecResult{}, err
 	}
 	defer run.env.untrackChild(cmd.Process.Pid)
 	if timeout > 0 {
 		onTimeout, drainTimeout := ownedCallback(run.timeout)
-		defer drainTimeout(afterTimeout(timeout, onTimeout))
+		remaining := max(timeout-time.Since(startedAt), 0)
+		defer drainTimeout(afterTimeout(remaining, onTimeout))
 	}
 	onAbort, drainAbort := ownedCallback(run.kill)
 	defer drainAbort(context.AfterFunc(run.ctx, onAbort))
@@ -156,6 +159,10 @@ func (run *shellRun) execute(spec spawnSpec, cwd string, timeout time.Duration) 
 	pumps.Go(func() { run.pump(stdout, &run.stdoutDecoder, durableenv.ShellStdout) })
 	pumps.Go(func() { run.pump(stderr, &run.stderrDecoder, durableenv.ShellStderr) })
 	_ = cmd.Wait()
+	afterMs := float64(time.Since(startedAt).Nanoseconds()) / float64(time.Millisecond)
+	run.errMu.Lock()
+	run.exitedAfterMs = &afterMs
+	run.errMu.Unlock()
 	// os/exec's Wait also waits for the goroutine that copies a reader to the
 	// child's stdin.
 	input.Wait()
@@ -168,18 +175,18 @@ func (run *shellRun) execute(spec spawnSpec, cwd string, timeout time.Duration) 
 // start spawns the program with piped stdout/stderr as the leader of its own
 // process group and registers it for Cleanup. A shell that reads the command
 // from stdin gets a pipe, whose write end start returns; otherwise stdin is nil.
-func (run *shellRun) start(spec spawnSpec, cwd string) (*exec.Cmd, *os.File, *os.File, *os.File, error) {
+func (run *shellRun) start(spec spawnSpec, cwd string) (*exec.Cmd, *os.File, *os.File, *os.File, time.Time, error) {
 	spawnError := func(err error) error {
 		return durableenv.NewExecutionError(durableenv.ExecutionErrorSpawnError, err.Error(), err)
 	}
 	stdoutRead, stdoutWrite, err := os.Pipe()
 	if err != nil {
-		return nil, nil, nil, nil, spawnError(err)
+		return nil, nil, nil, nil, time.Time{}, spawnError(err)
 	}
 	stderrRead, stderrWrite, err := os.Pipe()
 	if err != nil {
 		closeAll(stdoutRead, stdoutWrite)
-		return nil, nil, nil, nil, spawnError(err)
+		return nil, nil, nil, nil, time.Time{}, spawnError(err)
 	}
 	//nolint:gosec // G204 (class d): program and args come from the env exec caller: the configured shell with the command string for a bash tool call (model-supplied, as Pi's bash executor), or the typed argv an extension passes.
 	cmd := exec.Command(spec.program, spec.args...)
@@ -202,7 +209,7 @@ func (run *shellRun) start(spec spawnSpec, cwd string) (*exec.Cmd, *os.File, *os
 		var stdinRead *os.File
 		if stdinRead, stdinWrite, err = os.Pipe(); err != nil {
 			closeAll(stdoutRead, stdoutWrite, stderrRead, stderrWrite)
-			return nil, nil, nil, nil, spawnError(err)
+			return nil, nil, nil, nil, time.Time{}, spawnError(err)
 		}
 		cmd.Stdin = stdinRead
 		stdin = nodespawn.Pipe
@@ -221,12 +228,15 @@ func (run *shellRun) start(spec spawnSpec, cwd string) (*exec.Cmd, *os.File, *os
 		if stdinWrite != nil {
 			closeAll(stdinWrite)
 		}
-		return nil, nil, nil, nil, durableenv.NewExecutionError(durableenv.ExecutionErrorSpawnError, spawnErrorMessage(spec.program, startErr), startErr)
+		return nil, nil, nil, nil, time.Time{}, durableenv.NewExecutionError(durableenv.ExecutionErrorSpawnError, spawnErrorMessage(spec.program, startErr), startErr)
 	}
+	// The process runs once startChild() returns: its run time and the deadline count from here, not from after the
+	// setup below, and not the work of spawn() itself.
+	startedAt := time.Now()
 	run.errMu.Lock()
 	run.pid = cmd.Process.Pid
 	run.errMu.Unlock()
-	return cmd, stdinWrite, stdoutRead, stderrRead, nil
+	return cmd, stdinWrite, stdoutRead, stderrRead, startedAt, nil
 }
 
 // writeCommand writes command to the shell's stdin and closes it, as os/exec
@@ -273,6 +283,7 @@ func (run *shellRun) kill() {
 func (run *shellRun) timeout() {
 	run.errMu.Lock()
 	run.timedOut = true
+	run.exitedBeforeDeadlineAfterMs = run.exitedAfterMs
 	run.errMu.Unlock()
 	run.kill()
 }
@@ -483,8 +494,9 @@ func (run *shellRun) result(state *os.ProcessState) (durableenv.ShellExecResult,
 	spillPath := run.spillPath
 	run.feedMu.Unlock()
 	run.errMu.Lock()
-	callbackError, spillError, timedOut := run.callbackError, run.spillError, run.timedOut
+	callbackError, spillError, timedOut, exitedBeforeDeadlineAfterMs := run.callbackError, run.spillError, run.timedOut, run.exitedBeforeDeadlineAfterMs
 	run.errMu.Unlock()
+	code := exitCode(state)
 	var interrupted *durableenv.ExecutionError
 	switch {
 	case callbackError != nil:
@@ -496,12 +508,15 @@ func (run *shellRun) result(state *os.ProcessState) (durableenv.ShellExecResult,
 	}
 	if interrupted != nil {
 		interrupted.SpillPath = spillPath
+		if timedOut && exitedBeforeDeadlineAfterMs != nil {
+			interrupted.Exited = &durableenv.ExecutionExited{ExitCode: code, AfterMs: *exitedBeforeDeadlineAfterMs}
+		}
 		return durableenv.ShellExecResult{}, interrupted
 	}
 	if spillError != nil {
 		return durableenv.ShellExecResult{}, spillError
 	}
-	return durableenv.ShellExecResult{ExitCode: exitCode(state), SpillPath: spillPath}, nil
+	return durableenv.ShellExecResult{ExitCode: code, SpillPath: spillPath}, nil
 }
 
 // exitCode maps a signal-terminated process to 128 + signal number so callers

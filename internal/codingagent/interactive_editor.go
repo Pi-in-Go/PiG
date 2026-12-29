@@ -19,7 +19,11 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 		return
 	}
 	m.externalEditorActive = true
-	m.stopForChild()
+	// The fullscreen transcript dump replaces the main screen saved when switching modes.
+	if m.altScreen != nil {
+		m.mainScreenRenderState = nil
+	}
+	m.stopForExternalEditor()
 	ownerCtx := m.runCtx
 	if ownerCtx == nil {
 		ownerCtx = ctx
@@ -116,6 +120,39 @@ func (u *ExtUIContext) SetShowHardwareCursor(enabled bool) {
 			cursor.SetShowHardwareCursor(enabled)
 		}
 	})
+}
+
+// stopForExternalEditor leaves the transcript in terminal scrollback while the external editor
+// owns the terminal (upstream modes/interactive/external-editor.ts stopForExternalEditor).
+func (m *InteractiveMode) stopForExternalEditor() {
+	if m.altScreen == nil || m.surface != nil {
+		m.stopForChild()
+		return
+	}
+	endStop := m.holdTerminalStop()
+	// Without a viewport height the fullscreen layout gives the transcript just one row.
+	// Render the same children directly, clearing the previous dump on repeated launches.
+	m.tuiInst.StopWithOptions(tui.StopOptions{PreserveScreen: true, ExitTerminal: true})
+	if term := m.tuiInst.Terminal(); term != nil {
+		transcript := tui.NewTuiMainScreen(term, nil, m.opts.AgentDir)
+		transcript.SetShowHardwareCursor(m.tuiInst.GetShowHardwareCursor())
+		if m.layout != nil {
+			for _, child := range m.layout.Children() {
+				transcript.Add(child)
+			}
+		}
+		transcript.RenderNow(true)
+		transcript.Stop()
+	}
+	if m.inputReader != nil {
+		m.inputReader.pause()
+	}
+	if m.rawRestore != nil {
+		m.rawRestore()
+		m.rawRestore = nil
+		m.rawDrain = nil
+	}
+	endStop()
 }
 
 // stopForChild transfers both the input reader and the screen on the owner loop.

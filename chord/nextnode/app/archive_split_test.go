@@ -4,7 +4,80 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/chord/next/store"
 )
+
+// piTable is one table of a store's export: how many rows it holds and how it is defined.
+type piTable struct {
+	Puts        int64               `json:"puts"`
+	Version     int                 `json:"version"`
+	Fingerprint string              `json:"fingerprint"`
+	Key         []string            `json:"key"`
+	Indexes     map[string][]string `json:"indexes"`
+}
+
+// piDescription is what a store's export holds: per table its rows, the documents' records and revisions, and the archive's count of its writes.
+type piDescription struct {
+	Tables    map[string]piTable `json:"tables"`
+	Documents struct {
+		Creates   int64 `json:"creates"`
+		Revisions int64 `json:"revisions"`
+	} `json:"documents"`
+	Writes int64 `json:"writes"`
+}
+
+// describeStore is what the export of the store file at path holds (nothing for a file that is not there).
+func describeStore(t *testing.T, path string) piDescription {
+	t.Helper()
+	described := piDescription{Tables: map[string]piTable{}}
+	if !Exists(path) {
+		return described
+	}
+	opened := openStoreAt(t, path)
+	defer func() {
+		if err := opened.Close(background); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	exported, err := opened.Export(background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return describeParts(t, exported)
+}
+
+// describeParts is what the stream of archive parts holds; it closes the stream.
+func describeParts(t *testing.T, parts store.PartIterator) piDescription {
+	t.Helper()
+	described := piDescription{Tables: map[string]piTable{}}
+	defer func() { _ = parts.Close() }()
+	for {
+		part, ok, err := parts.Next(background)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			return described
+		}
+		switch part := part.(type) {
+		case *store.TableDefinitionWrite:
+			described.Tables[part.Table] = piTable{Version: part.Version, Fingerprint: part.Fingerprint, Key: part.Key, Indexes: map[string][]string{}}
+		case *store.IndexWrite:
+			described.Tables[part.Table].Indexes[part.Name] = part.Columns
+		case *store.PutWrite:
+			table := described.Tables[part.Table]
+			table.Puts++
+			described.Tables[part.Table] = table
+		case *store.DocumentCreate:
+			described.Documents.Creates++
+		case *store.DocumentRevisionWrite:
+			described.Documents.Revisions++
+		case *store.EndPart:
+			described.Writes = part.Writes
+		}
+	}
+}
 
 // The import of a store archive routes its parts by owner (archive_split.go, D462): a Pi archive's one `store.archive` holds the kit's
 // tables and documents beside the plugins'. The archives here are forged to hold what the halves must keep apart; the interop test

@@ -20,6 +20,20 @@ type FactDeclaration struct {
 	Ordered map[string]OrderedForm
 }
 
+// FactsShape is a record of named caches as a contract declares them (Pi's FactsShape).
+type FactsShape = map[string]FactDeclaration
+
+// CachedRowsOf is a cache of rows as a cached member views it (Pi's CachedRowsOf<R>).
+type CachedRowsOf interface {
+	cachedRows()
+}
+
+// CachedFact is one cache of a cached member as a contract declares it (Pi's CachedFact<D>).
+type CachedFact interface {
+	CachedRowsOf
+	cachedFact()
+}
+
 // FactData is a cache as a contract version keeps it: its row snapshot, key, where, and forms in normal form.
 type FactData struct {
 	Row     *Snapshot

@@ -295,17 +295,11 @@ func checkImplementation(
 }
 
 // lacking is the error of a use of member (what: "method" or "state member") that the object label lacks: `forbidden`
-// for a member grantable at version (the caller's; nil means the current version) it was not granted (slice 15 §1.3:
-// the member exists), else `invalid/member`.
-func lacking(label string, contract *contracts.Contract, member string, what string, version *contracts.VersionData) *data.ChordError {
-	if version == nil {
-		var err error
-		version, err = contracts.CurrentVersion(contract)
-		if err != nil {
-			return data.Invalid(data.ReasonMember, fmt.Sprintf("%s has no %s %q", label, what, member))
-		}
-	}
-	if version.Grantable[member] {
+// for a member grantable at version (the caller's contract version) it was not granted (slice 15 §1.3: the member
+// exists), else `invalid/member`. It takes the version's data, not a contract: a shared remote object keeps no
+// consumer's contract (design §7).
+func lacking(label string, version *contracts.VersionData, member string, what string) *data.ChordError {
+	if version != nil && version.Grantable[member] {
 		return notGranted(label, member)
 	}
 	return data.Invalid(data.ReasonMember, fmt.Sprintf("%s has no %s %q", label, what, member))
@@ -515,8 +509,12 @@ func contributionOf(
 	return registries.NewRegistryContribution(record, contributor, version, content), nil
 }
 
-// contentOf is what Chord follows behind a contribution: its JSON or native source when it is a Chord watchable.
+// contentOf is what Chord follows behind a contribution: its JSON or native source when it is a Chord watchable,
+// another registry's value apart (what it read is retired with its inputs, §17).
 func contentOf(value any) (registries.ContributionContent, error) {
+	if reg, ok := value.(*registries.RegistryValueSource); ok {
+		return registries.ContributionContent{Kind: registries.ContributionRegistry, Registry: reg}, nil
+	}
 	if native, ok := value.(state.NativeSourceHandle); ok {
 		return registries.ContributionContent{Kind: registries.ContributionNative, Native: native}, nil
 	}

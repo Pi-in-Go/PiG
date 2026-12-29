@@ -177,6 +177,32 @@ func TestCLIPackageResourceSourceInfoMatchesPi(t *testing.T) {
 	}
 }
 
+// Ports packages/coding-agent/test/package-manager.test.ts (v1.12.0+8af3093b):
+// "keeps a Unicode space inside an extension path, and trims outer whitespace"
+func TestCLIPackageExtensionPathKeepsInnerUnicodeSpaceAndTrimsOuterWhitespace(t *testing.T) {
+	cwd := t.TempDir()
+	agentDir := t.TempDir()
+	for _, name := range []string{"test\u3000code.ts", "\u3000code.ts", "code.ts"} {
+		if err := os.WriteFile(filepath.Join(cwd, name), []byte("export default function() {}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sm := codingagent.NewSettingsManager(cwd, agentDir)
+	for _, tc := range []struct {
+		given    string
+		expected string
+	}{
+		{"test\u3000code.ts", "test\u3000code.ts"},
+		{"\u3000code.ts", "code.ts"},
+	} {
+		configs := collectExtensionConfigs(cwd, agentDir, sm, Args{Extensions: []string{tc.given}, NoExtensions: true}, nil)
+		want := filepath.Join(cwd, tc.expected)
+		if len(configs) != 1 || configs[0].Source != want {
+			t.Fatalf("given %q: configs = %+v, want [%s]", tc.given, configs, want)
+		}
+	}
+}
+
 // --prompt-template and --theme paths are Pi's additionalPromptTemplatePaths and additionalThemePaths, merged after every
 // resolved path, so a same-name user prompt wins. Probed against Pi 1.1.0.
 func TestCLIPackagePromptBeatsPromptTemplateFlag(t *testing.T) {

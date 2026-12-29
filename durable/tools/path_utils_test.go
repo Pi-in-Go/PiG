@@ -15,12 +15,16 @@ import (
 // Not upstream cases (tools.test.ts has none for path-utils.ts): they pin
 // normalizeToolPath and the macOS filename variants resolveReadToolPath tries.
 
-func TestToolPathsDropALeadingAtSignAndNormalizeUnicodeSpaces(t *testing.T) {
+func TestWritePathsKeepGivenSpellingAndReadFallsBackToPlainSpaces(t *testing.T) {
 	executionEnv := createEnv(t)
+	gotWrite := must(resolveWriteToolPath(background, executionEnv, "a\u00a0b.txt"))
+	if want := filepath.Join(executionEnv.Cwd(), "a\u00a0b.txt"); gotWrite != want {
+		t.Fatalf("write resolved = %q, want %q", gotWrite, want)
+	}
 	writeText(t, executionEnv, "a b.txt", "text")
-	got := must(resolveToolPath(background, executionEnv, "@a\u00a0b.txt"))
-	if want := filepath.Join(executionEnv.Cwd(), "a b.txt"); got != want {
-		t.Fatalf("resolved = %q, want %q", got, want)
+	gotRead := must(resolveReadToolPath(background, executionEnv, "a\u00a0b.txt"))
+	if want := filepath.Join(executionEnv.Cwd(), "a b.txt"); gotRead.AbsolutePath != want || gotRead.Spelling != "a b.txt" {
+		t.Fatalf("read resolved = %+v, want %q", gotRead, want)
 	}
 }
 

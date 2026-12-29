@@ -19,7 +19,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/cli/auth-login.js",
-      "sha256": "c12c106fc9b39fd38ef8a121b406b77453995862d7d59b2368bc342e0f8fe12e"
+      "sha256": "b070515fa7117f698daebe4bc9bb263bb70f932b2db2134066b8d29b4367992b"
     },
     {
       "path": "pi-dist/pi-coding-agent/cli/auth-logout.js",
@@ -67,7 +67,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/agent-session-runtime.js",
-      "sha256": "d80e3db0cb1b9d51f49ea1a0e6409c2608082c2c1973fc5bd8834ff660732107"
+      "sha256": "9a1453cc830744dacb62dc241a36af227003af0ad8538cc92165bc3f625a7710"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/agent-session-services.js",
@@ -75,7 +75,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/agent-session.js",
-      "sha256": "0299cb7fefbaeea6c264fd1750c6f10d96c331ba9694b51fca42d01700b1bfb2"
+      "sha256": "35d4c0d2522442255c359812f8358068922a0077ddb21019d1a7e7514cfaaa60"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/auth-guidance.js",
@@ -88,6 +88,10 @@
     {
       "path": "pi-dist/pi-coding-agent/core/bash-executor.js",
       "sha256": "7a8ad5451f231a66834da8284422636db1490f5efff45b7190a9a8174a816f08"
+    },
+    {
+      "path": "pi-dist/pi-coding-agent/core/billing.js",
+      "sha256": "4ecd2985c65c8f3a8e908985d3242404f1f0ae3e91ad5e05a0a7863c0c567560"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/bug-report-upload.js",
@@ -107,7 +111,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/client-identity.js",
-      "sha256": "567bf00253f1305d88e13d25bde7841da4d7ea66adc46df6b24d7f1742ff942d"
+      "sha256": "5f14c8facc526af547b4d24474233ccba20308424003f7c2addb8adf06f48640"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/compaction/branch-summarization.js",
@@ -171,7 +175,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/extensions/loader.js",
-      "sha256": "6404f5122b77c4110d0b88d89bee6bff3aa5dcef3332ac303fd514279809a9d8"
+      "sha256": "eb99d73e7c624bc80801b74e375d1349e9e057513b3ed706577fd5bb7905585f"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/extensions/pi-ai-extension-view.js",
@@ -219,7 +223,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/model-config.js",
-      "sha256": "72df1510a0c7b2be6c8215ca55d589c297245c122e77ced12d3897fa8dea3476"
+      "sha256": "e9908f73a6d751fcfdd9ca892b581aac75fca55c2cc43fb238c0abe10d6131d8"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/model-registry.js",
@@ -227,11 +231,11 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/model-resolver.js",
-      "sha256": "838a2ded5bb731679f0fcc55cdb70d7ad525474249036087383832e56d391eb1"
+      "sha256": "e58f240ebc7665ed54a45a002b3066ac62a5621da3d60b062cd37b10eee35966"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/model-runtime.js",
-      "sha256": "8f051b597b1579dc3fc3aaf60c3d58bf9b4e998373fef0cf06a665c051d5bf8e"
+      "sha256": "500ad3cada99fe24604b358db1ad6c73e236bbc23e768d588bd056099a2e4d4b"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/models-store.js",
@@ -247,19 +251,15 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/package-manager.js",
-      "sha256": "1fdd472221a8926d7dc7d891b325f283914fab0d0ef0e472a16d52bddd3f45f8"
+      "sha256": "3c10d3a46efb7b1596b3dd1c4fe39534e6202f9e383f1c3980135724723da3a6"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/pi-ai-schemas.js",
-      "sha256": "2c60fcb7a7de81d9fbcf0962052e106ff193a48fe280309ac43d1ce07aadbec4"
+      "sha256": "179e6664c90960be9361eacd74d9e31fbfc1d05c1cee995c2cb578e2c5f9960d"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/pi-manifest.js",
       "sha256": "8dafb501cc0bba5482cfb8c5c90a4fa3b534acdd08abd4c8dc5df0c94d85e876"
-    },
-    {
-      "path": "pi-dist/pi-coding-agent/core/preferred-providers.js",
-      "sha256": "e2eeb5937c2a347fbaba57dfcce83e9f6bdaa2a1955f327b014c6f2ffdf50bd4"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/project-trust.js",
@@ -271,7 +271,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/provider-composer.js",
-      "sha256": "08a8217e24e3301f67e929f7a49386c6e581ae63c718d669843eeb2a94bb50f5"
+      "sha256": "5af7469681226054512fac04465e569051aff3b1bd63d6bd0cc29bd8e7ce83fc"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/provider-matching.js",
@@ -283,11 +283,11 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/radius.js",
-      "sha256": "072c41357efe2d88468c1bfb5238ec70fd879d5dd6c89ff676dafccfa33c923b"
+      "sha256": "38d5a605081f4defc552be1c2852205864e2dab0cde0bdcbee9328c65ca67461"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/remote-catalog-provider.js",
-      "sha256": "76cc02d52d0142d07456e695ada62fe0f243e62c2ca5cd61bce005a67a4c9e68"
+      "sha256": "11654d54cb10214575e1b23c1ae9ec44ad5257050598aac9bcbc6526680259fa"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/resolve-config-value.js",
@@ -295,7 +295,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/resource-loader.js",
-      "sha256": "b95d8d680f6de0fce187329973e4153692dc1d355a6e8e97017f39e9111d207c"
+      "sha256": "eadcefbc5dd1e2ac9667bb345823fb3dccb5f2f02739260f1d6d0528e980c4ec"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/runtime-credentials.js",
@@ -303,7 +303,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/sdk.js",
-      "sha256": "8cbb27f914f0c0495d4aa6bfcc15fcfb6f0dbca00ba10373cdb5ca97109bf46c"
+      "sha256": "9eee5a7eae53f3892fe4bbf8e5225486a7e50f3637b60ca0abac17108e6d624c"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/session-cwd.js",
@@ -315,11 +315,11 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/session-manager.js",
-      "sha256": "06da327048b5e1d5bb15337280f8b5f797fe548dba44df2c9ed9c0d52365a73f"
+      "sha256": "2c68531caa3e3f0cf63810c9619b0c69dade6de30184760b9de6e032f43fe9a8"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/settings-defaults.js",
-      "sha256": "b18f1d58373114fab6b941a9ba28b4620ceb8445ac6f967b4bcd879f0b0d9ef2"
+      "sha256": "a30fdb0ac2439954e3f2cf83f08c5abb6571b3ca498b23a9f38ccc0aa83a5665"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/settings-diagnostics.js",
@@ -327,7 +327,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/settings-manager.js",
-      "sha256": "4c88579a5e3aabfdc72b64d9c1ad8323d29d6ce6e9167d82b4493965b9c7874c"
+      "sha256": "7079e80a3c5862dd0e234b2e872916d34daab55ce297b1ba2d3e72226a34d4b4"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/skills.js",
@@ -351,23 +351,23 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/bash.js",
-      "sha256": "4600ead763b7870316b1bc7f5927a644418a78c5edef02f638bc611acbfe02e6"
+      "sha256": "28c20e70e1799633dc67eec4c8b5496ffae13617c930a72fc6c7c6010e03891c"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/edit-diff.js",
-      "sha256": "215edbcb171465b98884cdd716bc3667ed1a79acbdc1c433db3f41105c6f799c"
+      "sha256": "c5cea942e76187883bf43b8594fce8b462a34928fed7b0b8dca9c15e3c6cea3a"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/edit.js",
-      "sha256": "8b891d0f2d29543aaf87420fa0f14d03bd8162b3c9070a2824dc50e8d44ada1f"
+      "sha256": "7d735cab31e13661bc9a80f1b05920a60bef072e593332491149b9110c034040"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/find.js",
-      "sha256": "7e7f84cecd759b25d2e8cc3636baeae9684a012fcdb4ab7910191cbdc30ea33e"
+      "sha256": "8a1de26cb8eb5816db8c09683f6ef495494053928c25bab825c2574b5721d7d9"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/grep.js",
-      "sha256": "4e5a9f9c155b94fdf556a8613afafe40f54fd793972469bc5e33ab4988439f4d"
+      "sha256": "62d74ef13440f074a91c2a4c1cc4fb72addb0221eb6d8b031371b93d07564470"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/index.js",
@@ -375,7 +375,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/ls.js",
-      "sha256": "fb5358520ca20cf6a49e46ef88251e662cfb6b3b91338a6a6dd215c67dd93c9a"
+      "sha256": "90edb82fb2313e7eb117d2ca2d6bcd278278e786206979ce360750c2794b770b"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/output-accumulator.js",
@@ -383,15 +383,15 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/path-utils.js",
-      "sha256": "76acb2622a7f4f54c871a553501340829580f0f9caad627e7dafb8aee8b449af"
+      "sha256": "75d55797a544df10f27e18a7ec9abcc54df0f6a317b6810b2c22e224cb2c3088"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/powershell.js",
-      "sha256": "81a5e0474add2ac13c1b7566d9f327b577f7b3379ab6469baa46e4614605e7f5"
+      "sha256": "3cd228053e8ada46c64712152a5ffb7bf643060ec35d974d06834b0d621b9bcb"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/read.js",
-      "sha256": "b93e493cd9dd72d7f046373ffd91b2c36a2fa3f451c665b2f131abf17d7caf0f"
+      "sha256": "2541164ccc4050405ae8ac6d06bf227c2d16d400db4b4f075e2cb344e9b08976"
     },
     {
       "path": "pi-dist/pi-coding-agent/core/tools/render-utils.js",
@@ -451,7 +451,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/core/virtual-models.js",
-      "sha256": "4ab335b775231ad2b88e8c85d9ec07043cf34bf0ab48c0068c2ac25fdd8ecc73"
+      "sha256": "66ea2c51092690bf78f841aba55ec4c7428a7eff6ca3f600a40cff77d770df6e"
     },
     {
       "path": "pi-dist/pi-coding-agent/extensions/codemode/execute.js",
@@ -471,7 +471,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/extensions/codemode/tool.js",
-      "sha256": "9191f9c1718aa0ffb3dc9bbcc1f8cb89092ff11aa8237e9f4c583f4925a09ea5"
+      "sha256": "2822dcd289330b00dcfa728c54e753264052fa76b1e2688bff60c1c840e50025"
     },
     {
       "path": "pi-dist/pi-coding-agent/extensions/index.js",
@@ -495,7 +495,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/extensions/llama/provider.js",
-      "sha256": "a444400e1c86f7a2f0341f372474cd44ee8ced73d6fb3ba0b8d87d2866824da8"
+      "sha256": "210fe33c0f16a0539b963cc83cb83db71cb3c20c5bccd39e23e0899ae1b12903"
     },
     {
       "path": "pi-dist/pi-coding-agent/extensions/llama/ui.js",
@@ -559,7 +559,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/main.js",
-      "sha256": "25eb73ca616a4c9863ce0efc306b3e9579c37039dce15919642fcf1dc5082a48"
+      "sha256": "4e45d9b91980df595f173c71b938a45126f1c57b36b03a835ce2c530cefa8416"
     },
     {
       "path": "pi-dist/pi-coding-agent/migrations.js",
@@ -604,6 +604,10 @@
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/branch-summary-message.js",
       "sha256": "2932954b97fbc92d2f8e609c73f289e633cc253f21b9e024ca2c46193ce7500d"
+    },
+    {
+      "path": "pi-dist/pi-coding-agent/modes/interactive/components/compacted-history-notice.js",
+      "sha256": "4bac180e990ba7b21b31ac32abe6788a12755144817fe1d8cc860940917211d3"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/compaction-summary-message.js",
@@ -655,7 +659,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/extension-editor.js",
-      "sha256": "95413cd9a8e3d710d71d9109215e71675747f5d05bf8f5f04bda68ef16450dff"
+      "sha256": "73d12e4b5b7fdd5049764bf7a8d2792535b631b7a00e2bafb77fa6d600699a99"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/extension-input.js",
@@ -671,7 +675,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/footer.js",
-      "sha256": "9e82873e2376904ada6ab69234763d28815046f36b0bd9269044a54323614b3a"
+      "sha256": "e28bd3781820a10993d5c8eea0b0c6cff38c2ff28277317211eee0df0094980f"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/index.js",
@@ -691,7 +695,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/mermaid.js",
-      "sha256": "3506c347874395050a65a1485e5b94a9c2a366a67196aa7b02610407335894df"
+      "sha256": "cce98b8ba0cee901e8939d5867d2042af986bf4637c85a0886c9043b384792ab"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/model-selector.js",
@@ -699,7 +703,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/oauth-selector.js",
-      "sha256": "09229784bca396b78b92e3c55d6102d68c40640eb5693c4e0a68d2e6133cc631"
+      "sha256": "c3cfdd50387d451658fc56bcf26edf0c25b9d1b5e41e7ed15c4719dcabd06042"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/pi-logo.js",
@@ -727,7 +731,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/settings-selector.js",
-      "sha256": "4cc321eb13c3d0864140e3894e958cc86ccfb65b1ada65685fce7637d59b0a89"
+      "sha256": "be62586d66fee6d959ac504dbfbc6121e4389af61e218e75a51ae9678dedbcaf"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/settings-submenu.js",
@@ -755,11 +759,11 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/thinking-selector.js",
-      "sha256": "52c4b8abb829325f1023f859e51bd65fd49cb87945b27938a05761be1782f013"
+      "sha256": "b5ff9009f23ee2d095a2c231bc1d1f46616ff0e29439e28349af7015aa333ed5"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/tool-execution.js",
-      "sha256": "01be7d0f31b55f8914c0ed355ccd4e3f23387b52fda932b505303c94c4840989"
+      "sha256": "42620e58749346ceae0bbfbcb4f90779a08587f05b103ef2b9313f15e7284a66"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/components/tree-selector.js",
@@ -783,11 +787,11 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/external-editor.js",
-      "sha256": "c434b823460c516b84bd8b26caaad840f82f3afefeceba0be5ce90ba99ae95f8"
+      "sha256": "e6477d6a69019378c09d2f6855fdaca565f2bf3d9a9d869db0b19c52864a6cd9"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/interactive-mode.js",
-      "sha256": "0ee030d6faf12b5b8e46b82aff3556e22ebe788e36b664c2889a044ad78c4924"
+      "sha256": "06aa8cbc03ee0dd29fccfa0bf6b90779ba1b894bcf2a36815b28b226e78e1f7a"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/model-catalog-refresh.js",
@@ -815,7 +819,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/theme/theme-controller.js",
-      "sha256": "a2eb66dbd859a12bdc5349731704d2fdcea4a3bd60b81091e42b4ea0f465de8e"
+      "sha256": "15b44f8e85f7c86aec884f25474ab84f93b9714b73edb215f86b8bce93145ea4"
     },
     {
       "path": "pi-dist/pi-coding-agent/modes/interactive/theme/theme-schema.js",
@@ -947,7 +951,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/paths.js",
-      "sha256": "1ec599ce7dc000d4684d66dfe0a1a17159fd8fcf04261a1c8aab5c33cb856043"
+      "sha256": "f68e0efd3ba94781c22343b530919e0356000d850fe8b2bed23d92261e926175"
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/photon.js",
@@ -955,11 +959,11 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/pi-user-agent.js",
-      "sha256": "20ef8740cd24f7a16d962c65f2a22211b99758565c49ac4acfafb5987e669d99"
+      "sha256": "278f050f0e0a3603cb4daaf67bca31a86fdcf24c7680db61dc513a8e8fe35652"
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/shell.js",
-      "sha256": "f5f6faae864413571da1afdae91325b0307decc53d08c9cc6fa2e3941a28a660"
+      "sha256": "1ef061d877e308068d13d89c03014fdc33d278e4768527e03c91d76e635fe318"
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/sleep.js",
@@ -983,7 +987,7 @@
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/tools-manager.js",
-      "sha256": "82530942dd291633d3c1afe0f09c2deff746582c8e2d665a75c6e11dd4e70eaf"
+      "sha256": "c112c3f07745f15ba2210342901349c68e3a40988480fb6af0cf2a8aaf35ace1"
     },
     {
       "path": "pi-dist/pi-coding-agent/utils/version-check.js",

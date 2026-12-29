@@ -11,7 +11,7 @@ import (
 // the Pi declaration and the literal that builds the value (durable/src/harness/compaction.ts, tool.ts, generation.ts).
 func TestHarnessTaskDataTypesSerializeLikePi(t *testing.T) {
 	model := durable.ModelRef{Provider: "p", ModelId: "m"}
-	request := &SummaryRequest{Attempt: 1, Model: model, ThinkingLevel: "off", MaxTokens: 100, Tail: 9, FirstKept: 4}
+	request := &SummaryRequest{Attempt: 1, Model: model, ThinkingLevel: "off", Tail: 9, FirstKept: 4}
 	until := 1234.0
 	terminate := true
 	handoff := "agent"
@@ -23,11 +23,11 @@ func TestHarnessTaskDataTypesSerializeLikePi(t *testing.T) {
 		// compaction.ts:46-49 and :106 (`{ phase: "select" }`): the select phase has no request members.
 		{"checkpoint select", CompactionCheckpoint{Phase: "select"}, `{"phase":"select"}`},
 		// compaction.ts:146 `{ phase: "summarize", ...request }`: phase, then the request's members in declaration order (:34-44).
-		{"checkpoint summarize", CompactionCheckpoint{Phase: "summarize", SummaryRequest: request}, `{"phase":"summarize","attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"maxTokens":100,"tail":9,"firstKept":4}`},
+		{"checkpoint summarize", CompactionCheckpoint{Phase: "summarize", SummaryRequest: request}, `{"phase":"summarize","attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"tail":9,"firstKept":4}`},
 		// compaction.ts:198 `{ phase: "retry", ...request, until }`: until comes last.
-		{"checkpoint retry", CompactionCheckpoint{Phase: "retry", SummaryRequest: request, Until: &until}, `{"phase":"retry","attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"maxTokens":100,"tail":9,"firstKept":4,"until":1234}`},
+		{"checkpoint retry", CompactionCheckpoint{Phase: "retry", SummaryRequest: request, Until: &until}, `{"phase":"retry","attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"tail":9,"firstKept":4,"until":1234}`},
 		// compaction.ts:34-44.
-		{"summary request", request, `{"attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"maxTokens":100,"tail":9,"firstKept":4}`},
+		{"summary request", request, `{"attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"tail":9,"firstKept":4}`},
 		// tool.ts:52-74: `kind` leads, `control` is optional, `terminate` is the literal true, absent otherwise.
 		{"tool input", ToolTaskInput{Kind: "model", Assistant: 7, CallId: "call_1"}, `{"kind":"model","assistant":7,"callId":"call_1"}`},
 		{"tool result without control", ToolTaskResult{Kind: "model", EntryId: 8}, `{"kind":"model","entryId":8}`},

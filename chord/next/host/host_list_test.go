@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/chord"
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
@@ -833,6 +835,90 @@ func TestListDeclarationAndMemory(t *testing.T) {
 		flushed(w.host)
 		w.close()
 		expectCollected(t, ended)
+	})
+
+	t.Run("has a watch waiting for its first value wait through its first run's failure, directly and through a derive, until cancelled", func(t *testing.T) {
+		chordStore := memoryStore(t)
+		errs := &hostErrors{}
+		host := newHost(t, HostOptions{Store: chordStore, OnError: errs.push})
+		bad := mustContract(contracts.Local("list.bad.erndl1797", contracts.LocalDeclaration{
+			Version: 1, Params: contracts.Params{},
+			Members: []contracts.LocalEntry{
+				contracts.Mem("direct", contracts.WhileFollowed(contracts.Unknown())),
+				contracts.Mem("derived", contracts.WhileFollowed(contracts.Unknown())),
+			},
+		}))
+		facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+			return firstError(lsServeStore(h, "desc", nil), h.Serve(bad, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+				ofGroup := self.Get(lsStoreContract, jsonObject()).Queries("rows")["ofGroup"]
+				// Invalid argument: group expects string, given number 99.
+				direct := self.List("direct", []ListSource{{Query: ofGroup, Args: jsonObject("group", float64(99))}}, ListOptions{First: 2}).Value()
+				derived := self.Derive([]any{direct}, func(values []any) (delta.JsonValue, error) { return values[0], nil })
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{
+						"direct":  direct,
+						"derived": derived,
+					},
+				}, nil
+			}, ServeOptions{}))
+		})
+		_, err := host.Load([]HostFacet{{Name: "@test/bad1797", Facet: facet}}, background)
+		must(t, err)
+		mustGet(t, host, lsStoreContract, jsonObject())
+		ref := mustGet(t, host, bad, jsonObject())
+
+		watchCtx, cancel := chordctx.WithCancel(background)
+		outcomes := make(chan error, 2)
+		for _, member := range []string{"direct", "derived"} {
+			go func(name string) {
+				w, werr := ref.Member(name).Watch(watchCtx)
+				if werr != nil {
+					outcomes <- werr
+					return
+				}
+				_, _ = w.Stop()
+				outcomes <- nil
+			}(member)
+		}
+
+		// Wait until both failed Value() reads show invalid (proving both lists ran and failed).
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			_, e1 := ref.Member("direct").Value()
+			_, e2 := ref.Member("derived").Value()
+			if ce1, ok1 := data.IsChordErrorCode(e1, data.CodeInvalid); ok1 && ce1 != nil {
+				if ce2, ok2 := data.IsChordErrorCode(e2, data.CodeInvalid); ok2 && ce2 != nil {
+					break
+				}
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		if _, err := ref.Member("direct").Value(); err == nil {
+			t.Fatal("direct.Value() succeeded, want invalid error")
+		} else if _, ok := data.IsChordErrorCode(err, data.CodeInvalid); !ok {
+			t.Fatalf("direct.Value() err = %v, want invalid", err)
+		}
+		if _, err := ref.Member("derived").Value(); err == nil {
+			t.Fatal("derived.Value() succeeded, want invalid error")
+		} else if _, ok := data.IsChordErrorCode(err, data.CodeInvalid); !ok {
+			t.Fatalf("derived.Value() err = %v, want invalid", err)
+		}
+
+		// Followed by the waiting watches, both lists ran and failed: the watches wait for a value (ERNDL-1797).
+		select {
+		case got := <-outcomes:
+			t.Fatalf("watch settled prematurely with %v", got)
+		case <-time.After(20 * time.Millisecond):
+		}
+
+		cancel(errors.New("cancelled"))
+		for range 2 {
+			if err := <-outcomes; !errors.Is(err, context.Canceled) {
+				t.Fatalf("watch outcome = %v, want context.Canceled", err)
+			}
+		}
+		ref.Release()
+		closeHosts(t, host)
 	})
 }
 

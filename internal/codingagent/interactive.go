@@ -315,9 +315,10 @@ type InteractiveMode struct {
 	arminComponents  []*ArminComponent
 	markdownQueue    tui.MarkdownTransformQueue
 	markdownBlocks   []tui.Disposable
-	// markdownTheme is the theme markdownThemeWithSettings last built, valid while the code-block indent still equals markdownThemeIndent.
-	markdownTheme       *tui.MarkdownTheme
-	markdownThemeIndent string
+	// markdownTheme is the theme markdownThemeWithSettings last built, valid while the code-block indent and showLinkUrls match.
+	markdownTheme             *tui.MarkdownTheme
+	markdownThemeIndent       string
+	markdownThemeShowLinkUrls bool
 	// markdownTransformerList is the list markdownTransformers last built, valid while the active theme and the extension runner still equal markdownTransformerTheme and markdownTransformerRunner. markdownTransformerMu guards the three: Markdown renders may run on more than one goroutine.
 	markdownTransformerMu sync.Mutex
 	// mermaidFoldScanned counts the bytes the Mermaid pre-check of this mode's transformers has read (containsFoldMermaid).

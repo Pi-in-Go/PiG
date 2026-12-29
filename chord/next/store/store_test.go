@@ -209,7 +209,7 @@ func TestStore(t *testing.T) {
 			qEqual(t, len(hosts), 0)
 			version, err = after.Get(`SELECT version FROM chord_store_schema WHERE singleton = 1`)
 			noError(t, err)
-			qEqual(t, version["version"], int64(3))
+			qEqual(t, version["version"], StoreSchema)
 			index, err := after.Get(`SELECT sql FROM sqlite_master WHERE name = 'chord_documents_host'`)
 			noError(t, err)
 			if index == nil || !strings.Contains(index["sql"].(string), "WHERE host IS NOT NULL") {

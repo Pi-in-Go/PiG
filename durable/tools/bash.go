@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 
 	"github.com/Pi-in-Go/PiG/chord/delta"
+	"github.com/Pi-in-Go/PiG/chord/output"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/env"
 	"github.com/Pi-in-Go/PiG/internal/jsnumber"
@@ -38,11 +40,41 @@ type BashExecution struct {
 // error fails the call.
 type BashPrepare func(ctx context.Context, execution *BashExecution, api durable.ToolExecutionApi) error
 
+// ShellOutputOptions bounds the output a shell call returns to the model, as its retained tail; past either, the whole
+// output is spilled to a file, from which a call another tool makes gets more (programOutputBytes).
+type ShellOutputOptions struct {
+	// MaxLines defaults to DEFAULT_MAX_LINES.
+	MaxLines *int
+	// MaxBytes defaults to DEFAULT_MAX_BYTES.
+	MaxBytes *int
+}
+
 // BashToolOptions configure the bash tool.
 type BashToolOptions struct {
+	ShellOutputOptions
 	// CommandPrefix is prepended, with a newline, to every command.
 	CommandPrefix string
 	Prepare       BashPrepare
+}
+
+type shellLimits struct {
+	maxLines int
+	maxBytes int
+}
+
+func resolveShellLimits(options ShellOutputOptions) shellLimits {
+	limits := shellLimits{maxLines: durable.DEFAULT_MAX_LINES, maxBytes: durable.DEFAULT_MAX_BYTES}
+	if options.MaxLines != nil {
+		limits.maxLines = *options.MaxLines
+	}
+	if options.MaxBytes != nil {
+		limits.maxBytes = *options.MaxBytes
+	}
+	return limits
+}
+
+func shellOutputLine(limits shellLimits) string {
+	return fmt.Sprintf("The output you see is truncated to last %d lines or %s (whichever is hit first). If truncated, full output is saved to a temp file.", limits.maxLines, durable.FormatLimit(limits.maxBytes))
 }
 
 func validateTimeout(timeout *float64) error {
@@ -91,11 +123,13 @@ func CreateBashTool(options *BashToolOptions) *durable.ToolRegistration {
 	if options == nil {
 		options = &BashToolOptions{}
 	}
-	description := fmt.Sprintf("Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last %d lines or %dKB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.", durable.DEFAULT_MAX_LINES, durable.DEFAULT_MAX_BYTES/1024)
+	limits := resolveShellLimits(options.ShellOutputOptions)
+	maxLines, maxBytes := limits.maxLines, limits.maxBytes
+	description := fmt.Sprintf("Execute a bash command in the current working directory. Returns combined stdout and stderr. %s Optionally provide a timeout in seconds.", shellOutputLine(limits))
 	return &durable.ToolRegistration{
 		ToolSchema:             toolSchema("bash", description, bashParameters),
 		StructuredOutputSchema: shellStructuredOutputSchema(),
-		OutputLimits:           &durable.ToolOutputLimits{Retain: durable.RetainTail},
+		OutputLimits:           &durable.ToolOutputLimits{MaxLines: &maxLines, MaxBytes: &maxBytes, Retain: durable.RetainTail},
 		Execute: func(ctx context.Context, args any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
 			input, err := durable.FromJsonValue[BashToolInput](args)
 			if err != nil {
@@ -108,17 +142,17 @@ func CreateBashTool(options *BashToolOptions) *durable.ToolRegistration {
 			if err != nil {
 				return durable.ToolExecutionResult{}, err
 			}
-			return runCommand(ctx, []any{execution.Command}, execution, input.Timeout, api)
+			return runCommand(ctx, []any{execution.Command}, execution, input.Timeout, limits, api)
 		},
 	}
 }
 
 // runCommand runs each command form in turn until one starts, streaming output to api.Output within the retained window,
-// and turns the result into the tool's outcome: a spill diagnostic, and an error for a failure or a nonzero exit. A
-// program that could not start produced no output; the next form may start.
+// and turns the result into the tool's outcome: a spill diagnostic, an error result for a nonzero exit, and an error for
+// a failure such as a timeout. The structured output has the output for programs (programOutput) and the exit code.
 //
 // Ports packages/durable/src/tools/bash.ts (runCommand).
-func runCommand(ctx context.Context, commands []any, execution BashExecution, timeout *float64, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+func runCommand(ctx context.Context, commands []any, execution BashExecution, timeout *float64, limits shellLimits, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
 	executionEnv, err := requireEnv(api)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
@@ -144,7 +178,7 @@ func runCommand(ctx context.Context, commands []any, execution BashExecution, ti
 				}
 				api.Output(text)
 			},
-			Spill: &env.ShellSpillOptions{AfterBytes: durable.DEFAULT_MAX_BYTES, AfterLines: durable.DEFAULT_MAX_LINES},
+			Spill: &env.ShellSpillOptions{AfterBytes: int64(limits.maxBytes), AfterLines: int64(limits.maxLines)},
 			// An environment may then omit output outside the retained tail and report the omission.
 			Window: api.OutputWindow(),
 		})
@@ -163,8 +197,11 @@ func runCommand(ctx context.Context, commands []any, execution BashExecution, ti
 	if execErr != nil {
 		return durable.ToolExecutionResult{}, bashFailure(ctx, execErr, executionErr, timeout)
 	}
-	retained, truncated := api.RetainedOutput()
-	structured := delta.JsonObjectOf("output", retained, "truncated", truncated)
+	outText, truncated, err := programOutput(ctx, executionEnv, spillPath, api)
+	if err != nil {
+		return durable.ToolExecutionResult{}, err
+	}
+	structured := delta.JsonObjectOf("output", outText, "truncated", truncated)
 	if spillPath != "" {
 		structured.Set("fullOutputPath", spillPath)
 	}
@@ -178,6 +215,98 @@ func runCommand(ctx context.Context, commands []any, execution BashExecution, ti
 	return out, nil
 }
 
+// programOutputBytes is the most bytes of the spill file a program gets; more when the model's limit is higher, so it
+// never gets less.
+const programOutputBytes = 1024 * 1024
+
+// programOutput returns the output for structuredOutput: the retained tail, or, when that dropped something and another
+// tool made the call, what the spill file holds.
+func programOutput(ctx context.Context, executionEnv env.ExecutionEnv, spillPath string, api durable.ToolExecutionApi) (string, bool, error) {
+	retained, truncated := api.RetainedOutput()
+	window := api.OutputWindow()
+	if !truncated || spillPath == "" || api.Caller() == durable.CallerModel || window == nil {
+		return retained, truncated, nil
+	}
+	maxBytes := max(programOutputBytes, window.MaxBytes)
+	spilled, spilledTruncated, ok := readSpill(ctx, executionEnv, spillPath, maxBytes)
+	// An abort fails the read too; it ends the call, which must not reach afterTool as a success.
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	if ok {
+		return spilled, spilledTruncated, nil
+	}
+	return retained, truncated, nil
+}
+
+// readSpill reads the spilled output, sanitized like the retained one: whole within maxBytes, else its first and last
+// halves of that around a marker. Returns ok=false when the file cannot be read, or not all that is asked of it.
+func readSpill(ctx context.Context, executionEnv env.ExecutionEnv, path string, maxBytes int) (string, bool, bool) {
+	reader, err := executionEnv.OpenBinaryReader(ctx, path, nil)
+	if err != nil {
+		return "", false, false
+	}
+	defer func() { _ = reader.Close(ctx) }()
+	info, err := reader.Info(ctx)
+	if err != nil {
+		return "", false, false
+	}
+	size := info.Size
+	if size <= int64(maxBytes) {
+		whole, ok := readAllExact(ctx, reader, 0, size)
+		if !ok {
+			return "", false, false
+		}
+		return output.SanitizeOutput(decodeText(whole)), false, true
+	}
+	//portlint:allow numbers intentional integer half of byte budget (Math.floor(maxBytes / 2))
+	half := int64(maxBytes / 2)
+	head, ok := readAllExact(ctx, reader, 0, half)
+	if !ok {
+		return "", false, false
+	}
+	tail, ok := readAllExact(ctx, reader, size-half, half)
+	if !ok {
+		return "", false, false
+	}
+	// A character cut by the tail's start: at most three continuation bytes, though output that is not UTF-8 may have
+	// any number in a row. The head's decoder holds back the one its end cuts, which omitted leaves uncounted.
+	start := 0
+	for start < 3 && start < len(tail) && (tail[start]&0xc0) == 0x80 {
+		start++
+	}
+	var headDecoder env.StreamDecoder
+	first := output.SanitizeOutput(headDecoder.Decode(head))
+	tailDecoder := env.NewRangeDecoder()
+	last := output.SanitizeOutput(tailDecoder.Decode(tail[start:]) + tailDecoder.Flush())
+	omitted := size - 2*half + int64(start)
+	return fmt.Sprintf("%s\n\n[... %d bytes omitted ...]\n\n%s", first, omitted, last), true, true
+}
+
+func readAllExact(ctx context.Context, reader env.BinaryReader, offset, length int64) ([]byte, bool) {
+	data, err := reader.Read(ctx, offset, length)
+	if err != nil || int64(len(data)) != length {
+		return nil, false
+	}
+	return data, true
+}
+
+// timeoutMessage formats a timeout's message. When the shell had exited before the deadline, it gives the shell's exit
+// code, so a command that finished and failed is not taken for a slow one: only background processes kept writing to its
+// output (pi #11613).
+func timeoutMessage(timeout *float64, exited *env.ExecutionExited) string {
+	seconds := "undefined"
+	if timeout != nil {
+		seconds = jsnumber.String(*timeout)
+	}
+	timedOut := fmt.Sprintf("Command timed out after %s seconds", seconds)
+	if exited == nil {
+		return timedOut
+	}
+	afterSeconds := math.Round(exited.AfterMs/100) / 10
+	return fmt.Sprintf("%s. The shell exited with code %d after %s seconds, but background processes it started kept writing output until the timeout.", timedOut, exited.ExitCode, jsnumber.String(afterSeconds))
+}
+
 // bashFailure is the error a failed command reports: the execution error itself
 // when the call was aborted, otherwise a message about the timeout or abort.
 func bashFailure(ctx context.Context, execErr error, executionErr *env.ExecutionError, timeout *float64) error {
@@ -188,11 +317,7 @@ func bashFailure(ctx context.Context, execErr error, executionErr *env.Execution
 	case executionErr.Code == env.ExecutionErrorAborted && ctx.Err() != nil:
 		return execErr
 	case executionErr.Code == env.ExecutionErrorTimeout:
-		seconds := "undefined"
-		if timeout != nil {
-			seconds = jsnumber.String(*timeout)
-		}
-		return fmt.Errorf("Command timed out after %s seconds", seconds)
+		return errors.New(timeoutMessage(timeout, executionErr.Exited))
 	case executionErr.Code == env.ExecutionErrorAborted:
 		return errors.New("Command aborted")
 	}
@@ -206,6 +331,7 @@ type PowerShellToolInput = BashToolInput
 
 // PowerShellToolOptions configure the powershell tool.
 type PowerShellToolOptions struct {
+	ShellOutputOptions
 	// CommandPrefix is prepended, with a newline, to every command.
 	CommandPrefix string
 	Prepare       BashPrepare
@@ -221,7 +347,8 @@ var powershellArgs = []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy
 
 // CreatePowerShellTool creates the powershell tool. It runs a PowerShell command like the bash tool, but through
 // PowerShell instead of the environment's shell: pwsh (PowerShell 7), else Windows PowerShell, started directly with the
-// command as an argument, so no other shell parses it.
+// command as an argument, so no other shell parses it. PowerShell 7 telemetry is off unless Prepare set
+// POWERSHELL_TELEMETRY_OPTOUT.
 //
 // Ports packages/durable/src/tools/bash.ts (createPowerShellTool).
 func CreatePowerShellTool(options *PowerShellToolOptions) *durable.ToolRegistration {
@@ -232,11 +359,13 @@ func CreatePowerShellTool(options *PowerShellToolOptions) *durable.ToolRegistrat
 	if programs == nil {
 		programs = []string{"pwsh", "powershell"}
 	}
-	description := fmt.Sprintf("Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. Output is truncated to last %d lines or %dKB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.", durable.DEFAULT_MAX_LINES, durable.DEFAULT_MAX_BYTES/1024)
+	limits := resolveShellLimits(options.ShellOutputOptions)
+	maxLines, maxBytes := limits.maxLines, limits.maxBytes
+	description := fmt.Sprintf("Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. %s Optionally provide a timeout in seconds.", shellOutputLine(limits))
 	return &durable.ToolRegistration{
 		ToolSchema:             toolSchema("powershell", description, powershellParameters),
 		StructuredOutputSchema: shellStructuredOutputSchema(),
-		OutputLimits:           &durable.ToolOutputLimits{Retain: durable.RetainTail},
+		OutputLimits:           &durable.ToolOutputLimits{MaxLines: &maxLines, MaxBytes: &maxBytes, Retain: durable.RetainTail},
 		Execute: func(ctx context.Context, args any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
 			input, err := durable.FromJsonValue[PowerShellToolInput](args)
 			if err != nil {
@@ -254,7 +383,12 @@ func CreatePowerShellTool(options *PowerShellToolOptions) *durable.ToolRegistrat
 			for i, program := range programs {
 				commands[i] = append(append([]string{program}, powershellArgs...), script)
 			}
-			return runCommand(ctx, commands, execution, input.Timeout, api)
+			// pwsh spends ~25 ms of every start on telemetry, and this starts one per command.
+			execEnv := make(map[string]string, len(execution.Env)+1)
+			execEnv["POWERSHELL_TELEMETRY_OPTOUT"] = "1"
+			maps.Copy(execEnv, execution.Env)
+			execution.Env = execEnv
+			return runCommand(ctx, commands, execution, input.Timeout, limits, api)
 		},
 	}
 }
@@ -264,8 +398,8 @@ func shellStructuredOutputSchema() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"output":         map[string]any{"type": "string", "description": "Combined stdout and stderr: the retained tail, as the model sees it"},
-			"truncated":      map[string]any{"type": "boolean", "description": "Whether earlier output was dropped"},
+			"output":         map[string]any{"type": "string", "description": "Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte limit, when higher). Longer output keeps its start and end around an omission marker; when the full output's file cannot be read, only its end."},
+			"truncated":      map[string]any{"type": "boolean", "description": "Whether `output` omits part of the command's output"},
 			"fullOutputPath": map[string]any{"type": "string", "description": "File with the complete output, when it was spilled"},
 			"exitCode":       map[string]any{"type": "number"},
 		},

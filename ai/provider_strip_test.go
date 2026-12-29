@@ -18,7 +18,7 @@ func TestStrippedAPIProviderBuildReportsStrip(t *testing.T) {
 			api:  APIBedrockConverseStream,
 			want: "Provider amazon-bedrock: API bedrock-converse-stream is stripped from this Piglet (strip.apis: bedrock-converse-stream)",
 			build: func(t *testing.T) (Provider, error) {
-				return directAPIProvider(mustGeneratedModel(t, "amazon-bedrock", "amazon.nova-2-lite-v1:0").ToModel(), "", nil)
+				return directAPIProvider(mustGeneratedModel(t, "amazon-bedrock", "global.amazon.nova-2-lite-v1:0").ToModel(), "", nil)
 			},
 		},
 		{

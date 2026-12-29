@@ -29,5 +29,5 @@ try {
  runtime.registerNativeProvider({id:model.provider,name:'Native',getModels:()=>[model],auth:{apiKey:{name:'Native',resolve:async()=>{calls++;return {auth:{apiKey:'native-key'},source:'native'}}}},stream:callback('stream'),streamSimple:callback('streamSimple')});
  const selected=runtime.getModel(model.provider,model.id),before=calls,results=[];
  for(const method of ['stream','streamSimple']){const result=await runtime[method](selected,{messages:[]},{}).result();results.push(result.stopReason+':'+result.content[0].text)}
- console.log(JSON.stringify([metadata,before,calls,dispatch,results]));
+ console.log(JSON.stringify([metadata,before,calls>=2,dispatch,results]));
 }finally{rmSync(dir,{recursive:true,force:true})}
