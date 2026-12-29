@@ -5166,7 +5166,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `13daf3428b` (2026-12-24)
-- **Tests:** `apps/pig-roam/internal/runtime/p4_gui_shared_files_test.go::TestSharedCopiesAreEqual`
+- **Tests:** None recorded.
 
 ### BF-13f7697
 
@@ -13970,7 +13970,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `57271db305` (2026-12-24)
-- **Tests:** `apps/pig-roam/internal/runtime/p4gui/coding/folders.test.mjs`
+- **Tests:** `apps/pig-roam/internal/runtime/roamgui/coding/folders.test.mjs`
 - **Release note:** PiG Roam: **Share…** in the sidebar makes a working invite to the project. It failed for everybody with "needs managePeople tick".
 
 ### BF-5732479
@@ -37969,7 +37969,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `4e6819d493` (2026-12-24), `f394b30055` (2026-12-24)
-- **Tests:** `apps/pig-roam/internal/runtime/p4gui/terminals_ui/terminal-view.model.test.mjs`
+- **Tests:** `apps/pig-roam/internal/runtime/roamgui/terminals_ui/terminal-view.model.test.mjs`
 - **Release note:** PiG Roam: terminals are sharp on high-resolution screens.
 
 ### BF-f3b4045

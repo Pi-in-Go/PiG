@@ -4556,9 +4556,7 @@
           "date": "2026-12-24"
         }
       ],
-      "tests": [
-        "apps/pig-roam/internal/runtime/p4_gui_shared_files_test.go::TestSharedCopiesAreEqual"
-      ]
+      "tests": []
     },
     {
       "id": "BF-13f7697",
@@ -22242,7 +22240,7 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/internal/runtime/p4gui/coding/folders.test.mjs"
+        "apps/pig-roam/internal/runtime/roamgui/coding/folders.test.mjs"
       ]
     },
     {
@@ -70569,7 +70567,7 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/internal/runtime/p4gui/terminals_ui/terminal-view.model.test.mjs"
+        "apps/pig-roam/internal/runtime/roamgui/terminals_ui/terminal-view.model.test.mjs"
       ]
     },
     {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // Package testingkit ports upstream apps/p4/src/api/v1/testing/ (pure-Go test
 // kits, contracts, fixtures, hosts, harnesses, and waits; browser-only Playwright
 // files excluded).
