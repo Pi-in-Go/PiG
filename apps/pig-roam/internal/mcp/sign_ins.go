@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/secrets"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -16,40 +16,40 @@ import (
 )
 
 // Auth plugin contract and registry bindings (`pi.auth.*`) consumed by mcp.
-// Reuses canonical definitions from internal/p4auth so host registry contributions match exact types.
+// Reuses canonical definitions from internal/roamauth so host registry contributions match exact types.
 // Upstream: apps/p4/plugins/auth/contract.server.ts.
 var (
 	// AuthOAuthReturnReceiverRegistry is `pi.auth.oauth-returns` v1.
-	AuthOAuthReturnReceiverRegistry = p4auth.OAuthReturnReceiver
+	AuthOAuthReturnReceiverRegistry = roamauth.OAuthReturnReceiver
 
 	// AuthCredentialFlowsRegistry is `pi.auth.credential-flows` v3.
-	AuthCredentialFlowsRegistry = p4auth.CredentialFlows
+	AuthCredentialFlowsRegistry = roamauth.CredentialFlows
 
 	// AuthCredentialSignIns is `pi.auth.credential-sign-ins` v4.
-	AuthCredentialSignIns = p4auth.CredentialSignIns
+	AuthCredentialSignIns = roamauth.CredentialSignIns
 )
 
 // AuthCredentialInteraction is what a sign-in flow asks and tells the person while running.
 // Upstream: apps/p4/plugins/auth/contract.server.ts:52-56.
-type AuthCredentialInteraction = p4auth.CredentialInteraction
+type AuthCredentialInteraction = roamauth.CredentialInteraction
 
 // AuthCredentialMethod is one sign-in method offered by an AuthCredentialFlow.
-type AuthCredentialMethod = p4auth.CredentialMethod
+type AuthCredentialMethod = roamauth.CredentialMethod
 
 // AuthCredentialFlowOptions carries the options passed into AuthCredentialFlow.Run.
-type AuthCredentialFlowOptions = p4auth.CredentialFlowRunOptions
+type AuthCredentialFlowOptions = roamauth.CredentialFlowRunOptions
 
 // AuthCredentialFlow is one sign-in flow pointer registered in AuthCredentialFlowsRegistry.
 // Upstream: apps/p4/plugins/auth/contract.server.ts:72-86.
-type AuthCredentialFlow = *p4auth.CredentialFlow
+type AuthCredentialFlow = *roamauth.CredentialFlow
 
 // SignInDestination names the person, attempt, flow, and destination thing for SaveSignInCredential.
 // Upstream: apps/p4/plugins/auth/contract.server.ts:146-152.
 type SignInDestination struct {
-	Person  p4auth.PersonID
-	Attempt p4auth.AttemptID
-	Flow    p4auth.FlowName
-	Thing   p4auth.ThingID
+	Person  roamauth.PersonID
+	Attempt roamauth.AttemptID
+	Flow    roamauth.FlowName
+	Thing   roamauth.ThingID
 	Binding string // "unbound" | "thing"
 }
 
@@ -57,7 +57,7 @@ type SignInDestination struct {
 type SavedSignInCredential[Metadata any] struct {
 	Token    string
 	Metadata Metadata
-	Source   *p4auth.LoginSource
+	Source   *roamauth.LoginSource
 }
 
 // SaveSignInCredential adopts a finished sign-in once and stores its prepared JSON
@@ -161,7 +161,7 @@ var McpSignIns = mustDefineLocalContract(PluginID("sign-ins"), contracts.LocalDe
 		contracts.Mem("keep", contracts.NewMethod(contracts.Obj(
 			contracts.Prop("server", McpServerIDSchema),
 			contracts.Prop("person", contracts.Str()),
-			contracts.Prop("attempt", p4auth.AttemptIDSchema),
+			contracts.Prop("attempt", roamauth.AttemptIDSchema),
 		))),
 		contracts.Mem("drop", contracts.NewMethod(contracts.Obj(
 			contracts.Prop("server", McpServerIDSchema),
@@ -274,7 +274,7 @@ func ServeSignIns(h host.FacetHost, opts ...SignInsOptions) error {
 						obj := args.(*delta.JsonObject)
 						server := jsonStr(obj, "server")
 						person := jsonStr(obj, "person")
-						attempt := p4auth.AttemptID(jsonStr(obj, "attempt"))
+						attempt := roamauth.AttemptID(jsonStr(obj, "attempt"))
 
 						var token, signedURL string
 						var err error

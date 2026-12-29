@@ -85,7 +85,7 @@ ALLOWLIST: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r'"pi-roam"|pi-roam\|p4|pi-roam, p4'),
     ),
     "internal/loginimport/messages.go": (re.compile(r"Pi / PiG|existing Pi or PiG"),),
-    "internal/runtime/p4gui/auth_providers/messages.ts": (re.compile(r"Pi / PiG|existing Pi or PiG"),),
+    "internal/runtime/roamgui/auth_providers/messages.ts": (re.compile(r"Pi / PiG|existing Pi or PiG"),),
     "internal/i18n/de/catalog_login_import.go": (re.compile(r"Pi-/PiG-|bestehendes Pi oder PiG"),),
     "internal/i18n/catalogs/de.json": (re.compile(r"Pi-/PiG-|bestehendes Pi oder PiG"),),
     "internal/i18n/catalogs/ja.json": (re.compile(r"Pi / PiG|Pi・PiG"),),
@@ -189,6 +189,30 @@ def scan_text(rel: str, text: str, line: str, lineno: int, violations: list[str]
 def main() -> int:
     violations: list[str] = []
     scanned = 0
+
+    # Mechanical guard: forbid legacy p4 package directories and *p4* source files under cmd/ and internal/.
+    legacy_extensions = (".go", ".ts", ".mjs")
+    internal_dir = os.path.join(ROOT, "internal")
+    if os.path.isdir(internal_dir):
+        for entry in sorted(os.listdir(internal_dir)):
+            full = os.path.join(internal_dir, entry)
+            if os.path.isdir(full) and entry.startswith("p4"):
+                violations.append(f"internal/{entry}: [forbidden legacy p4 package directory]")
+    runtime_dir = os.path.join(ROOT, "internal", "runtime")
+    if os.path.isdir(runtime_dir):
+        for entry in sorted(os.listdir(runtime_dir)):
+            full = os.path.join(runtime_dir, entry)
+            if os.path.isdir(full) and entry.startswith("p4gui"):
+                violations.append(f"internal/runtime/{entry}: [forbidden legacy p4gui directory]")
+    for scan_dir in SCAN_DIRS:
+        base = os.path.join(ROOT, scan_dir)
+        if not os.path.isdir(base):
+            continue
+        for dirpath, _, filenames in os.walk(base):
+            for fn in sorted(filenames):
+                if fn.endswith(legacy_extensions) and "p4" in fn:
+                    rel = os.path.relpath(os.path.join(dirpath, fn), ROOT)
+                    violations.append(f"{rel}: [forbidden legacy p4 filename]")
 
     for scan_dir in SCAN_DIRS:
         base = os.path.join(ROOT, scan_dir)

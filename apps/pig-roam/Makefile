@@ -78,7 +78,7 @@ test-e2e:
 	export CHROME_BIN="$$CHROME"; \
 	bun internal/server/testdata/move_drag_transcript_e2e.mjs; \
 	bun internal/server/testdata/things_views_e2e.mjs; \
-	bun internal/server/testdata/p4gui_plugins_e2e.mjs; \
+	bun internal/server/testdata/roamgui_plugins_e2e.mjs; \
 	bun internal/server/testdata/remote_browser_e2e.mjs
 
 install:
