@@ -19,7 +19,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/home"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/layout"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/mcp"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/prompt"
 	p4ssh "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/ssh"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/terminals"
@@ -832,7 +832,7 @@ func (s *Server) handleP4ChromeState(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleP4AuthTexts serves GET /api/p4/auth/texts (AudienceSignedIn).
-// Wires internal/p4auth public-safe auth text mapping without leaking raw internal details.
+// Wires internal/roamauth public-safe auth text mapping without leaking raw internal details.
 func (s *Server) handleP4AuthTexts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -847,26 +847,26 @@ func (s *Server) handleP4AuthTexts(w http.ResponseWriter, r *http.Request) {
 	kind := strings.ToLower(strings.TrimSpace(q.Get("kind")))
 
 	resp := map[string]any{
-		"plugin":        p4auth.PluginName,
+		"plugin":        roamauth.PluginName,
 		"provider":      provider,
-		"publicText":    p4auth.PublicText(text),
-		"questionCount": len(p4auth.Questions),
-		"failureCount":  len(p4auth.Failures),
+		"publicText":    roamauth.PublicText(text),
+		"questionCount": len(roamauth.Questions),
+		"failureCount":  len(roamauth.Failures),
 	}
 	switch kind {
 	case "question":
-		if msg, ok := p4auth.QuestionOf(text, provider); ok {
+		if msg, ok := roamauth.QuestionOf(text, provider); ok {
 			resp["matched"] = true
 			resp["message"] = msg
 		} else {
 			resp["matched"] = false
 		}
 	case "failure":
-		pasted := p4auth.PastedCode
+		pasted := roamauth.PastedCode
 		if strings.EqualFold(strings.TrimSpace(q.Get("pasted")), "url") || strings.EqualFold(strings.TrimSpace(q.Get("pasted")), "address") {
-			pasted = p4auth.PastedAddress
+			pasted = roamauth.PastedAddress
 		}
-		if failure, ok := p4auth.FailureOf(text, provider, pasted); ok {
+		if failure, ok := roamauth.FailureOf(text, provider, pasted); ok {
 			resp["matched"] = true
 			resp["message"] = failure.Message
 		} else {

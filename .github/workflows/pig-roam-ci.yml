@@ -567,7 +567,7 @@ jobs:
         run: node --test internal/server/testdata/terminal-*.test.mjs
 
       - name: Run PiG Roam GUI component DOM suites
-        run: bun test internal/runtime/p4gui/
+        run: bun test internal/runtime/roamgui/
 
       - name: Syntax-check browser E2E scripts
         run: |
@@ -575,7 +575,7 @@ jobs:
           node --check internal/server/testdata/move_drag_transcript_e2e.mjs
           node --check internal/server/testdata/terminal_e2e.mjs
           node --check internal/server/testdata/things_views_e2e.mjs
-          node --check internal/server/testdata/p4gui_plugins_e2e.mjs
+          node --check internal/server/testdata/roamgui_plugins_e2e.mjs
           node --check internal/server/testdata/remote_browser_e2e.mjs
           node --check internal/server/testdata/titlebar_geometry_e2e.mjs
           node --check internal/server/testdata/sign_in.mjs
@@ -592,6 +592,6 @@ jobs:
           echo "Using Chrome: $CHROME_PATH ($("$CHROME_PATH" --version || true))"
           bun internal/server/testdata/move_drag_transcript_e2e.mjs
           bun internal/server/testdata/things_views_e2e.mjs
-          bun internal/server/testdata/p4gui_plugins_e2e.mjs
+          bun internal/server/testdata/roamgui_plugins_e2e.mjs
           bun internal/server/testdata/remote_browser_e2e.mjs
           bun internal/server/testdata/titlebar_geometry_e2e.mjs

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4api"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamapi"
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -46,7 +46,7 @@ func (h *refusedFilesHost) Hold(context.Context, *contracts.Contract, any, host.
 
 func TestMachineFilesNoChoiceAndRefusalLifetime(t *testing.T) {
 	h := &refusedFilesHost{}
-	store := p4api.NewHeldStore(h, p4api.HeldOptions{})
+	store := roamapi.NewHeldStore(h, roamapi.HeldOptions{})
 	pending := HoldMachineFiles(store, "session", "")
 	if pending.Snapshot().Kind != "loading" || pending.State() != nil || h.calls != 0 {
 		t.Fatal("took a hold before machine was known")
@@ -119,14 +119,14 @@ func TestMachineFilesSessionIsolationAndViewer(t *testing.T) {
 	if report, err := h.Load([]host.HostFacet{{Name: PluginName, Facet: facet}}, ctx); err != nil || len(report.Failed) != 0 {
 		t.Fatalf("load: %+v, %v", report, err)
 	}
-	store := p4api.NewHeldStore(h, p4api.HeldOptions{})
+	store := roamapi.NewHeldStore(h, roamapi.HeldOptions{})
 	acquire := func(session base.SessionId) *MachineFilesHold {
 		t.Helper()
 		lease := HoldMachineFiles(store, session, "device")
 		if lease.State() == nil {
 			t.Fatalf("hold refused: %v", lease.Snapshot().Error)
 		}
-		if _, err := p4api.Until(ctx, lease.State(), func(s *host.RefState) bool { return s.Kind != host.RefStateLoading }); err != nil {
+		if _, err := roamapi.Until(ctx, lease.State(), func(s *host.RefState) bool { return s.Kind != host.RefStateLoading }); err != nil {
 			t.Fatal(err)
 		}
 		return lease
