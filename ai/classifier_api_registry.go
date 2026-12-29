@@ -27,7 +27,6 @@ type registeredClassifierAPIProvider struct {
 var (
 	classifierAPIProviderMu       sync.RWMutex
 	classifierAPIProviderRegistry = map[ClassifierAPI]registeredClassifierAPIProvider{}
-	classifierBuiltInsOnce        sync.Once
 )
 
 // mismatchedClassifierAPIError is thrown when a registered classifier API provider receives a model of another API.
@@ -58,7 +57,6 @@ func RegisterClassifierAPIProvider(provider ClassifierAPIProvider, sourceID ...s
 
 // GetClassifierAPIProvider returns the registered provider for api.
 func GetClassifierAPIProvider(api ClassifierAPI) (ClassifierAPIProvider, bool) {
-	classifierBuiltInsOnce.Do(RegisterBuiltInClassifierAPIProviders)
 	classifierAPIProviderMu.RLock()
 	defer classifierAPIProviderMu.RUnlock()
 	entry, ok := classifierAPIProviderRegistry[api]
@@ -89,4 +87,8 @@ func RegisterBuiltInClassifierAPIProviders() {
 			return ClassifyPiDecision(ctx, model, request, PiDecisionOptions{ClassifierOptions: options})
 		},
 	})
+}
+
+func init() {
+	RegisterBuiltInClassifierAPIProviders()
 }

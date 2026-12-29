@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"context"
 	"reflect"
 	"testing"
 )
@@ -139,3 +140,38 @@ func TestFindInitialModelThinkingPrecedence(t *testing.T) {
 		})
 	}
 }
+
+type dynamicOfflineTestRuntime struct {
+	initialModelTestRuntime
+	refreshes int
+}
+
+func (r *dynamicOfflineTestRuntime) DynamicDefaultProviders() []DynamicProviderInfo {
+	return []DynamicProviderInfo{{ID: "dyn", Name: "Dynamic"}}
+}
+
+func (r *dynamicOfflineTestRuntime) RefreshProviderCatalog(context.Context, string) (bool, error) {
+	r.refreshes++
+	return false, nil
+}
+
+func TestFindInitialModelHonorsPIGOffline(t *testing.T) {
+	t.Setenv("PIG_OFFLINE", "1")
+	rt := &dynamicOfflineTestRuntime{
+		initialModelTestRuntime: initialModelTestRuntime{
+			configured: map[string]bool{"dyn": true},
+			available:  []RuntimeModel{{Provider: "dyn", ID: "cached"}},
+		},
+	}
+	got, err := FindInitialModel(FindInitialModelOptions{ModelRuntime: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rt.refreshes != 0 {
+		t.Fatalf("RefreshProviderCatalog called %d times with PIG_OFFLINE=1, want 0", rt.refreshes)
+	}
+	if got.Model == nil || got.Model.ID != "cached" {
+		t.Fatalf("got model = %+v, want dyn/cached", got.Model)
+	}
+}
+

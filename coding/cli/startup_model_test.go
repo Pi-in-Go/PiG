@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,7 +15,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
@@ -407,4 +410,148 @@ func TestLazyStartupModelRuntimeLoadsOnFirstReadOnly(t *testing.T) {
 	if loads != 1 {
 		t.Fatalf("loads after several reads = %d, want 1", loads)
 	}
+}
+
+func TestSelectStartupModelDynamicProviderDiscoveryAndFallback(t *testing.T) {
+	t.Run("discovers dynamic default model on startup", func(t *testing.T) {
+		dir := isolateProviderAuthEnv(t)
+		t.Setenv("PIG_OFFLINE", "")
+		services := testServices(t, dir)
+		var models []*ai.Model
+		var defaultID string
+		provider := &ai.ModelsProvider{
+			ID:   "dyn-startup",
+			Name: "Dynamic Startup",
+			Auth: ai.ProviderAuth{APIKey: ai.EnvAPIKeyAuth("Dynamic Startup", "DYN_STARTUP_TEST_KEY")},
+			GetModels: func() ([]*ai.Model, error) {
+				return slices.Clone(models), nil
+			},
+			GetDefaultModelID: func() string { return defaultID },
+			RefreshModels: func(refresh ai.RefreshModelsContext) error {
+				if !refresh.AllowNetwork {
+					return nil
+				}
+				_, err := refresh.Publish(ai.ModelsPublication{
+					Update: func() {
+						models = []*ai.Model{
+							{ID: "first-model", DisplayName: "First", ProviderMeta: ai.ProviderMetadata{ProviderID: "dyn-startup", API: ai.APIOpenAICompletions, BaseURL: "https://example.invalid/v1"}},
+							{ID: "recommended-model", DisplayName: "Recommended", ProviderMeta: ai.ProviderMetadata{ProviderID: "dyn-startup", API: ai.APIOpenAICompletions, BaseURL: "https://example.invalid/v1"}},
+						}
+						defaultID = "recommended-model"
+					},
+				})
+				return err
+			},
+		}
+		if err := services.ModelRuntime().RegisterNativeProvider(provider); err != nil {
+			t.Fatal(err)
+		}
+		storeStartupCredentials(t, services, map[string]string{"dyn-startup": "test-key"})
+
+		selected, err := selectStartupModel(t.Context(), startupModelOptions{}, codingagent.Settings{}, services)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if selected.Model == nil || selected.Model.ProviderMeta.ProviderID != "dyn-startup" || selected.Model.ID != "recommended-model" {
+			t.Fatalf("selected = %+v, want dyn-startup/recommended-model", selected.Model)
+		}
+		if selected.ModelFallbackMessage != "" {
+			t.Fatalf("ModelFallbackMessage = %q, want empty", selected.ModelFallbackMessage)
+		}
+	})
+
+	t.Run("surfaces dynamic catalog refresh failure in fallback message", func(t *testing.T) {
+		dir := isolateProviderAuthEnv(t)
+		t.Setenv("PIG_OFFLINE", "")
+		services := testServices(t, dir)
+		provider := &ai.ModelsProvider{
+			ID:   "dyn-fail",
+			Name: "Dynamic Fail",
+			Auth: ai.ProviderAuth{APIKey: ai.EnvAPIKeyAuth("Dynamic Fail", "DYN_FAIL_TEST_KEY")},
+			GetModels: func() ([]*ai.Model, error) {
+				return []*ai.Model{
+					{ID: "fallback-model", DisplayName: "Fallback", ProviderMeta: ai.ProviderMetadata{ProviderID: "dyn-fail", API: ai.APIOpenAICompletions, BaseURL: "https://example.invalid/v1"}},
+				}, nil
+			},
+			GetDefaultModelID: func() string { return "" },
+			RefreshModels: func(refresh ai.RefreshModelsContext) error {
+				if refresh.AllowNetwork {
+					return errors.New("gateway unreachable")
+				}
+				return nil
+			},
+		}
+		if err := services.ModelRuntime().RegisterNativeProvider(provider); err != nil {
+			t.Fatal(err)
+		}
+		storeStartupCredentials(t, services, map[string]string{"dyn-fail": "test-key"})
+
+		selected, err := selectStartupModel(t.Context(), startupModelOptions{}, codingagent.Settings{}, services)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if selected.Model == nil || selected.Model.ID != "fallback-model" {
+			t.Fatalf("selected = %+v, want dyn-fail/fallback-model", selected.Model)
+		}
+		want := "Could not refresh the Dynamic Fail model catalog. Using dyn-fail/fallback-model"
+		if selected.ModelFallbackMessage != want {
+			t.Fatalf("ModelFallbackMessage = %q, want %q", selected.ModelFallbackMessage, want)
+		}
+	})
+
+	t.Run("restores saved session model discovered via dynamic refresh", func(t *testing.T) {
+		dir := isolateProviderAuthEnv(t)
+		t.Setenv("PIG_OFFLINE", "")
+		services := testServices(t, dir)
+		var models []*ai.Model
+		provider := &ai.ModelsProvider{
+			ID:   "dyn-resume",
+			Name: "Dynamic Resume",
+			Auth: ai.ProviderAuth{APIKey: ai.EnvAPIKeyAuth("Dynamic Resume", "DYN_RESUME_TEST_KEY")},
+			GetModels: func() ([]*ai.Model, error) {
+				return slices.Clone(models), nil
+			},
+			GetDefaultModelID: func() string { return "other-model" },
+			RefreshModels: func(refresh ai.RefreshModelsContext) error {
+				if !refresh.AllowNetwork {
+					return nil
+				}
+				_, err := refresh.Publish(ai.ModelsPublication{
+					Update: func() {
+						models = []*ai.Model{
+							{ID: "other-model", DisplayName: "Other", ProviderMeta: ai.ProviderMetadata{ProviderID: "dyn-resume", API: ai.APIOpenAICompletions, BaseURL: "https://example.invalid/v1"}},
+							{ID: "saved-dynamic", DisplayName: "Saved Dynamic", ProviderMeta: ai.ProviderMetadata{ProviderID: "dyn-resume", API: ai.APIOpenAICompletions, BaseURL: "https://example.invalid/v1"}},
+						}
+					},
+				})
+				return err
+			},
+		}
+		if err := services.ModelRuntime().RegisterNativeProvider(provider); err != nil {
+			t.Fatal(err)
+		}
+		storeStartupCredentials(t, services, map[string]string{"dyn-resume": "test-key"})
+
+		manager, err := coding.NewInMemorySessionManager(services.CWD())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := manager.AppendModelChange("dyn-resume", "saved-dynamic"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := manager.AppendMessage(agent.AgentMessage{User: &agent.UserMessage{Role: agent.RoleUser, Content: ai.UserContentBlocks{ai.TextContent{Text: "hello"}}}}); err != nil {
+			t.Fatal(err)
+		}
+
+		selected, err := selectStartupModel(t.Context(), startupModelOptions{Continuing: true, SessionManager: manager}, codingagent.Settings{}, services)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if selected.Model == nil || selected.Model.ProviderMeta.ProviderID != "dyn-resume" || selected.Model.ID != "saved-dynamic" {
+			t.Fatalf("selected = %+v, want dyn-resume/saved-dynamic", selected.Model)
+		}
+		if selected.ModelFallbackMessage != "" {
+			t.Fatalf("ModelFallbackMessage = %q, want empty", selected.ModelFallbackMessage)
+		}
+	})
 }

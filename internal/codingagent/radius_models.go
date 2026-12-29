@@ -140,8 +140,8 @@ func dropUncomposableProviders(config *modelsConfig) []string {
 			continue
 		}
 		// upstream: provider-composer.ts applyModelsJson rejects a provider that configures nothing.
-		if len(provider.Models) == 0 && provider.BaseURL == "" && provider.Headers == nil && provider.Compat == nil && len(provider.ModelOverrides) == 0 && provider.APIKey == "" && provider.OAuth == nil && provider.AuthHeader == nil {
-			message := fmt.Sprintf("Provider %s: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", or \"models\".", providerID)
+		if len(provider.Models) == 0 && provider.BaseURL == "" && provider.Headers == nil && provider.Compat == nil && len(provider.ModelOverrides) == 0 && len(provider.ImageModelOverrides) == 0 && len(provider.ClassifierModelOverrides) == 0 && provider.APIKey == "" && provider.OAuth == nil && provider.AuthHeader == nil {
+			message := fmt.Sprintf("Provider %s: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", \"imageModelOverrides\", \"classifierModelOverrides\", or \"models\".", providerID)
 			failures = append(failures, fmt.Sprintf("Provider %q: %s", providerID, message))
 			config.recordComposeFailure(providerID, message)
 			delete(config.Providers, providerID)

@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -177,3 +181,139 @@ func TestRadiusModelsJSONModelWithoutAnAPIIsRejectedUntilTheCatalogProvidesOne(t
 		t.Fatalf("catalog loaded: custom resolved=%v api=%q, want the api taken from the catalog", ok, entry.API)
 	}
 }
+
+func TestRadiusBuiltinBaseAndDefaultModelID(t *testing.T) {
+	t.Setenv("RADIUS_API_KEY", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"baseUrl":"` + "http://" + r.Host + `/v1","defaultModel":"recommended","models":[{"id":"first","name":"First","reasoning":false,"input":["text"],"cost":{"input":1,"output":2,"cacheRead":0,"cacheWrite":0},"contextWindow":1000,"maxTokens":100},{"id":"recommended","name":"Recommended","reasoning":true,"input":["text"],"cost":{"input":1,"output":2,"cacheRead":0,"cacheWrite":0},"contextWindow":2000,"maxTokens":200}]}`))
+	}))
+	defer server.Close()
+
+	registry, _, _ := radiusTestRegistry(t, `{"providers":{"radius-dev":{"oauth":"radius","baseUrl":"`+server.URL+`/v1","apiKey":"configured-key"}}}`, nil)
+	base := registry.builtinBase("radius-dev", nil)
+	if base == nil || base.GetDefaultModelID == nil || base.RefreshModels == nil {
+		t.Fatalf("builtinBase(radius-dev) = %+v, want non-nil GetDefaultModelID and RefreshModels", base)
+	}
+	if got := registry.ProviderDefaultModelID("radius-dev"); got != "" {
+		t.Fatalf("ProviderDefaultModelID before refresh = %q, want empty", got)
+	}
+	dynamic := registry.DynamicDefaultProviders()
+	if !slices.ContainsFunc(dynamic, func(info DynamicProviderInfo) bool { return info.ID == "radius" }) {
+		t.Fatalf("DynamicDefaultProviders = %+v, want built-in radius included", dynamic)
+	}
+	if !slices.ContainsFunc(dynamic, func(info DynamicProviderInfo) bool { return info.ID == "radius-dev" }) {
+		t.Fatalf("DynamicDefaultProviders = %+v, want configured radius-dev included", dynamic)
+	}
+
+	res := registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{AllowNetwork: true, Providers: []string{"radius-dev"}})
+	if err := res.Errors["radius-dev"]; err != nil {
+		t.Fatalf("RefreshCatalogs error: %v", err)
+	}
+	if got := registry.ProviderDefaultModelID("radius-dev"); got != "recommended" {
+		t.Fatalf("ProviderDefaultModelID after refresh = %q, want %q", got, "recommended")
+	}
+	if got := base.GetDefaultModelID(); got != "recommended" {
+		t.Fatalf("builtinBase.GetDefaultModelID() = %q, want %q", got, "recommended")
+	}
+}
+
+func TestDropUncomposableProvidersAllowsImageAndClassifierModelOverrides(t *testing.T) {
+	config := &modelsConfig{
+		Providers: map[string]providerConfig{
+			"img-only": {
+				ImageModelOverrides: map[string]imageModelOverrideJSON{
+					"flux": {Name: "Flux Custom"},
+				},
+			},
+			"cls-only": {
+				ClassifierModelOverrides: map[string]classifierModelOverrideJSON{
+					"jev": {Name: "Jev Custom"},
+				},
+			},
+			"empty": {},
+		},
+	}
+	failures := dropUncomposableProviders(config)
+	if _, ok := config.Providers["img-only"]; !ok {
+		t.Fatal("provider with only imageModelOverrides was dropped")
+	}
+	if _, ok := config.Providers["cls-only"]; !ok {
+		t.Fatal("provider with only classifierModelOverrides was dropped")
+	}
+	if _, ok := config.Providers["empty"]; ok {
+		t.Fatal("empty provider was not dropped")
+	}
+	if len(failures) != 1 || !strings.Contains(failures[0], `"imageModelOverrides"`) || !strings.Contains(failures[0], `"classifierModelOverrides"`) {
+		t.Fatalf("failures = %v, want message naming imageModelOverrides and classifierModelOverrides", failures)
+	}
+}
+
+func TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides(t *testing.T) {
+	dir := t.TempDir()
+	modelsJSON := `{
+		"providers": {
+			"openai": {
+				"modelOverrides": {
+					"shared": {"headers": {"X-Role": "chat"}}
+				},
+				"imageModelOverrides": {
+					"shared": {"headers": {"X-Role": "image", "X-Image": "yes"}}
+				},
+				"classifierModelOverrides": {
+					"shared": {"headers": {"X-Role": "classifier", "X-Classifier": "yes"}}
+				}
+			}
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "models.json"), []byte(modelsJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	creds := ai.NewInMemoryCredentialStore()
+	if _, err := creds.Modify(t.Context(), "openai", func(*ai.Credential) (*ai.Credential, error) {
+		c := ai.Credential{Type: ai.CredentialAPIKey, Key: "sk-test"}
+		return &c, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := NewRequestAuthRuntime(t.Context(), RequestAuthRuntimeOptions{
+		Credentials:     creds,
+		AgentDir:        dir,
+		RefreshOnCreate: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hdrVal := func(h ai.ProviderHeaders, k string) string {
+		if ptr := h[k]; ptr != nil {
+			return *ptr
+		}
+		return ""
+	}
+
+	imgAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", Type: ai.ModelTypeImage}, ai.AuthResolutionOverrides{})
+	if err != nil || imgAuth == nil {
+		t.Fatalf("image GetModelAuth = %+v, %v", imgAuth, err)
+	}
+	if hdrVal(imgAuth.Auth.Headers, "X-Role") != "image" || hdrVal(imgAuth.Auth.Headers, "X-Image") != "yes" || hdrVal(imgAuth.Auth.Headers, "X-Classifier") != "" {
+		t.Fatalf("image headers = %v, want X-Role=image X-Image=yes", imgAuth.Auth.Headers)
+	}
+
+	clsAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", Type: ai.ModelTypeClassifier}, ai.AuthResolutionOverrides{})
+	if err != nil || clsAuth == nil {
+		t.Fatalf("classifier GetModelAuth = %+v, %v", clsAuth, err)
+	}
+	if hdrVal(clsAuth.Auth.Headers, "X-Role") != "classifier" || hdrVal(clsAuth.Auth.Headers, "X-Classifier") != "yes" || hdrVal(clsAuth.Auth.Headers, "X-Image") != "" {
+		t.Fatalf("classifier headers = %v, want X-Role=classifier X-Classifier=yes", clsAuth.Auth.Headers)
+	}
+
+	chatAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", Type: ai.ModelTypeChat}, ai.AuthResolutionOverrides{})
+	if err != nil || chatAuth == nil {
+		t.Fatalf("chat GetModelAuth = %+v, %v", chatAuth, err)
+	}
+	if hdrVal(chatAuth.Auth.Headers, "X-Role") != "chat" || hdrVal(chatAuth.Auth.Headers, "X-Image") != "" || hdrVal(chatAuth.Auth.Headers, "X-Classifier") != "" {
+		t.Fatalf("chat headers = %v, want X-Role=chat only", chatAuth.Auth.Headers)
+	}
+}
+

@@ -220,3 +220,34 @@ func TestOverlayBoundsAndMouseHitTesting(t *testing.T) {
 		t.Fatal("a hidden overlay is not focused")
 	}
 }
+
+func TestContainerHandleMouseCappedMaxLines(t *testing.T) {
+	first := &mouseProbe{lines: []string{"a1", "a2"}, result: &TuiMouseEventResult{Handled: true}}
+	second := &mouseProbe{lines: []string{"b1", "b2"}, result: &TuiMouseEventResult{Handled: true}}
+
+	container := NewContainer()
+	container.SetMaxLines(2)
+	container.AddChild(first)
+	container.AddChild(second)
+
+	// Capping via maxLines invalidates per-child layout, so RenderChildLines
+	// returns len(Children) == 2 with len(entries) == 1.
+	lines := container.Render(20)
+	if len(lines) != 2 {
+		t.Fatalf("len(lines) = %d, want 2", len(lines))
+	}
+
+	// Mouse event at Y >= len(lines) must not panic on layout.entries[i] and
+	// must cleanly dispatch to the stacked child covering row Y.
+	result := container.HandleMouse(leftMouse(MousePress, 3, 2, 20, 4))
+	if result == nil || !result.Handled || result.Target.Component != second {
+		t.Fatalf("result = %+v, want handled by second child", result)
+	}
+	if len(first.events) != 0 || len(second.events) != 1 || second.events[0].Y != 0 || second.events[0].Height != 2 {
+		t.Fatalf("first.events=%+v second.events=%+v", first.events, second.events)
+	}
+
+	if miss := container.HandleMouse(leftMouse(MousePress, 3, 5, 20, 6)); miss != nil {
+		t.Fatalf("out-of-bounds dispatch = %+v, want nil", miss)
+	}
+}

@@ -94,6 +94,62 @@ func (r *ModelRegistry) GetNativeProviders() []*ai.ModelsProvider {
 	return models.GetProviders()
 }
 
+// ProviderDefaultModelID returns the dynamic default chat model ID for provider id,
+// checking built-in/configured Radius providers first, then native/composed providers.
+func (r *ModelRegistry) ProviderDefaultModelID(id string) string {
+	r.mu.RLock()
+	radius := r.radiusProviderLocked(id)
+	r.mu.RUnlock()
+	if radius != nil {
+		if modelID := radius.GetDefaultModelID(); modelID != "" {
+			return modelID
+		}
+	}
+	if p := r.GetProvider(id); p != nil && p.GetDefaultModelID != nil {
+		return p.GetDefaultModelID()
+	}
+	return ""
+}
+
+// hasRadiusProvider reports whether id is owned by a built-in or models.json Radius provider.
+func (r *ModelRegistry) hasRadiusProvider(id string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.radiusProviderLocked(id) != nil
+}
+
+// DynamicDefaultProviders returns providers that expose both GetDefaultModelID and RefreshModels,
+// including built-in and configured Radius providers alongside registered native/composed providers.
+func (r *ModelRegistry) DynamicDefaultProviders() []DynamicProviderInfo {
+	var out []DynamicProviderInfo
+	seen := map[string]struct{}{}
+	for _, p := range r.GetNativeProviders() {
+		if p != nil && p.GetDefaultModelID != nil && p.RefreshModels != nil {
+			out = append(out, DynamicProviderInfo{ID: p.ID, Name: p.Name})
+			seen[p.ID] = struct{}{}
+		}
+	}
+	r.mu.RLock()
+	radiusIDs := make([]string, 0, len(r.radius))
+	for id := range r.radius {
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		if r.radiusProviderLocked(id) != nil {
+			radiusIDs = append(radiusIDs, id)
+		}
+	}
+	slices.Sort(radiusIDs)
+	for _, id := range radiusIDs {
+		if radius := r.radiusProviderLocked(id); radius != nil {
+			out = append(out, DynamicProviderInfo{ID: radius.ID(), Name: radius.Name()})
+		}
+	}
+	r.mu.RUnlock()
+	return out
+}
+
+
 // GetRegisteredNativeProvider returns the caller's original native registration.
 func (r *ModelRegistry) GetRegisteredNativeProvider(id string) *ai.ModelsProvider {
 	r.nativeMu.Lock()
