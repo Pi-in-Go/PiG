@@ -895,6 +895,9 @@ func (s *Server) discoverHarnesses() []fleet.Harness {
 		decls = s.cfg.Runtime.PluginHarnesses()
 	}
 	harnesses := fleet.DiscoverHarnessesWithDecls(decls, s.cfg.BinDirs...)
+	if s.cfg.IsolatedRoot != "" {
+		return harnesses
+	}
 	for _, h := range harnesses {
 		if h.ID == "pig" {
 			return harnesses
@@ -912,6 +915,9 @@ func (s *Server) resolveHarness(id string) (fleet.Harness, bool) {
 		if h.ID == id {
 			return h, true
 		}
+	}
+	if id == "pig" {
+		return builtInPiGHarness(), true
 	}
 	return fleet.Harness{}, false
 }

@@ -103,7 +103,10 @@ func (s *Server) agentKeys() []string {
 }
 
 func (s *Server) discoverModels() []fleet.ModelOption {
-	return s.discoverInProcessModels()
+	if models := s.discoverInProcessModels(); len(models) > 0 {
+		return models
+	}
+	return fleet.DiscoverModelsWith(s.agentKeys(), s.cfg.BinDirs...)
 }
 
 // discoverInProcessModels lists available models directly from PiG's built-in ai catalog
