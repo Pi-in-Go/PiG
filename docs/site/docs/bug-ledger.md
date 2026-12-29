@@ -2467,6 +2467,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-eb4bb1c](#bf-eb4bb1c) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-eb6626f](#bf-eb6626f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-eba1115](#bf-eba1115) | Starting a new Session in a working directory that was removed, where the system still reports its path… | PiG's own defect | macOS | 0.7.0 |
+| [BF-ebb1d5a](#bf-ebb1d5a) | PiG Roam desktop & server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs… | PiG's own defect | macOS | Unreleased |
 | [BF-ebb4c0e](#bf-ebb4c0e) | An `"m"` operation whose permutation a Go caller builds as `[]int` validates and applies again, as it did in… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ebb4c0e-2](#bf-ebb4c0e-2) | `durable.DocumentContent` decoded by `encoding/json` keeps the key order of the objects its operations carry… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ebbdfe7](#bf-ebbdfe7) | fix(extensions): load highlight.js grammars after the startup session_start, as Pi does | PiG's own defect | All platforms | Unreleased |
@@ -21132,7 +21133,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** Windows
 - **Fixed in:** Unreleased
 - **Fix commits:** `8039044f21` (2026-12-29)
-- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestHostBridgeTitlebarPreloadSeedsWindowsDefaults`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys`, `apps/pig-roam/internal/server/skin_extras_test.go::TestChatShellWindowsCmdLinePreservesNestedQuotes`
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestHostBridgeTitlebarPreloadSeedsWindowsDefaults`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery`, `apps/pig-roam/internal/server/skin_extras_test.go::TestChatShellWindowsCmdLinePreservesNestedQuotes`
 - **Release note:** PiG Roam Windows desktop & OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.
 
 ### BF-8048c85
@@ -36593,6 +36594,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `eba1115c50` (2026-11-03)
 - **Tests:** None recorded.
 - **Release note:** Starting a new Session in a working directory that was removed, where the system still reports its path (macOS), ends with Pi's `Stored session working directory does not exist` message and exit 1 in print, JSON and RPC mode, and offers to continue in the current directory in interactive mode, instead of failing later with a `construct session` error.
+
+### BF-ebb1d5a
+
+**PiG Roam desktop & server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam desktop & server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS
+- **Root cause:** desktop main.go omitted Lane from server.Config and gated boot on an external pig binary while scheduled runs bypassed startRun() and chat_turn discarded Runner.Run errors
+- **User impact:** An operation failed or was rejected
+- **Platform:** macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `ebb1d5a27b` (2026-12-29)
+- **Tests:** `apps/pig-roam/internal/harness/inprocess_test.go::TestRunInProcessOAuthCredentialFromResolveSecret`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery`, `apps/pig-roam/internal/server/providers_setup_api_test.go::TestDiscoverHarnessesAlwaysIncludesBuiltInPiG`
+- **Release note:** PiG Roam desktop & server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS
 
 ### BF-ebb4c0e
 
