@@ -251,3 +251,10 @@ commit = "992b90badb"
 class = "CITE"
 cite = "apps/p4/plugins/sign-in/owner.ts:40"
 reason = "PiG Roam canonicalizes sign-in links from /_p4/sign-in/owner/ to /_pig-roam/sign-in/owner/ (keeping /_pi-roam/ and /_p4/ as backwards-compatibility aliases), so skin_extras_test.go now asserts the canonical /_pig-roam/sign-in/owner/ URL."
+
+[[entry]]
+path = "apps/pig-roam/internal/runtime/plugin_binding_test.go"
+commit = "5b837aa750"
+class = "CITE"
+cite = "packages/chord/src/node/app/layout.ts:68"
+reason = "PiG Roam Windows user plugin binding changed from NTFS junction to real mirrored directory to avoid filepath.EvalSymlinks ERROR_PATH_NOT_FOUND; plugin_binding_test.go updated to assert real directory mirroring on Windows."

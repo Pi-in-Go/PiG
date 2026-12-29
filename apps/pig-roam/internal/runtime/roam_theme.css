@@ -274,6 +274,15 @@
     border-bottom: 1px solid var(--border);
   }
   [data-pig-roam-brand-fallback], .pg-admin-head { justify-content: space-between; gap: 12px; }
+  [data-pig-roam-brand-fallback] {
+    padding-left: max(10px, calc(var(--bar-x, 0px) + 8px));
+    padding-right: max(10px, calc(100vw - var(--bar-x, 0px) - var(--bar-width, 100vw) + 10px));
+    min-height: max(36px, var(--titlebar-area-height, env(titlebar-area-height, 0px)));
+    -webkit-app-region: drag;
+  }
+  [data-pig-roam-brand-fallback] button, [data-pig-roam-brand-fallback] a {
+    -webkit-app-region: no-drag;
+  }
   [data-pig-roam-missing-harness] {
     padding: 5px 12px;
     font: var(--semantic-typography-ui-secondary);
