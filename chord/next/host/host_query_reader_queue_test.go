@@ -233,6 +233,8 @@ func (s *qqSourced) Watched() bool                     { return false }
 func (s *qqSourced) Followers() int                    { return int(s.followers.Load()) }
 func (s *qqSourced) Follow()                           { s.followers.Add(1) }
 func (s *qqSourced) Unfollow()                         { s.followers.Add(-1) }
+func (s *qqSourced) Ended() bool                       { return false }
+func (s *qqSourced) NotifyFirstFailure(func(), context.Context) {}
 func (s *qqSourced) Watch(context.Context) (chord.WatchHandle[delta.JsonValue], error) {
 	return nil, nil
 }

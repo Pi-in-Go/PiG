@@ -2176,7 +2176,7 @@ func TestAdmissionACommitInFlightAtTheCut(t *testing.T) {
 					return nil, err
 				}
 				return journal.Call("append", text, root)
-			}, context.WithoutCancel(ctx), RootOptions{})
+			}, chordctx.WithValue[callNode](context.WithoutCancel(ctx), callChainKey, nil), RootOptions{})
 			return err
 		}
 		journal := DefineFacet(func(host FacetHost, _ FacetSelf) error { return admJournalServe(host) })
