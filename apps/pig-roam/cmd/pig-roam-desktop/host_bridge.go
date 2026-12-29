@@ -796,12 +796,23 @@ func signInScript(allowedOrigin, token string) string {
 }
 
 func hostBridgePreloadScript(allowedOrigin string) string {
+	return hostBridgePreloadScriptForPlatform(allowedOrigin, runtime.GOOS)
+}
+
+func hostBridgePreloadScriptForPlatform(allowedOrigin, goos string) string {
 	originJSON, _ := json.Marshal(allowedOrigin)
 	interactiveJSON, _ := json.Marshal(hostbridge.InteractiveSelector)
+	defaultRightInset := 0.0
+	if strings.EqualFold(goos, "windows") {
+		defaultRightInset = hostbridge.DefaultWindowsCaptionWidth
+	}
+	defaultHeight := hostbridge.DefaultDesktopTitlebarHeight
 	return fmt.Sprintf(`(() => {
   if (window.location.origin !== %s) return;
   if (!window.mygo || typeof window.mygo.call !== "function") return;
   const INTERACTIVE = %s;
+  const DEFAULT_RIGHT_INSET = %g;
+  const DEFAULT_HEIGHT = %g;
   const readAppRegion = (el) => {
     if (!(el instanceof Element)) return "";
     for (let node = el; node; node = node.parentElement) {
@@ -888,9 +899,28 @@ func hostBridgePreloadScript(allowedOrigin string) string {
       }
       window.dispatchEvent(new CustomEvent("pi-host", { detail: msg }));
     });
+    let receivedTitleBar = false;
+    const seedFromMyGoTitleBarVars = () => {
+      if (receivedTitleBar) return;
+      const root = document.documentElement;
+      const cs = root && typeof getComputedStyle === "function" ? getComputedStyle(root) : null;
+      const rawRight = cs ? parseFloat(cs.getPropertyValue("--mygo-titlebar-inset-right")) : NaN;
+      const rawLeft = cs ? parseFloat(cs.getPropertyValue("--mygo-titlebar-inset-left")) : NaN;
+      const rawHeight = cs ? parseFloat(cs.getPropertyValue("--mygo-titlebar-height")) : NaN;
+      const right = Number.isFinite(rawRight) && rawRight > 0 ? rawRight : DEFAULT_RIGHT_INSET;
+      const left = Number.isFinite(rawLeft) && rawLeft >= 0 ? rawLeft : 0;
+      const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : DEFAULT_HEIGHT;
+      if (right <= 0 && left <= 0 && height <= 0) return;
+      applyHostValuesCSS({
+        insets: { top: height, left: 0, right: 0, bottom: 0 },
+        titlebarArea: { x: left, y: 0, width: Math.max(0, (Number(window.innerWidth) || 0) - left - right), height },
+        titlebarAreaInsetRight: right,
+      });
+    };
     window.mygo.on("mygo:title-bar", (tb) => {
+      receivedTitleBar = true;
       const left = Number(tb && tb.left) || 0;
-      const right = Number(tb && tb.right) || 0;
+      const right = Math.max(Number(tb && tb.right) || 0, Number(tb && tb.controlsRight) || 0);
       const height = Number(tb && tb.height) || 0;
       const vw = Number(window.innerWidth) || 0;
       const vh = Number(window.innerHeight) || 0;
@@ -910,8 +940,13 @@ func hostBridgePreloadScript(allowedOrigin string) string {
         viewportHeight: vh,
       }).catch(() => {});
     });
+    if (document.documentElement) {
+      seedFromMyGoTitleBarVars();
+    } else {
+      document.addEventListener("DOMContentLoaded", seedFromMyGoTitleBarVars, { once: true });
+    }
   }
-})();`, string(originJSON), string(interactiveJSON))
+})();`, string(originJSON), string(interactiveJSON), defaultRightInset, defaultHeight)
 }
 
 var piHostBridgeEvent = mygo.NewEvent[any](hostBridgeChannel)

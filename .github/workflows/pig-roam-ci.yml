@@ -389,10 +389,16 @@ jobs:
           mkdir -p dist
           cli="dist/pig-roam-cli-${TARGET_GOOS}-${TARGET_GOARCH}${TARGET_EXT}"
           app="dist/pig-roam-${TARGET_GOOS}-${TARGET_GOARCH}${TARGET_EXT}"
+          desktop_ldflags=""
+          if [ "$TARGET_GOOS" = "windows" ]; then desktop_ldflags="-H=windowsgui"; fi
           GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -o "$cli" ./cmd/pig-roam
-          (cd cmd/pig-roam-desktop && GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -o "../../$app" .)
+          (cd cmd/pig-roam-desktop && GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -ldflags "$desktop_ldflags" -o "../../$app" .)
           test -s "$cli"
           test -s "$app"
+          if [ "$TARGET_GOOS" = "windows" ]; then
+            go run ./scripts/check-pe -subsystem=cui "$cli"
+            go run ./scripts/check-pe -subsystem=gui "$app"
+          fi
           sha256sum "$cli" "$app" > "dist/SHA256SUMS-${TARGET_GOOS}-${TARGET_GOARCH}.txt"
           ls -lh dist/
 

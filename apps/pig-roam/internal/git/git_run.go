@@ -97,6 +97,7 @@ func (r *repository) run(ctx context.Context, limit int, args ...string) (output
 	runCtx, stop := context.WithTimeout(ctx, gitTimeout)
 	defer stop()
 	cmd := exec.CommandContext(runCtx, "git", slices.Concat(hardened, r.filters, args)...)
+	hideWindow(cmd)
 	cmd.Dir = r.dir
 	cmd.Env = append(os.Environ(), gitEnv...)
 	cmd.WaitDelay = 500 * time.Millisecond
