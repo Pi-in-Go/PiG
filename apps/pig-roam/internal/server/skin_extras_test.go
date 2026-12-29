@@ -1097,3 +1097,34 @@ func TestAttachmentsMimeSniffAndPrincipalFIFOIsolation(t *testing.T) {
 		t.Fatalf("non-owner uploads evicted owner attachment: present=%v ownerCount=%d", ownerStillPresent, ownerCount)
 	}
 }
+
+func TestChatShellWindowsCmdLinePreservesNestedQuotes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "simple echo",
+			in:   `echo hello`,
+			want: `cmd.exe /D /S /C "echo hello"`,
+		},
+		{
+			name: "nested double quotes",
+			in:   `echo "hello world" && dir "C:\Program Files"`,
+			want: `cmd.exe /D /S /C "echo "hello world" && dir "C:\Program Files""`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := formatWindowsChatShellCmdLine(tc.in)
+			if got != tc.want {
+				t.Fatalf("formatWindowsChatShellCmdLine(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if strings.Contains(got, `\"`) {
+				t.Fatalf("formatWindowsChatShellCmdLine must not escape nested quotes: %q", got)
+			}
+		})
+	}
+}
