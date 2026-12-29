@@ -11782,6 +11782,28 @@
       "tests": []
     },
     {
+      "id": "BF-316a125",
+      "title": "PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` /…",
+      "symptom": "PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` / `--titlebar-area-height` so macOS traffic lights and Windows caption buttons never overlap the `PiG Roam` full-window strip, and padded `cmd/pig-roam-desktop/icon.png` to Apple HIG's 824×824 squircle inside 1024×1024 so the Dock icon matches native macOS apps.",
+      "rootCause": "brand-fallback strip used fixed 6px 10px padding ignoring titlebar insets and icon.png filled 1024x1024 edge-to-edge with 0px margin",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "Windows, macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` / `--titlebar-area-height` so macOS traffic lights and Windows caption buttons never overlap the `PiG Roam` full-window strip, and padded `cmd/pig-roam-desktop/icon.png` to Apple HIG's 824×824 squircle inside 1024×1024 so the Dock icon matches native macOS apps.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "316a12586f",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/windows_reliability_test.go::TestWindowsReliability_WebEntryCaptionSafeArea"
+      ]
+    },
+    {
       "id": "BF-316eac6",
       "title": "`pig status` and `pig status --json` no longer print the credentials of a configured Package source",
       "symptom": "`pig status` and `pig status --json` no longer print the credentials of a configured Package source.",
@@ -23468,6 +23490,29 @@
         "coding/cli/rpc_shutdown_settle_test.go::TestRPCShutdownInputEndSettlesBeforeShutdownStarts",
         "coding/cli/rpc_shutdown_settle_test.go::TestRPCShutdownRepeatedSignalKeepsItsExitStatus",
         "coding/cli/rpc_shutdown_test.go::TestRPCShutdownTriggers"
+      ]
+    },
+    {
+      "id": "BF-5b837aa",
+      "title": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin…",
+      "symptom": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`.",
+      "rootCause": "filepath.EvalSymlinks on Windows NTFS junctions returned bare ERROR_PATH_NOT_FOUND during chordapp.StartServer plugin discovery",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5b837aa750",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_binding_test.go::TestEnsureUserPluginsBinding",
+        "apps/pig-roam/internal/runtime/windows_boot_test.go::TestRuntimeBootsChordWithUserPlugin"
       ]
     },
     {

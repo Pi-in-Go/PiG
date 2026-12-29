@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -119,34 +118,7 @@ func (r *Runtime) takeBack() bool {
 // bindPlugins points the plugin app's folder at the user's plugins, or, with some left out, at a folder of links to the
 // others. The caller holds mu.
 func (r *Runtime) bindPlugins() error {
-	link := filepath.Join(r.chordDir, "plugins")
-	if len(r.leftOut) == 0 {
-		return ensureUserPluginsBinding(link, r.userPluginsDir)
-	}
-	if info, err := os.Lstat(link); err != nil || !isPluginsBindingLink(link, info) {
-		return fmt.Errorf("%s is no link", link) // a system without links
-	}
-	others := filepath.Join(r.chordDir, "plugins-running")
-	if err := os.RemoveAll(others); err != nil {
-		return err
-	}
-	if err := os.Mkdir(others, 0o700); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(r.userPluginsDir)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		dir := filepath.Join(r.userPluginsDir, entry.Name())
-		if _, out := r.leftOut[readPluginPackageName(dir, entry.Name())]; out {
-			continue
-		}
-		if err := createPluginsDirBinding(filepath.Join(others, entry.Name()), dir); err != nil {
-			return err
-		}
-	}
-	return ensureUserPluginsBinding(link, others)
+	return bindRunningPlugins(filepath.Join(r.chordDir, "plugins"), r.chordDir, r.userPluginsDir, r.leftOut)
 }
 
 // endedBy finds the user's plugin that ended the plugins' process, and says how it did.
