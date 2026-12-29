@@ -20,6 +20,26 @@ function Offer([string]$version) {
   @(@{ tag_name = 'v9.9.9' }, @{ tag_name = 'apps/pig-roam/v9.9.9'; draft = $true }, @{ tag_name = 'apps/pig-roam/v9.9.9-rc.1' }, @{ tag_name = "apps/pig-roam/v$version" }) |
     ConvertTo-Json | Set-Content "$web/releases.json"
 }
+function Assert-CleanInstallManifest([string]$InstallDir, [string]$ExpectedVersion) {
+  $staleOld = @(Get-ChildItem -Path $InstallDir -Filter '*.old' -Recurse -ErrorAction SilentlyContinue)
+  Check ($staleOld.Count -eq 0) "clean install manifest: 0 *.old files remain (found $($staleOld.Count))"
+
+  $appExe = Join-Path $InstallDir 'pig-roam.exe'
+  $cliExe = Join-Path $InstallDir 'pig-roam-cli.exe'
+  Check (Test-Path $appExe) 'clean install manifest: pig-roam.exe exists'
+  Check (Test-Path $cliExe) 'clean install manifest: pig-roam-cli.exe exists'
+
+  $appVersion = [string](Get-Item $appExe).VersionInfo.FileVersion
+  $cliVersion = [string](& $cliExe --version)
+  Check ($appVersion -like "$ExpectedVersion*") `
+    "clean install manifest: pig-roam.exe PE FileVersion ($appVersion) matches $ExpectedVersion"
+  Check ($cliVersion -eq "pig-roam $ExpectedVersion") `
+    "clean install manifest: pig-roam-cli.exe --version ($cliVersion) matches pig-roam $ExpectedVersion"
+
+  $expectedBin = (Join-Path $InstallDir 'bin').TrimEnd('\')
+  $pathEntries = @((Path-Now) -split ';' | Where-Object { $_.Trim().TrimEnd('\') -ieq $expectedBin })
+  Check ($pathEntries.Count -eq 1) "clean install manifest: HKCU:\Environment\Path contains $expectedBin exactly once (found $($pathEntries.Count))"
+}
 
 $running = $null
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', $web -PassThru -WindowStyle Hidden
@@ -55,6 +75,10 @@ try {
   $running = Start-Process $app -PassThru
   Start-Sleep 5
   Check (-not $running.HasExited) 'the app runs'
+  # Inject simulated stale *.old artifacts to verify upgrade + startup converges a dirty directory.
+  'stale-app-artifact' | Set-Content (Join-Path $dir 'pig-roam.exe.stale.old')
+  'stale-cli-artifact' | Set-Content (Join-Path $dir 'pig-roam-cli.exe.stale.old')
+  Check ((@(Get-ChildItem -Path $dir -Filter '*.old')).Count -ge 2) 'simulated stale *.old files injected before upgrade'
   Offer $new
   cmd /c 'pig-roam update'
   Check ($LASTEXITCODE -eq 0) 'the update ends well while the app and the command run'
@@ -70,6 +94,7 @@ try {
   Check (-not $running.HasExited) 'the new app runs'
   Stop-Process $running
   $running.WaitForExit()
+  Assert-CleanInstallManifest $dir $new
 
   Start-Process (Join-Path $dir 'Uninstall.exe') '/S'
   Wait-For { -not (Test-Path $dir) } 'uninstalling removes it'
