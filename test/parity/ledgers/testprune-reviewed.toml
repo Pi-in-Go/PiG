@@ -261,7 +261,7 @@ reason = "PiG Roam Windows user plugin binding changed from NTFS junction to rea
 
 [[entry]]
 path = "apps/pig-roam/internal/roamapi/web_test.go"
-commit = "6d94bb6232"
+commit = "976553b60e"
 class = "NOBEHAVIOR"
 reason = "Pure internal Go package rename from internal/p4api to internal/roamapi; no Pi behavior or test expectations changed."
 
