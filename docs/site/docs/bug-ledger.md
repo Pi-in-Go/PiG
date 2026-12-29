@@ -462,6 +462,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-31118b1](#bf-31118b1) | Installing a chord plugin's npm dependencies no longer waits for a process the install command left running… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-31312ab](#bf-31312ab) | Chord's heartbeat closed every link after the process had slept (a laptop's sleep) or blocked its event loop… | A fix Pi shipped that PiG ported | All platforms | 0.8.0 |
 | [BF-31312ab-2](#bf-31312ab-2) | Chord's workers no longer leave an address failed when a running worker loses its link (the heartbeat, a… | A fix Pi shipped that PiG ported | All platforms | 0.8.0 |
+| [BF-316a125](#bf-316a125) | PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` /… | PiG's own defect | Windows, macOS | Unreleased |
 | [BF-316eac6](#bf-316eac6) | `pig status` and `pig status --json` no longer print the credentials of a configured Package source | PiG's own defect | All platforms | 0.7.0 |
 | [BF-31740ec](#bf-31740ec) | A `waitForIdle()` waiter registered during a run stays pending through `agent_settled` handlers and the… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-31a7d77](#bf-31a7d77) | `SessionBeforeTreeResultSummary.Usage` is typed as `ai.Usage` | PiG's own defect | All platforms | 0.5.0 |
@@ -8811,6 +8812,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `31312ab0f6` (2026-11-07)
 - **Tests:** None recorded.
 - **Release note:** Chord's workers no longer leave an address failed when a running worker loses its link (the heartbeat, a protocol error, the worker closing its own link): the worker is stopped, `WorkerLinkLostError` (`worker_link_lost`) is reported, and its holders get a new worker. A second lost link within a minute of the last recovery still fails the address (public error `worker lost its link`). Crashes, `fatal`s and failed starts still stay failed until `Retry` or a rollout.
+
+### BF-316a125
+
+**PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` /…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` / `--titlebar-area-height` so macOS traffic lights and Windows caption buttons never overlap the `PiG Roam` full-window strip, and padded `cmd/pig-roam-desktop/icon.png` to Apple HIG's 824×824 squircle inside 1024×1024 so the Dock icon matches native macOS apps.
+- **Root cause:** brand-fallback strip used fixed 6px 10px padding ignoring titlebar insets and icon.png filled 1024x1024 edge-to-edge with 0px margin
+- **User impact:** Wrong display
+- **Platform:** Windows, macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `316a12586f` (2026-12-28)
+- **Tests:** `apps/pig-roam/internal/runtime/windows_reliability_test.go::TestWindowsReliability_WebEntryCaptionSafeArea`
+- **Release note:** PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` / `--titlebar-area-height` so macOS traffic lights and Windows caption buttons never overlap the `PiG Roam` full-window strip, and padded `cmd/pig-roam-desktop/icon.png` to Apple HIG's 824×824 squircle inside 1024×1024 so the Dock icon matches native macOS apps.
 
 ### BF-316eac6
 
