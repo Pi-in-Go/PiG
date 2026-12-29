@@ -1352,6 +1352,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-801cadd](#bf-801cadd) | fix(codingagent): session files decode invalid UTF-8 as Node does | PiG's own defect | All platforms | Unreleased |
 | [BF-801d08c](#bf-801d08c) | A Codex WebSocket stream whose caller cancels its context right after reading the result no longer closes the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8022d7a](#bf-8022d7a) | fix(chord/nextnode): no JSON decode into an interface value in the terminal pipe or the browser driver… | PiG's own defect | All platforms | Unreleased |
+| [BF-8039044](#bf-8039044) | PiG Roam Windows desktop & OAuth subscription models: bypassed Go CRT quote escaping on Windows… | PiG's own defect | Windows | Unreleased |
 | [BF-8048c85](#bf-8048c85) | Tool-call header argument preview no longer splits a character: `truncateArg` (`tui/tool_execution.go`) cut… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8070fcc](#bf-8070fcc) | OpenAI Codex and Azure OpenAI requests parse their URL as fetch does again: an upper-case scheme, a space or… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8085dc0](#bf-8085dc0) | A legacy `oauth.json` or `settings.json` that starts with a byte order mark migrates to `auth.json`, as in Pi | PiG's own defect | All platforms | 0.5.0 |
@@ -21119,6 +21120,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `8022d7a16d` (2026-11-08)
 - **Tests:** `chord/nextnode/tui/tui_pipe_test.go::TestReadingTheSandboxsHeaderChecksEachFieldAsPiDoes`
+
+### BF-8039044
+
+**PiG Roam Windows desktop & OAuth subscription models: bypassed Go CRT quote escaping on Windows…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam Windows desktop & OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.
+- **Root cause:** Go syscall.EscapeArg turned inner quotes into \" for cmd.exe /C while buildTerminalEnv dropped case-variant Windows Path/USERPROFILE/SystemRoot, build.py used -H=windows console subsystem, roam_theme.css omitted --bar-x/--bar-width on [data-pig-roam-brand-fallback], and OAuth subscription credentials were stored only in the vault while model discovery required pig CLI and auth.json.
+- **User impact:** Credential or permission exposure
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `8039044f21` (2026-12-29)
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestHostBridgeTitlebarPreloadSeedsWindowsDefaults`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary`, `apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys`, `apps/pig-roam/internal/server/skin_extras_test.go::TestChatShellWindowsCmdLinePreservesNestedQuotes`
+- **Release note:** PiG Roam Windows desktop & OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.
 
 ### BF-8048c85
 

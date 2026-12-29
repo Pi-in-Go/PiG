@@ -35805,6 +35805,31 @@
       ]
     },
     {
+      "id": "BF-8039044",
+      "title": "PiG Roam Windows desktop \u0026 OAuth subscription models: bypassed Go CRT quote escaping on Windows…",
+      "symptom": "PiG Roam Windows desktop \u0026 OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.",
+      "rootCause": "Go syscall.EscapeArg turned inner quotes into \\\" for cmd.exe /C while buildTerminalEnv dropped case-variant Windows Path/USERPROFILE/SystemRoot, build.py used -H=windows console subsystem, roam_theme.css omitted --bar-x/--bar-width on [data-pig-roam-brand-fallback], and OAuth subscription credentials were stored only in the vault while model discovery required pig CLI and auth.json.",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows desktop \u0026 OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8039044f21",
+          "date": "2026-12-29"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestHostBridgeTitlebarPreloadSeedsWindowsDefaults",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys",
+        "apps/pig-roam/internal/server/skin_extras_test.go::TestChatShellWindowsCmdLinePreservesNestedQuotes"
+      ]
+    },
+    {
       "id": "BF-8048c85",
       "title": "Tool-call header argument preview no longer splits a character: `truncateArg` (`tui/tool_execution.go`) cut…",
       "symptom": "Tool-call header argument preview no longer splits a character: `truncateArg` (`tui/tool_execution.go`) cut to `max-1` bytes, so a non-ASCII argument longer than the budget ended in a half character that the JSON quoting turned into a visible U+FFFD before the ellipsis (`text:\"ééé…é�…\"`); it now backs up to the start of a character.",
