@@ -75,7 +75,6 @@ func (s *Server) agentKeys() []string {
 	if s.cfg.Runtime == nil || dir == "" {
 		return nil
 	}
-	s.syncVaultOAuthCredentialsToAuthFile()
 	wanted := map[string]bool{}
 	for _, p := range providers.BuiltInProviders {
 		for _, name := range loginimport.APIKeyVariables(p.ProviderType) {
@@ -104,38 +103,13 @@ func (s *Server) agentKeys() []string {
 }
 
 func (s *Server) discoverModels() []fleet.ModelOption {
-	env := s.agentKeys()
-	if models, ok := fleet.DiscoverModelsWithStatus(env, s.cfg.BinDirs...); ok {
-		return models
-	}
 	return s.discoverInProcessModels()
 }
 
 // discoverInProcessModels lists available models directly from PiG's built-in ai catalog
-// and configured models.json entries when no external pig CLI binary is available.
+// and configured models.json entries using only the encrypted vault and environment variables.
 func (s *Server) discoverInProcessModels() []fleet.ModelOption {
 	authProviders := make(map[string]bool)
-
-	if authPath := s.providerAuthJSONPath(); authPath != "" {
-		if _, err := os.Stat(authPath); err == nil {
-			if storage, err := ai.NewAuthStorage(authPath); err == nil {
-				if creds, err := storage.Load(); err == nil {
-					for id, cred := range creds {
-						switch cred.Type {
-						case ai.CredentialOAuth:
-							if strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != "" {
-								authProviders[id] = true
-							}
-						case ai.CredentialAPIKey:
-							if strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0 {
-								authProviders[id] = true
-							}
-						}
-					}
-				}
-			}
-		}
-	}
 
 	held := s.vaultKeys()
 	for _, p := range providers.BuiltInProviders {
@@ -542,19 +516,9 @@ func (s *Server) disconnectProvider(store *providers.SetupStore, id string) erro
 			return err
 		}
 	}
-	removedOAuth := false
-	oauthKey := oauthCredVaultKey(id)
 	for _, name := range names {
-		if name == oauthKey {
-			removedOAuth = true
-		}
 		if err := s.cfg.Runtime.DeleteSecret(name); err != nil {
 			return err
-		}
-	}
-	if removedOAuth {
-		if err := s.removeProviderFromAuthFile(id); err != nil {
-			s.recordLog("error", "server", "failed to remove OAuth credential from auth.json for "+id+": "+err.Error())
 		}
 	}
 	return nil
