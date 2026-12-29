@@ -9,7 +9,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4api"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamapi"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
@@ -19,8 +19,8 @@ import (
 // WorkerFacet installs the terminal namespace for every conversation. The
 // session belongs to the worker; the open harness can change between calls.
 func WorkerFacet() host.Facet {
-	return p4api.DefineFacet(func(h host.FacetHost, _ host.FacetSelf) error {
-		return p4api.Contribute(h, PluginID("agent"), func(self host.StoreSelf) error {
+	return roamapi.DefineFacet(func(h host.FacetHost, _ host.FacetSelf) error {
+		return roamapi.Contribute(h, PluginID("agent"), func(self host.StoreSelf) error {
 			runtime, _ := self.Registry(base.EraseRegistry(base.WorkerRuntimeRegistry)).Value().(*base.WorkerRuntime)
 			if runtime == nil {
 				return fmt.Errorf("terminals: worker runtime unavailable")
@@ -123,28 +123,28 @@ func schemaObject(s contracts.Schema) map[string]any {
 }
 
 func toolSchemas(name string) (contracts.Schema, contracts.Schema) {
-	window := contracts.Prop("window", p4api.Described(WindowNameSchema, "The window's number (1, 2, ...) or the name it was opened with."))
+	window := contracts.Prop("window", roamapi.Described(WindowNameSchema, "The window's number (1, 2, ...) or the name it was opened with."))
 	withWait := func(fields ...contracts.Property) contracts.Schema {
 		return contracts.Obj(append(fields,
-			optProp("wait", p4api.Described(contracts.OneOf("quiet", "exit", "none"), "Wait for quiet output, program exit, or nothing. Ignored when match is given.")),
-			optProp("match", p4api.Described(contracts.Str(contracts.Min(1), contracts.Max(1000)), "Wait for new output matching this multiline JavaScript regular expression.")),
-			optProp("ignoreCase", p4api.Described(contracts.Bool(), "Match regardless of case.")),
-			optProp("timeout", p4api.Described(contracts.Num(contracts.Min(0), contracts.Max(MaxTimeoutS)), "Maximum seconds to wait. On timeout the answer has the output so far.")),
+			optProp("wait", roamapi.Described(contracts.OneOf("quiet", "exit", "none"), "Wait for quiet output, program exit, or nothing. Ignored when match is given.")),
+			optProp("match", roamapi.Described(contracts.Str(contracts.Min(1), contracts.Max(1000)), "Wait for new output matching this multiline JavaScript regular expression.")),
+			optProp("ignoreCase", roamapi.Described(contracts.Bool(), "Match regardless of case.")),
+			optProp("timeout", roamapi.Described(contracts.Num(contracts.Min(0), contracts.Max(MaxTimeoutS)), "Maximum seconds to wait. On timeout the answer has the output so far.")),
 		)...)
 	}
 	switch name {
 	case OpenTool:
 		return withWait(
-			optProp("name", p4api.Described(TerminalNameSchema, "A short name for the window; window takes it later.")),
-			optProp("cwd", p4api.Described(contracts.Str(contracts.Min(1), contracts.Max(4096)), "Starting folder, absolute or relative to your working directory.")),
-			optProp("command", p4api.Described(contracts.Str(contracts.Min(1), contracts.Max(64*1024)), "A command line typed once the shell is ready.")),
+			optProp("name", roamapi.Described(TerminalNameSchema, "A short name for the window; window takes it later.")),
+			optProp("cwd", roamapi.Described(contracts.Str(contracts.Min(1), contracts.Max(4096)), "Starting folder, absolute or relative to your working directory.")),
+			optProp("command", roamapi.Described(contracts.Str(contracts.Min(1), contracts.Max(64*1024)), "A command line typed once the shell is ready.")),
 		), ReadAnswerSchema
 	case SendTool:
-		return withWait(window, contracts.Prop("keys", p4api.Described(contracts.Arr(contracts.Str(contracts.Max(64*1024)), contracts.Min(1)), "Key names and literal texts to type in order."))), ReadAnswerSchema
+		return withWait(window, contracts.Prop("keys", roamapi.Described(contracts.Arr(contracts.Str(contracts.Max(64*1024)), contracts.Min(1)), "Key names and literal texts to type in order."))), ReadAnswerSchema
 	case ReadTool:
 		return withWait(window), ReadAnswerSchema
 	case CaptureTool:
-		return contracts.Obj(window, optProp("scrollback", p4api.Described(contracts.Int(contracts.Min(0), contracts.Max(100_000)), "Lines before the screen to put first (default 0)."))), CaptureAnswerSchema
+		return contracts.Obj(window, optProp("scrollback", roamapi.Described(contracts.Int(contracts.Min(0), contracts.Max(100_000)), "Lines before the screen to put first (default 0)."))), CaptureAnswerSchema
 	case ListTool:
 		return contracts.Obj(), ListAnswerSchema
 	case CloseTool:
@@ -162,7 +162,7 @@ type workerClient struct {
 }
 
 func workerCall[T any](ctx context.Context, client workerClient, method string, args map[string]any) (T, error) {
-	return p4api.Chord(p4api.WithChordHost(client.host, ctx), func(c host.Ctx) (T, error) {
+	return roamapi.Chord(roamapi.WithChordHost(client.host, ctx), func(c host.Ctx) (T, error) {
 		var zero T
 		ref, err := c.Get(TerminalToolsContract, delta.JsonObjectOf("session", string(client.session)), host.GetOptions{})
 		if err != nil {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -177,8 +177,8 @@ func mustDefineMcpServerKind() *things.ThingKind {
 			State("tools", contracts.Arr(McpToolSchema)).
 			AddState("inputSchemas", contracts.Map(contracts.Unknown())).
 			AddState("signedIn", contracts.Bool()).
-			AddMethod("startSignIn", contracts.Obj(contracts.Prop("method", contracts.Str(contracts.Min(1), contracts.Max(100)))), p4auth.AttemptIDSchema).
-			AddMethod("signIn", contracts.Obj(contracts.Prop("attempt", p4auth.AttemptIDSchema)), contracts.Nul()).
+			AddMethod("startSignIn", contracts.Obj(contracts.Prop("method", contracts.Str(contracts.Min(1), contracts.Max(100)))), roamauth.AttemptIDSchema).
+			AddMethod("signIn", contracts.Obj(contracts.Prop("attempt", roamauth.AttemptIDSchema)), contracts.Nul()).
 			AddMethod("signOut", contracts.Obj(), contracts.Nul()).
 			ChangeTick("use", things.TickChangeSpec{HasGives: true, Gives: []string{"read", "inputSchemas", "call"}}).
 			ChangeTick("edit", things.TickChangeSpec{HasGives: true, Gives: []string{
