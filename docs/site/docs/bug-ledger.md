@@ -2181,6 +2181,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d1af7ae](#bf-d1af7ae) | The crash message of a deterministic code mode VM that is told a result number it cannot take now reads as… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d1af7ae-2](#bf-d1af7ae-2) | The errors that name a code mode tool or global (`Tool "x" is already registered`, `Invalid global name "x"`… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d1af7ae-3](#bf-d1af7ae-3) | A code mode `done` message that carries no store writes now fails the execution with Pi's `store writes is… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-d1c1e36](#bf-d1c1e36) | Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and… | PiG's own defect | All platforms | Unreleased |
 | [BF-d1c99e5](#bf-d1c99e5) | fix(codingagent): the Radius login menu copies the selector lines before it writes its animated row | PiG's own defect | All platforms | Unreleased |
 | [BF-d1cbde3](#bf-d1cbde3) | The pi-messages, Cloudflare Workers AI and TypeSafe System One, and OpenAI decisions request URLs are built… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d1f258f](#bf-d1f258f) | The `/settings` search edits like Pi's search input: the cursor moves with the arrow keys, Ctrl+W, Ctrl+K… | PiG's own defect | All platforms | 0.5.0 |
@@ -32645,6 +32646,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `d1af7aece3` (2026-10-24)
 - **Tests:** `codemode/deterministic_test.go::TestAVMThatIsToldTheSameResultNumberTwiceCrashes`, `codemode/wire_oracle_test.go::TestWireBehaviorMatchesPi`
 - **Release note:** A code mode `done` message that carries no store writes now fails the execution with Pi's `store writes is not valid JSON` instead of `unknown message from the worker`.
+
+### BF-d1c1e36
+
+**Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and CLI startup dynamic model discovery (honoring `PIG_OFFLINE`), preserved `imageModelOverrides`/`classifierModelOverrides` providers and per-type headers, prevented a TUI mouse-dispatch panic on `maxLines`-capped containers, and registered built-in classifier providers at `init()` instead of overwriting custom registrations
+- **Root cause:** v1.12.0 port omitted Radius default-model/refresh wiring on builtinBase and CLI startupModelRuntime, omitted image/classifier override maps in dropUncomposableProviders and rawModelHeaders, indexed truncated layout.entries on maxLines-capped TUI containers, and lazily overwrote custom classifier registrations on first lookup
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d1c1e3676a` (2026-12-29)
+- **Tests:** `ai/classifier_api_registry_test.go::TestClassifierCustomProviderNotOverwrittenByBuiltIns`, `coding/cli/startup_model_test.go::TestSelectStartupModelDynamicProviderDiscoveryAndFallback`, `internal/codingagent/initial_model_test.go::TestFindInitialModelHonorsPIGOffline`, `internal/codingagent/radius_composition_test.go::TestDropUncomposableProvidersAllowsImageAndClassifierModelOverrides`, `internal/codingagent/radius_composition_test.go::TestRadiusBuiltinBaseAndDefaultModelID`, `internal/codingagent/radius_composition_test.go::TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides`, `tui/mouse_test.go::TestContainerHandleMouseCappedMaxLines`
+- **Release note:** Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and CLI startup dynamic model discovery (honoring `PIG_OFFLINE`), preserved `imageModelOverrides`/`classifierModelOverrides` providers and per-type headers, prevented a TUI mouse-dispatch panic on `maxLines`-capped containers, and registered built-in classifier providers at `init()` instead of overwriting custom registrations
 
 ### BF-d1c99e5
 
