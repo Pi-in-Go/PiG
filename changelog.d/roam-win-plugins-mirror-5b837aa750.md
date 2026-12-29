@@ -1,0 +1,3 @@
+### Fixed
+
+- PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -> plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`. <!-- fix: 5b837aa750 --> <!-- cause: filepath.EvalSymlinks on Windows NTFS junctions returned bare ERROR_PATH_NOT_FOUND during chordapp.StartServer plugin discovery --> <!-- tests: TestRuntimeBootsChordWithUserPlugin, TestEnsureUserPluginsBinding -->

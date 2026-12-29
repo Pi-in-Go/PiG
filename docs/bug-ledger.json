@@ -23471,6 +23471,29 @@
       ]
     },
     {
+      "id": "BF-5b837aa",
+      "title": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin…",
+      "symptom": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`.",
+      "rootCause": "filepath.EvalSymlinks on Windows NTFS junctions returned bare ERROR_PATH_NOT_FOUND during chordapp.StartServer plugin discovery",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5b837aa750",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_binding_test.go::TestEnsureUserPluginsBinding",
+        "apps/pig-roam/internal/runtime/windows_boot_test.go::TestRuntimeBootsChordWithUserPlugin"
+      ]
+    },
+    {
       "id": "BF-5bc4773",
       "title": "RPC `set_model` applies after its auth check, as Pi's awaited `setModel` does, so a `cycle_model` in the same…",
       "symptom": "RPC `set_model` applies after its auth check, as Pi's awaited `setModel` does, so a `cycle_model` in the same input batch cycles from the previous model and answers first.",
