@@ -244,3 +244,10 @@ commit = "745820d69a"
 class = "CITE"
 cite = "packages/chord/src/host/reference.ts:1154"
 reason = "Pi v1.12.0+8af3093b (ERNDL-1797) changed binding.watch to wait on non-startable members; rsOpened matches upstream packages/chord/test/remote/remote-object.test.ts using cancellable watchThen."
+
+[[entry]]
+path = "apps/pig-roam/internal/server/skin_extras_test.go"
+commit = "992b90badb"
+class = "CITE"
+cite = "apps/p4/plugins/sign-in/owner.ts:40"
+reason = "PiG Roam canonicalizes sign-in links from /_p4/sign-in/owner/ to /_pig-roam/sign-in/owner/ (keeping /_pi-roam/ and /_p4/ as backwards-compatibility aliases), so skin_extras_test.go now asserts the canonical /_pig-roam/sign-in/owner/ URL."

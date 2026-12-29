@@ -75,6 +75,23 @@ func shouldRequestSingleInstanceLock(cfg desktopConfig) bool {
 	return cfg.IsolatedRoot == "" && !cfg.ExplicitDataDir && (cfg.Name == "" || cfg.Name == pigroamrt.DefaultInstanceName)
 }
 
+// isBenignLoadError reports whether a WebView load error code represents a
+// benign cancelled or interrupted navigation (such as a client-side redirect)
+// rather than a real load failure that should display the error cover.
+func isBenignLoadError(goos string, code int) bool {
+	if code == -999 {
+		// macOS WKWebView NSURLErrorCancelled.
+		return true
+	}
+	if goos == "windows" && (code == 0 || code == 14) {
+		// WebView2 COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN (0, emitted when a
+		// client-side window.location.replace interrupts an in-flight load)
+		// and COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED (14).
+		return true
+	}
+	return false
+}
+
 func parseDesktopConfig(args []string) (desktopConfig, error) {
 	fs := flag.NewFlagSet("pig-roam", flag.ContinueOnError)
 	pi := fs.String("pi", "", "PiG Roam instance name ([a-z0-9][a-z0-9_-]{0,31})")
@@ -604,7 +621,7 @@ func runDesktop(args []string) int {
 			}
 		})
 		page.OnDidFailLoad(func(loadErr *mygo.LoadError) {
-			if loadErr == nil || loadErr.Code == -999 {
+			if loadErr == nil || isBenignLoadError(runtime.GOOS, loadErr.Code) {
 				return
 			}
 			fmt.Fprintf(os.Stderr, "pig-roam: load failed (%d) for %s: %s\n", loadErr.Code, loadErr.URL, loadErr.Description)

@@ -950,44 +950,92 @@ func TestRemoteHealthLivenessOnlyAndRuntimeRedactsOwnerLink(t *testing.T) {
 }
 
 func TestOwnerSignInBodyCapAndRateLimit(t *testing.T) {
-	ts, _, _, _ := setupSkinExtrasTestServer(t, true)
+	for _, prefix := range []string{"/_pig-roam", "/_pi-roam", "/_p4"} {
+		t.Run(prefix, func(t *testing.T) {
+			ts, srv, _, _ := setupSkinExtrasTestServer(t, true)
+			ownerPath := prefix + "/sign-in/owner/"
 
-	// 1. Oversized body (>8 KiB) on POST /_p4/sign-in/owner/ is refused with 413.
-	huge := `{"token":"` + strings.Repeat("a", 16*1024) + `"}`
-	req, err := http.NewRequest(http.MethodPost, ts.URL+"/_p4/sign-in/owner/", strings.NewReader(huge))
-	if err != nil {
-		t.Fatalf("new req: %v", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("oversized POST: %v", err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Fatalf("oversized POST /_p4/sign-in/owner/ = %d, want 413", resp.StatusCode)
-	}
+			// 0. GET link page and link.css work identically under canonical and compat prefixes.
+			pageResp, err := http.Get(ts.URL + ownerPath)
+			if err != nil {
+				t.Fatalf("GET %s: %v", ownerPath, err)
+			}
+			pageBytes, _ := io.ReadAll(pageResp.Body)
+			_ = pageResp.Body.Close()
+			if pageResp.StatusCode != http.StatusOK || !strings.Contains(string(pageBytes), "<title>PiG Roam</title>") || !strings.Contains(string(pageBytes), `fetch("`+ownerPath+`"`) {
+				t.Fatalf("GET %s = %d (missing PiG Roam title or fetch target)", ownerPath, pageResp.StatusCode)
+			}
+			cssResp, err := http.Get(ts.URL + ownerPath + "link.css")
+			if err != nil {
+				t.Fatalf("GET %slink.css: %v", ownerPath, err)
+			}
+			_ = cssResp.Body.Close()
+			if cssResp.StatusCode != http.StatusOK || !strings.Contains(cssResp.Header.Get("Content-Type"), "text/css") {
+				t.Fatalf("GET %slink.css = %d (%q)", ownerPath, cssResp.StatusCode, cssResp.Header.Get("Content-Type"))
+			}
 
-	// 2. Repeated invalid attempts from the same remote IP hit 429 after the attempt cap.
-	saw429 := false
-	for i := range 15 {
-		r, err := http.NewRequest(http.MethodPost, ts.URL+"/_p4/sign-in/owner/", strings.NewReader(`{"token":"bad"}`))
-		if err != nil {
-			t.Fatalf("new attempt req: %v", err)
-		}
-		r.Header.Set("Content-Type", "application/json")
-		res, err := http.DefaultClient.Do(r)
-		if err != nil {
-			t.Fatalf("attempt %d: %v", i, err)
-		}
-		_ = res.Body.Close()
-		if res.StatusCode == http.StatusTooManyRequests {
-			saw429 = true
-			break
-		}
-	}
-	if !saw429 {
-		t.Fatalf("expected 429 Too Many Requests after repeated POST /_p4/sign-in/owner/ attempts")
+			// 0b. NewOwnerLink emits canonical /_pig-roam/sign-in/owner/#... and redeems at this prefix.
+			link, err := srv.cfg.Runtime.NewOwnerLink()
+			if err != nil {
+				t.Fatalf("NewOwnerLink: %v", err)
+			}
+			if !strings.Contains(link, "/_pig-roam/sign-in/owner/#") {
+				t.Fatalf("NewOwnerLink = %q, want canonical /_pig-roam/sign-in/owner/#", link)
+			}
+			tok := link[strings.IndexByte(link, '#')+1:]
+			redeemReq, err := http.NewRequest(http.MethodPost, ts.URL+ownerPath, strings.NewReader(`{"token":"`+tok+`"}`))
+			if err != nil {
+				t.Fatalf("new redeem req: %v", err)
+			}
+			redeemReq.Header.Set("Content-Type", "application/json")
+			redeemResp, err := http.DefaultClient.Do(redeemReq)
+			if err != nil {
+				t.Fatalf("POST %s: %v", ownerPath, err)
+			}
+			redeemBytes, _ := io.ReadAll(redeemResp.Body)
+			_ = redeemResp.Body.Close()
+			if redeemResp.StatusCode != http.StatusOK || !strings.Contains(string(redeemBytes), `"token":"`) {
+				t.Fatalf("POST %s redeem = %d %s", ownerPath, redeemResp.StatusCode, string(redeemBytes))
+			}
+
+			// 1. Oversized body (>8 KiB) on POST <prefix>/sign-in/owner/ is refused with 413.
+			huge := `{"token":"` + strings.Repeat("a", 16*1024) + `"}`
+			req, err := http.NewRequest(http.MethodPost, ts.URL+ownerPath, strings.NewReader(huge))
+			if err != nil {
+				t.Fatalf("new req: %v", err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("oversized POST: %v", err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusRequestEntityTooLarge {
+				t.Fatalf("oversized POST %s = %d, want 413", ownerPath, resp.StatusCode)
+			}
+
+			// 2. Repeated invalid attempts from the same remote IP hit 429 after the attempt cap.
+			saw429 := false
+			for i := range 15 {
+				r, err := http.NewRequest(http.MethodPost, ts.URL+ownerPath, strings.NewReader(`{"token":"bad"}`))
+				if err != nil {
+					t.Fatalf("new attempt req: %v", err)
+				}
+				r.Header.Set("Content-Type", "application/json")
+				res, err := http.DefaultClient.Do(r)
+				if err != nil {
+					t.Fatalf("attempt %d: %v", i, err)
+				}
+				_ = res.Body.Close()
+				if res.StatusCode == http.StatusTooManyRequests {
+					saw429 = true
+					break
+				}
+			}
+			if !saw429 {
+				t.Fatalf("expected 429 Too Many Requests after repeated POST %s attempts", ownerPath)
+			}
+		})
 	}
 }
 

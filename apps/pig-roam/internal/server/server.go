@@ -418,13 +418,19 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/plugins/", AudiencePublic, s.handlePluginAsset)
 	s.registerRoute("/api/health", AudiencePublic, s.handleHealth)
 	s.registerRoute("/api/signin", AudiencePublic, s.handleSignIn)
+	s.registerRoute("/_pig-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
+	s.registerRoute("/_pig-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_pig-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_pig-roam/invite/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_pi-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
+	s.registerRoute("/_pi-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_pi-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_pi-roam/invite/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_p4/plugin-library/", AudiencePublic, s.handlePluginLibrary)
 	s.registerRoute("/_p4/signed-in", AudiencePublic, s.handleSignedInProbe)
 	s.registerRoute("/_p4/sign-in/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_p4/sign-out", AudiencePublic, s.handleP4SignOut)
-	s.registerRoute("/_pi-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
-	s.registerRoute("/_pi-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
-	s.registerRoute("/_pi-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_p4/invite/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_v2/", AudiencePublic, s.handleV2WebUI)
 
 	// Signed-in person routes (each handler enforces its own per-principal World checks).
@@ -2214,18 +2220,20 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func rewritePiRoamAuthAlias(r *http.Request) *http.Request {
-	if !strings.HasPrefix(r.URL.Path, "/_pi-roam/") {
-		return r
+func rewriteAuthAliasForChord(r *http.Request) *http.Request {
+	for _, prefix := range []string{signin.BasePrefix, signin.PiRoamBasePrefix} {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			r2 := r.Clone(r.Context())
+			u := *r.URL
+			u.Path = signin.LegacyBasePrefix + strings.TrimPrefix(r.URL.Path, prefix)
+			r2.URL = &u
+			return r2
+		}
 	}
-	r2 := r.Clone(r.Context())
-	u := *r.URL
-	u.Path = "/_p4/" + strings.TrimPrefix(r.URL.Path, "/_pi-roam/")
-	r2.URL = &u
-	return r2
+	return r
 }
 
-// handleSignedInProbe serves GET /_p4/signed-in and /_pi-roam/signed-in (apps/p4/src/server.ts:571):
+// handleSignedInProbe serves GET /_pig-roam/signed-in (canonical) and /_pi-roam/signed-in, /_p4/signed-in aliases:
 // proxies to Chord's p4.signed-in core facet when Chord is active (so invalid/revoked
 // tokens receive Chord's 401), or returns 401 when Chord is inactive and no bearer
 // token is presented.
@@ -2234,7 +2242,7 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	r = rewritePiRoamAuthAlias(r)
+	r = rewriteAuthAliasForChord(r)
 	if principal := s.principalOf(r); principal != nil {
 		if !s.isOwnerPrincipal(principal) {
 			w.Header().Set("X-Pig-Roam-Access", "shared") // so the page asks for nothing that only an owner gets
@@ -2249,12 +2257,11 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, http.StatusUnauthorized, "not signed in")
 }
 
-// handleP4SignIn dispatches public GET/POST /_p4/sign-in/<provider>/* and /_pi-roam/sign-in/<provider>/*
-// via the SignIn ProviderRegistry.
+// handleP4SignIn dispatches public GET/POST /_pig-roam/sign-in/<provider>/*, /_pig-roam/invite/*,
+// and their /_pi-roam/* and /_p4/* compatibility aliases via the SignIn ProviderRegistry.
 func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
-	r = rewritePiRoamAuthAlias(r)
 	off := !s.signInWorks()
-	if !off && strings.HasPrefix(r.URL.Path, signin.OwnerPath) {
+	if !off && signin.IsOwnerPath(r.URL.Path) {
 		// The owner's page is there once the sign-in started, so without it the start did not get that far.
 		_, there := s.cfg.Runtime.SignInProviders().Get(signin.OwnerProvider)
 		off = !there
@@ -2266,7 +2273,7 @@ func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
 	s.cfg.Runtime.SignInProviders().ServeHTTP(w, r)
 }
 
-// handleP4SignOut handles authenticated POST /_p4/sign-out and /_pi-roam/sign-out via SignInsController.
+// handleP4SignOut handles authenticated POST /_pig-roam/sign-out (canonical) and /_pi-roam/sign-out, /_p4/sign-out aliases via SignInsController.
 func (s *Server) handleP4SignOut(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

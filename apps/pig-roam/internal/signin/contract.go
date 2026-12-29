@@ -1,10 +1,10 @@
 // Package signin ports upstream apps/p4/plugins/sign-in:
 // MySignIns remote contract, SignIns and SignInFlow local contracts,
-// SignInProviders registry and /_p4/sign-in/<name>/* HTTP dispatcher,
+// SignInProviders registry and /_pig-roam/sign-in/<name>/* (with /_pi-roam/ and /_p4/ aliases) HTTP dispatcher,
 // SQLite tables p4.sign-in.sign-ins and p4.sign-in.identities,
 // HTTP/WS/URL-token authenticator, LinkOpened revocation, 400-day idle
 // retirement loop, browser-label parser, owner provider + owner-link command,
-// invite provider, and POST /_p4/sign-out route.
+// invite provider, and POST /_pig-roam/sign-out route.
 package signin
 
 import (
@@ -28,13 +28,21 @@ func PluginID(short string) string {
 	return PluginName + "." + short
 }
 
-// Route prefixes and constants matching upstream apps/p4/plugins/sign-in.
+// Route prefixes and constants. Canonical routes live under /_pig-roam/;
+// /_pi-roam/ and /_p4/ are kept routed as backwards-compatible aliases.
 const (
-	SignInPrefix   = "/_p4/sign-in/"
-	OwnerProvider  = "owner"
-	OwnerPath      = SignInPrefix + OwnerProvider + "/"
-	InviteProvider = "invite"
-	InvitePath     = SignInPrefix + InviteProvider + "/"
+	BasePrefix         = "/_pig-roam/"
+	PiRoamBasePrefix   = "/_pi-roam/"
+	LegacyBasePrefix   = "/_p4/"
+	SignInPrefix       = BasePrefix + "sign-in/"
+	PiRoamSignInPrefix = PiRoamBasePrefix + "sign-in/"
+	LegacySignInPrefix = LegacyBasePrefix + "sign-in/"
+	SignOutPath        = BasePrefix + "sign-out"
+	SignedInPath       = BasePrefix + "signed-in"
+	OwnerProvider      = "owner"
+	OwnerPath          = SignInPrefix + OwnerProvider + "/"
+	InviteProvider     = "invite"
+	InvitePath         = BasePrefix + InviteProvider + "/"
 
 	// SignInIdleMS is how long a sign-in lives unused: 400 days (apps/p4/plugins/sign-in/sign-ins.ts:48).
 	SignInIdleMS int64 = 400 * 24 * 60 * 60_000
@@ -110,7 +118,7 @@ type Completed struct {
 	Reason string        `json:"reason,omitempty"` // "unknown" or "removed"
 }
 
-// SignInRoute handles a public sign-in provider route under /_p4/sign-in/<name>/.
+// SignInRoute handles a public sign-in provider route under /_pig-roam/sign-in/<name>/ (or its compat aliases).
 type SignInRoute func(ctx context.Context, req chordhttp.HttpRequest) (chordhttp.HttpResponse, error)
 
 // SignInProvider is one registered sign-in provider.

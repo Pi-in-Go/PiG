@@ -263,7 +263,9 @@ func TestStaticPerfNeverCompressesAPISecretOrAuthRoutes(t *testing.T) {
 		"/api/p4/secrets/vault-selection",
 		"/api/p4/host-bridge/spec",
 		"/api/health",
+		"/_pig-roam/signed-in",
 		"/_pi-roam/signed-in",
+		"/_p4/signed-in",
 	}
 	for _, p := range paths {
 		req := newLoopbackRequest(http.MethodGet, p, nil)

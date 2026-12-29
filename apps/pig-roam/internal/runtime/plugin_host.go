@@ -123,7 +123,7 @@ func (r *Runtime) bindPlugins() error {
 	if len(r.leftOut) == 0 {
 		return ensureUserPluginsBinding(link, r.userPluginsDir)
 	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+	if info, err := os.Lstat(link); err != nil || !isPluginsBindingLink(link, info) {
 		return fmt.Errorf("%s is no link", link) // a system without links
 	}
 	others := filepath.Join(r.chordDir, "plugins-running")
@@ -142,7 +142,7 @@ func (r *Runtime) bindPlugins() error {
 		if _, out := r.leftOut[readPluginPackageName(dir, entry.Name())]; out {
 			continue
 		}
-		if err := os.Symlink(dir, filepath.Join(others, entry.Name())); err != nil {
+		if err := createPluginsDirBinding(filepath.Join(others, entry.Name()), dir); err != nil {
 			return err
 		}
 	}

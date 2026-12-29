@@ -556,9 +556,9 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 func ensureUserPluginsBinding(chordPluginsPath, userPluginsDir string) error {
 	info, err := os.Lstat(chordPluginsPath)
 	if err == nil {
-		if info.Mode()&os.ModeSymlink != 0 {
-			target, rerr := os.Readlink(chordPluginsPath)
-			if rerr == nil && target == userPluginsDir {
+		if isPluginsBindingLink(chordPluginsPath, info) {
+			target, rerr := readPluginsBindingTarget(chordPluginsPath)
+			if rerr == nil && samePluginsBindingTarget(target, userPluginsDir) {
 				return nil
 			}
 			_ = os.Remove(chordPluginsPath)
@@ -572,9 +572,9 @@ func ensureUserPluginsBinding(chordPluginsPath, userPluginsDir string) error {
 			}
 		}
 	}
-	// Symlink chord/plugins -> ../plugins so chord/nextnode/app watches <dataDir>/plugins directly.
-	if err := os.Symlink(userPluginsDir, chordPluginsPath); err != nil {
-		// Fall back to regular directory if symlink isn't permitted.
+	// Bind chord/plugins -> <dataDir>/plugins (symlink or Windows NTFS junction) so chord watches user plugins directly.
+	if err := createPluginsDirBinding(chordPluginsPath, userPluginsDir); err != nil {
+		// Fall back to regular directory if neither symlink nor junction is permitted.
 		return os.MkdirAll(chordPluginsPath, 0o700)
 	}
 	return nil
