@@ -225,7 +225,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/auth/return-page.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/auth/server.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/auth/sign-in-attempt.ts` | (no inventory row cites this file) | ⬜ |
-| `apps/p4/plugins/auth/sign-in-form.tsx` | `apps/pig-roam/internal/roamauth/credential_sign_ins.go`, `apps/pig-roam/internal/roamauth/oauth_returns.go`, `apps/pig-roam/internal/roamauth/pi_ai_texts.go`, `apps/pig-roam/internal/roamauth/server.go`, `apps/pig-roam/internal/providers/credential_sign_ins.go`, `apps/pig-roam/internal/runtime/plugins_roam_platform.go`, `apps/pig-roam/internal/server/slice7_api.go` | 🟡 |
+| `apps/p4/plugins/auth/sign-in-form.tsx` | `apps/pig-roam/internal/providers/credential_sign_ins.go`, `apps/pig-roam/internal/roamauth/credential_sign_ins.go`, `apps/pig-roam/internal/roamauth/oauth_returns.go`, `apps/pig-roam/internal/roamauth/pi_ai_texts.go`, `apps/pig-roam/internal/roamauth/server.go`, `apps/pig-roam/internal/runtime/plugins_roam_platform.go`, `apps/pig-roam/internal/server/slice7_api.go` | 🟡 |
 | `apps/p4/plugins/auth/sign-in-press.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/auth/web.tsx` | (no inventory row cites this file) | ⬜ |
 
