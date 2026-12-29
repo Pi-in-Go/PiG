@@ -297,3 +297,83 @@ func TestGoogleThinkingLevelXHighUpstream(t *testing.T) {
 		}
 	}
 }
+
+// Ports packages/ai/test/google-thinking-level-map.test.ts (v1.12.0 delta):
+// - compat.thinkingConfig="level" for unversioned model ID (gemini-helium) on Google and Vertex
+// - compat.thinkingConfig="budget" for gemini-4-argon regardless of model ID.
+func TestV112_GoogleThinkingLevelMap_CompatOverridesModelID(t *testing.T) {
+	capture := func(t *testing.T, vertex bool, model *Model, level ModelThinkingLevel, budgets *ThinkingBudgets) map[string]any {
+		t.Helper()
+		var provider Provider
+		if vertex {
+			provider = NewGoogleVertexProvider(GoogleVertexConfig{
+				APIKey:           "test",
+				Model:            model.ID,
+				ProviderID:       "google-vertex",
+				BaseURL:          "https://example.invalid/v1",
+				ThinkingLevelMap: model.ThinkingLevelMap,
+				ModelMetadata:    model,
+			})
+		} else {
+			provider = NewGoogleProvider(GoogleConfig{
+				APIKey:           "test",
+				Model:            model.ID,
+				ProviderID:       "google",
+				BaseURL:          "https://example.invalid/v1beta",
+				ThinkingLevelMap: model.ThinkingLevelMap,
+				ModelMetadata:    model,
+			})
+		}
+		captured := errors.New("payload captured")
+		var thinkingCfg map[string]any
+		opts := StreamOptions{
+			IsReasoning:     true,
+			Thinking:        level.ReasoningOption(),
+			ThinkingBudgets: budgets,
+			OnPayload: func(value any, _ *Model) (any, error) {
+				req := value.(map[string]any)
+				cfg := req["config"].(map[string]any)
+				raw, _ := json.Marshal(cfg["thinkingConfig"])
+				_ = json.Unmarshal(raw, &thinkingCfg)
+				return nil, captured
+			},
+		}
+		_, err := provider.Stream(t.Context(), NormalizeContext(Context{Messages: []Message{UserMessage{Content: UserText("Hello")}}}), opts)
+		if !errors.Is(err, captured) {
+			t.Fatalf("capture error = %v", err)
+		}
+		return thinkingCfg
+	}
+
+	t.Run("sends thinking levels for unversioned model ID when compat.thinkingConfig is level", func(t *testing.T) {
+		googleHelium := &Model{
+			ID:               "gemini-helium",
+			ThinkingLevelMap: ThinkingLevelMap{ThinkingMinimal: new("minimal"), ThinkingXHigh: new("xhigh")},
+			ProviderMeta:     ProviderMetadata{ProviderID: "google", API: APIGoogleGenerativeAI, Reasoning: true, Compat: &ModelCompat{ThinkingConfig: "level"}},
+		}
+		vertexHelium := &Model{
+			ID:               "gemini-helium",
+			ThinkingLevelMap: ThinkingLevelMap{ThinkingXHigh: new("xhigh")},
+			ProviderMeta:     ProviderMetadata{ProviderID: "google-vertex", API: APIGoogleVertex, Reasoning: true, Compat: &ModelCompat{ThinkingConfig: "level"}},
+		}
+		gCfg := capture(t, false, googleHelium, ThinkingMinimal, nil)
+		vCfg := capture(t, true, vertexHelium, ThinkingXHigh, nil)
+		if gCfg["thinkingLevel"] != "MINIMAL" || gCfg["thinkingBudget"] != nil {
+			t.Fatalf("google thinkingConfig = %+v, want thinkingLevel=MINIMAL and no thinkingBudget", gCfg)
+		}
+		if vCfg["thinkingLevel"] != "XHIGH" || vCfg["thinkingBudget"] != nil {
+			t.Fatalf("vertex thinkingConfig = %+v, want thinkingLevel=XHIGH and no thinkingBudget", vCfg)
+		}
+	})
+
+	t.Run("sends token budgets when compat.thinkingConfig is budget whatever the model ID", func(t *testing.T) {
+		argon := &Model{
+			ID:           "gemini-4-argon",
+			ProviderMeta: ProviderMetadata{ProviderID: "google", API: APIGoogleGenerativeAI, Reasoning: true, Compat: &ModelCompat{ThinkingConfig: "budget"}},
+		}
+		cfg := capture(t, false, argon, ThinkingHigh, &ThinkingBudgets{High: 1234})
+		if cfg["thinkingBudget"] != float64(1234) || cfg["thinkingLevel"] != nil {
+			t.Fatalf("argon thinkingConfig = %+v, want thinkingBudget=1234 and no thinkingLevel", cfg)
+		}
+	})
+}

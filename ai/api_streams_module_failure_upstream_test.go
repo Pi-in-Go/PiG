@@ -31,7 +31,7 @@ func TestLazyAPIEntryPointsEndModuleFailuresLikeTheModuleUpstream(t *testing.T) 
 		// simpleThrows says the module's streamSimple throws synchronously on a missing key.
 		simpleThrows bool
 	}{
-		{"anthropic-messages", APIAnthropicMessages, AnthropicMessagesAPI, "", true},
+		{"anthropic-messages", APIAnthropicMessages, func() *ProviderStreams { return AnthropicMessagesAPI() }, "", true},
 		{"azure-openai-responses", APIAzureOpenAIResponses, AzureOpenAIResponsesAPI, APIAzureOpenAIResponses, true},
 		{"google-generative-ai", APIGoogleGenerativeAI, GoogleGenerativeAIAPI, APIGoogleGenerativeAI, true},
 		{"google-vertex", APIGoogleVertex, GoogleVertexAPI, APIGoogleVertex, false},
@@ -120,7 +120,7 @@ func TestLazyAPIEntryPointFailuresMatchPi(t *testing.T) {
 		factory string
 		streams func() *ProviderStreams
 	}{
-		{APIAnthropicMessages, "anthropicMessagesApi", AnthropicMessagesAPI},
+		{APIAnthropicMessages, "anthropicMessagesApi", func() *ProviderStreams { return AnthropicMessagesAPI() }},
 		{APIAzureOpenAIResponses, "azureOpenAIResponsesApi", AzureOpenAIResponsesAPI},
 		{APIGoogleGenerativeAI, "googleGenerativeAIApi", GoogleGenerativeAIAPI},
 		{APIGoogleVertex, "googleVertexApi", GoogleVertexAPI},

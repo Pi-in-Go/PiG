@@ -17,7 +17,7 @@ import (
 
 // Ports packages/mcp/test/sign-in.test.ts (Pi bb266bf35). Go mechanic: Pi's `signal` is the context of each call.
 
-// Callback routes of the application on two origins, like p2 through a relay and on its public URL.
+// Callback routes of the application on two origins, through a relay and on its public URL.
 const (
 	routeURL      = "https://app.example/mcp/callback"
 	otherRouteURL = "https://relay.example/mcp/callback"
@@ -175,6 +175,39 @@ func TestSignInRefreshesTheStoredTokensInsteadOfRedirecting(t *testing.T) {
 	if got := loadState(t, options).Tokens.AccessToken; got != "access-2" {
 		t.Fatalf("access token = %q", got)
 	}
+}
+
+func TestSignInSendsEveryRequestThroughTheGivenFetch(t *testing.T) {
+	server := startAuthorizationServer(t, authServerOptions{})
+	fetch := &recordingFetch{}
+	options := signInOptions(server, oauth.McpOAuthSettings{})
+	options.Fetch = fetch
+	signIn(t, options)
+
+	started, err := oauth.StartMcpSignIn(t.Context(), options)
+	if err != nil || started.Kind != oauth.McpSignInKindAuthorized {
+		t.Fatalf("start = %+v, %v", started, err)
+	}
+
+	// Discovery, registration, the code exchange and the refresh: none went around it.
+	requested := fetch.recorded()
+	posts := 0
+	hasWellKnown := false
+	for _, line := range requested {
+		if strings.HasPrefix(line, "POST ") {
+			posts++
+		}
+		if strings.Contains(line, "/.well-known/") {
+			hasWellKnown = true
+		}
+	}
+	if want := len(server.registered()) + len(server.tokens()); posts != want {
+		t.Fatalf("POST requests = %d, want %d (%v)", posts, want, requested)
+	}
+	if !hasWellKnown {
+		t.Fatalf("expected discovery request through Fetch, got %v", requested)
+	}
+	expectGrants(t, server, "authorization_code", "refresh_token")
 }
 
 func TestSignInRefreshesUnderTheStoresRefreshLock(t *testing.T) {

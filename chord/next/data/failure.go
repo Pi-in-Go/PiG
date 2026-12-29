@@ -31,6 +31,15 @@ type FailureCause struct {
 	Error *ChordError
 }
 
+// KeptCause is cause as a store keeps it: its error an inert copy (KeptChordError); cause itself when it is one already.
+func KeptCause(cause FailureCause) FailureCause {
+	kept := KeptChordError(cause.Error)
+	if kept == cause.Error {
+		return cause
+	}
+	return FailureCause{Kind: cause.Kind, Error: kept}
+}
+
 // BrokenOpen marks an open's failure as broken (bad configuration): `return nil, Broken(err)`. Its message is its
 // cause's, and Unwrap returns the cause.
 type BrokenOpen struct{ cause error }
@@ -89,7 +98,8 @@ func WaitingFor(blocker string, err *ChordError) FailureCause {
 	if err.Code == CodeContractMismatch || (err.Code == CodeUnavailable && err.Reason == ReasonVersion) {
 		init.Reason = ReasonVersion
 	}
-	return FailureCause{Kind: FailureWaiting, Error: NewChordError(init, err)}
+	// A state, not a throw: stackless.
+	return FailureCause{Kind: FailureWaiting, Error: Stackless(init, err)}
 }
 
 func utf16Len(text string) int { return jsstring.Length(text) }

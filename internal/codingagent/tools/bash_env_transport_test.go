@@ -15,7 +15,7 @@ func TestBashEnvCommandTransportExecution(t *testing.T) {
 	if _, err := os.Stat(bashPath); err != nil {
 		t.Skip("/bin/bash not present")
 	}
-	envCfg := shellconfig.ForBashOn(bashPath, "windows")
+	envCfg := shellConfigFrom(shellconfig.ForBashOn(bashPath, "windows"))
 	if envCfg.CommandTransport != "env" {
 		t.Fatalf("expected env transport, got %+v", envCfg)
 	}

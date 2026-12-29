@@ -127,6 +127,8 @@ type toolDef struct {
 	Annotations     *ToolAnnotations `json:"annotations,omitempty"`
 	DefaultActive   *bool            `json:"default_active,omitempty"`
 	PreparesLoadout bool             `json:"prepares_loadout,omitempty"`
+	// DirectCallError reports that the tool defines DirectCallError; the host asks for it with tool_direct_call_error.
+	DirectCallError bool `json:"direct_call_error,omitempty"`
 	// PreparesArguments reports that the tool defines PrepareArguments; the host asks for it with tool_prepare_arguments before it validates the arguments.
 	PreparesArguments bool `json:"prepares_arguments,omitempty"`
 
@@ -143,6 +145,8 @@ type toolDef struct {
 	reachesTools ToolReachesToolsFunc
 	// prepareLoadout is the tool's PrepareLoadout; the host asks for it with tool_prepare_loadout when PreparesLoadout is set.
 	prepareLoadout ToolPrepareLoadoutFunc
+	// directCallError is the tool's DirectCallError; the host asks for it with tool_direct_call_error when DirectCallError is set.
+	directCallError ToolDirectCallErrorFunc
 	// prepareRaw is an optional raw-JSON argument preparer that preserves exact wire bytes/order.
 	prepareRaw ToolPrepareArgumentsRawFunc
 	// onPartialArgs receives coalesced streaming partial arguments.
@@ -186,6 +190,8 @@ type providerDef struct {
 	ClassifierAPIs []string `json:"classifier_apis,omitempty"`
 	// RefreshModels says the config's refreshModels callback runs in the extension (types.ts:1930).
 	RefreshModels bool `json:"refresh_models,omitempty"`
+	// GetDefaultModelID says the config's getDefaultModelId callback runs in the extension (types.ts:2078).
+	GetDefaultModelID bool `json:"get_default_model_id,omitempty"`
 }
 
 type rendererDef struct {

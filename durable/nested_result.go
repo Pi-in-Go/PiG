@@ -18,11 +18,12 @@ type nestedResultWire struct {
 	Diagnostics      []ToolDiagnostic `json:"diagnostics"`
 	Usage            *ai.Usage        `json:"usage,omitempty"`
 	DurationMs       *int64           `json:"durationMs,omitempty"`
+	Subject          JsonObject       `json:"subject,omitempty"`
 }
 
 // MarshalJSON writes the members in declaration order, leaving out the absent ones.
 func (result NestedToolExecutionResult) MarshalJSON() ([]byte, error) {
-	wire := nestedResultWire{TaskId: result.TaskId, Structured: result.Structured, IsError: result.IsError, Diagnostics: result.Diagnostics, Usage: result.Usage, DurationMs: result.DurationMs}
+	wire := nestedResultWire{TaskId: result.TaskId, Structured: result.Structured, IsError: result.IsError, Diagnostics: result.Diagnostics, Usage: result.Usage, DurationMs: result.DurationMs, Subject: result.Subject}
 	if wire.Diagnostics == nil {
 		wire.Diagnostics = []ToolDiagnostic{}
 	}
@@ -46,11 +47,21 @@ func (result *NestedToolExecutionResult) UnmarshalJSON(data []byte) error {
 		Diagnostics      []ToolDiagnostic `json:"diagnostics"`
 		Usage            *ai.Usage        `json:"usage"`
 		DurationMs       *int64           `json:"durationMs"`
+		Subject          json.RawMessage  `json:"subject"`
 	}
 	if err := jsstring.UnmarshalKeepingSurrogates(data, &wire); err != nil {
 		return err
 	}
 	*result = NestedToolExecutionResult{TaskId: wire.TaskId, Structured: wire.Structured, IsError: wire.IsError, Diagnostics: wire.Diagnostics, Usage: wire.Usage, DurationMs: wire.DurationMs}
+	if wire.Subject != nil {
+		value, err := decodeJsonValue(wire.Subject)
+		if err != nil {
+			return err
+		}
+		if obj, ok := value.(JsonObject); ok {
+			result.Subject = obj
+		}
+	}
 	if wire.StructuredOutput != nil {
 		value, err := decodeJsonValue(wire.StructuredOutput)
 		if err != nil {

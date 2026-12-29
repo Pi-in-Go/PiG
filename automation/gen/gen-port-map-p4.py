@@ -68,14 +68,16 @@ def should_ignore_source(rel: str) -> bool:
 def discover_p4_sources(upstream_root: pathlib.Path) -> list[str]:
     base = upstream_root / "apps" / "p4"
     if not base.is_dir():
-        raise SystemExit(f"gen-port-map-p4: upstream apps/p4 not found: {base}")
+        base = upstream_root / "apps" / "roam"
+    if not base.is_dir():
+        raise SystemExit(f"gen-port-map-p4: upstream apps/p4 or apps/roam not found: {upstream_root / 'apps' / 'p4'}")
     out: list[str] = []
     for path in base.rglob("*"):
         if not path.is_file():
             continue
         if path.suffix not in {".ts", ".tsx"} and not path.name.endswith(".d.ts"):
             continue
-        rel = path.relative_to(upstream_root).as_posix()
+        rel = "apps/p4/" + path.relative_to(base).as_posix()
         if should_ignore_source(rel):
             continue
         out.append(rel)

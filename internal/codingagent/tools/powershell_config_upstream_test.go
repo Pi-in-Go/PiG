@@ -40,26 +40,26 @@ func TestUpstreamPowerShellConfig(t *testing.T) {
 	t.Run("prefers PowerShell 7 on PATH over known installation locations", func(t *testing.T) {
 		const shell = `E:\Tools\pwsh.exe`
 		got, err := powerShellConfigFor("windows", lookup(map[string]string{"pwsh.exe": shell}), getenv, existing(shell, pwsh7, windowsPowerShell))
-		if err != nil || got.Path != shell || !slices.Equal(got.Args, PowerShellArgs) {
+		if err != nil || got.Shell != shell || !slices.Equal(got.Args, PowerShellArgs) {
 			t.Fatalf("config = %+v, %v", got, err)
 		}
 	})
 	t.Run("finds PowerShell 7 under ProgramFiles before Windows PowerShell on PATH", func(t *testing.T) {
 		got, err := powerShellConfigFor("windows", lookup(map[string]string{"powershell.exe": windowsPowerShell}), getenv, existing(pwsh7, windowsPowerShell))
-		if err != nil || got.Path != pwsh7 || !slices.Equal(got.Args, PowerShellArgs) {
+		if err != nil || got.Shell != pwsh7 || !slices.Equal(got.Args, PowerShellArgs) {
 			t.Fatalf("config = %+v, %v", got, err)
 		}
 	})
 	t.Run("prefers Windows PowerShell on PATH over its system installation", func(t *testing.T) {
 		const shell = `E:\Tools\powershell.exe`
 		got, err := powerShellConfigFor("windows", lookup(map[string]string{"powershell.exe": shell}), getenv, existing(shell, windowsPowerShell))
-		if err != nil || got.Path != shell || !slices.Equal(got.Args, PowerShellArgs) {
+		if err != nil || got.Shell != shell || !slices.Equal(got.Args, PowerShellArgs) {
 			t.Fatalf("config = %+v, %v", got, err)
 		}
 	})
 	t.Run("finds Windows PowerShell under SystemRoot when PATH lookup is unavailable", func(t *testing.T) {
 		got, err := powerShellConfigFor("windows", lookup(nil), getenv, existing(windowsPowerShell))
-		if err != nil || got.Path != windowsPowerShell || !slices.Equal(got.Args, PowerShellArgs) {
+		if err != nil || got.Shell != windowsPowerShell || !slices.Equal(got.Args, PowerShellArgs) {
 			t.Fatalf("config = %+v, %v", got, err)
 		}
 	})

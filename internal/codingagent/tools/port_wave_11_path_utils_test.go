@@ -43,16 +43,16 @@ func TestPortWave11PathUtils(t *testing.T) {
 		// upstream: packages/coding-agent/test/path-utils.test.ts:19
 		t.Run("should keep tilde-prefixed filenames literal", func(t *testing.T) {
 			for _, input := range []string{"~draft.md", "@~draft.md"} {
-				if result := expandPath(input); result != "~draft.md" {
-					t.Fatalf("expandPath(%q) = %q, want ~draft.md", input, result)
+				if result := expandPath(input); result != input {
+					t.Fatalf("expandPath(%q) = %q, want %q", input, result, input)
 				}
 			}
 		})
 
 		// upstream: packages/coding-agent/test/path-utils.test.ts:24
-		t.Run("should normalize Unicode spaces", func(t *testing.T) {
-			if result := expandPath("file\u00a0name.txt"); result != "file name.txt" {
-				t.Fatalf("expandPath(NBSP) = %q, want file name.txt", result)
+		t.Run("should keep Unicode spaces literal in expandPath", func(t *testing.T) {
+			if result := expandPath("file\u00a0name.txt"); result != "file\u00a0name.txt" {
+				t.Fatalf("expandPath(NBSP) = %q, want literal NBSP", result)
 			}
 		})
 	})
@@ -88,11 +88,11 @@ func TestPortWave11PathUtils(t *testing.T) {
 		// upstream: packages/coding-agent/test/path-utils.test.ts:44
 		t.Run("should resolve tilde-prefixed filenames against cwd", func(t *testing.T) {
 			cwd := filepath.Join(os.TempDir(), "pi-path-utils-cwd")
-			want, err := filepath.Abs(filepath.Join(cwd, "~draft.md"))
-			if err != nil {
-				t.Fatal(err)
-			}
 			for _, input := range []string{"~draft.md", "@~draft.md"} {
+				want, err := filepath.Abs(filepath.Join(cwd, input))
+				if err != nil {
+					t.Fatal(err)
+				}
 				if result := mustResolveToCwd(t, input, cwd); result != want {
 					t.Fatalf("resolveToCwd(%q) = %q, want %q", input, result, want)
 				}

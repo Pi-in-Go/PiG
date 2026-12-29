@@ -194,3 +194,34 @@ func TestAddToolsAppliesToModelToolsSoTheModelIsOfferedTheAddedTools(t *testing.
 	expectNames(t, "offered", offered, []string{"grow", "extra"})
 	mustClose(t, harness)
 }
+
+// Ports packages/durable/test/harness-callers.test.ts (v1.12.0):
+// it("tells a tool who called it")
+func TestTellsAToolWhoCalledIt(t *testing.T) {
+	var seen []durable.ToolCaller
+	asked := tlTool("asked", func(_ context.Context, _ any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+		seen = append(seen, api.Caller())
+		return durable.ToolExecutionResult{Output: []ai.ToolResultMessageContent{}}, nil
+	})
+	probe := tlTool("probe", func(ctx context.Context, _ any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+		if _, err := api.ExecuteTool(ctx, "asked", map[string]any{}); err != nil {
+			return durable.ToolExecutionResult{}, err
+		}
+		return durable.ToolExecutionResult{Output: []ai.ToolResultMessageContent{}}, nil
+	})
+	setup := openCallersChat(t, asked, probe)
+	setup.Faux.SetResponses([]ai.FauxResponseStep{
+		tlCallsStep(tlCall{"asked", map[string]any{}, "c1"}),
+		tlCallsStep(tlCall{"probe", map[string]any{}, "c2"}),
+		tlDone(),
+	})
+	harness, root := openChat(t, storage.NewMemoryStorage(), setup)
+	if _, err := ownSubmit(t, root, ownInput("go")).Wait(testContext); err != nil {
+		t.Fatal(err)
+	}
+	want := []durable.ToolCaller{durable.ToolCaller("model"), durable.ToolCaller("tools")}
+	if !slices.Equal(seen, want) {
+		t.Fatalf("seen callers = %v, want %v", seen, want)
+	}
+	mustClose(t, harness)
+}

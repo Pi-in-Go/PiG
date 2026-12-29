@@ -9954,9 +9954,7 @@
           "date": "2026-11-10"
         }
       ],
-      "tests": [
-        "chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints"
-      ]
+      "tests": []
     },
     {
       "id": "BF-2a0b22d",
@@ -20220,8 +20218,7 @@
       ],
       "tests": [
         "chord/nextnode/plugins/plugins_install_tar_test.go::TestInstallPluginNamesTheTarballToTarRelativeToThePackDirectory",
-        "chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName",
-        "chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints"
+        "chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName"
       ]
     },
     {
@@ -42698,6 +42695,28 @@
       ]
     },
     {
+      "id": "BF-94c6f90",
+      "title": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing…",
+      "symptom": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.",
+      "rootCause": "changing Abort to a two-value return broke apps/pig-roam builds running with GOWORK=off against released PiG",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "94c6f90ee8",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "durable/harness/run_ends_and_abort_test.go::TestOnRunEndHookAndAbortWithdrawn"
+      ]
+    },
+    {
       "id": "BF-94e3498",
       "title": "On Windows, PiG no longer searches `C:\\etc\\pig\\piglets` or `C:\\opt\\pig\\piglet.yaml` for a Piglet",
       "symptom": "On Windows, PiG no longer searches `C:\\etc\\pig\\piglets` or `C:\\opt\\pig\\piglet.yaml` for a Piglet.",
@@ -43091,10 +43110,7 @@
           "date": "2026-11-09"
         }
       ],
-      "tests": [
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap",
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup"
-      ]
+      "tests": []
     },
     {
       "id": "BF-9624fc4-2",
@@ -43114,10 +43130,7 @@
           "date": "2026-11-09"
         }
       ],
-      "tests": [
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap",
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup"
-      ]
+      "tests": []
     },
     {
       "id": "BF-967def6",
@@ -45971,13 +45984,6 @@
         "chord/nextnode/app/app_import_kill_test.go::TestOneAddressWhoseStoreFilesAreGarbageFailsItsOwnWorkerAndTheOthersServe",
         "chord/nextnode/app/app_import_kill_test.go::TestTheIntentIsFlushedBeforeTheFirstCommitAndItsRemovalAfterTheSecond",
         "chord/nextnode/app/app_import_kill_test.go::TestTheIntentStandsFromBeforeTheFirstCommitUntilTheOperationEnds",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiGArchiveRoundTripsThroughPiBackIntoPiG",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiGArchiveRoundTripsThroughPiGWithEverythingTheStoresHold",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiMadeArchiveRoundTripsThroughPiGBackIntoPi",
-        "chord/nextnode/app/archive_pi_export_test.go::TestPisOwnImportOfHostDataAcceptsAPiGArchivesServerPart",
-        "chord/nextnode/app/archive_pi_export_test.go::TestPisOwnUnpackStagingAcceptsAPiGArchive",
-        "chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis",
-        "chord/nextnode/app/archive_pi_interop_test.go::TestImportsAPiMadeArchiveWithItsFilesIndex",
         "chord/nextnode/app/data_export_test.go::TestPackRunningExportsBothStoresAtOnePointWhileTheyAreWritten"
       ]
     },
@@ -47450,6 +47456,25 @@
           "hash": "a222037a72",
           "date": "2026-10-29",
           "pr": "385"
+        }
+      ],
+      "tests": []
+    },
+    {
+      "id": "BF-a230202",
+      "title": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
+      "symptom": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
+      "rootCause": "v1.12.0+ added GetDefaultModelID, ChatAPIs, ImageAPIs, and ClassifierAPIs to ai.ModelsProvider without mirroring them onto extension.NativeProvider.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a230202334",
+          "date": "2026-12-28"
         }
       ],
       "tests": []
@@ -59368,7 +59393,6 @@
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertStrictTools",
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools",
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools_Empty",
-        "ai/strict_tool_limit_upstream_test.go::TestIsStrictToolLimitErrorMessage",
         "ai/strict_tool_limit_upstream_test.go::TestPrefersJSONSchemaStrictSampling"
       ]
     },
@@ -66772,7 +66796,6 @@
         }
       ],
       "tests": [
-        "chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis",
         "chord/nextnode/app/archive_split_test.go::TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMiscount",
         "chord/nextnode/app/archive_split_test.go::TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite",
         "chord/nextnode/app/archive_upstream_test.go::TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay",
@@ -75104,7 +75127,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 56,
+    "Follow-up to unreleased work": 61,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1

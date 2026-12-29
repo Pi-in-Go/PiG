@@ -114,6 +114,77 @@ fn index_units(text: &[u16], query: &[u16], from: usize) -> Option<usize> {
         .map(|p| from + p)
 }
 
+/// `String.prototype.indexOf` for a UTF-16 surrogate pair from unit index `from`.
+fn index_unit_pair(text: &[u16], hi: u16, lo: u16, from: usize) -> Option<usize> {
+    if from + 2 > text.len() {
+        return None;
+    }
+    text[from..]
+        .windows(2)
+        .position(|w| w[0] == hi && w[1] == lo)
+        .map(|p| from + p)
+}
+
+/// Greedy alignment from `start`: each query code point (matching JS `for (const char of normalizedQuery)`)
+/// at its first UTF-16 occurrence after the previous one.
+fn align_from(query: &[u16], text: &[u16], start: usize) -> Option<(f64, usize)> {
+    let mut a = Alignment::new();
+    let mut next = start;
+    let mut first_pos = None;
+    let mut idx = 0;
+    while idx < query.len() {
+        let found = if idx + 1 < query.len()
+            && (0xD800..=0xDBFF).contains(&query[idx])
+            && (0xDC00..=0xDFFF).contains(&query[idx + 1])
+        {
+            let f = index_unit_pair(text, query[idx], query[idx + 1], next);
+            idx += 2;
+            f
+        } else {
+            let f = text[next..]
+                .iter()
+                .position(|&u| u == query[idx])
+                .map(|p| next + p);
+            idx += 1;
+            f
+        };
+        let i = found?;
+        if first_pos.is_none() {
+            first_pos = Some(i);
+        }
+        a.add(text, i);
+        next = i + 1;
+    }
+    Some((a.score, first_pos.unwrap_or(0)))
+}
+
+/// Leading run of at least two ASCII letters or digits, else the whole query.
+fn fuzzy_anchor(query: &[u16]) -> &[u16] {
+    if query.len() < 2 {
+        return query;
+    }
+    if (b'a' as u16..=b'z' as u16).contains(&query[0]) {
+        let end = query
+            .iter()
+            .take_while(|&&u| (b'a' as u16..=b'z' as u16).contains(&u))
+            .count();
+        if end >= 2 {
+            return &query[..end];
+        }
+        return query;
+    }
+    if (b'0' as u16..=b'9' as u16).contains(&query[0]) {
+        let end = query
+            .iter()
+            .take_while(|&&u| (b'0' as u16..=b'9' as u16).contains(&u))
+            .count();
+        if end >= 2 {
+            return &query[..end];
+        }
+    }
+    query
+}
+
 fn match_query(query: &[u16], text: &[u16]) -> FuzzyMatch {
     if query.is_empty() {
         return FuzzyMatch {
@@ -127,32 +198,22 @@ fn match_query(query: &[u16], text: &[u16]) -> FuzzyMatch {
             score: 0.0,
         };
     }
-    // Greedy alignment: each query character at its first occurrence after the previous one.
-    let mut greedy = Alignment::new();
-    let mut from = 0;
-    for &unit in query {
-        let Some(found) = text[from..].iter().position(|&u| u == unit) else {
-            return FuzzyMatch {
-                matches: false,
-                score: 0.0,
-            };
+    let Some((mut score, first_pos)) = align_from(query, text, 0) else {
+        return FuzzyMatch {
+            matches: false,
+            score: 0.0,
         };
-        let i = from + found;
-        greedy.add(text, i);
-        from = i + 1;
-    }
-    let mut score = greedy.score;
-    // The greedy alignment can scatter the query over an earlier, unrelated part of the text, e.g. "opus" in
-    // "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter". Also score every contiguous occurrence and
-    // keep the best alignment.
-    let mut start = index_units(text, query, 0);
+    };
+    // The greedy alignment can scatter the query over an earlier, unrelated part of the text.
+    // Also align from every occurrence of an anchor and keep the best score.
+    let anchor = fuzzy_anchor(query);
+    let mut start = index_units(text, anchor, first_pos + 1);
     while let Some(s) = start {
-        let mut run = Alignment::new();
-        for k in 0..query.len() {
-            run.add(text, s + k);
-        }
-        score = score.min(run.score);
-        start = index_units(text, query, s + 1);
+        let Some((alt, _)) = align_from(query, text, s) else {
+            break;
+        };
+        score = score.min(alt);
+        start = index_units(text, anchor, s + 1);
     }
     if query == text {
         score -= 100.0;

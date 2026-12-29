@@ -97,6 +97,13 @@ type SessionSummary struct {
 	Head Seq
 	// Meta is the host's description of the session; nil when it has none.
 	Meta *JsonObject
+	// HeadDevice is the device whose slot ends the history: the one that continued the session last. Empty with no
+	// history, or where the remote does not know it.
+	HeadDevice string
+	// HeadAt is when that slot was created, in milliseconds since the epoch: when the session was last uploaded. By
+	// the remote's clock, or for a directory remote the writing host's. Nil as HeadDevice is empty, or where the
+	// remote kept no time for it (a slot from before it did).
+	HeadAt *int64
 }
 
 // SessionChanges are the sessions changed after a cursor, and the cursor to continue from.

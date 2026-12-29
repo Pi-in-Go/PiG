@@ -16,7 +16,6 @@ type boxRenderCache struct {
 	width              int
 	paddingX, paddingY int
 	hasBg              bool
-	bgSample           string
 	lines              []string
 	// parts is each child's lines as that child returned them, compared with the next render's to find out whether any changed.
 	parts [][]string
@@ -71,10 +70,11 @@ func (b *Box) Clear() {
 	b.invalidatable.Invalidate()
 }
 
-// SetBgFn sets the background. box.ts setBgFn invalidates nothing, because Pi's Container renders every child on every frame and the render cache is keyed by the
-// background's output; a type that embeds the Box is a child a Go container may serve from its own cache, so the Box's dirty flag is set.
+// SetBgFn sets the background function and invalidates the render cache, like Text.SetCustomBgFn.
+// A function whose output changes without being set again, such as one reading the theme, needs Invalidate().
 func (b *Box) SetBgFn(bgFn func(string) string) {
 	b.BgFn = bgFn
+	b.cache, b.last = nil, nil
 	b.invalidatable.Invalidate()
 }
 
@@ -93,9 +93,9 @@ func (b *Box) Invalidate() {
 	}
 }
 
-func (b *Box) matchCache(width int, parts [][]string, hasBg bool, bgSample string) bool {
+func (b *Box) matchCache(width int, parts [][]string, hasBg bool) bool {
 	cache := b.cache
-	if cache == nil || cache.width != width || cache.paddingX != b.PaddingX || cache.paddingY != b.PaddingY || cache.hasBg != hasBg || cache.bgSample != bgSample || len(cache.parts) != len(parts) {
+	if cache == nil || cache.width != width || cache.paddingX != b.PaddingX || cache.paddingY != b.PaddingY || cache.hasBg != hasBg || len(cache.parts) != len(parts) {
 		return false
 	}
 	for i := range parts {
@@ -131,7 +131,6 @@ func (b *Box) Render(width int) []string {
 	}
 	b.verifyCacheLines()
 	contentWidth := max(1, width-b.PaddingX*2)
-	leftPad := strings.Repeat(" ", b.PaddingX)
 	// Keep the child lines unpadded: children usually return the same string values every frame, so the cache check below compares identical strings. Padding here would create new strings that must be compared byte by byte.
 	parts := b.partsBuf[:0]
 	total := 0
@@ -140,11 +139,7 @@ func (b *Box) Render(width int) []string {
 		parts = append(parts, lines)
 		total += len(lines)
 	}
-	bgSample := ""
-	if b.BgFn != nil {
-		bgSample = b.BgFn("test")
-	}
-	if b.matchCache(width, parts, b.BgFn != nil, bgSample) {
+	if b.matchCache(width, parts, b.BgFn != nil) {
 		b.partsBuf = parts[:0]
 		return b.cache.lines[:len(b.cache.lines):len(b.cache.lines)]
 	}
@@ -164,9 +159,10 @@ func (b *Box) Render(width int) []string {
 	// A row whose child line is the one the last render drew keeps the last render's row: the cache above is dropped by every
 	// change of the children, but a card that draws again after each streamed update changes one line of the many it holds.
 	prev := b.last
-	if prev != nil && (b.PaddingY < 0 || prev.width != width || prev.paddingX != b.PaddingX || prev.paddingY != b.PaddingY || prev.hasBg != (b.BgFn != nil) || prev.bgSample != bgSample) {
+	if prev != nil && (b.PaddingY < 0 || prev.width != width || prev.paddingX != b.PaddingX || prev.paddingY != b.PaddingY || prev.hasBg != (b.BgFn != nil)) {
 		prev = nil
 	}
+	leftPad := strings.Repeat(" ", b.PaddingX)
 	result := make([]string, 0, capHint(len(childLines), 2*b.PaddingY))
 	for i := range b.PaddingY {
 		if prev != nil {
@@ -189,7 +185,7 @@ func (b *Box) Render(width int) []string {
 			result = append(result, b.applyBg("", width))
 		}
 	}
-	cache := &boxRenderCache{childLines: childLines, parts: parts, width: width, paddingX: b.PaddingX, paddingY: b.PaddingY, hasBg: b.BgFn != nil, bgSample: bgSample, lines: result}
+	cache := &boxRenderCache{childLines: childLines, parts: parts, width: width, paddingX: b.PaddingX, paddingY: b.PaddingY, hasBg: b.BgFn != nil, lines: result}
 	b.partsBuf = nil // the cache owns the array now
 	if b.cache != nil {
 		b.partsBuf = b.cache.parts[:0]

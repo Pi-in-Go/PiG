@@ -60,7 +60,7 @@ type googleInteractionsRateLimit struct {
 const (
 	googleInteractionsUpgradeURL      = "https://ai.dev/ultra"
 	googleInteractionsGuideURL        = "https://ai.dev/connect"
-	googleInteractionsSignInAgain     = "Run /login to sign in again."
+	googleInteractionsSignInAgain     = "Please sign in again."
 	googleInteractionsMinResetSeconds = 300.0 // upstream: packages/ai/src/api/google-interactions-errors.ts:formatResetDuration
 )
 

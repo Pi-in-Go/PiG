@@ -790,6 +790,8 @@ func (a *attempt) decide(decision *Decision, long *parkedLong, settle func(parkR
 			a.followedVerdict = found
 			settle(parkResult{kind: parkingReady})
 		case verdictDeny:
+			// Denied: it binds nothing while denied, so the holds a reload kept for it go.
+			a.object.dependenciesTaken(a)
 			cause := data.FailureCause{Kind: data.FailureDenied, Error: found.err}
 			a.admitEvent("deny")
 			settle(parkResult{kind: parkingParked, shown: &RefState{Kind: RefStateFailed, Cause: cause}, firstPass: true, cause: &cause})
@@ -892,7 +894,7 @@ func (o *chordObject) rebuild(a *attempt, denial *data.ChordError) {
 		o.end(o.ended())
 		return
 	}
-	a.seal(o.readmitted(denial), cutRestart)
+	o.sealAdmission(a, denial)
 	next := newAttempt(o, o.ctx)
 	o.attempts++
 	next.trace = attemptTrace{trigger: o.trigger, attempt: o.attempts}
@@ -918,7 +920,7 @@ func (o *chordObject) rebuild(a *attempt, denial *data.ChordError) {
 // successor's own admission finds it. Its end (`endOld`) goes on from here: it closes the attempt and lets its admission's
 // requests go (never here: a reference is not released inside a batch).
 func (o *chordObject) sealDraining(a *attempt, denial *data.ChordError) {
-	a.seal(o.readmitted(denial), cutReload)
+	o.sealAdmission(a, denial)
 	if denial != nil {
 		o.showDenied(denial)
 	}
@@ -941,18 +943,56 @@ func (o *chordObject) followFailed(a *attempt, found *verdict) {
 	}
 }
 
-// readmitted is what a change of its admission rejects running calls with: `forbidden/revoked` for a denial, else `unavailable`.
-func (o *chordObject) readmitted(denial *data.ChordError) *data.ChordError {
+// sealAdmission seals a for a change of its admission: it rejects only the calls that did not commit,
+// `forbidden/revoked` for a denial (denial, its `forbidden` error), `unavailable` for another value or no decision, as
+// a provider rejects the hold's calls over a link. One whose write passed the seal fence answers with its result,
+// whatever the change, and the new admission holds from the next call on. The attempt stays with the object while such
+// answers are owed, so a later terminal transition (endSpared) still reaches them. One whose code a reload replaced
+// already is retired at once.
+func (o *chordObject) sealAdmission(a *attempt, denial *data.ChordError) {
+	var err *data.ChordError
 	if denial != nil {
-		return revoked(o.text, denial)
+		err = revoked(o.text, denial)
+	} else {
+		err = data.Stackless(data.ChordErrorInit{Code: data.CodeUnavailable, Message: o.text + ": its admission changed"}, nil)
 	}
-	return data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: o.text + ": its admission changed"}, nil)
+	a.sealReadmitted(err)
+	if !a.answering() {
+		return
+	}
+	if o.spared == nil {
+		o.spared = map[*attempt]struct{}{}
+	}
+	o.spared[a] = struct{}{}
+	if a.served != o.served {
+		a.retire(o.reloaded())
+	}
+}
+
+// endSpared: its end reaches the calls a readmission spared on its earlier attempts: those still unanswered end with
+// err, as the ones on its current attempt do. A reload retires them instead (attempt.retire): they end once their
+// attempt's drain is over.
+func (o *chordObject) endSpared(err *data.ChordError) {
+	if len(o.spared) == 0 {
+		return
+	}
+	spared := o.spared
+	o.spared = nil
+	for a := range spared {
+		a.seal(err, cutRestart)
+	}
+}
+
+// answered: the last answer that sealed attempt a still owed settled: a later seal has nothing of it to end.
+func (o *chordObject) answered(a *attempt) {
+	delete(o.spared, a)
 }
 
 // showDenied: the object shows `failed { denied }` with denial from now on, in place of what it shows while it activates or of
 // its failure, and presence lists its holders no more. Its caller tells the holders (`cut`).
 func (o *chordObject) showDenied(denial *data.ChordError) {
-	shown := &RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureDenied, Error: denial}}
+	kept := data.KeptChordError(denial)
+	shown := &RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureDenied, Error: kept}}
 	st := o.phase
 	switch st.kind {
 	case objectActivating:
@@ -962,7 +1002,7 @@ func (o *chordObject) showDenied(denial *data.ChordError) {
 	default:
 		return
 	}
-	o.failure = denial
+	o.failure = kept
 	o.disallow()
 }
 

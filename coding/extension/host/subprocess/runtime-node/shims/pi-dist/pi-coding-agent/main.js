@@ -753,6 +753,26 @@ export async function main(cliArgs, options) {
                 await modelRuntime.setRuntimeApiKey(sessionOptions.model.provider, parsed.apiKey);
             }
         }
+        if (isInitialRuntime) {
+            setCapabilityOverrides(settingsManager.getTerminalCapabilityOverrides());
+            applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
+            configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
+        }
+        // These commands need extension flags or the catalog, not a session or its account default.
+        if (parsed.help || parsed.listModels !== undefined) {
+            writeDiagnosticsToStderr(deduplicateDiagnostics([...startupSettingsDiagnostics, ...diagnostics]));
+            if (parsed.help) {
+                const flags = resourceLoader
+                    .getExtensions()
+                    .extensions.flatMap((extension) => Array.from(extension.flags.values()));
+                printHelp(flags);
+            }
+            else {
+                const pattern = typeof parsed.listModels === "string" ? parsed.listModels : undefined;
+                await listModels(modelRuntime, pattern, AbortSignal.timeout(15_000));
+            }
+            process.exit(0);
+        }
         const created = await createAgentSessionFromServices({
             services,
             sessionManager,
@@ -789,30 +809,13 @@ export async function main(cliArgs, options) {
     });
     time("createAgentSessionRuntime");
     const { services, session, modelFallbackMessage } = runtime;
-    const { settingsManager, modelRuntime, resourceLoader } = services;
-    setCapabilityOverrides(settingsManager.getTerminalCapabilityOverrides());
-    applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
-    configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
+    const { settingsManager, modelRuntime } = services;
     // Taking them marks them reported, so the modes do not report them again after a session replacement.
     const startupDiagnostics = deduplicateDiagnostics([
         ...startupSettingsDiagnostics,
         ...runtime.takeUnreportedDiagnostics(),
     ]);
     const hasRuntimeErrors = runtime.diagnostics.some((diagnostic) => diagnostic.type === "error");
-    if (parsed.help) {
-        writeDiagnosticsToStderr(startupDiagnostics);
-        const extensionFlags = resourceLoader
-            .getExtensions()
-            .extensions.flatMap((extension) => Array.from(extension.flags.values()));
-        printHelp(extensionFlags);
-        process.exit(0);
-    }
-    if (parsed.listModels !== undefined) {
-        writeDiagnosticsToStderr(startupDiagnostics);
-        const searchPattern = typeof parsed.listModels === "string" ? parsed.listModels : undefined;
-        await listModels(modelRuntime, searchPattern, AbortSignal.timeout(15_000));
-        process.exit(0);
-    }
     // Read piped stdin content (if any) - skip for RPC mode which uses stdin for JSON-RPC
     let stdinContent;
     if (appMode !== "rpc") {
@@ -842,7 +845,7 @@ export async function main(cliArgs, options) {
     }
     time("createAgentSession");
     if (appMode !== "interactive" && !session.model) {
-        console.error(chalk.red(formatNoModelsAvailableMessage()));
+        console.error(chalk.red(modelFallbackMessage ?? formatNoModelsAvailableMessage()));
         process.exit(1);
     }
     const startupBenchmark = isTruthyEnvFlag(process.env.PI_STARTUP_BENCHMARK);

@@ -122,14 +122,18 @@ func TestFollowsTheDevicesLanguagesThePrincipalsPickAndTheCatalogsKeptAsThePageS
 		t.Fatal(err)
 	}
 	until(t, func() bool { return last() == "en" })
+	follower.SetDevice([]string{"en-GB"})
+	if got := HostLanguage(client).Read(); got == nil || got.Locale != "en" || got.Formats != "en-GB" {
+		t.Fatalf("after en-GB device = %+v, want locale en / formats en-GB", got)
+	}
 	mu.Lock()
 	count := len(seen)
 	mu.Unlock()
-	follower.SetDevice([]string{"en-GB"})
+	follower.SetDevice([]string{"en-GB", "ja"})
 	mu.Lock()
 	defer mu.Unlock()
 	if len(seen) != count {
-		t.Errorf("the language was set again for an unchanged locale: %d -> %d", count, len(seen))
+		t.Errorf("the language was set again for an unchanged locale and formats: %d -> %d", count, len(seen))
 	}
 }
 

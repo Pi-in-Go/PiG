@@ -92,7 +92,7 @@ function startCallbackServer(expectedState) {
                     sendHtml(response, 400, oauthErrorHtml(message));
                     return;
                 }
-                sendHtml(response, 200, oauthSuccessHtml("ChatGPT authentication completed. You can close this window."));
+                sendHtml(response, 200, oauthSuccessHtml("Signed in to ChatGPT. You may now close this page."));
                 resolveResult(authorizationResult);
             }
             catch {

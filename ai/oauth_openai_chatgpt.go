@@ -140,7 +140,7 @@ func startChatGPTCallbackServer(expectedState string) (*chatgptCallbackServer, e
 			send(w, http.StatusBadRequest, OAuthErrorHTML(err.Error(), ""))
 			return
 		}
-		send(w, http.StatusOK, OAuthSuccessHTML("ChatGPT authentication completed. You can close this window."))
+		send(w, http.StatusOK, OAuthSuccessHTML("Signed in to ChatGPT. You may now close this page."))
 		s.settle(result, nil)
 	})}
 	go func() {

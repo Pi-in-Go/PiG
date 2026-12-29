@@ -90,7 +90,8 @@ func TestRadiusOAuthDeviceLoginUsesGatewayEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := OAuthCredentials{Access: "access-token", Refresh: "refresh-token", Expires: now.UnixMilli() + 3600*1000 - 60_000, Scope: "gateway offline_access", order: credentialKeyOrder{keys: radiusCredentialMembers}}
+	wantGateway, _ := json.Marshal(radiusGatewayOrigin(server.URL))
+	want := OAuthCredentials{Access: "access-token", Refresh: "refresh-token", Expires: now.UnixMilli() + 3600*1000 - 60_000, Scope: "gateway offline_access", Extra: map[string]json.RawMessage{"gateway": wantGateway}, order: credentialKeyOrder{keys: radiusCredentialMembers}}
 	if !reflect.DeepEqual(credentials, want) {
 		t.Fatalf("credentials = %+v, want %+v", credentials, want)
 	}

@@ -14,7 +14,7 @@ var strippedAPICatalogCases = []struct {
 	api             API
 	provider, model string
 }{
-	{APIBedrockConverseStream, "amazon-bedrock", "amazon.nova-2-lite-v1:0"},
+	{APIBedrockConverseStream, "amazon-bedrock", "amazon.nova-lite-v1:0"},
 	{APIMistralConversations, "mistral", "codestral-latest"},
 	{APIGoogleVertex, "google-vertex", "gemini-3-flash-preview"},
 }

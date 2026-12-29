@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sync/atomic"
 	"time"
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
@@ -26,19 +27,67 @@ const providerWindow = 2
 type providerEntry interface {
 	// caller is whom the hold acts for.
 	caller() caller
+	holdCaller() *caller
 	follow(members []int, n int)
 	retry(message *link.RetryMessage)
 	drop()
 }
 
-// runningCall is a call being handled: on a hold served here (served), with whether its result carries byte segments and
-// the abort of its handler's context; or relayed (relayed), its reply forwarded from upstream.
+// servedCall is a call on a hold served here: whether its result carries byte segments, the abort of its handler's
+// context, and that context itself, which is its node of the call chain: a commit under the call marks it (committed),
+// so an unbind for its object's failure, a denial included, leaves it to answer from the instance it runs on
+// (unboundByFailure).
+type servedCall struct {
+	context.Context
+	hold          *hold
+	bytes         bool
+	abort         func(cause error)
+	committedFlag atomic.Bool
+}
+
+var _ callNode = (*servedCall)(nil)
+
+func newServedCall(h *hold, bytes bool, scope context.Context) *servedCall {
+	signal, abort := chordctx.WithCancel(chordctx.Background())
+	return &servedCall{
+		Context: chordctx.WithAbortSignal(scope, signal),
+		hold:    h,
+		bytes:   bytes,
+		abort:   abort,
+	}
+}
+
+func (c *servedCall) UnwrapContext() context.Context { return c.Context }
+
+func (c *servedCall) Value(key any) any {
+	if key == callChainKey.Token() {
+		return callNode(c)
+	}
+	return c.Context.Value(key)
+}
+
+func (c *servedCall) String() string { return fmt.Sprint(c.Context) + ".Served" }
+
+func (*servedCall) on() oldWorkSource { return nil }
+
+func (c *servedCall) up() callNode { return chainOf(c.Context) }
+
+func (c *servedCall) committed() bool { return c.committedFlag.Load() }
+
+func (c *servedCall) commit() {
+	if !c.committedFlag.CompareAndSwap(false, true) {
+		return
+	}
+	if up := c.up(); up != nil {
+		up.commit()
+	}
+}
+
+// runningCall is a call being handled: on a hold served here (served), or relayed (relayed).
 type runningCall struct {
 	hold    providerEntry
-	served  *hold
+	served  *servedCall
 	relayed *relayedCall
-	bytes   bool
-	abort   func(cause error)
 }
 
 // relayState is a relaying origin: its number on upstream links, and the open upstream links it relayed holds to.
@@ -96,6 +145,9 @@ type providerSide struct {
 	bindingTurn bool
 	// relay is set once a hold of this origin is relayed.
 	relay *relayState
+	// linkCaller is whom the holds of a link other than the parent act for: the link's principal, the peer's
+	// incarnation, and the web origin the link was admitted from.
+	linkCaller *caller
 }
 
 // newProviderSide makes the provider side of origin on l that accepts limit concurrent calls.
@@ -175,6 +227,8 @@ func (p *providerSide) message(message link.ProviderMessage) (*link.Handling, er
 			p.eventAck(typed.Events.Value)
 		}
 		p.settle()
+	case *link.PrincipalMessage:
+		p.holdsActAs(typed.Holds, typed.Principal)
 	}
 	return nil, nil
 }
@@ -189,7 +243,7 @@ func (p *providerSide) closed() {
 	var relayed []*relayedCall
 	for _, call := range p.calls.values() {
 		if call.served != nil {
-			call.abort(closed)
+			call.served.abort(closed)
 		} else {
 			relayed = append(relayed, call.relayed)
 		}
@@ -247,6 +301,52 @@ func (p *providerSide) revokeUnbound(revoked func(principal data.Principal) bool
 				typed.revoked(err)
 			}
 		}
+	}
+}
+
+// actAs: the link's peer is principal from now on: every hold on it acts for it, relayed ones at their hosts too.
+func (p *providerSide) actAs(principal data.Principal) {
+	if p.linkCaller == nil {
+		return
+	}
+	p.linkCaller.principal = principal
+	p.tellRoutes(p.entries.values(), principal)
+}
+
+// holdsActAs: a `principal` message of the parent: the holds ids name act for principal from now on (unknown ids: Q1).
+func (p *providerSide) holdsActAs(ids []int, principal data.Principal) {
+	var holds []providerEntry
+	for _, id := range ids {
+		entry, found := p.entries.get(id)
+		if !found {
+			continue
+		}
+		entry.holdCaller().principal = principal
+		holds = append(holds, entry)
+	}
+	p.tellRoutes(holds, principal)
+}
+
+// tellRoutes tells the hosts behind this one's routes that those of holds relayed to them act for principal, one message
+// per link, which follows each `hold` it names. One on no link now names its principal when it is held again; a parent
+// reads none.
+func (p *providerSide) tellRoutes(holds []providerEntry, principal data.Principal) {
+	var told orderedTable[*hostLink, []int]
+	for _, entry := range holds {
+		relayed, ok := entry.(*relayedHold)
+		if !ok {
+			continue
+		}
+		upstream := relayed.upstreamLink()
+		if upstream == nil || upstream.role != linkRoleRoute {
+			continue
+		}
+		ids, _ := told.get(upstream)
+		told.set(upstream, append(ids, relayed.id))
+	}
+	for _, upstream := range told.keys() {
+		ids, _ := told.get(upstream)
+		upstream.send(&link.PrincipalMessage{Origin: link.Some(p.relay.origin), Holds: ids, Principal: principal})
 	}
 }
 
@@ -463,7 +563,7 @@ func (p *providerSide) forget(entry providerEntry, err *data.ChordError) {
 		}
 		p.calls.delete(callID)
 		if call.served != nil {
-			call.abort(reason)
+			call.served.abort(reason)
 		} else {
 			relayed = append(relayed, call.relayed)
 		}
@@ -485,9 +585,8 @@ func (p *providerSide) settle() {
 	}
 }
 
-// unbound: a served hold left its object's binding (slice 7b §6, model §5): its unsent pending ops and a queued `bound`
-// are dropped (the ack slots of messages already sent stay until their `ack`), its calls in flight rejected with err
-// (each slot freed once).
+// unbound: a served hold left its object's binding (its type removed or its version no longer bound; slice 7b §6,
+// model §5): as unbind, and its calls in flight rejected with err (each slot freed once).
 func (p *providerSide) unbound(h *hold, err *data.ChordError) {
 	p.unbind(h)
 	for _, id := range p.calls.keys() {
@@ -495,11 +594,31 @@ func (p *providerSide) unbound(h *hold, err *data.ChordError) {
 		if !found || call.hold != providerEntry(h) {
 			continue
 		}
-		if call.served != nil {
-			call.abort(err)
-		}
-		p.reply(id, &link.ErrorMessage{Call: id, Error: wireError(err)})
+		p.rejectCall(id, call, err)
 	}
+}
+
+// unboundByFailure: a served hold left its object's binding with its object's failure (a live failure, a denial:
+// `forbidden/revoked`): as unbound, except that a call that committed is left to answer from the instance it runs on,
+// as a caller on this host's is (§6, "A call that committed answers"): one a readmission spared answers with its result,
+// one on a failing instance with that instance's failure. A removal and a link's end reject them all.
+func (p *providerSide) unboundByFailure(h *hold, err *data.ChordError) {
+	p.unbind(h)
+	for _, id := range p.calls.keys() {
+		call, found := p.calls.get(id)
+		if !found || call.hold != providerEntry(h) || (call.served != nil && call.served.committed()) {
+			continue
+		}
+		p.rejectCall(id, call, err)
+	}
+}
+
+// rejectCall rejects call id with err: a served one's handler aborted, its slot freed once.
+func (p *providerSide) rejectCall(id int, call *runningCall, err *data.ChordError) {
+	if call.served != nil {
+		call.served.abort(err)
+	}
+	p.reply(id, &link.ErrorMessage{Call: id, Error: wireError(err)})
 }
 
 // reply: a call ended with reply (a result or an error, its own or forwarded from upstream): its slot is free; nothing is sent
@@ -646,14 +765,18 @@ func (p *providerSide) hold(message *link.HoldMessage) error {
 }
 
 // callerOf is whom a hold acts for: on a parent link the hold's own principal and incarnation when it names them,
-// everywhere else the link's principal and the peer's incarnation (a child cannot claim to be someone else).
-func (p *providerSide) callerOf(message *link.HoldMessage) caller {
+// everywhere else the link's principal, the peer's incarnation, and its admitted origin (a child cannot claim to be
+// someone else). The admitted origin is never sent: a hold relayed here from another host has none.
+func (p *providerSide) callerOf(message *link.HoldMessage) *caller {
 	l := p.link
 	if l.role != linkRoleParent {
-		return caller{principal: l.principal, incarnation: l.peer()}
+		if p.linkCaller == nil {
+			p.linkCaller = &caller{principal: l.principal, incarnation: l.peer(), admittedOrigin: l.admittedOrigin}
+		}
+		return p.linkCaller
 	}
 	// The message schema checked a principal's shape on an untrusted link; a trusted parent is believed.
-	from := caller{principal: message.Principal, incarnation: message.Incarnation}
+	from := &caller{principal: message.Principal, incarnation: message.Incarnation}
 	if from.principal == nil {
 		from.principal = l.principal
 	}
@@ -746,9 +869,6 @@ func (p *providerSide) call(message *link.CallMessage) (*link.Handling, error) {
 			return nil, err
 		}
 	}
-	signal, abort := chordctx.WithCancel(chordctx.Background())
-	call := &runningCall{hold: served, served: served, bytes: resultBytes, abort: abort}
-	p.calls.set(message.Call, call)
 	// Old work of another host's reload (`call.old`), honoured only from a trusted link (decision "Reload restarts every
 	// affected object"): it runs on open old attempts here, and counts as this host's old work while it runs.
 	scope := p.link.context
@@ -757,6 +877,8 @@ func (p *providerSide) call(message *link.CallMessage) (*link.Handling, error) {
 		scope = asRemoteOldWork(scope)
 		p.link.host.oldWork.open()
 	}
+	servedCall := newServedCall(served, resultBytes, scope)
+	p.calls.set(message.Call, &runningCall{hold: served, served: servedCall})
 	// The caller's span over the link: its carrier with this host's adapter (absent or unknown: the adapter's root), the no-op
 	// parent without one. It is the call's parent, not its scope: the handler's ctx stays the link's (Pi's `call(method, args,
 	// parent, context)`), so an untraced type's handler records nothing.
@@ -764,16 +886,15 @@ func (p *providerSide) call(message *link.CallMessage) (*link.Handling, error) {
 	if extracted := chordtelemetry.ParentOf(message.Trace, p.link.host.telemetry); !chordtelemetry.Untraced(extracted) {
 		parent = chordtelemetry.AsSpan(extracted)
 	}
-	// A link's context has no abort signal, so this is the call's own signal: no combined signal per call.
-	p.run(message.Call, call, name, args, chordctx.WithAbortSignal(scope, signal), parent, old)
+	p.run(message.Call, servedCall, name, args, parent, old)
 	return nil, nil
 }
 
 // run starts a call's handler, in this section and so in message order (Pi's `#run` starts it synchronously), and sends its
 // result (absent when nil) or error when it settled, unless it was aborted, released or gone meanwhile. A result that
 // cannot be encoded is sent as its error. Nobody waits for it: the reaction is a microtask of the host's loop.
-func (p *providerSide) run(id int, call *runningCall, method string, args any, ctx context.Context, parent telemetry.TelemetrySpan, old bool) {
-	result := call.served.call(method, args, ctx, parent)
+func (p *providerSide) run(id int, call *servedCall, method string, args any, parent telemetry.TelemetrySpan, old bool) {
+	result := call.hold.call(method, args, call, parent)
 	result.then(p.link.host.loop(), func(value any, err error) {
 		if old {
 			p.link.host.oldWork.close()
@@ -813,7 +934,7 @@ func (p *providerSide) abort(id int) {
 		call.relayed.end(nil)
 		return
 	}
-	call.abort(data.NewChordError(data.ChordErrorInit{Code: data.CodeAborted, Message: fmt.Sprintf("call %d: aborted by its caller", id)}, nil))
+	call.served.abort(data.NewChordError(data.ChordErrorInit{Code: data.CodeAborted, Message: fmt.Sprintf("call %d: aborted by its caller", id)}, nil))
 }
 
 // ack answers the oldest message in flight: this host's own frees a slot, a relayed one is acknowledged to its upstream

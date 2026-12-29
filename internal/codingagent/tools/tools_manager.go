@@ -341,8 +341,8 @@ func (m *ToolsManager) getLatestVersion(ctx context.Context, repo string) (strin
 	if err != nil {
 		return "", err
 	}
-	// tools-manager.ts getLatestVersion sends getPiUserAgent(VERSION), the detailed identity User-Agent (D65).
-	req.Header.Set("User-Agent", ai.FormatUserAgent(nil))
+	// GitHub gets pi's version and platform, not the client token only pi.dev requests carry.
+	req.Header.Set("User-Agent", ai.FormatUserAgent(&ai.ClientIdentity{UserAgent: new(ai.UserAgentDetailed), Version: new(ai.ProductVersion), Client: new("")}))
 	// redirect: "manual": only the status and Location matter.
 	client := *m.httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

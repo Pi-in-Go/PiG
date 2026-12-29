@@ -56,6 +56,27 @@ type BuildOptions struct {
 	// Mappings reads the mapping of each CSS module the build scopes (the Node subprocess is the caller's: one for as many builds
 	// as it likes, ended by it). Nil: a CSS module fails the build.
 	Mappings MappingEvaluator
+	// HostExports is the host packages' names as the app's hosts load them: an ES import of a name a host package lacks
+	// fails the build. Nil: no host package is checked.
+	HostExports HostExportLookup
+}
+
+// HostResolution is where an app's hosts load its host packages: the app's directory and the conditions its server,
+// workers and page base resolve with.
+type HostResolution struct {
+	Dir        string
+	Conditions []string
+}
+
+// HostExportLookup resolves the exported names of a host package for a platform.
+type HostExportLookup interface {
+	Resolution() HostResolution
+	Names(specifier string, platform Platform) ([]string, bool)
+}
+
+// FacetCacheLookup caches built facets across builds and processes (implemented by *build.FacetCache).
+type FacetCacheLookup interface {
+	Facet(plugin Plugin, kind string, options BuildOptions, ctx context.Context) (BuiltFacet, error)
 }
 
 // MappingEvaluator evaluates the mapping module esbuild makes of a CSS module (CommonJS) and answers its mapping as JSON text

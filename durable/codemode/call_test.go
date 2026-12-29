@@ -188,6 +188,20 @@ func (a *entryApi) ExecuteTool(ctx context.Context, name string, _ map[string]an
 	return durable.NestedToolExecutionResult{}, context.Cause(ctx)
 }
 
+func (a *entryApi) ExecuteToolNoWait(ctx context.Context, name string, _ map[string]any, _ ...durable.NestedCallOptions) (durable.NestedToolCall, error) {
+	a.mu.Lock()
+	a.entered = append(a.entered, name)
+	id := durable.TaskId(len(a.entered))
+	a.mu.Unlock()
+	return durable.NestedToolCall{
+		TaskId: id,
+		Result: func(waitCtx context.Context) (durable.NestedToolExecutionResult, error) {
+			<-waitCtx.Done()
+			return durable.NestedToolExecutionResult{}, context.Cause(waitCtx)
+		},
+	}, nil
+}
+
 func (a *entryApi) enteredCalls() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()

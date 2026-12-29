@@ -20,7 +20,7 @@ import (
 func TestMetaCatalogMatchesPinnedProviderDefinition(t *testing.T) {
 	ids := generatedModelIDs("meta")
 	slices.Sort(ids)
-	want := []string{"muse-ember-1.0", "muse-ember-1.1", "muse-spark-1.1", "muse-spark-1.2", "muse-spark-1.2-contributor", "muse-spark-1.3", "muse-spark-1.3-contributor", "muse-wonder-1.0"}
+	want := []string{"muse-ember-1.0", "muse-ember-1.1", "muse-spark-1.1", "muse-spark-1.2", "muse-spark-1.3", "muse-wonder-1.0"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("meta models = %v, want %v", ids, want)
 	}

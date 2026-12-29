@@ -3,7 +3,7 @@
 # distinct providers in getAvailableSnapshot, including a restored Radius
 # catalog. ModelSelectorComponent retains the active current model on refresh.
 # The fixture defines exactly two providers (fixture and radius-dev). Radius
-# imports its fake legacy credential catalog locally; PI_OFFLINE forbids fetches.
+# restores its gateway-tagged models-store.json catalog locally; PI_OFFLINE forbids fetches.
 # Open /model, wait for refresh, confirm the current model, then read the footer.
 # PiG readiness uses the active-model footer, not the obsolete startup help banner.
 # Upstream evidence: exact pinned Pi, probed on 2026-09-25. The final line is

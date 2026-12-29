@@ -1,5 +1,5 @@
+import { isPreferredProvider } from "../../../../pi-ai/providers/preferred.js";
 import { Container, fuzzyFilter, getKeybindings, getSelectPageIndex, Input, Spacer, TruncatedText, } from "../../../../../pi-tui.mjs";
-import { isPreferredProvider } from "../../../core/preferred-providers.js";
 import { theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 import { getProviderBrandStyle, startBrandAnimation } from "./provider-brand.js";

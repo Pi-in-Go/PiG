@@ -397,9 +397,12 @@ func extSafe(pattern string) bool {
 				return false
 			}
 		case c == '[':
-			if closing := classEnd(p, i); closing != -1 {
-				i = closing
+			closing := classEnd(p, i)
+			// A `]` in a later alternative could close this class.
+			if closing == -1 {
+				return false
 			}
+			i = closing
 		case indexRune("+@!?*", c) >= 0 && i+1 < len(p) && p[i+1] == '(':
 			depth++
 			i++

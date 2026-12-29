@@ -27,7 +27,7 @@ func TestPowerShellCommandAppendsTheExitSuffixForWindowsPowerShellOnly(t *testin
 		{"a backtick inside the command still gets the suffix", "powershell.exe", "Write-Output `a", powerShellUTF8OutputPrefix + "Write-Output `a" + suffix},
 		{"not powershell.exe by prefix", "powershell.exe.bak", "x", powerShellUTF8OutputPrefix + "x"},
 	} {
-		if got := powerShellCommand(tc.command, ShellConfig{Path: tc.shell}); got != tc.want {
+		if got := powerShellCommand(tc.command, ShellConfig{Shell: tc.shell}); got != tc.want {
 			t.Errorf("%s: powerShellCommand = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -65,8 +65,8 @@ func findPowerShell(t *testing.T, fileName string) string {
 		candidate = nodepath.Win32Join(files, "PowerShell", "7", fileName)
 	}
 	configured, err := GetPowerShellConfig()
-	if err == nil && strings.EqualFold(nodepath.Win32Basename(configured.Path), fileName) {
-		candidate = configured.Path
+	if err == nil && strings.EqualFold(nodepath.Win32Basename(configured.Shell), fileName) {
+		candidate = configured.Shell
 	}
 	if _, err := os.Stat(candidate); err != nil {
 		return ""
@@ -115,7 +115,7 @@ func TestPowerShellExitCodes(t *testing.T) {
 			}
 			ops := NewLocalPowerShellOperations()
 			ops.ResolveShell = func() (ShellConfig, error) {
-				return ShellConfig{Path: shell, Args: append([]string(nil), PowerShellArgs...)}, nil
+				return ShellConfig{Shell: shell, Args: append([]string(nil), PowerShellArgs...)}, nil
 			}
 			cwd, err := os.Getwd()
 			if err != nil {

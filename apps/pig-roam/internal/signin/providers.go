@@ -830,6 +830,7 @@ func (a *httpRequestAdapter) Provenance() chordhttp.Provenance {
 	return chordhttp.Provenance{Kind: "loopback"}
 }
 func (a *httpRequestAdapter) Nonce() string         { return a.nonce }
+func (a *httpRequestAdapter) Framer() string        { return "" }
 func (a *httpRequestAdapter) RemoteAddress() string { return a.req.RemoteAddr }
 
 func (a *httpRequestAdapter) readAllBytes(limit int) ([]byte, error) {

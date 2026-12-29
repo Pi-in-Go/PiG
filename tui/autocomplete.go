@@ -30,6 +30,10 @@ type AutocompleteItem struct {
 	Value       string // text inserted at cursor on accept
 	Label       string // displayed primary text
 	Description string // optional secondary text (dim)
+	// Trigger is leading characters of Value that only opened this completion (`@` of a file search).
+	// The Editor removes them from the text when the item is applied, and puts them back in the lines
+	// it passes to the provider while the cursor stays in the inserted token, so completion continues there.
+	Trigger string
 }
 
 // AutocompleteSuggestions is the provider return shape. Prefix is the
@@ -49,9 +53,10 @@ type AutocompleteSuggestions struct {
 // (autocomplete.ts:304,308, `"name" in cmd ? cmd.name : cmd.value`); its Label is not read, and it takes no arguments.
 type SlashCommand struct {
 	Name string
-	// Value and Label are the AutocompleteItem form of an entry: Value names the command when Name is empty.
+	// Value, Label, and Trigger are the AutocompleteItem form of an entry: Value names the command when Name is empty.
 	Value                  string
 	Label                  string
+	Trigger                string
 	Description            string
 	ArgumentHint           string
 	GetArgumentCompletions func(argPrefix string) []AutocompleteItem
@@ -165,6 +170,7 @@ func (p *SlashOnlyProvider) GetSuggestions(ctx context.Context, lines []string, 
 				Value:       f.cmd.commandName(),
 				Label:       f.cmd.commandName(),
 				Description: desc,
+				Trigger:     f.cmd.Trigger,
 			})
 		}
 		return &AutocompleteSuggestions{Items: out, Prefix: before}

@@ -561,6 +561,8 @@ type routed struct {
 	hasRecovering bool
 	// recovered is when it last recovered from a lost link (recovers); nil: never.
 	recovered *int64
+	// keep keeps it for the minute after that recovery, also with nothing else to keep it for; then it may go.
+	keep host.Timer
 }
 
 const (
@@ -836,6 +838,10 @@ func (c *Workers) close(ctx context.Context) error {
 		}
 		for _, key := range slices.Clone(c.order) {
 			record := c.addresses[key]
+			if record.keep != nil {
+				record.keep.Stop()
+				record.keep = nil
+			}
 			records = append(records, record)
 			stops = append(stops, c.enqueue(record, func() (struct{}, error) { return struct{}{}, c.stop(record) }))
 		}
@@ -951,9 +957,9 @@ func (c *Workers) settled(record *routed, startRec *starting) {
 	}
 }
 
-// forget forgets an address with no operation, no child and no failure.
+// forget forgets an address with no operation, no child, no failure and no recovery within the last minute.
 func (c *Workers) forget(record *routed) {
-	if record.pending == 0 && record.child == nil && record.failure == nil {
+	if record.pending == 0 && record.child == nil && record.failure == nil && record.keep == nil {
 		delete(c.addresses, record.address.Key)
 		c.order = slices.DeleteFunc(c.order, func(key string) bool { return key == record.address.Key })
 		if c.options.Forgotten != nil {
@@ -1270,6 +1276,13 @@ func (c *Workers) exited(record *routed, child *child, exit Exit) {
 	if child.grace != nil {
 		child.grace.Stop()
 	}
+	// A running child exits 0 unasked once its link is gone by its own close (its heartbeat found the server silent;
+	// `workerMain` shuts down at its parent's disconnect), whether or not that close was told before its exit (a
+	// stalled server meets both at once): a lost link too. So is any other exit 0 nobody here asked for: a `SIGTERM`
+	// or `SIGINT` someone sent it (`workerMain` handles them and exits 0), the app's own `process.exit(0)`.
+	if !child.stopping && child.status == WorkerRunning && exit.Code != nil && *exit.Code == 0 && child.cause == nil {
+		child.cause = lostLink(child)
+	}
 	// Read now: what its events recorded up to its exit.
 	clean := child.stopping && child.cause == nil
 	why := child.cause
@@ -1340,6 +1353,14 @@ func (c *Workers) recovers(record *routed) bool {
 		return false
 	}
 	record.recovered = &now
+	// Its record stays for the minute, also once nobody holds it: a hold within it is bound by this recovery too.
+	if record.keep != nil {
+		record.keep.Stop()
+	}
+	record.keep = c.timer(recoveryWindow, func() {
+		record.keep = nil
+		c.forget(record)
+	})
 	return true
 }
 

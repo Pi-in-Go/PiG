@@ -32,7 +32,7 @@ import {
   uuidv7,
   validateToolArguments,
   validateToolCall
-} from "./chunk-JID755IL.js";
+} from "./chunk-3DZVVT4J.js";
 import {
   StreamingJsonParser,
   ToolCallArgumentsStream,
@@ -53,6 +53,7 @@ import {
   IMAGE_MODELS,
   azureOpenAIResponsesApi,
   builtinModels,
+  cloudflareWorkersAISystemOneApi,
   findEnvKeys,
   getBuiltinModel,
   getBuiltinModels,
@@ -63,13 +64,17 @@ import {
   googleVertexApi,
   mistralConversationsApi,
   openAICodexResponsesApi,
+  openAIDecisionsApi,
   openAIResponsesApi,
+  piDecisionApi,
+  piImageApi,
   piMessagesApi
-} from "./chunk-OZPNRU2F.js";
+} from "./chunk-YCJYKVXN.js";
 import {
   anthropicMessagesApi,
-  openAICompletionsApi
-} from "./chunk-EI7RR6BJ.js";
+  openAICompletionsApi,
+  typesafeSystemOneApi
+} from "./chunk-SSL7IYRX.js";
 import {
   envApiKeyAuth,
   lazyOAuth
@@ -99,21 +104,24 @@ import {
   hasNonAdditiveToolChanges,
   hasToolRedefinitions,
   isModelType,
+  mergeHeaders,
   modelsAreEqual,
   normalizeContext,
   resolveTranscript,
   resolveTranscriptTools,
   toToolDeclaration,
   withoutInitialSystemMessage
-} from "./chunk-3AFNBSXA.js";
+} from "./chunk-NWW6PXBR.js";
+import {
+  appendAssistantMessageDiagnostic,
+  createAssistantMessageDiagnostic,
+  extractDiagnosticError,
+  formatThrownValue
+} from "./chunk-Q7UULJQ6.js";
 import {
   PI_AI_VERSION,
   PI_ATTRIBUTION,
-  appendAssistantMessageDiagnostic,
   contentText,
-  createAssistantMessageDiagnostic,
-  extractDiagnosticError,
-  formatThrownValue,
   formatUserAgent,
   getAttributionHeaders,
   getClientVersion,
@@ -123,13 +131,39 @@ import {
   mergeClientIdentity,
   renderSystemMessageUpdate,
   withClientIdentity
-} from "./chunk-JRD47AUQ.js";
+} from "./chunk-GU5DBE3U.js";
 import {
   __name
 } from "./chunk-SHUYVCID.js";
 
 // pi-dist/pi-ai/compat.js
 import { setBedrockProviderModule, setBedrockProviderLoader, bedrockConverseStreamApi } from "../api/bedrock-converse-stream.lazy.js";
+
+// pi-dist/pi-ai/classifier-api-registry.js
+var classifierApiProviderRegistry = /* @__PURE__ */ new Map();
+function wrapClassify(api, classify) {
+  return (model, context, options) => {
+    if (model.api !== api) {
+      throw new Error(`Mismatched api: ${model.api} expected ${api}`);
+    }
+    return classify(model, context, options);
+  };
+}
+__name(wrapClassify, "wrapClassify");
+function registerClassifierApiProvider(provider, sourceId) {
+  classifierApiProviderRegistry.set(provider.api, {
+    provider: {
+      api: provider.api,
+      classify: wrapClassify(provider.api, provider.classify)
+    },
+    sourceId
+  });
+}
+__name(registerClassifierApiProvider, "registerClassifierApiProvider");
+function getClassifierApiProvider(api) {
+  return classifierApiProviderRegistry.get(api)?.provider;
+}
+__name(getClassifierApiProvider, "getClassifierApiProvider");
 
 // pi-dist/pi-ai/image-models.js
 var imageModelsByProvider = /* @__PURE__ */ new Map();
@@ -197,7 +231,7 @@ function createLazyLoadErrorImages(model, error) {
 }
 __name(createLazyLoadErrorImages, "createLazyLoadErrorImages");
 function loadOpenRouterChatImagesProviderModule() {
-  openRouterChatImagesProviderModulePromise ||= import("./chunk-VT2WSJGK.js").then((module) => module);
+  openRouterChatImagesProviderModulePromise ||= import("./chunk-75LYKIJX.js").then((module) => module);
   return openRouterChatImagesProviderModulePromise;
 }
 __name(loadOpenRouterChatImagesProviderModule, "loadOpenRouterChatImagesProviderModule");
@@ -231,6 +265,7 @@ function registerBuiltInImagesApiProviders() {
     api: "openrouter-images",
     generateImages: generateImagesOpenRouter
   });
+  registerImagesApiProvider({ api: "pi-image", generateImages: piImageApi().generateImages });
 }
 __name(registerBuiltInImagesApiProviders, "registerBuiltInImagesApiProviders");
 registerBuiltInImagesApiProviders();
@@ -275,6 +310,27 @@ var streamOpenAICompletions = openAICompletionsStreams.stream;
 var streamSimpleOpenAICompletions = openAICompletionsStreams.streamSimple;
 var streamOpenAIResponses = openAIResponsesStreams.stream;
 var streamSimpleOpenAIResponses = openAIResponsesStreams.streamSimple;
+
+// pi-dist/pi-ai/api/llama-cpp-classify.lazy.js
+var llamaCppClassifyApi = /* @__PURE__ */ __name(() => ({
+  classify: /* @__PURE__ */ __name(async (model, context, options) => (await import("./chunk-CXPN6E3V.js")).classify(model, context, options), "classify")
+}), "llamaCppClassifyApi");
+
+// pi-dist/pi-ai/providers/classifiers/register-builtins.js
+var BUILTIN_CLASSIFIER_APIS = {
+  "typesafe-system-one": typesafeSystemOneApi(),
+  "cloudflare-workers-ai-system-one": cloudflareWorkersAISystemOneApi(),
+  "llama-cpp-classify": llamaCppClassifyApi(),
+  "openai-decisions": openAIDecisionsApi(),
+  "pi-decision": piDecisionApi()
+};
+function registerBuiltInClassifierApiProviders() {
+  for (const [api, implementation] of Object.entries(BUILTIN_CLASSIFIER_APIS)) {
+    registerClassifierApiProvider({ api, classify: implementation.classify });
+  }
+}
+__name(registerBuiltInClassifierApiProviders, "registerBuiltInClassifierApiProviders");
+registerBuiltInClassifierApiProviders();
 
 // pi-dist/pi-ai/compat.js
 import { bedrockConverseStreamApi as bedrockConverseStreamApi2 } from "../api/bedrock-converse-stream.lazy.js";
@@ -512,6 +568,7 @@ export {
   getAttributionHeaders,
   getCacheWarmingDelayMs,
   getCacheWarmingRequestOptions,
+  getClassifierApiProvider,
   getClientVersion,
   getCurrentSystemMessage,
   getCurrentSystemPrompt,
@@ -549,6 +606,7 @@ export {
   lazyOAuth,
   lazyStream,
   mergeClientIdentity,
+  mergeHeaders,
   mistralConversationsApi,
   modelsAreEqual,
   normalizeContext,
@@ -561,7 +619,9 @@ export {
   piMessagesApi,
   registerApiProvider,
   registerBuiltInApiProviders,
+  registerBuiltInClassifierApiProviders,
   registerBuiltInImagesApiProviders,
+  registerClassifierApiProvider,
   registerFauxProvider,
   registerImagesApiProvider,
   registerSessionResourceCleanup,

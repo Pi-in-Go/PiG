@@ -93,7 +93,7 @@ func TestRadiusLoginOffersTheRadiusMCPServerUpstream(t *testing.T) {
 		m := newPostLoginTestMode(t)
 		mcpPath := filepath.Join(m.opts.AgentDir, "mcp.json")
 		done := startRadiusLogin(t, m)
-		waitUntilRendered(t, m.editorContainer, "Configure Radius MCP in "+mcpPath+"?", "Yes", "No")
+		waitUntilRendered(t, m.editorContainer, "Configure the Radius MCP for the best experience within Pi and to add web search?", "Yes", "No")
 		deliverModalInput(t, m, []byte("\r"))
 		waitUntilLoginReturns(t, done)
 
@@ -120,7 +120,7 @@ func TestRadiusLoginOffersTheRadiusMCPServerUpstream(t *testing.T) {
 			t.Fatal(err)
 		}
 		done := startRadiusLogin(t, m)
-		waitUntilRendered(t, m.editorContainer, "Configure Radius MCP in "+mcpPath+"?")
+		waitUntilRendered(t, m.editorContainer, "Configure the Radius MCP for the best experience within Pi and to add web search?")
 		deliverModalInput(t, m, []byte("\r"))
 		waitUntilLoginReturns(t, done)
 

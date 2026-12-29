@@ -68,26 +68,62 @@
     (incf score (* i 0.1d0))
     (setf at i)))
 
+(defun tf-index-unit-pair (text hi lo start)
+  (loop for i from start below (1- (length text))
+        when (and (= (aref text i) hi) (= (aref text (1+ i)) lo))
+          return i))
+
+(defun tf-align-from (query text start)
+  "Greedy alignment from START: each query code point (matching JS `for (const char of normalizedQuery)`).
+Returns (values score first-pos ok)."
+  (let ((alignment (make-tf-alignment)) (next start) (first-pos nil) (idx 0) (qlen (length query)))
+    (loop while (< idx qlen)
+          do (let* ((unit (aref query idx))
+                    (i (if (and (< (1+ idx) qlen)
+                                (<= #xD800 unit #xDBFF)
+                                (<= #xDC00 (aref query (1+ idx)) #xDFFF))
+                           (prog1 (tf-index-unit-pair text unit (aref query (1+ idx)) next)
+                             (incf idx 2))
+                           (prog1 (position unit text :start next)
+                             (incf idx)))))
+               (unless i (return-from tf-align-from (values 0d0 0 nil)))
+               (unless first-pos (setf first-pos i))
+               (tfa-add alignment text i)
+               (setf next (1+ i))))
+    (values (tfa-score alignment) (or first-pos 0) t)))
+
+(defun tf-fuzzy-anchor (query)
+  (let ((qlen (length query)))
+    (if (< qlen 2)
+        query
+        (let ((first (aref query 0)))
+          (cond ((<= 97 first 122)
+                 (let ((end (or (position-if-not (lambda (u) (<= 97 u 122)) query :start 1) qlen)))
+                   (if (>= end 2) (subseq query 0 end) query)))
+                ((<= 48 first 57)
+                 (let ((end (or (position-if-not (lambda (u) (<= 48 u 57)) query :start 1) qlen)))
+                   (if (>= end 2) (subseq query 0 end) query)))
+                (t query))))))
+
 (defun tf-match-query (query text)
   (cond
     ((zerop (length query)) (tf-result t 0))
     ((> (length query) (length text)) (tf-result nil 0))
     (t
-     (let ((greedy (make-tf-alignment)) (start 0))
-       (loop for unit across query
-             do (let ((i (position unit text :start start)))
-                  (unless i (return-from tf-match-query (tf-result nil 0)))
-                  (tfa-add greedy text i)
-                  (setf start (1+ i))))
-       (let ((score (tfa-score greedy)))
-         ;; The greedy alignment can scatter the query over an earlier, unrelated part of the text: also score every contiguous occurrence.
-         (loop for found = (search query text) then (search query text :start2 (1+ found))
+     (multiple-value-bind (score first-pos ok) (tf-align-from query text 0)
+       (unless ok (return-from tf-match-query (tf-result nil 0)))
+       ;; The greedy alignment can scatter the query over an earlier, unrelated part of the text.
+       ;; Also align from every occurrence of an anchor and keep the best score.
+       (let ((anchor (tf-fuzzy-anchor query)))
+         (loop for found = (search anchor text :start2 (1+ first-pos))
+                 then (search anchor text :start2 (1+ found))
                while found
-               do (let ((run (make-tf-alignment)))
-                    (dotimes (k (length query)) (tfa-add run text (+ found k)))
-                    (setf score (min score (tfa-score run)))))
-         (when (equalp query text) (decf score 100))
-         (tf-result t score))))))
+               do (multiple-value-bind (alt alt-first alt-ok) (tf-align-from query text found)
+                    (declare (ignore alt-first))
+                    (unless alt-ok (return))
+                    (setf score (min score alt)))))
+       (when (equalp query text) (decf score 100))
+       (tf-result t score)))))
 
 (defun tf-swapped (query)
   "QUERY of letters then digits (or digits then letters) with the two runs swapped, or NIL."

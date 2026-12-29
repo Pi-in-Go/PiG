@@ -1,3 +1,4 @@
+import { piImageApi } from "../../api/pi-image.lazy.js";
 import { registerImagesApiProvider } from "../../images-api-registry.js";
 let openRouterChatImagesProviderModulePromise;
 let openRouterImagesProviderModulePromise;
@@ -47,6 +48,7 @@ export function registerBuiltInImagesApiProviders() {
         api: "openrouter-images",
         generateImages: generateImagesOpenRouter,
     });
+    registerImagesApiProvider({ api: "pi-image", generateImages: piImageApi().generateImages });
 }
 registerBuiltInImagesApiProviders();
 //# sourceMappingURL=register-builtins.js.map

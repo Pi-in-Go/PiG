@@ -265,7 +265,7 @@ func TestReadOfImagesWithoutAnImageProcessor(t *testing.T) {
 		if want := []ai.ToolResultMessageContent{ai.ImageContent{Data: ToBase64(data), MimeType: "image/png"}}; !reflect.DeepEqual(result.Output, want) {
 			t.Fatalf("output = %+v, want %+v", result.Output, want)
 		}
-		if got := imageMessages(result); !reflect.DeepEqual(got, []string{"Read image file [image/png]."}) {
+		if got := imageMessages(result); !reflect.DeepEqual(got, []string{"Read image file a.png [image/png]."}) {
 			t.Fatalf("messages = %q", got)
 		}
 		tiny := mustReadImageFile(t, dir, "a.gif", gifImage(1, 1), imageReadOptions{})
@@ -327,7 +327,7 @@ func TestReadOfImagesWithoutAnImageProcessor(t *testing.T) {
 		if got := onlyImage(t, result).MimeType; got != "image/png" {
 			t.Errorf("mimeType = %q, want image/png", got)
 		}
-		if got, want := imageMessages(result), []string{"Read image file [image/png]."}; !reflect.DeepEqual(got, want) {
+		if got, want := imageMessages(result), []string{"Read image file a.png [image/png]."}; !reflect.DeepEqual(got, want) {
 			t.Errorf("messages = %q, want %q", got, want)
 		}
 		if !result.HasDetails {

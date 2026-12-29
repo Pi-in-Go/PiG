@@ -24,22 +24,35 @@ func (m *InteractiveMode) appendToChat(comp tui.Component) {
 	m.chatContainer.Add(comp)
 }
 
-// markdownThemeWithSettings is getMarkdownThemeWithSettings (interactive-mode.ts:1378): the active theme's markdown theme with the
-// codeBlockIndent setting, read when the component is built.
+// markdownThemeWithSettings is getMarkdownThemeWithSettings (interactive-mode.ts): the active theme's markdown theme with
+// codeBlockIndent, resolveLink, and showLinkUrls settings, read when the component is built.
 func (m *InteractiveMode) markdownThemeWithSettings() *tui.MarkdownTheme {
 	var indent string
+	var showLinkUrls bool
 	if m.opts.SettingsManager != nil {
 		indent = m.opts.SettingsManager.GetCodeBlockIndent()
+		showLinkUrls = m.opts.SettingsManager.GetShowLinkUrls()
 	} else {
 		indent = m.opts.Settings.GetCodeBlockIndent()
+		if m.opts.Settings.Markdown != nil && m.opts.Settings.Markdown.ShowLinkUrls != nil {
+			showLinkUrls = *m.opts.Settings.Markdown.ShowLinkUrls
+		}
 	}
-	// Components only read the theme, and its functions read the active theme when they run, so blocks created under one indent share a theme.
-	if m.markdownTheme != nil && m.markdownThemeIndent == indent {
+	// Components only read the theme, and its functions read the active theme when they run, so blocks created under one config share a theme.
+	if m.markdownTheme != nil && m.markdownThemeIndent == indent && m.markdownThemeShowLinkUrls == showLinkUrls {
 		return m.markdownTheme
 	}
 	theme, built := tui.GetMarkdownTheme(), indent
 	theme.CodeBlockIndent = &built
-	m.markdownTheme, m.markdownThemeIndent = &theme, indent
+	theme.ShowLinkUrls = showLinkUrls
+	theme.ResolveLink = func(href string) (string, bool) {
+		cwd := m.opts.CWD
+		if session := m.currentSession(); session != nil && session.GetCwd() != "" {
+			cwd = session.GetCwd()
+		}
+		return ResolveLinkURL(href, cwd)
+	}
+	m.markdownTheme, m.markdownThemeIndent, m.markdownThemeShowLinkUrls = &theme, indent, showLinkUrls
 	return m.markdownTheme
 }
 

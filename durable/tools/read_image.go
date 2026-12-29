@@ -85,7 +85,7 @@ func readImage(ctx context.Context, reader env.BinaryReader, info env.FileInfo, 
 		}
 		image = ai.ImageContent{Data: ToBase64(bytes), MimeType: mimeType}
 	}
-	message := strings.Join(append([]string{fmt.Sprintf("Read image file [%s].", image.MimeType)}, notes...), " ")
+	message := strings.Join(append([]string{fmt.Sprintf("Read image file %s [%s].", path, image.MimeType)}, notes...), " ")
 	result := durable.ToolExecutionResult{
 		Output:              []ai.ToolResultMessageContent{image},
 		StructuredOutput:    delta.JsonObjectOf("type", "image", "data", image.Data, "mimeType", image.MimeType),

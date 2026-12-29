@@ -43,12 +43,12 @@ wait_timeout_seconds = 20
 [[tmux.steps]]
 keys = ["C-o"]
 settle_seconds = 1
-wait_contains = ["Read image file [image/png]", "[faux-1 does not support images; it saw a placeholder instead]"]
+wait_contains = ["Read image file parity-read-target.txt [image/png]", "[faux-1 does not support images; it saw a placeholder instead]"]
 wait_timeout_seconds = 10
 
 [assert]
 both_reach_ready = true
-both_contain = ["Read image file [image/png]", "[faux-1 does not support images; it saw a placeholder instead]"]
+both_contain = ["Read image file parity-read-target.txt [image/png]", "[faux-1 does not support images; it saw a placeholder instead]"]
 both_not_contain = ["panic:", "goroutine ", "test-faux:", "Current model does not support images"]
 escaped_output_equal = true
 runs = 3

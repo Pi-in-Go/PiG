@@ -120,7 +120,7 @@ func TestReadToolUpstreamCases(t *testing.T) {
 	})
 	t.Run("BMP image", func(t *testing.T) {
 		res := readFileTool(t, "image.bmp", createTinyBmp1x1Red24bpp(), map[string]any{})
-		if !strings.Contains(res.Text(), "Read image file [image/png]") || len(res.Images()) != 1 || res.Images()[0].MimeType != "image/png" {
+		if !strings.Contains(res.Text(), "Read image file image.bmp [image/png]") || len(res.Images()) != 1 || res.Images()[0].MimeType != "image/png" {
 			t.Fatalf("res = %+v", res)
 		}
 	})

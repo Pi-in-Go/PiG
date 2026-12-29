@@ -36,7 +36,7 @@ func TestToolsLegacyWSLTransportPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := GetShellConfig(path)
-	want := ShellConfig{Path: path, Args: []string{"-s"}, CommandTransport: "stdin"}
+	want := ShellConfig{Shell: path, Args: []string{"-s"}, CommandTransport: "stdin"}
 	if err != nil || !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("shell = %+v, %v; want %+v", cfg, err, want)
 	}

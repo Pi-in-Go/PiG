@@ -120,11 +120,11 @@ func TestGoogleAIUltraOAuthSignInWithPastedURL(t *testing.T) {
 			called = true
 			return googleTokenErrorResp("invalid_grant", nil), nil
 		})
-		if _, err := loginWithPastedURL(func(redirectURI, _ string) string { return redirectURI + "?code=4%2F0Aabc" }); err == nil || !strings.Contains(err.Error(), "Sign-in state mismatch") {
-			t.Fatalf("got err=%v, want Sign-in state mismatch", err)
+		if _, err := loginWithPastedURL(func(redirectURI, _ string) string { return redirectURI + "?code=4%2F0Aabc" }); err == nil || !strings.Contains(err.Error(), "State mismatch") {
+			t.Fatalf("got err=%v, want State mismatch", err)
 		}
-		if _, err := loginWithPastedURL(func(redirectURI, _ string) string { return redirectURI + "?code=4%2F0Aabc&state=someone-else" }); err == nil || !strings.Contains(err.Error(), "Sign-in state mismatch") {
-			t.Fatalf("got err=%v, want Sign-in state mismatch", err)
+		if _, err := loginWithPastedURL(func(redirectURI, _ string) string { return redirectURI + "?code=4%2F0Aabc&state=someone-else" }); err == nil || !strings.Contains(err.Error(), "State mismatch") {
+			t.Fatalf("got err=%v, want State mismatch", err)
 		}
 		if called {
 			t.Fatal("fetch should not have been called")
@@ -163,7 +163,7 @@ func TestGoogleAIUltraOAuthSignInNotice(t *testing.T) {
 			return "http://127.0.0.1/oauth2callback?state=other", nil
 		},
 	}, LoginOptions{})
-	if err == nil || !strings.Contains(err.Error(), "Sign-in state mismatch") {
+	if err == nil || !strings.Contains(err.Error(), "State mismatch") {
 		t.Fatalf("got err=%v", err)
 	}
 	if len(events) < 2 || events[0] != "auth_url" || events[1] != "info" {
@@ -285,7 +285,7 @@ func TestGoogleAIUltraOAuthTokenRefresh(t *testing.T) {
 				return googleTokenErrorResp(errCode, nil), nil
 			})
 			_, err := oauth.Refresh(t.Context(), googleAIUltraTestCredential(t))
-			if err == nil || !strings.Contains(err.Error(), "Run /login to sign in again.") {
+			if err == nil || !strings.Contains(err.Error(), "Please sign in again.") {
 				t.Fatalf("got err=%v", err)
 			}
 		})

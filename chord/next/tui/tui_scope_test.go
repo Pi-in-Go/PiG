@@ -845,3 +845,56 @@ func TestScopeWatchReadsNothingFromAJSONWatchableWithoutAValue(t *testing.T) {
 		t.Errorf("read = %q, %v", got, ok)
 	}
 }
+
+type usableRegistryHost struct {
+	host.Host
+	source *registries.RegistryValueSource
+}
+
+func (u usableRegistryHost) UsableRegistry(registries.Registry[any, any]) *registries.RegistryValueSource {
+	return u.source
+}
+
+func TestScopeRegistryReadsUsableRegistrySynchronouslyOnFirstDraw(t *testing.T) {
+	h, err := host.CreateHost(host.HostOptions{OnError: func(host.HostError) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := h.Close(bg); err != nil {
+			t.Errorf("close: %v", err)
+		}
+	})
+	token, err := registries.DefineRegistry[string, string]("test.usable", registries.DefineRegistryOptions{Version: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facet := host.DefineFacet(func(fh host.FacetHost, self host.FacetSelf) error {
+		provider := registries.RegistryProvider[string, string]{
+			Compose: func(table registries.RegistryTable[string], _ registries.ComposeContext) (string, error) {
+				if len(table) == 0 {
+					return "empty", nil
+				}
+				return table[0].Value, nil
+			},
+		}
+		if err := fh.Serve(registries.Registry[any, any](token), provider.Erase(), host.ServeOptions{}); err != nil {
+			return err
+		}
+		return self.Contribute(registries.Registry[any, any](token), "ready-now")
+	})
+	if report, err := h.Load([]host.HostFacet{{Name: "a", Facet: facet}}, bg); err != nil || len(report.Failed) != 0 {
+		t.Fatalf("Load: %v %v", err, report.Failed)
+	}
+	src, err := h.Registry(bg, registries.Registry[any, any](token), host.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := scopeOn(usableRegistryHost{Host: h, source: src}, func() {})
+	defer scope.Dispose()
+	read := Registry(scope, token)
+	// Synchronously available on the first draw without waiting for any goroutine.
+	if got, ok := read(); !ok || got != "ready-now" {
+		t.Fatalf("first draw read() = %q, %v; want ready-now, true", got, ok)
+	}
+}

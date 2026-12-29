@@ -385,7 +385,7 @@ func toolParkedPhase(ctx context.Context, task toolRecord, runtime toolRuntime) 
 		message := fmt.Sprintf("Tool %s is not available", call.Name)
 		runtime.Report(fmt.Errorf("%s: its parked call %s cannot run again", message, call.ID))
 		ending := toolEnding{status: durable.OutcomeFailed, message: message}
-		return settleFromSlot(ctx, runtime, task.Input, call, &settleHooks{}, ending, "tool_unavailable", message)
+		return settleFromSlot(ctx, runtime, task.Input, call, &settleHooks{}, ending, "tool_unavailable", message, nil)
 	}
 	intent := ToolTaskCheckpoint{
 		Phase: toolPhaseExecute, Arguments: parked.Arguments, Replay: replayOf(tool), argumentsJSON: parked.argumentsJSON,
@@ -521,6 +521,8 @@ func toolExecutePhase(ctx context.Context, task toolRecord, runtime toolRuntime)
 		}
 		return runTool(ctx, runtime, task.Input, call, tool, checkpoint, toolResumed{wake: checkpoint.Wake, checkpoint: checkpoint.Checkpoint, hasCheckpoint: checkpoint.HasCheckpoint})
 	}
+	// Not cut off too often (checked above), so the hooks and subject run.
+	intended := intendedAt(task.Input, tool, &checkpoint)
 	// A woken run may have restarted external work that nothing will collect now.
 	if checkpoint.Wake != nil && tool != nil {
 		if err := cancelTool(ctx, runtime, task.Input, call, tool, checkpoint); err != nil {
@@ -530,8 +532,7 @@ func toolExecutePhase(ctx context.Context, task toolRecord, runtime toolRuntime)
 	message := fmt.Sprintf("Tool %s was interrupted and may have partially run", call.Name)
 	// failed records cancellation intent, so the call's owned conversations, left unsupervised, are aborted.
 	ending := toolEnding{status: durable.OutcomeFailed, message: message}
-	// Not cut off too often (checked above), so the hooks run.
-	return settleFromSlot(ctx, runtime, task.Input, call, &settleHooks{tool: tool}, ending, "interrupted", message)
+	return settleFromSlot(ctx, runtime, task.Input, call, &settleHooks{tool: tool}, ending, "interrupted", message, intended)
 }
 
 // toolEndCutOff ends a call cut off settings.restartLimit times in a row (spec section 5.4) with an error result, built
@@ -540,12 +541,18 @@ func toolExecutePhase(ctx context.Context, task toolRecord, runtime toolRuntime)
 func toolEndCutOff(ctx context.Context, runtime toolRuntime, task toolRecord, call ai.ToolCall) error {
 	message := fmt.Sprintf("Tool %s was interrupted %s; it is not run again", call.Name, CutOffCount(task.Restarts))
 	ending := toolEnding{status: durable.OutcomeFailed, message: message, reason: durable.ReasonRestartLimit}
-	// Past the limit the hooks may be what keeps cutting the task off (Salvageable).
+	// Past the limit the hooks may be what keeps cutting the task off (Salvageable), and so may the tool's own code:
+	// no subject then either.
 	var hooks *settleHooks
 	if Salvageable(task.Restarts, runtime) {
 		hooks = &settleHooks{tool: toolForLimits(ctx, runtime, task.Input, call.Name)}
 	}
-	return settleFromSlot(ctx, runtime, task.Input, call, hooks, ending, "restart_limit", message)
+	var hookTool *durable.ToolRegistration
+	if hooks != nil {
+		hookTool = hooks.tool
+	}
+	intended := intendedAt(task.Input, hookTool, task.State.Checkpoint)
+	return settleFromSlot(ctx, runtime, task.Input, call, hooks, ending, "restart_limit", message, intended)
 }
 
 func toolAbort(ctx context.Context, task toolRecord, runtime toolRuntime) error {
@@ -578,6 +585,17 @@ func toolAbort(ctx context.Context, task toolRecord, runtime toolRuntime) error 
 		}
 	}
 	tool := toolForLimits(ctx, runtime, task.Input, call.Name)
+	// The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the hooks,
+	// which may be what cuts it off, and subject with them.
+	var hooks *settleHooks
+	if float64(task.Restarts) < runtime.Settings().RestartLimit-1 {
+		hooks = &settleHooks{tool: tool}
+	}
+	var hookTool *durable.ToolRegistration
+	if hooks != nil {
+		hookTool = hooks.tool
+	}
+	intended := intendedAt(task.Input, hookTool, checkpoint)
 	// External work may be live while no code of the tool runs: parked, or woken and cut off before it parked again. The
 	// scheduler ends an abort handler cut off restartLimit times itself, so Cancel cannot keep it from ending.
 	if checkpoint != nil && (checkpoint.Phase == toolPhaseParked || (checkpoint.Phase == toolPhaseExecute && checkpoint.Wake != nil)) {
@@ -589,13 +607,7 @@ func toolAbort(ctx context.Context, task toolRecord, runtime toolRuntime) error 
 			runtime.Report(fmt.Errorf("Tool %s is not available: its parked call %s was not cancelled", call.Name, call.ID))
 		}
 	}
-	// The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the hooks,
-	// which may be what cuts it off.
-	var hooks *settleHooks
-	if float64(task.Restarts) < runtime.Settings().RestartLimit-1 {
-		hooks = &settleHooks{tool: tool}
-	}
-	return settleFromSlot(ctx, runtime, task.Input, call, hooks, toolEnding{status: durable.OutcomeAborted}, code, message)
+	return settleFromSlot(ctx, runtime, task.Input, call, hooks, toolEnding{status: durable.OutcomeAborted}, code, message, intended)
 }
 
 // awaitEarlierAborts waits for the abort-marked, still live earlier calls of this call's round to settle. Pi appends the
@@ -888,6 +900,7 @@ type toolResumed struct {
 // runTool executes with the resolved implementation, then settles its result or parks the call (tool.ts:157-262, run).
 func runTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, tool *durable.ToolRegistration, intent ToolTaskCheckpoint, resumed toolResumed) error {
 	args := intent.Arguments
+	intended := intendedOf(input, tool, args)
 	api, err := startAttempt(ctx, runtime, input, call, tool, resumed)
 	if err != nil {
 		return err
@@ -927,7 +940,13 @@ func runTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call
 	// Details still waiting for a progress commit settle with the next commit, the park's or the result's.
 	pending := api.end()
 	if isPark(result) {
-		invalid, err := parkTool(ctx, runtime, input, call, tool, intent, result, api)
+		// The park stores the arguments the call runs with again once woken: the recorded intent, never what Execute
+		// did to its object (the copy Subject reads, where there is one).
+		parkIntent := intent
+		if intended != nil {
+			parkIntent.Arguments = intended.args
+		}
+		invalid, err := parkTool(ctx, runtime, input, call, tool, parkIntent, result, api)
 		if err != nil {
 			output.SettleAndAwait(pending, err)
 			return err
@@ -950,7 +969,7 @@ func runTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call
 		defer hold.release()
 	}
 	if err == nil {
-		err = settleTool(commitCtx, runtime, input, call, ending, settled, measured, tool.StructuredOutputSchema != nil)
+		err = settleTool(commitCtx, runtime, input, call, ending, settled, intended, measured, tool.StructuredOutputSchema != nil)
 	}
 	output.SettleAndAwait(pending, err)
 	return err
@@ -978,8 +997,12 @@ func startAttempt(ctx context.Context, runtime toolRuntime, input ToolTaskInput,
 		}
 	}
 	progress := publishProgress(ctx, runtime, reported, streams)
+	caller := durable.CallerModel
+	if input.Kind == ToolTaskNested {
+		caller = durable.CallerTools
+	}
 	api := &toolApi{
-		runtime: runtime, call: call, tool: tool, reported: reported, progress: progress,
+		runtime: runtime, call: call, caller: caller, tool: tool, reported: reported, progress: progress,
 		// A caller that can rerun reattaches to its nested calls and child tasks after a restart; any other caller never
 		// resumes, so they are abandoned (TaskOptions.AbandonOnRestart).
 		nested: NewNestedCalls(call.ID, tool.Replay == durable.ReplaySafe),
@@ -1168,6 +1191,7 @@ func cancelTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 type toolApi struct {
 	runtime  toolRuntime
 	call     ai.ToolCall
+	caller   durable.ToolCaller
 	env      env.ExecutionEnv
 	reported *toolReported
 	progress *output.Progress
@@ -1199,6 +1223,8 @@ func (api *toolApi) TaskId() durable.TaskId { return api.runtime.TaskId() }
 func (api *toolApi) ConversationId() durable.ConversationId { return api.runtime.ConversationId() }
 
 func (api *toolApi) CallId() string { return api.call.ID }
+
+func (api *toolApi) Caller() durable.ToolCaller { return api.caller }
 
 // Wake is why this run started after a park; nil on a fresh call, and in Cancel.
 func (api *toolApi) Wake() *durable.WakeReason { return api.wake }
@@ -1647,7 +1673,7 @@ func sameContent(left, right []ai.ToolResultMessageContent) bool {
 // and completes or ends aborted with the entry ID. control applies only when the task completes. The result's durationMs
 // is the call's whole span, from the task's StartedAt to now on the Harness clock, parks, reruns, and downtime included
 // (spec suspendable §4.2); a record from before lifecycle times keeps measured, the last attempt's execution time.
-func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, ending toolEnding, result durable.ToolExecutionResult, measured *int64, structured bool) error {
+func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, ending toolEnding, result durable.ToolExecutionResult, intended *intendedCall, measured *int64, structured bool) error {
 	// A crash in between leaves the call in execute: a safe rerun reattaches to the calls, an interruption ends here. Every live
 	// nested call the task owns, also those an earlier attempt made and this one never called again.
 	nestedIds, err := nestedCallIds(ctx, runtime)
@@ -1663,6 +1689,14 @@ func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 	if err := abortAll(ctx, runtime, nestedIds); err != nil {
 		return err
 	}
+	// Tool code: outside the commit, once per settling attempt.
+	var listed listedSubjectResult
+	if intended != nil {
+		listed = evalListedSubject(intended, toolOutcomeOf(ending, result))
+		if listed.dropped != nil {
+			reportToolError(ctx, runtime, intended.tool, errors.New(listed.dropped.Message))
+		}
+	}
 	return runtime.Commit(ctx, func(tx durable.Tx, current toolRecord) (*toolNext, error) {
 		duration := measured
 		if current.StartedAt != nil {
@@ -1675,7 +1709,7 @@ func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 		found := FindSlot(live, runtime.TaskId())
 		var settled ToolTaskResult
 		if input.Kind == ToolTaskNested {
-			nested := nestedResult(runtime.TaskId(), result, duration, structured)
+			nested := nestedResult(runtime.TaskId(), result, duration, structured, listed)
 			if nested.Usage != nil {
 				if err := RecordUsage(tx, runtime.ConversationId(), UsageTools, call.Name, *nested.Usage); err != nil {
 					return nil, err
@@ -1770,14 +1804,15 @@ func rejectTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 	if err != nil {
 		return err
 	}
-	return settleTool(ctx, runtime, input, call, toolCompleted, settled, nil, false)
+	// Before intent: nothing ran, so no subject.
+	return settleTool(ctx, runtime, input, call, toolCompleted, settled, nil, nil, false)
 }
 
 // settleFromSlot settles an error result built from the call's slot (fromSlot): an interruption, the restart limit, or an
 // abort. The tool is not running, so the slot read before the commit is still current when it commits. With hooks, the
 // result passes afterTool and is bounded with the limits of hooks.tool (the defaults when it is nil); without, it is
 // settled as built, when the hooks may be what cuts the task off.
-func settleFromSlot(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, hooks *settleHooks, ending toolEnding, code, message string) error {
+func settleFromSlot(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, hooks *settleHooks, ending toolEnding, code, message string, intended *intendedCall) error {
 	live, err := durable.Snapshot[LiveState](ctx, runtime, LiveDoc, runtime.ConversationId())
 	if err != nil {
 		return err
@@ -1796,7 +1831,7 @@ func settleFromSlot(ctx context.Context, runtime toolRuntime, input ToolTaskInpu
 	} else if truncation != nil {
 		settled.Diagnostics = append(slices.Clone(result.Diagnostics), *truncation)
 	}
-	return settleTool(ctx, runtime, input, call, ending, settled, nil, false)
+	return settleTool(ctx, runtime, input, call, ending, settled, intended, nil, false)
 }
 
 // reportToolError reports a failure of the tool's code as an extension error, naming its extension when the agent

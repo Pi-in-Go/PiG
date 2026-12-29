@@ -26,7 +26,7 @@ export function createMcpAuthProvider(options) {
     const { store, redirectUrl } = options;
     let refreshing;
     /** Replace `staleToken`, the access token that expired or was rejected. */
-    const refresh = (staleToken, fetch = globalThis.fetch, challenge) => {
+    const refresh = (staleToken, fetch = options.fetch ?? globalThis.fetch, challenge) => {
         refreshing ??= store
             .withRefreshLock(async () => {
             const state = await store.load();

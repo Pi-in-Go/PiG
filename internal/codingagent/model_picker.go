@@ -13,9 +13,16 @@ import (
 // availableModelItems uses the runtime's available catalog, including account-specific model filters.
 func (m *InteractiveMode) availableModelItems() []tui.ModelSelectorItem {
 	registry := m.modelRegistryOrDefault()
-	var items []tui.ModelSelectorItem
-	for _, model := range registry.GetAvailable() {
-		items = append(items, tui.ModelSelectorItem{Provider: model.ProviderID, ID: model.ModelID, Name: model.DisplayName, Rank: model.Rank, Label: model.Label})
+	models := registry.GetAvailableModelData()
+	items := make([]tui.ModelSelectorItem, 0, len(models))
+	for _, model := range models {
+		items = append(items, tui.ModelSelectorItem{
+			Provider: model.ProviderMeta.ProviderID,
+			ID:       model.ID,
+			Name:     model.DisplayName,
+			Rank:     model.Rank,
+			Label:    model.Label,
+		})
 	}
 	return items
 }

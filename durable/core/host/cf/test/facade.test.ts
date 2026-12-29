@@ -10,6 +10,7 @@ import { MemoryStorage } from "../src/facade/storage.ts"
 import { Conversation, Harness } from "../src/facade/harness.ts"
 import { applyChange } from "../src/facade/agent.ts"
 import { FatalError } from "../src/host.ts"
+import { tempDir } from "./helpers.ts"
 import { apiResult, published, ScriptedCore, txResult, type Seen } from "./scripted.ts"
 
 const context = BACKGROUND_CONTEXT
@@ -459,14 +460,15 @@ test("open names the Storage's profile; the contract hooks' override and an expl
     return core.ofKind(EVENT.open)[0]!.body.storageProfile
   }
   assert.equal(await profileOf(new MemoryStorage()), "memory")
+  const jsonlDir = tempDir("facade-profile")
   assert.equal(await profileOf(openNodeSqliteStorage(":memory:")), "node-sqlite")
-  assert.equal(await profileOf(openNodeJsonlStorage(".")), "jsonl")
+  assert.equal(await profileOf(openNodeJsonlStorage(jsonlDir)), "jsonl")
   assert.equal(openDurableObjectSqliteStorage({} as any).profile, "cloudflare-do")
   useStorageProfile({ memory: "gate", "node-sqlite": "gate-capsql", jsonl: "gate-capsql" })
   try {
     assert.equal(await profileOf(new MemoryStorage()), "gate", "the contract hooks select the lazy-proxy gate profile for MemoryStorage")
     assert.equal(await profileOf(openNodeSqliteStorage(":memory:")), "gate-capsql", "and the direct capsql profile for the node adapters")
-    assert.equal(await profileOf(openNodeJsonlStorage(".")), "gate-capsql")
+    assert.equal(await profileOf(openNodeJsonlStorage(jsonlDir)), "gate-capsql")
     assert.equal(await profileOf(new MemoryStorage(), { storageProfile: "node-sqlite" }), "node-sqlite", "an explicit option wins")
   } finally { useStorageProfile(undefined) }
   assert.equal(await profileOf(new MemoryStorage()), "memory")

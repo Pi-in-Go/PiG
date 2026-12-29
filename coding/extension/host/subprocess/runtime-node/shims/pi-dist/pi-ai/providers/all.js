@@ -8,7 +8,6 @@ import { basetenProvider } from "./baseten.js";
 import { cerebrasProvider } from "./cerebras.js";
 import { cloudflareAIGatewayProvider } from "./cloudflare-ai-gateway.js";
 import { cloudflareWorkersAIProvider } from "./cloudflare-workers-ai.js";
-import modelDataManifest from "./data/.manifest.json" with { type: "json" };
 import { deepseekProvider } from "./deepseek.js";
 import { fireworksProvider } from "./fireworks.js";
 import { githubCopilotProvider } from "./github-copilot.js";
@@ -46,6 +45,7 @@ import { xiaomiTokenPlanSgpProvider } from "./xiaomi-token-plan-sgp.js";
 import { zaiProvider } from "./zai.js";
 import { zaiCodingCnProvider } from "./zai-coding-cn.js";
 export { googleAiUltraProvider, radiusProvider };
+export { getBuiltinModelDataGeneratedAt } from "./model-data-generated-at.js";
 /** Typed read of one generated built-in chat model. */
 export function getBuiltinModel(provider, modelId) {
     return MODELS[provider]?.[modelId];
@@ -60,11 +60,6 @@ export function getBuiltinClassifierModel(provider, modelId) {
 }
 export function getBuiltinProviders() {
     return Object.keys(MODELS);
-}
-/** Generation timestamp shared by all built-in provider catalogs. */
-export function getBuiltinModelDataGeneratedAt() {
-    const generatedAt = Date.parse(modelDataManifest.generatedAt);
-    return Number.isNaN(generatedAt) ? undefined : generatedAt;
 }
 export function getBuiltinModels(provider) {
     const models = MODELS[provider];

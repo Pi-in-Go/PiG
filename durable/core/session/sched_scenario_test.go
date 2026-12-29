@@ -327,7 +327,7 @@ func runSched(t *testing.T, file string) []any {
 			loop.Wait(tx.Ticks()-loop.Consumed(), markResumer(func() { logf("t", "settleOutcome", "task", task, "status", status) }))
 			return nil
 		},
-		WithdrawInputs: func(tx *session.Tx, id session.ID) error {
+		WithdrawInputs: func(tx *session.Tx, id session.ID, _ *[]*jv.Object) error {
 			loop.Wait(tx.Ticks()-loop.Consumed(), markResumer(func() { logf("t", "withdraw", "conversation", float64(id)) }))
 			return nil
 		},
@@ -423,7 +423,7 @@ func runSched(t *testing.T, file string) []any {
 			})
 		case "abortConversation":
 			watch("abortConversation", func(done func(*jv.Object, error)) {
-				sched.AbortConversation(gint(cmd, "id"), get(cmd, "background") == true, nil, func(err error) { done(nil, err) })
+				sched.AbortConversation(gint(cmd, "id"), get(cmd, "background") == true, nil, func(_ []*jv.Object, err error) { done(nil, err) })
 			})
 		case "release":
 			names := []string{gstr(cmd, "gate")}

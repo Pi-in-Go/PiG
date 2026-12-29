@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/builtin/codemode"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 )
@@ -308,5 +310,162 @@ func TestSessionExecuteToolOutcomeCarriesDurationMs(t *testing.T) {
 	}
 	if missing != nil {
 		t.Errorf("unknown tool outcome durationMs = %d, want none", *missing)
+	}
+}
+
+// Ports packages/coding-agent/test/suite/agent-session-tool-orchestration.test.ts (v1.12.0+8af3093b):
+// "answers the model's direct call of a tool it does not have with an active tool's directCallError"
+func TestSessionToolOrchestrationDirectCallErrorUpstream(t *testing.T) {
+	var toolCalls []string
+	var mu sync.Mutex
+	ext := orchestratorExtension(&toolCalls, &mu)
+	guide := orchestrationTool("guide", "Says where tools are.", extension.ToolDefinition{
+		Exposure: extension.ToolExposureModelOnly,
+		DirectCallError: func(name string, loadout extension.ToolLoadout) (string, bool) {
+			if name == "boom" {
+				panic("guide failed")
+			}
+			if name == "ghost" {
+				return "ghost is elsewhere", true
+			}
+			for _, tool := range loadout.Callable {
+				if tool.Name == name {
+					return "Call " + name + " through run_tools", true
+				}
+			}
+			return "", false
+		},
+		Execute: func(ctx context.Context, _ string, _ json.RawMessage, _ extension.AgentToolUpdateCallback) (extension.AgentToolResult, error) {
+			tc := extension.ToolContextFromContext(ctx)
+			nested, err := tc.ExecuteTool("ghost", map[string]any{}, nil)
+			if err != nil {
+				return extension.AgentToolResult{}, err
+			}
+			return nested.Result, nil
+		},
+	})
+	ext.Tools["guide"] = guide
+	ext.ToolOrder = append(ext.ToolOrder, "guide")
+
+	session, faux := newOrchestrationSession(t, ext)
+	call := func(name string) string {
+		t.Helper()
+		faux.SetResponses([]ai.FauxResponseStep{
+			ai.FauxFactoryStep(func(ai.TranscriptContext, ai.StreamOptions, *ai.FauxProviderState, *ai.Model) (ai.AssistantMessage, error) {
+				return ai.FauxResponse{
+					Content:    []ai.FauxContentBlock{ai.FauxToolCall(name, map[string]any{}, &ai.FauxToolCallOptions{ID: ""})},
+					StopReason: "toolUse",
+				}.AssistantMessage(), nil
+			}),
+			fauxText("done"),
+		})
+		if err := session.Prompt(t.Context(), "go"); err != nil {
+			t.Fatal(err)
+		}
+		msgs := session.Messages()
+		for _, msg := range slices.Backward(msgs) {
+			if msg.ToolResult != nil && len(msg.ToolResult.Content) > 0 {
+				if tc, ok := msg.ToolResult.Content[0].(ai.TextContent); ok {
+					return tc.Text
+				}
+			}
+		}
+		t.Fatalf("no toolResult found for %q", name)
+		return ""
+	}
+
+	if got := call("helper"); got != "Call helper through run_tools" {
+		t.Fatalf("helper directCallError = %q", got)
+	}
+	if got := call("nope"); got != "Tool nope not found" {
+		t.Fatalf("nope directCallError = %q", got)
+	}
+	if got := call("boom"); got != "Tool boom not found" {
+		t.Fatalf("boom directCallError = %q", got)
+	}
+	// Calls tools make keep the loop's text: the hook answers only the model.
+	if got := call("ghost"); got != "ghost is elsewhere" {
+		t.Fatalf("ghost directCallError = %q", got)
+	}
+	if got := call("guide"); got != "Tool ghost not found" {
+		t.Fatalf("guide nested call = %q", got)
+	}
+}
+
+// Ports packages/coding-agent/test/suite/agent-session-codemode.test.ts and agent-session-mcp.test.ts (v1.12.0+8af3093b):
+// direct call to a codemode-only tool or MCP tool returns the codemode directCallError message.
+func TestSessionCodemodeDirectCallErrorEndToEndUpstream(t *testing.T) {
+	cmDef := codemode.Definition(codemode.Options{})
+	cmTool := extension.RegisteredTool{Definition: cmDef}
+	noteAdd := orchestrationTool("note_add", "Adds a note.", extension.ToolDefinition{
+		Exposure: extension.ToolExposureCodemode,
+		Execute: func(context.Context, string, json.RawMessage, extension.AgentToolUpdateCallback) (extension.AgentToolResult, error) {
+			return textResult("added"), nil
+		},
+	})
+	mcpSearch := orchestrationTool("mcp__docs__search", "Searches docs.", extension.ToolDefinition{
+		Exposure: extension.ToolExposureCodemode,
+		Execute: func(context.Context, string, json.RawMessage, extension.AgentToolUpdateCallback) (extension.AgentToolResult, error) {
+			return textResult("found"), nil
+		},
+	})
+	echo := orchestrationTool("echo", "Echoes.", extension.ToolDefinition{
+		Execute: func(context.Context, string, json.RawMessage, extension.AgentToolUpdateCallback) (extension.AgentToolResult, error) {
+			return textResult("ok"), nil
+		},
+	})
+	ext := extension.Extension{
+		Tools: map[string]extension.RegisteredTool{
+			cmDef.Name:          cmTool,
+			"note_add":          noteAdd,
+			"mcp__docs__search": mcpSearch,
+			"echo":              echo,
+		},
+		ToolOrder: []string{cmDef.Name, "note_add", "mcp__docs__search", "echo"},
+	}
+	session, faux := newOrchestrationSession(t, ext)
+	session.SetActiveToolsByName([]string{cmDef.Name, "echo"})
+
+	direct := func(name string) string {
+		t.Helper()
+		faux.SetResponses([]ai.FauxResponseStep{
+			ai.FauxFactoryStep(func(ai.TranscriptContext, ai.StreamOptions, *ai.FauxProviderState, *ai.Model) (ai.AssistantMessage, error) {
+				return ai.FauxResponse{
+					Content:    []ai.FauxContentBlock{ai.FauxToolCall(name, map[string]any{}, &ai.FauxToolCallOptions{ID: ""})},
+					StopReason: "toolUse",
+				}.AssistantMessage(), nil
+			}),
+			fauxText("done"),
+		})
+		if err := session.Prompt(t.Context(), "go"); err != nil {
+			t.Fatal(err)
+		}
+		msgs := session.Messages()
+		for _, msg := range slices.Backward(msgs) {
+			if msg.ToolResult != nil && len(msg.ToolResult.Content) > 0 {
+				if tc, ok := msg.ToolResult.Content[0].(ai.TextContent); ok {
+					return tc.Text
+				}
+			}
+		}
+		t.Fatalf("no toolResult found for %q", name)
+		return ""
+	}
+
+	wantNote := "Tool note_add is not available as a direct tool call: call it from a codemode script, as `await tools.note_add(args)`"
+	if got := direct("note_add"); got != wantNote {
+		t.Fatalf("note_add = %q, want %q", got, wantNote)
+	}
+	wantMCP := "Tool mcp__docs__search is not available as a direct tool call: call it from a codemode script, as `await tools.mcp__docs__search(args)`"
+	if got := direct("mcp__docs__search"); got != wantMCP {
+		t.Fatalf("mcp__docs__search = %q, want %q", got, wantMCP)
+	}
+	if got := direct("nope"); got != "Tool nope not found" {
+		t.Fatalf("nope = %q, want Tool nope not found", got)
+	}
+	// Without codemode active, nothing says to call it from a script.
+	session.SetActiveToolsByName([]string{"echo"})
+	if got := direct("note_add"); got != "Tool note_add not found" {
+		t.Fatalf("note_add without codemode = %q, want Tool note_add not found", got)
 	}
 }

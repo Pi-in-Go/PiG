@@ -139,6 +139,8 @@ pub struct ToolDefinition {
     pub default_active: Option<bool>,
     /// Adjusts how the loadout is presented to the model while this tool is active (upstream `prepareLoadout`, `types.ts:607`).
     pub prepare_loadout: Option<crate::ToolPrepareLoadout>,
+    /// Error text when the model directly calls a tool the turn does not have while this tool is active (upstream `directCallError`, `types.ts:693`).
+    pub direct_call_error: Option<crate::ToolDirectCallError>,
     /// Which tools a call with the given input may reach, for tools that reach other tools (upstream `reachesTools`, `types.ts:621`).
     pub reaches_tools: Option<crate::ToolReachesTools>,
 }
@@ -175,6 +177,7 @@ impl ToolDefinition {
             annotations: None,
             default_active: None,
             prepare_loadout: None,
+            direct_call_error: None,
             reaches_tools: None,
         }
     }
@@ -948,6 +951,7 @@ pub struct Extension {
     tool_renderers: ToolRenderers,
     command_completion_fns: HashMap<String, CommandCompletionHandler>,
     tool_prepare_loadout_fns: HashMap<String, crate::ToolPrepareLoadout>,
+    tool_direct_call_error_fns: HashMap<String, crate::ToolDirectCallError>,
     tool_reaches_tools_fns: HashMap<String, crate::ToolReachesTools>,
     mcp_servers: Vec<McpServerDecl>,
     virtual_models: Vec<Arc<crate::VirtualModel>>,
@@ -989,6 +993,7 @@ impl Extension {
             tool_renderers: ToolRenderers::default(),
             command_completion_fns: HashMap::new(),
             tool_prepare_loadout_fns: HashMap::new(),
+            tool_direct_call_error_fns: HashMap::new(),
             tool_reaches_tools_fns: HashMap::new(),
             mcp_servers: Vec::new(),
             virtual_models: Vec::new(),
@@ -1205,6 +1210,7 @@ impl Extension {
             annotations,
             default_active,
             prepare_loadout,
+            direct_call_error,
             reaches_tools,
         } = definition;
         let decl = ToolDef {
@@ -1226,6 +1232,7 @@ impl Extension {
             annotations,
             default_active,
             prepares_loadout: prepare_loadout.is_some(),
+            direct_call_error: direct_call_error.is_some(),
             reaches_tools: reaches_tools.is_some(),
             prepares_arguments: prepare_arguments.is_some(),
         };
@@ -1257,6 +1264,12 @@ impl Extension {
         match reaches_tools {
             Some(reaches) => self.tool_reaches_tools_fns.insert(name.clone(), reaches),
             None => self.tool_reaches_tools_fns.remove(&name),
+        };
+        match direct_call_error {
+            Some(handler) => self
+                .tool_direct_call_error_fns
+                .insert(name.clone(), handler),
+            None => self.tool_direct_call_error_fns.remove(&name),
         };
         match prepare_loadout {
             Some(prepare) => self.tool_prepare_loadout_fns.insert(name, prepare),
@@ -1578,6 +1591,7 @@ impl Extension {
             image_apis: Vec::new(),
             classifier_apis: Vec::new(),
             refresh_models: false,
+            get_default_model_id: false,
         });
         self.oauth_fns.insert(name, provider);
     }
@@ -3090,6 +3104,22 @@ impl Extension {
                         })
                         .map_err(|_| format!("provider {provider} refreshModels panicked"))?;
                     }
+                    if kind == "getDefaultModelId" {
+                        let get_default = self
+                            .provider_callbacks
+                            .get_default_model_id(provider)
+                            .ok_or_else(|| {
+                                format!("Provider {provider} has no getDefaultModelId")
+                            })?;
+                        let model_id =
+                            crate::diagnostic::recover(|| get_default()).map_err(|_| {
+                                format!("provider {provider} getDefaultModelId panicked")
+                            })?;
+                        return Ok(match model_id {
+                            Some(id) => Value::String(id),
+                            None => Value::Null,
+                        });
+                    }
                     let (images, label) = match kind {
                         "images" => (true, "image"),
                         "classifiers" => (false, "classifier"),
@@ -3313,6 +3343,49 @@ impl Extension {
                 match outcome {
                     Ok(changes) => {
                         let _ = conn.respond(id, Some(changes), None);
+                    }
+                    Err(message) => {
+                        let _ = conn.respond(
+                            id,
+                            None,
+                            Some(ErrorInfo {
+                                code: None,
+                                message,
+                                shell_exit: None,
+                            }),
+                        );
+                    }
+                }
+            }
+            "tool_direct_call_error" => {
+                // upstream: agent-session.ts:750-768
+                let name = req.tool.as_deref().unwrap_or("");
+                let registered = conn.registered_tools.lock().unwrap().get(name).cloned();
+                let hook = match &registered {
+                    Some(tool) => tool.direct_call_error.as_ref(),
+                    None => self.tool_direct_call_error_fns.get(name),
+                };
+                let outcome = match hook {
+                    None => Err(format!("tool {name} has no directCallError")),
+                    Some(hook) => {
+                        serde_json::from_value::<crate::extension_api::DirectCallErrorArgs>(
+                            req.args.clone().unwrap_or(Value::Null),
+                        )
+                        .map_err(|err| format!("decode tool_direct_call_error: {err}"))
+                        .and_then(|args| {
+                            let loadout = crate::ToolLoadout::from(args.loadout);
+                            crate::diagnostic::recover(|| hook(&args.tool_name, &loadout))
+                                .map_err(|_| format!("directCallError of {name} panicked"))
+                        })
+                        .map(|msg| match msg {
+                            Some(text) => Value::String(text),
+                            None => Value::Null,
+                        })
+                    }
+                };
+                match outcome {
+                    Ok(result) => {
+                        let _ = conn.respond(id, Some(result), None);
                     }
                     Err(message) => {
                         let _ = conn.respond(

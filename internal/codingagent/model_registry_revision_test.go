@@ -138,8 +138,17 @@ func TestExtensionCatalogRevisionRejectsReentrantNativeRecomposition(t *testing.
 }
 
 func TestExtensionCatalogRevisionTracksTypedRemoteAndRadiusCommits(t *testing.T) {
-	r, _, _ := radiusTestRegistry(t, "", map[string]ai.Credential{RadiusProviderID: radiusOAuthCredential(radiusTestConfigJSON("https://radius.example.com/v1"))})
+	r, _, store := radiusTestRegistry(t, "", map[string]ai.Credential{RadiusProviderID: radiusOAuthCredential(radiusTestConfigJSON("https://radius.example.com/v1"))})
 	t.Cleanup(r.CloseModelTasks)
+	if err := store.Write(t.Context(), RadiusProviderID, ai.ModelsStoreEntry{
+		Source: ai.DefaultRadiusGateway,
+		Models: []ai.AnyModel{&ai.Model{
+			ID:           "auto",
+			ProviderMeta: ai.ProviderMetadata{ProviderID: RadiusProviderID, API: ai.APIPiMessages, BaseURL: ai.DefaultRadiusGateway + "/v1"},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	before := cacheableRevision(t, r)
 	image := catalogImageModel()
 	image.Provider, image.ID = "openai", "revision-image"

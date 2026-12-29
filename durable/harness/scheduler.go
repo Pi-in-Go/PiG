@@ -264,8 +264,9 @@ type TaskSchedulerOptions struct {
 	// SettleOutcome is the Harness cleanup staged in the commit that makes an outcome the scheduler wrote itself
 	// terminal.
 	SettleOutcome func(tx durable.Tx, record anyTaskRecord, outcome SchedulerOutcome) error
-	// WithdrawInputs withdraws a conversation's queued inputs, for conversation abort and abort cascades.
-	WithdrawInputs func(tx durable.Tx, conversationId durable.ConversationId) error
+	// WithdrawInputs withdraws a conversation's queued inputs, for conversation abort and abort cascades, returning the
+	// removed items copied out of the transaction's draft.
+	WithdrawInputs func(tx durable.Tx, conversationId durable.ConversationId) ([]durable.WithdrawnInput, error)
 	// Conversation returns an invocation-bound handle of an existing conversation, for task runtimes and tools.
 	Conversation func(ctx context.Context, id durable.ConversationId, binding InvocationBinding) (durable.ConversationHandle, error)
 	// Context is the context of scheduler commits and invocations; it carries no caller cancellation.
@@ -999,16 +1000,20 @@ func (s *TaskScheduler) waitForIdle(ctx context.Context, conversationId *durable
 // non-background task that ordinary traversal from the conversation reaches; it returns once the scope is idle. With
 // background, traversal crosses background boundaries, and the wait also covers every task it reached
 // (scheduler.ts:318-338).
-func (s *TaskScheduler) AbortConversation(ctx context.Context, conversationId durable.ConversationId, background bool) error {
-	reached, err := commitOnLine(ctx, s.options.Session, session.TransactionScope{}, func(tx *session.Transaction) ([]durable.TaskId, error) {
+func (s *TaskScheduler) AbortConversation(ctx context.Context, conversationId durable.ConversationId, background bool) (durable.ConversationAbortResult, error) {
+	type abortOutcome struct {
+		reached   []durable.TaskId
+		withdrawn []durable.WithdrawnInput
+	}
+	outcome, err := commitOnLine(ctx, s.options.Session, session.TransactionScope{}, func(tx *session.Transaction) (abortOutcome, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if err := s.publishedLocked(); err != nil {
-			return nil, err
+			return abortOutcome{}, err
 		}
 		queued, err := s.loadScopesLocked(true)
 		if err != nil {
-			return nil, err
+			return abortOutcome{}, err
 		}
 		target := scope{conversation: conversationId}
 		var reached []durable.TaskId
@@ -1024,28 +1029,38 @@ func (s *TaskScheduler) AbortConversation(ctx context.Context, conversationId du
 			return failed == nil
 		})
 		if failed != nil {
-			return nil, failed
+			return abortOutcome{}, failed
 		}
+		withdrawn := []durable.WithdrawnInput{}
 		for _, id := range queued {
 			if inScope, known := s.inScopeLocked(up{conversation: id}, target, background); known && inScope {
-				if err := s.withoutLock(func() error { return s.options.WithdrawInputs(tx, id) }); err != nil {
-					return nil, err
+				var items []durable.WithdrawnInput
+				if err := s.withoutLock(func() error {
+					var err error
+					items, err = s.options.WithdrawInputs(tx, id)
+					return err
+				}); err != nil {
+					return abortOutcome{}, err
 				}
+				withdrawn = append(withdrawn, items...)
 			}
 		}
-		return reached, nil
+		return abortOutcome{reached: reached, withdrawn: withdrawn}, nil
 	})
 	if err != nil {
-		return err
+		return durable.ConversationAbortResult{}, err
 	}
 	if background {
-		for _, id := range reached {
+		for _, id := range outcome.reached {
 			if _, err := s.WaitForTask(ctx, id); err != nil {
-				return err
+				return durable.ConversationAbortResult{}, err
 			}
 		}
 	}
-	return s.WaitForIdle(ctx, &conversationId)
+	if err := s.WaitForIdle(ctx, &conversationId); err != nil {
+		return durable.ConversationAbortResult{}, err
+	}
+	return durable.ConversationAbortResult{Withdrawn: outcome.withdrawn}, nil
 }
 
 // ─── Scheduling ────────────────────────────────────────────────────────
@@ -1398,7 +1413,7 @@ func (s *TaskScheduler) reconcile(ticket *session.LineTicket) {
 			return nil, err
 		}
 		for _, id := range withdrawn {
-			if err := s.withoutLock(func() error { return s.options.WithdrawInputs(tx, id) }); err != nil {
+			if err := s.withoutLock(func() error { _, err := s.options.WithdrawInputs(tx, id); return err }); err != nil {
 				return nil, err
 			}
 		}
@@ -3295,7 +3310,7 @@ func (hooks runtimeHooks) Each(name string, invoke func(handlers any) error) err
 	runtime.phase.mu.Lock()
 	taskName := runtime.phase.task.AnyDefinition().Name
 	runtime.phase.mu.Unlock()
-	for _, hook := range AgentHooks(agent, taskName) {
+	for _, hook := range AgentHooks(agent.Extensions, taskName) {
 		if err := runHandler(func() error { return invoke(hook.Handlers) }); err != nil {
 			if runtime.invocation.ctx.Err() != nil {
 				return err

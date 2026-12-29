@@ -213,7 +213,7 @@ func (r *rig) boot() {
 		Report:         func(err error, _ *jv.Object) { r.reports = append(r.reports, err.Error()) },
 		Now:            func() float64 { return r.now },
 		SettleOutcome:  turn.SettleSchedulerOutcome,
-		WithdrawInputs: func(*session.Tx, session.ID) error { return nil },
+		WithdrawInputs: func(*session.Tx, session.ID, *[]*jv.Object) error { return nil },
 		Timer:          r.timer,
 		WakeTimer:      r.timer,
 	})
