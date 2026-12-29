@@ -32,6 +32,7 @@ const (
 type modelProbe struct {
 	done   chan struct{}
 	models []ModelOption // set before done closes; empty when the probe failed
+	ok     bool          // true when the pig CLI probe succeeded
 }
 
 type modelCacheEntry struct {
@@ -76,21 +77,29 @@ func DiscoverModels(binDirs ...string) []ModelOption {
 // DiscoverModelsWith is DiscoverModels with env added to the CLI's environment: the keys the server holds, which
 // decide the models listed.
 func DiscoverModelsWith(env []string, binDirs ...string) []ModelOption {
+	models, _ := DiscoverModelsWithStatus(env, binDirs...)
+	return models
+}
+
+// DiscoverModelsWithStatus behaves like DiscoverModelsWith and also reports whether a pig CLI
+// binary was found and probed successfully. Callers can fall back to in-process model discovery
+// when ok is false (for example on fresh installs where pig is not bundled or on PATH).
+func DiscoverModelsWithStatus(env []string, binDirs ...string) ([]ModelOption, bool) {
 	pigBin := findPigBinary(binDirs...)
 	if pigBin == "" {
-		return []ModelOption{}
+		return []ModelOption{}, false
 	}
 	at := modelCacheKey{pigBin: pigBin, env: sha256.Sum256([]byte(strings.Join(env, "\x00")))}
 
 	modelCacheMu.Lock()
 	if entry, ok := modelCache[at]; ok && time.Since(entry.fetchedAt) < modelCacheTTL {
 		modelCacheMu.Unlock()
-		return slices.Clone(entry.models)
+		return slices.Clone(entry.models), true
 	}
 	if running := modelProbes[at]; running != nil {
 		modelCacheMu.Unlock()
 		<-running.done
-		return slices.Clone(running.models)
+		return slices.Clone(running.models), running.ok
 	}
 	mine := &modelProbe{done: make(chan struct{}), models: []ModelOption{}}
 	modelProbes[at] = mine
@@ -108,6 +117,7 @@ func DiscoverModelsWith(env []string, binDirs ...string) []ModelOption {
 	defer modelCacheMu.Unlock()
 	if err == nil {
 		mine.models = parseModelsTable(string(raw))
+		mine.ok = true
 	}
 	// A probe that began before a reset may have read what the reset was for: its own callers get it, nobody later.
 	if modelProbes[at] == mine {
@@ -117,7 +127,7 @@ func DiscoverModelsWith(env []string, binDirs ...string) []ModelOption {
 		}
 	}
 	close(mine.done)
-	return slices.Clone(mine.models)
+	return slices.Clone(mine.models), mine.ok
 }
 
 // ResetModelCache forgets the models found: the providers or their keys changed.
