@@ -12251,7 +12251,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/classifier_answers_oracle_test.go#TestClassifierAnswersMatchPi",
@@ -31101,7 +31101,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -31341,7 +31341,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -51639,7 +51639,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -51879,7 +51879,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -60708,7 +60708,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
@@ -60729,7 +60729,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
@@ -60750,7 +60750,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
@@ -61826,7 +61826,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/classifier_answers_oracle_test.go#TestClassifierAnswersMatchPi",
@@ -81935,7 +81935,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -82175,7 +82175,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#registerBuiltInClassifierAPIProvidersLocked"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"

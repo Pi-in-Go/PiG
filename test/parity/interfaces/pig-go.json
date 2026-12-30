@@ -351606,6 +351606,17 @@
       "shapeHash": "sha256:23b668a39582678f8f729702102920d726008e562a408b0ff46103e6e98b18f4"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/configschema#nodeWithOpts",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent/configschema",
+      "name": "nodeWithOpts",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(opts []Opt, base ...Opt) *Schema"
+      },
+      "shapeHash": "sha256:c6cc6b264a6c688ca6e07a138fab19dab5031a9eb6644672972602dabcacc2f3"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/configschema#nonChatAPISchema",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent/configschema",
       "name": "nonChatAPISchema",
