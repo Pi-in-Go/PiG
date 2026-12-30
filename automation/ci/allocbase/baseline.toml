@@ -2495,33 +2495,58 @@ allocs = 734
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateDispatch/DeltaPrepare1"
+allocs = 9
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateDispatch/DeltaPrepare4"
+allocs = 25
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateDispatch/FourSubscribers"
+allocs = 65
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateDispatch/OneSubscriber"
+allocs = 20
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateDispatch/PushStateUnchanged"
+allocs = 3
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=1/shared=false"
-allocs = 7734
+allocs = 6624
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=1/shared=true"
-allocs = 7702
+allocs = 6764
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=10/shared=false"
-allocs = 76965
+allocs = 65893
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=10/shared=true"
-allocs = 10213
+allocs = 9232
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=3/shared=false"
-allocs = 23092
+allocs = 19771
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=3/shared=true"
-allocs = 8260
+allocs = 7314
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2626,7 +2651,7 @@ allocs = 41
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageUpdateStream"
-allocs = 64677
+allocs = 43272
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
