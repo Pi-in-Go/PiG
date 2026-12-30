@@ -5711,6 +5711,13 @@
    "old": "if _, has := record[name]; !has {"
   }
  ],
+ "packages/durable/src/harness/namespaces.ts": [
+  {
+   "file": "durable/harness/namespaces.go",
+   "new": "\t\tif !namespace.Pending {\n",
+   "old": "\t\tif namespace.Pending {\n"
+  }
+ ],
  "packages/durable/src/harness/parks.ts": [
   {
    "file": "durable/harness/parks.go",

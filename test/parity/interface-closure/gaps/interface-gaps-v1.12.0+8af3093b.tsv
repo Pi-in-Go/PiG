@@ -253,14 +253,6 @@ pkg:chord/surfaces#buildBase::call:0	chord	signature-mismatch	chord/nextnode/sur
 pkg:chord/surfaces#webSurface	chord	no-go-symbol	
 pkg:chord/surfaces#webSurface::call:0	chord	child-gap	
 pkg:chord/workers#ProcessLockState	chord	no-go-symbol	
-pkg:codemode/.#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
-pkg:codemode/.#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
-pkg:codemode/cloudflare#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
-pkg:codemode/cloudflare#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
-pkg:codemode/names#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
-pkg:codemode/names#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
-pkg:codemode/portable#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
-pkg:codemode/portable#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
 pkg:coding-agent/.#ExtensionAPI	coding-agent	child-gap	coding/extension/api.go#API
 pkg:coding-agent/.#ExtensionAPI::property:registerPendingNamespace	coding-agent	child-gap	coding/extension/api.go#API.RegisterPendingNamespace
 pkg:coding-agent/.#ExtensionAPI::property:registerPendingNamespace::call:0	coding-agent	undecidable	coding/extension/api.go#API.RegisterPendingNamespace
@@ -320,10 +312,6 @@ pkg:env/.#ConnectionFetch::property:fetch::call:0	env	signature-mismatch	env/htt
 pkg:env/.#MachineHttp	env	child-gap	env/http.go#MachineHttp
 pkg:env/.#MachineHttp::property:fetch	env	child-gap	env/http.go#MachineHttp.Fetch
 pkg:env/.#MachineHttp::property:fetch::call:0	env	signature-mismatch	env/http.go#MachineHttp.Fetch
-pkg:env/.#envPathsOn	env	child-gap	env/platform_paths.go#EnvPathsOn
-pkg:env/.#envPathsOn::call:0	env	undecidable	env/platform_paths.go#EnvPathsOn
-pkg:env/.#piFoldersOn	env	child-gap	env/platform_paths.go#PiFoldersOn
-pkg:env/.#piFoldersOn::call:0	env	undecidable	env/platform_paths.go#PiFoldersOn
 pkg:mcp/.#McpExtensionResultHandler	mcp	child-gap	mcp/client.go#ExtensionResultHandler
 pkg:mcp/.#McpExtensionResultHandler::call:0	mcp	signature-mismatch	mcp/client.go#ExtensionResultHandler
 pkg:mcp/.#McpHttpServerConfig	mcp	undecidable	coding/extension/mcp_servers.go#McpServerConfig
