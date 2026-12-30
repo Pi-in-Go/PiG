@@ -292,7 +292,7 @@ func TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides(t *testing
 		return ""
 	}
 
-	imgAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", Type: ai.ModelTypeImage}, ai.AuthResolutionOverrides{})
+	imgAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", NativeModel: &ai.Model{Type: ai.ModelTypeImage}}, ai.AuthResolutionOverrides{})
 	if err != nil || imgAuth == nil {
 		t.Fatalf("image GetModelAuth = %+v, %v", imgAuth, err)
 	}
@@ -300,7 +300,7 @@ func TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides(t *testing
 		t.Fatalf("image headers = %v, want X-Role=image X-Image=yes", imgAuth.Auth.Headers)
 	}
 
-	clsAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", Type: ai.ModelTypeClassifier}, ai.AuthResolutionOverrides{})
+	clsAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", NativeModel: &ai.Model{Type: ai.ModelTypeClassifier}}, ai.AuthResolutionOverrides{})
 	if err != nil || clsAuth == nil {
 		t.Fatalf("classifier GetModelAuth = %+v, %v", clsAuth, err)
 	}
@@ -308,7 +308,7 @@ func TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides(t *testing
 		t.Fatalf("classifier headers = %v, want X-Role=classifier X-Classifier=yes", clsAuth.Auth.Headers)
 	}
 
-	chatAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", Type: ai.ModelTypeChat}, ai.AuthResolutionOverrides{})
+	chatAuth, err := rt.GetModelAuth(t.Context(), RuntimeModel{Provider: "openai", ID: "shared", NativeModel: &ai.Model{Type: ai.ModelTypeChat}}, ai.AuthResolutionOverrides{})
 	if err != nil || chatAuth == nil {
 		t.Fatalf("chat GetModelAuth = %+v, %v", chatAuth, err)
 	}

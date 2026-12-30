@@ -27,6 +27,7 @@ type registeredClassifierAPIProvider struct {
 var (
 	classifierAPIProviderMu       sync.RWMutex
 	classifierAPIProviderRegistry = map[ClassifierAPI]registeredClassifierAPIProvider{}
+	classifierBuiltInsOnce        sync.Once
 )
 
 // mismatchedClassifierAPIError is thrown when a registered classifier API provider receives a model of another API.
@@ -36,11 +37,7 @@ func (e *mismatchedClassifierAPIError) Error() string {
 	return fmt.Sprintf("Mismatched api: %s expected %s", e.model, e.expected)
 }
 
-// RegisterClassifierAPIProvider registers or replaces a classifier API provider.
-// The optional sourceID names the registering source.
-func RegisterClassifierAPIProvider(provider ClassifierAPIProvider, sourceID ...string) {
-	classifierAPIProviderMu.Lock()
-	defer classifierAPIProviderMu.Unlock()
+func wrapClassifierAPIProvider(provider ClassifierAPIProvider) ClassifierAPIProvider {
 	classify := provider.Classify
 	provider.Classify = func(ctx context.Context, model ClassifierModel, classifierCtx ClassifierContext, options ClassifierOptions) ClassifierResult {
 		if model.API != provider.API {
@@ -48,7 +45,15 @@ func RegisterClassifierAPIProvider(provider ClassifierAPIProvider, sourceID ...s
 		}
 		return classify(ctx, model, classifierCtx, options)
 	}
-	entry := registeredClassifierAPIProvider{provider: provider}
+	return provider
+}
+
+// RegisterClassifierAPIProvider registers or replaces a classifier API provider.
+// The optional sourceID names the registering source.
+func RegisterClassifierAPIProvider(provider ClassifierAPIProvider, sourceID ...string) {
+	classifierAPIProviderMu.Lock()
+	defer classifierAPIProviderMu.Unlock()
+	entry := registeredClassifierAPIProvider{provider: wrapClassifierAPIProvider(provider)}
 	if len(sourceID) > 0 {
 		entry.sourceID = sourceID[0]
 	}
@@ -57,38 +62,56 @@ func RegisterClassifierAPIProvider(provider ClassifierAPIProvider, sourceID ...s
 
 // GetClassifierAPIProvider returns the registered provider for api.
 func GetClassifierAPIProvider(api ClassifierAPI) (ClassifierAPIProvider, bool) {
+	classifierBuiltInsOnce.Do(registerBuiltInClassifierAPIProvidersIfAbsent)
 	classifierAPIProviderMu.RLock()
 	defer classifierAPIProviderMu.RUnlock()
 	entry, ok := classifierAPIProviderRegistry[api]
 	return entry.provider, ok
 }
 
-// RegisterBuiltInClassifierAPIProviders registers every built-in classifier API provider.
-func RegisterBuiltInClassifierAPIProviders() {
-	RegisterClassifierAPIProvider(ClassifierAPIProvider{
-		API:      ClassifierAPITypesafeSystemOne,
-		Classify: ClassifyTypesafeSystemOne,
-	})
-	RegisterClassifierAPIProvider(ClassifierAPIProvider{
-		API:      ClassifierAPICloudflareWorkersAISystemOne,
-		Classify: ClassifyCloudflareWorkersAISystemOne,
-	})
-	RegisterClassifierAPIProvider(ClassifierAPIProvider{
-		API:      ClassifierAPILlamaCppClassify,
-		Classify: ClassifyLlamaCpp,
-	})
-	RegisterClassifierAPIProvider(ClassifierAPIProvider{
-		API:      ClassifierAPIOpenAIDecisions,
-		Classify: ClassifyOpenAIDecisions,
-	})
-	RegisterClassifierAPIProvider(ClassifierAPIProvider{
-		API: ClassifierAPIPiDecision,
-		Classify: func(ctx context.Context, model ClassifierModel, request ClassifierContext, options ClassifierOptions) ClassifierResult {
-			return ClassifyPiDecision(ctx, model, request, PiDecisionOptions{ClassifierOptions: options})
+func builtInClassifierAPIProviders() []ClassifierAPIProvider {
+	return []ClassifierAPIProvider{
+		{
+			API:      ClassifierAPITypesafeSystemOne,
+			Classify: ClassifyTypesafeSystemOne,
 		},
-	})
+		{
+			API:      ClassifierAPICloudflareWorkersAISystemOne,
+			Classify: ClassifyCloudflareWorkersAISystemOne,
+		},
+		{
+			API:      ClassifierAPILlamaCppClassify,
+			Classify: ClassifyLlamaCpp,
+		},
+		{
+			API:      ClassifierAPIOpenAIDecisions,
+			Classify: ClassifyOpenAIDecisions,
+		},
+		{
+			API: ClassifierAPIPiDecision,
+			Classify: func(ctx context.Context, model ClassifierModel, request ClassifierContext, options ClassifierOptions) ClassifierResult {
+				return ClassifyPiDecision(ctx, model, request, PiDecisionOptions{ClassifierOptions: options})
+			},
+		},
+	}
 }
 
-func init() {
-	RegisterBuiltInClassifierAPIProviders()
+func registerBuiltInClassifierAPIProvidersIfAbsent() {
+	classifierAPIProviderMu.Lock()
+	defer classifierAPIProviderMu.Unlock()
+	for _, provider := range builtInClassifierAPIProviders() {
+		if _, exists := classifierAPIProviderRegistry[provider.API]; !exists {
+			classifierAPIProviderRegistry[provider.API] = registeredClassifierAPIProvider{
+				provider: wrapClassifierAPIProvider(provider),
+			}
+		}
+	}
+}
+
+// RegisterBuiltInClassifierAPIProviders registers every built-in classifier API provider.
+func RegisterBuiltInClassifierAPIProviders() {
+	classifierBuiltInsOnce.Do(func() {})
+	for _, provider := range builtInClassifierAPIProviders() {
+		RegisterClassifierAPIProvider(provider)
+	}
 }

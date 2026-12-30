@@ -122,30 +122,34 @@ func (r *ModelRegistry) hasRadiusProvider(id string) bool {
 // including built-in and configured Radius providers alongside registered native/composed providers.
 func (r *ModelRegistry) DynamicDefaultProviders() []DynamicProviderInfo {
 	var out []DynamicProviderInfo
-	seen := map[string]struct{}{}
 	for _, p := range r.GetNativeProviders() {
 		if p != nil && p.GetDefaultModelID != nil && p.RefreshModels != nil {
 			out = append(out, DynamicProviderInfo{ID: p.ID, Name: p.Name})
-			seen[p.ID] = struct{}{}
 		}
 	}
+	nativeCount := len(out)
 	r.mu.RLock()
-	radiusIDs := make([]string, 0, len(r.radius))
 	for id := range r.radius {
-		if _, exists := seen[id]; exists {
+		dup := false
+		for i := range nativeCount {
+			if out[i].ID == id {
+				dup = true
+				break
+			}
+		}
+		if dup {
 			continue
 		}
-		if r.radiusProviderLocked(id) != nil {
-			radiusIDs = append(radiusIDs, id)
-		}
-	}
-	slices.Sort(radiusIDs)
-	for _, id := range radiusIDs {
 		if radius := r.radiusProviderLocked(id); radius != nil {
 			out = append(out, DynamicProviderInfo{ID: radius.ID(), Name: radius.Name()})
 		}
 	}
 	r.mu.RUnlock()
+	for i := nativeCount + 1; i < len(out); i++ {
+		for j := i; j > nativeCount && out[j].ID < out[j-1].ID; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
 	return out
 }
 

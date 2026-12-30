@@ -38,7 +38,6 @@ type RuntimeModel struct {
 	Provider    string
 	ID          string
 	Name        string
-	Type        ai.ModelType
 	Reasoning   bool
 	// Headers are the model's intrinsic catalog headers.
 	Headers ai.ProviderHeaders
@@ -704,35 +703,29 @@ func (r *RequestAuthRuntime) rawModelHeaders(model RuntimeModel) []orderedHeader
 	if !ok {
 		return nil
 	}
-	modelType := model.Type
-	if modelType == "" && model.NativeModel != nil {
+	var modelType ai.ModelType
+	if model.NativeModel != nil {
 		modelType = model.NativeModel.Type
 	}
-	var layers [][]orderedHeaderEntry
-	switch modelType {
-	case ai.ModelTypeImage:
-		if override, ok := config.ImageModelOverrides[model.ID]; ok {
-			layers = append(layers, orderedHeaders(override.Headers, nil))
+	if modelType == ai.ModelTypeImage {
+		return overlayHeaders(orderedHeaders(config.ImageModelOverrides[model.ID].Headers, nil))
+	}
+	if modelType == ai.ModelTypeClassifier {
+		return overlayHeaders(orderedHeaders(config.ClassifierModelOverrides[model.ID].Headers, nil))
+	}
+	override := config.ModelOverrides[model.ID]
+	layers := [][]orderedHeaderEntry{orderedHeaders(override.Headers, override.headerEntries)}
+	if modelType == "" {
+		if h := config.ImageModelOverrides[model.ID].Headers; len(h) > 0 {
+			layers = append(layers, orderedHeaders(h, nil))
 		}
-	case ai.ModelTypeClassifier:
-		if override, ok := config.ClassifierModelOverrides[model.ID]; ok {
-			layers = append(layers, orderedHeaders(override.Headers, nil))
+		if h := config.ClassifierModelOverrides[model.ID].Headers; len(h) > 0 {
+			layers = append(layers, orderedHeaders(h, nil))
 		}
-	default:
-		override := config.ModelOverrides[model.ID]
-		layers = append(layers, orderedHeaders(override.Headers, override.headerEntries))
-		if modelType == "" {
-			if imgOverride, ok := config.ImageModelOverrides[model.ID]; ok {
-				layers = append(layers, orderedHeaders(imgOverride.Headers, nil))
-			}
-			if clsOverride, ok := config.ClassifierModelOverrides[model.ID]; ok {
-				layers = append(layers, orderedHeaders(clsOverride.Headers, nil))
-			}
-		}
-		if index := slices.IndexFunc(config.Models, func(definition modelDefinition) bool { return definition.ID == model.ID }); index >= 0 {
-			definition := config.Models[index]
-			layers = append(layers, orderedHeaders(definition.Headers, definition.headerEntries))
-		}
+	}
+	if index := slices.IndexFunc(config.Models, func(definition modelDefinition) bool { return definition.ID == model.ID }); index >= 0 {
+		definition := config.Models[index]
+		layers = append(layers, orderedHeaders(definition.Headers, definition.headerEntries))
 	}
 	return overlayHeaders(layers...)
 }
