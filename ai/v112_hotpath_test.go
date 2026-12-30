@@ -663,8 +663,15 @@ func TestV112_OpenAICompletions_ZaiGLM53AndGLM54MetadataAndThinking(t *testing.T
 // Ports packages/ai/test/providers.test.ts (v1.12.0 delta):
 // - Every amazon-bedrock built-in model that supports image input has inputLimits.images.maxPerMessage == 20.
 func TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20(t *testing.T) {
+	models := GetBuiltinModels("amazon-bedrock")
+	if !BuiltAPI(APIBedrockConverseStream) {
+		if len(models) != 0 {
+			t.Fatalf("expected no amazon-bedrock models in a build that strips %s, got %d", APIBedrockConverseStream, len(models))
+		}
+		return
+	}
 	var imageModels []*Model
-	for _, m := range GetBuiltinModels("amazon-bedrock") {
+	for _, m := range models {
 		if slices.Contains(m.Input, ModelInputModality("image")) {
 			imageModels = append(imageModels, m)
 		}

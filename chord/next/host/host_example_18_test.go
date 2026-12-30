@@ -5,6 +5,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -134,8 +135,12 @@ func TestExample18Routines(t *testing.T) {
 	exEqual(t, "reported", reported.all(), []any{"example.forwards on #1 failed: closing the forward of s2 timed out"})
 	scopeEventually(t, "open forwards", func() bool { return exJSONEqual(exValue(t, store, "open"), exJSON(t, `["s1"]`)) })
 	scopeEventually(t, "periodic cleanups so far", func() bool { return len(exValue(t, store, "cleanups").([]any)) > 0 })
-	if got := ons.all(); len(got) < 2 {
-		t.Fatalf("on calls = %v, want the first value and the archive's", got)
+	got := ons.all()
+	if len(got) < 3 {
+		t.Fatalf("on calls = %v, want initial value, failed archive, and whole-value retry", got)
+	}
+	if retryOps := got[len(got)-1]; !strings.HasPrefix(retryOps, `[["r",`) {
+		t.Fatalf("retry on call ops = %v, want whole-value replace op after failed call", retryOps)
 	}
 	// 5. Closing the host aborts the routines: the periodic loop ends in its `sleep`, nothing is reported.
 	exCloseHost(t, host)
