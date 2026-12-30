@@ -18,6 +18,35 @@ type Delivery interface{ MarkEntered() }
 
 var running sync.Map // uint64 goroutine ID -> Delivery
 
+var pendingInlineDetach sync.Map // uint64 goroutine ID -> func() bool
+
+// WithInlineDetach attaches an inline-detach hook to the watch constructed inside makeWatch on the calling goroutine.
+// When a watch's Stop() runs on a goroutine that already holds the host loop while another goroutine's Abort() is
+// blocked waiting for that same loop to run detach, Stop() invokes the hook; if it returns true, the unsubscribe ran
+// inline (exactly once) and Stop() resolves the watch without deadlocking.
+func WithInlineDetach(fn func() bool, makeWatch func()) {
+	id := goroutineid.Current()
+	prev, hadPrev := pendingInlineDetach.LoadAndDelete(id)
+	pendingInlineDetach.Store(id, fn)
+	defer func() {
+		if hadPrev {
+			pendingInlineDetach.Store(id, prev)
+		} else {
+			pendingInlineDetach.Delete(id)
+		}
+	}()
+	makeWatch()
+}
+
+// TakeInlineDetach consumes and returns the inline-detach hook registered for the calling goroutine, if any.
+func TakeInlineDetach() func() bool {
+	found, ok := pendingInlineDetach.LoadAndDelete(goroutineid.Current())
+	if !ok {
+		return nil
+	}
+	return found.(func() bool)
+}
+
 // Register records that the calling goroutine runs delivery; the returned function ends it.
 func Register(delivery Delivery) (done func()) {
 	id := goroutineid.Current()

@@ -387,8 +387,11 @@ func ServePresence(h host.FacetHost) error {
 					return nil, chord.ErrWatchStopped
 				}
 				return &host.FollowAttachment[[]delta.JsonValue]{
-					Value:  shown,
-					Detach: func() { _, _ = watch.Stop() },
+					Value: shown,
+					// Detach runs inside the Chord host section; calling watch.Stop() synchronously blocks on
+					// <-watch.closed if a concurrent ctx cancellation is waiting for that same host section to
+					// unsubscribe (relevant when apps/pig-roam builds against released PiG v0.9.6 under GOWORK=off).
+					Detach: func() { go func() { _, _ = watch.Stop() }() },
 				}, nil
 			})
 			return contracts.MembersImplementation{

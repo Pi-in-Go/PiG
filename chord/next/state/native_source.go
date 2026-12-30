@@ -9,6 +9,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
+	"github.com/Pi-in-Go/PiG/internal/watchentered"
 )
 
 // Ports packages/chord/src/state/native-source.ts (NativeObserver, NativeObservation, NativeStart, NativeSource,
@@ -256,9 +257,19 @@ func (f *FollowedSource[T]) openWatch(ctx context.Context) (*chord.NativeWatch[T
 	}
 	f.follow(start.Kind, start.Value)
 	var watch *chord.NativeWatch[T]
+	var unsubOnce sync.Once
+	unsub := func() { unsubOnce.Do(func() { f.unfollow(watch) }) }
 	// A watch ends from the goroutine of its context's listener too: its unfollow runs as a section of the host, with the
 	// other code that touches the source (Pi runs both on one event loop).
-	watch = chord.NewNativeWatch(value, func() { batch.Section(func() { f.unfollow(watch) }) }, batch.ReportListener, nil)
+	watchentered.WithInlineDetach(func() bool {
+		if !batch.InSection() {
+			return false
+		}
+		unsub()
+		return true
+	}, func() {
+		watch = chord.NewNativeWatch(value, func() { batch.Section(unsub) }, batch.ReportListener, nil)
+	})
 	if scheduler := batch.deliveries(); scheduler != nil {
 		watch.On(scheduler)
 	}
