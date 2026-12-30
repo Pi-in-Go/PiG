@@ -135,17 +135,21 @@ const (
 type turnStopped struct{}
 
 type continuationPromise[T any] struct {
+	continuationPromiseBase
+	value T
+}
+
+type continuationPromiseBase struct {
 	executor *continuationExecutor
 	resolved bool
-	value    T
-	then     []continuationThen[T]
+	then     []continuationThen
 	// firstThen holds the first reaction, so a promise with one reaction allocates no list.
-	firstThen [1]continuationThen[T]
+	firstThen [1]continuationThen
 }
 
 // continuationThen is one reaction to a promise: reaction receives the value, or, when grant is set, the promise's resolution resumes that turn.
-type continuationThen[T any] struct {
-	reaction func(T)
+type continuationThen struct {
+	reaction any
 	grant    *continuationTurn
 }
 
@@ -916,13 +920,18 @@ func (promise *continuationPromise[T]) resolveDeferred(value T) func() {
 		executor.mu.Unlock()
 		return nil
 	}
-	promise.resolved = true
 	promise.value = value
-	for _, then := range promise.then {
-		executor.ready.push(promise.job(then))
+	return promise.finishResolveLocked(promise)
+}
+
+func (base *continuationPromiseBase) finishResolveLocked(reactor continuationReactor) func() {
+	base.resolved = true
+	executor := base.executor
+	for _, then := range base.then {
+		executor.ready.push(then.job(reactor))
 	}
-	clear(promise.then)
-	promise.then = nil
+	clear(base.then)
+	base.then = nil
 	drain := executor.startDrainLocked()
 	executor.mu.Unlock()
 	if drain {
@@ -932,26 +941,26 @@ func (promise *continuationPromise[T]) resolveDeferred(value T) func() {
 }
 
 func (promise *continuationPromise[T]) onResolved(reaction func(T)) {
-	promise.addThen(continuationThen[T]{reaction: reaction})
+	promise.addThen(promise, continuationThen{reaction: reaction})
 }
 
 // onResolvedGrant resumes turn as the promise's reaction.
 func (promise *continuationPromise[T]) onResolvedGrant(turn *continuationTurn) {
-	promise.addThen(continuationThen[T]{grant: turn})
+	promise.addThen(promise, continuationThen{grant: turn})
 }
 
-func (promise *continuationPromise[T]) addThen(then continuationThen[T]) {
-	executor := promise.executor
+func (base *continuationPromiseBase) addThen(reactor continuationReactor, then continuationThen) {
+	executor := base.executor
 	executor.mu.Lock()
-	if !promise.resolved {
-		if promise.then == nil {
-			promise.then = promise.firstThen[:0]
+	if !base.resolved {
+		if base.then == nil {
+			base.then = base.firstThen[:0]
 		}
-		promise.then = append(promise.then, then)
+		base.then = append(base.then, then)
 		executor.mu.Unlock()
 		return
 	}
-	executor.ready.push(promise.job(then))
+	executor.ready.push(then.job(reactor))
 	drain := executor.startDrainLocked()
 	executor.mu.Unlock()
 	if drain {
@@ -960,11 +969,11 @@ func (promise *continuationPromise[T]) addThen(then continuationThen[T]) {
 }
 
 // job is the queued form of a reaction to the resolved promise.
-func (promise *continuationPromise[T]) job(then continuationThen[T]) continuationJob {
+func (then continuationThen) job(reactor continuationReactor) continuationJob {
 	if then.grant != nil {
 		return continuationJob{grant: then.grant}
 	}
-	return continuationJob{promise: promise, reaction: then.reaction}
+	return continuationJob{promise: reactor, reaction: then.reaction}
 }
 
 // react runs reaction, a func(T), with the value the promise resolved with. The value is set before any job of the promise is queued and never changes.

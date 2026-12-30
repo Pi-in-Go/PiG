@@ -1371,60 +1371,52 @@ func (p *anthropicProvider) send(ctx, requestContext context.Context, client ant
 }
 
 func (p *anthropicProvider) acquireFinalResponse(ctx, requestContext context.Context, request *anthropicStreamRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder) (*http.Response, *anthThreadRequest, error, error) {
-	resp, thread, err := p.sendThreaded(ctx, requestContext, request, request.first, opts, builder.partial)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
+	outgoing := request.first
+	for retried := false; ; retried = true {
+		resp, thread, err := p.sendThreaded(ctx, requestContext, request, outgoing, opts, builder.partial)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if resp.StatusCode == http.StatusOK {
+			return resp, thread, nil, nil
+		}
 		if obsErr := observeProviderResponse(ctx, opts, resp, model); obsErr != nil {
 			_ = resp.Body.Close()
 			return nil, nil, nil, obsErr
 		}
 		b, _ := readWebText(resp.Body)
 		_ = resp.Body.Close()
-		var retry *anthropicOutgoing
-		strictRejectionMessage, strictRejectionReason, strictRejected := anthropicStrictToolRejection(resp.StatusCode, b)
-		switch {
-		case request.withoutStrict != nil && strictRejected && ctx.Err() == nil:
-			// upstream: anthropic-messages.ts:stream (a rejected strict tool set is sent once more with "prefer" tools non-strict)
-			AppendAssistantMessageDiagnostic(builder.partial, AssistantMessageDiagnostic{
-				Type:      "anthropic_strict_tools_fallback",
-				Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:843 `timestamp: Date.now()`; the package's clock seams belong to OAuth and backoff structs, not to diagnostics
-				Error:     &DiagnosticErrorInfo{Message: strictRejectionMessage},
-				Details:   map[string]any{"reason": string(strictRejectionReason)},
-			})
-			markStrictToolsRejected(opts.SessionID)
-			retry, err = request.withoutStrict()
-			// pig divergence (D37): retry once without rejected thinking signatures.
-		case resp.StatusCode == http.StatusBadRequest && isThinkingSignatureError(b):
-			request.params.request.Messages, err = request.params.convertMessages(stripThinkingSignatures(request.params.conversation), request.params.claudeCodeToolNames)
+		if !retried {
+			strictRejectionMessage, strictRejectionReason, strictRejected := anthropicStrictToolRejection(resp.StatusCode, b)
+			switch {
+			case request.withoutStrict != nil && strictRejected && ctx.Err() == nil:
+				// upstream: anthropic-messages.ts:stream (a rejected strict tool set is sent once more with "prefer" tools non-strict)
+				AppendAssistantMessageDiagnostic(builder.partial, AssistantMessageDiagnostic{
+					Type:      "anthropic_strict_tools_fallback",
+					Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:843 `timestamp: Date.now()`; the package's clock seams belong to OAuth and backoff structs, not to diagnostics
+					Error:     &DiagnosticErrorInfo{Message: strictRejectionMessage},
+					Details:   map[string]any{"reason": string(strictRejectionReason)},
+				})
+				markStrictToolsRejected(opts.SessionID)
+				outgoing, err = request.withoutStrict()
+				// pig divergence (D37): retry once without rejected thinking signatures.
+			case resp.StatusCode == http.StatusBadRequest && isThinkingSignatureError(b):
+				request.params.request.Messages, err = request.params.convertMessages(stripThinkingSignatures(request.params.conversation), request.params.claudeCodeToolNames)
+				if err == nil {
+					outgoing, err = p.prepareParams(ctx, request.baseURL, request.client, request.params, model, opts)
+				}
+			default:
+				noteFailureResponse(ctx, resp)
+				return nil, nil, anthHTTPError(resp.StatusCode, b), nil
+			}
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			retry, err = p.prepareParams(ctx, request.baseURL, request.client, request.params, model, opts)
-		default:
-			noteFailureResponse(ctx, resp)
-			return nil, nil, anthHTTPError(resp.StatusCode, b), nil
+			continue
 		}
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		resp, thread, err = p.sendThreaded(ctx, requestContext, request, retry, opts, builder.partial)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		if resp.StatusCode != http.StatusOK {
-			if obsErr := observeProviderResponse(ctx, opts, resp, model); obsErr != nil {
-				_ = resp.Body.Close()
-				return nil, nil, nil, obsErr
-			}
-			b2, _ := readWebText(resp.Body)
-			_ = resp.Body.Close()
-			noteFailureResponse(ctx, resp)
-			return nil, nil, anthHTTPError(resp.StatusCode, b2), nil
-		}
+		noteFailureResponse(ctx, resp)
+		return nil, nil, anthHTTPError(resp.StatusCode, b), nil
 	}
-	return resp, thread, nil, nil
 }
 
 // streamResponse sends the request, handles a non-success status, and runs the body pipeline on the provider's executor turn. The request context is canceled with the caller's and when the pipeline ends.
