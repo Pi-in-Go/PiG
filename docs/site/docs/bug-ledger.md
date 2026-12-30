@@ -794,7 +794,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-52c5bdd](#bf-52c5bdd) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-52f2927](#bf-52f2927) | When `/new`, `/fork`, `/resume` or `/reload` ends in a fatal error ("Failed to create session" and its kin… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-530bf3e](#bf-530bf3e) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
-| [BF-5328855](#bf-5328855) | fix(modelgen): restore upstream OpenRouter contextLength for Pi catalog parity (#566) | PiG's own defect | All platforms | Unreleased |
 | [BF-532a009](#bf-532a009) | Accepting an autocomplete suggestion after the cursor moved off the typed text (a word move, Home or End)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-53312d8](#bf-53312d8) | `pi.exec()` no longer buffers a command's output without limit, which exhausted memory when a command printed… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-53312d8-2](#bf-53312d8-2) | `pi.exec()` no longer waits forever for a command that ignores SIGTERM after a timeout, an abort or the… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
@@ -13409,19 +13408,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `530bf3e26f` (2026-10-23)
-- **Tests:** None recorded.
-
-### BF-5328855
-
-**fix(modelgen): restore upstream OpenRouter contextLength for Pi catalog parity (#566)**
-
-- **Source:** PiG's own defect
-- **Symptom:** fix(modelgen): restore upstream OpenRouter contextLength for Pi catalog parity (#566)
-- **Root cause:** Not recorded.
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `532885595c` (2026-12-30, #566)
 - **Tests:** None recorded.
 
 ### BF-532a009
@@ -40167,7 +40153,7 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 
 - Failure found by the integration build of unreleased work: 2
 - Fix reverted before release: 2
-- Follow-up to unreleased work: 63
+- Follow-up to unreleased work: 64
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
 - lint: 1
