@@ -334,6 +334,26 @@
       ]
     },
     {
+      "id": "BF-01c6f8a",
+      "title": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving…",
+      "symptom": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "rootCause": "BackupBinary deleted GetTempFileName $0 before renaming to $0.old, so consecutive calls for pig-roam-cli.exe and pig-roam.exe in the same Windows clock tick got the same $0 and the second Rename failed with exit code 3 against the still-running locked $0.old",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "01c6f8a796",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-01c9e0b",
       "title": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not…",
       "symptom": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not before the exit starts.",
@@ -44520,6 +44540,28 @@
       "tests": []
     },
     {
+      "id": "BF-9bae9b1",
+      "title": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the…",
+      "symptom": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.",
+      "rootCause": "Example_fromHTTPS requested schema.json from raw.githubusercontent.com over HTTPS during go test, flaking with HTTP 503 on upstream errors",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9bae9b1fe6",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "third_party/jsonschema/example_http_test.go"
+      ]
+    },
+    {
       "id": "BF-9be5765",
       "title": "Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal…",
       "symptom": "Every extension tool call failed at once with \"context canceled\".",
@@ -51342,6 +51384,29 @@
         "test/extension-conformance/extension_runner_signal_test.go::TestPackedSessionGraphRunSignalAcrossSDKs",
         "test/extension-conformance/extension_runner_signal_test.go::TestSessionGraphRunSignalAcrossSDKs",
         "test/extension-conformance/session_graph_gc_test.go::TestSessionGraphRowsUnderAggressiveCollector"
+      ]
+    },
+    {
+      "id": "BF-b29db51",
+      "title": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and…",
+      "symptom": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.",
+      "rootCause": "the sign-out cancellation tests timed out after 3s on a 30s sleep harness, shorter than runner defaultStopGrace (4s plus 250ms pipe drain) under macOS -race CPU contention",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b29db51044",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/people_whomay_signin_test.go::TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns",
+        "apps/pig-roam/internal/server/terminal_test.go::TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns"
       ]
     },
     {
@@ -58321,6 +58386,28 @@
       ]
     },
     {
+      "id": "BF-cfb02db",
+      "title": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique…",
+      "symptom": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "rootCause": "deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cfb02dbce1",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "test/ci-images/nightly_release_test.go::TestNightlyReleaseWorkflowSafety"
+      ]
+    },
+    {
       "id": "BF-cfe05f8",
       "title": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as…",
       "symptom": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as Pi does, instead of getting an empty string.",
@@ -64530,6 +64617,28 @@
       "tests": []
     },
     {
+      "id": "BF-de9f86c",
+      "title": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…",
+      "symptom": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de9f86cc60",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "extensions/sdk-py/tests/test_packed_cell.py"
+      ]
+    },
+    {
       "id": "BF-deadeb8",
       "title": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch…",
       "symptom": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch and its context are cached instead of rebuilt from the whole path several times per prompt (630 ms to 50 ms per prompt at 50,000 entries).",
@@ -68358,6 +68467,25 @@
         "durable/tools/read_structured_output_test.go::TestReadReturnsAnImageBlockAsStructuredOutput",
         "durable/tools/read_structured_output_test.go::TestReadReturnsTheShownTextAsStructuredOutput"
       ]
+    },
+    {
+      "id": "BF-ed9ea20",
+      "title": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "symptom": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "rootCause": "Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "ed9ea2097f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-eda66dd",

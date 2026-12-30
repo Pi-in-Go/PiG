@@ -33,6 +33,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-018a05a](#bf-018a05a) | fix(chord): NetBSD and OpenBSD identities carry their birth time; D540 narrows to DragonFly, Solaris and AIX… | PiG's own defect | macOS | Unreleased |
 | [BF-0197913](#bf-0197913) | OpenAI Responses tool-call replay now includes `status: "completed"` on replayed `function_call` and… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-01a63b9](#bf-01a63b9) | The `/tree` search line now shows a cursor while the selector is focused (Pi #9157, D248) | PiG's own defect | All platforms | 0.8.0 |
+| [BF-01c6f8a](#bf-01c6f8a) | PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving… | PiG's own defect | Windows | Unreleased |
 | [BF-01c9e0b](#bf-01c9e0b) | The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-01d0835](#bf-01d0835) | fix: a built-in provider is used for an api its catalog lists, any other api goes to the registry and is… | PiG's own defect | All platforms | Unreleased |
 | [BF-01f1936](#bf-01f1936) | Print and JSON mode: on SIGTERM or SIGHUP the interrupted run now settles before `session_shutdown` handlers… | PiG's own defect | All platforms | 0.8.0 |
@@ -1683,6 +1684,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9b63b2b-2](#bf-9b63b2b-2) | A running `!` command or bash tool command no longer outlives `pig` when the session ends because its… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-9ba2589](#bf-9ba2589) | fix(agent): write a decoded message as the object it was decoded from | PiG's own defect | All platforms | Unreleased |
 | [BF-9badad6](#bf-9badad6) | fix(chord): MapShared's cleanup no longer closes over a tiny allocation of its element | PiG's own defect | All platforms | Unreleased |
+| [BF-9bae9b1](#bf-9bae9b1) | Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the… | PiG's own defect | All platforms | Unreleased |
 | [BF-9be5765](#bf-9be5765) | Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-9be7181](#bf-9be7181) | Pasting in the shell no longer hangs after copying text in pig and suspending it with Ctrl+Z on Linux: the… | PiG's own defect | Linux | 0.5.2 |
 | [BF-9c0b4c4](#bf-9c0b4c4) | Extension processes no longer keep running after PiG is force-killed or crashes | PiG's own defect | All platforms | 0.9.6 |
@@ -1914,6 +1916,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b214a4c](#bf-b214a4c) | After `/new`, `/resume`, `/clone` or `/fork` in the interactive mode, the model selector, an extension's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b22120f](#bf-b22120f) | A Piglet Binary's Node extension archive can no longer write outside the directory it is extracted into | PiG's own defect | All platforms | 0.7.0 |
 | [BF-b290bc0](#bf-b290bc0) | A session-graph client's extension (an `ExtensionRunner` an extension builds, in the Go, Python, Rust or Lisp… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
+| [BF-b29db51](#bf-b29db51) | PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and… | PiG's own defect | macOS | Unreleased |
 | [BF-b2aac7a](#bf-b2aac7a) | The plugins watcher's directory identity (record D540, now retired) is inode and ctime where Node gives the… | PiG's own defect | Linux, Android and Termux | 0.8.0 |
 | [BF-b2b0c63](#bf-b2b0c63) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-b2c219f](#bf-b2c219f) | fix(runtimecell): satisfy the divergence, port and perf gates for the usage-lease and fingerprint changes | PiG's own defect | All platforms | Unreleased |
@@ -2159,6 +2162,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-cf7f368](#bf-cf7f368) | A local file listed as a Package with `autoload: false` still loads as one enabled extension, and when a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-cf8566b](#bf-cf8566b) | fix(chord): spans of the SQLite store carry the store's own capabilities | PiG's own defect | All platforms | Unreleased |
 | [BF-cf8724c](#bf-cf8724c) | fix(chord): tag RolloutHost union and worker reload_failed reply | A fix Pi shipped that PiG ported | All platforms | Unreleased |
+| [BF-cfb02db](#bf-cfb02db) | CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique… | PiG's own defect | All platforms | Unreleased |
 | [BF-cfe05f8](#bf-cfe05f8) | A `message_end` handler that returns a system message with missing or null content now keeps that content, as… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d016fe9](#bf-d016fe9) | Text typed before the extensions are bound (for example while an extension's `session_start` handler is still… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d03cd05](#bf-d03cd05) | fix(chord/next/host,chord/nextnode/plugins): route resolve is lent the section that triggers it as Pi's… | PiG's own defect | All platforms | Unreleased |
@@ -2352,6 +2356,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-de85b0e](#bf-de85b0e) | An HTTP MCP client opens its server-to-client stream before it sends the next request after… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-de91c76](#bf-de91c76) | When an MCP server drops tools or is disabled, its tools are hidden in the order the server listed them | PiG's own defect | All platforms | 0.5.0 |
 | [BF-de91c76-2](#bf-de91c76-2) | The error of an MCP stdio server that fails to start ends with the last 2000 UTF-16 code units of its… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-de9f86c](#bf-de9f86c) | Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer… | PiG's own defect | All platforms | Unreleased |
 | [BF-deadeb8](#bf-deadeb8) | A prompt in a long session no longer costs time in proportion to the session's history: the current branch… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-deadeb8-2](#bf-deadeb8-2) | Extension session reads (`getEntry`, `getLabel`, `getChildren`, `getBranch`, `buildSessionContext` and the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-debe30e](#bf-debe30e) | A `keybindings.json` key named like a property every JavaScript object inherits (`constructor`, `toString`… | PiG's own defect | All platforms | 0.5.0 |
@@ -2493,6 +2498,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ed4642a](#bf-ed4642a) | fix(chord/next/registries): drop the second NewestContribution, which the merge of fix/chord-host-tests… | PiG's own defect | All platforms | Unreleased |
 | [BF-ed9548a](#bf-ed9548a) | fix(durable/core): report task_interrupted from the runtime's commit path for every task (Pi scheduler.ts) | PiG's own defect | All platforms | Unreleased |
 | [BF-ed99f42](#bf-ed99f42) | The built-in `read` tool no longer resolves to `""` for an image in Code Mode scripts, so `image(await… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-ed9ea20](#bf-ed9ea20) | fix(sdk-rs): clear packed-cell inbox before sending EOF on close | PiG's own defect | All platforms | Unreleased |
 | [BF-eda66dd](#bf-eda66dd) | A Go extension whose factory panics (where the TypeScript factory would throw, for example on a malformed… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-edb73db](#bf-edb73db) | fix(codingagent): one owner-overflow forwarder at a time; the drain test waits for it, not for the flag's… | PiG's own defect | All platforms | Unreleased |
 | [BF-edd287c](#bf-edd287c) | Migrating a version 1 session file that holds a line parsing to a number, string, array or `true` no longer… | PiG's own defect | All platforms | 0.5.0 |
@@ -2895,6 +2901,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `01a63b933a` (2026-11-05)
 - **Tests:** `internal/codingagent/selector_focus_test.go::TestEditorSlotTreeSelectorTakesAndReturnsFocus`, `tui/tree_select_empty_state_test.go::TestTreeSelectSearchCursor`
 - **Release note:** The `/tree` search line now shows a cursor while the selector is focused (Pi #9157, D248).
+
+### BF-01c6f8a
+
+**PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.
+- **Root cause:** BackupBinary deleted GetTempFileName $0 before renaming to $0.old, so consecutive calls for pig-roam-cli.exe and pig-roam.exe in the same Windows clock tick got the same $0 and the second Rename failed with exit code 3 against the still-running locked $0.old
+- **User impact:** Wrong output or ordering
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `01c6f8a796` (2026-12-25)
+- **Tests:** None recorded.
+- **Release note:** PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.
 
 ### BF-01c9e0b
 
@@ -25726,6 +25746,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `9badad67ea` (2026-10-29)
 - **Tests:** None recorded.
 
+### BF-9bae9b1
+
+**Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.
+- **Root cause:** Example_fromHTTPS requested schema.json from raw.githubusercontent.com over HTTPS during go test, flaking with HTTP 503 on upstream errors
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9bae9b1fe6` (2026-12-25)
+- **Tests:** `third_party/jsonschema/example_http_test.go`
+- **Release note:** Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.
+
 ### BF-9be5765
 
 **Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal…**
@@ -28960,6 +28994,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `81095f5f95` (2026-11-05), `650d390c1d` (2026-11-17), `7b5888ce5e` (2026-11-17), `a8e7420fe9` (2026-11-17), `ae821f41fc` (2026-11-17), `b1ed275cb9` (2026-11-17), `b290bc068c` (2026-11-17), `e01a57f90c` (2026-11-17), `ff1812064c` (2026-11-17)
 - **Tests:** `coding/session_graph_signal_test.go::TestGraphGetSignalAppliesTokenedAnswersInReadOrder`, `coding/session_graph_signal_test.go::TestGraphGetSignalEndedAbortedCancelsTheOldRun`, `coding/session_graph_signal_test.go::TestGraphGetSignalErrorBetweenTokenedRuns`, `coding/session_graph_signal_test.go::TestGraphGetSignalIsOneObjectForARunAndItsAbort`, `coding/session_graph_signal_test.go::TestGraphGetSignalMalformedRunIsAReadError`, `coding/session_graph_signal_test.go::TestGraphGetSignalTokenedRuns`, `coding/session_graph_signal_test.go::TestGraphGetSignalZeroRunIsNoToken`, `coding/session_graph_signal_test.go::TestGraphSignalAnswerWithRunDecodesInAReleasedHost` and 9 more in docs/bug-ledger.json
 - **Release note:** A session-graph client's extension (an `ExtensionRunner` an extension builds, in the Go, Python, Rust or Lisp SDK) no longer lets a handler that kept a run's `ctx.signal` see the next run's abort, and the handler still sees its own run's abort when the next run began before the host read it. The SDK's `getSignal` answer now carries a run token (`run`, new for each signal object the client returns) and `endedAborted` (the previous run's signal had aborted), and the host makes a context for each token; an abort of a client that returns a new signal object on every call costs at most four reads of its `getSignal`. A client built before this change, or one that sends no token, behaves as before (D235).
+
+### BF-b29db51
+
+**PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.
+- **Root cause:** the sign-out cancellation tests timed out after 3s on a 30s sleep harness, shorter than runner defaultStopGrace (4s plus 250ms pipe drain) under macOS -race CPU contention
+- **User impact:** Wrong output or ordering
+- **Platform:** macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `b29db51044` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/server/people_whomay_signin_test.go::TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns`, `apps/pig-roam/internal/server/terminal_test.go::TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns`
+- **Release note:** PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.
 
 ### BF-b2aac7a
 
@@ -32342,6 +32390,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `cf8724c12c` (2026-11-25)
 - **Tests:** `chord/nextnode/plugins/plugins_examples_test.go::TestExample35PluginsLoadEditMarkBuildRollOut`, `chord/nextnode/plugins/plugins_pluginfile_test.go::TestRolloutHostKindValuesMatchPi`, `chord/nextnode/plugins/plugins_plugins_test.go::TestPluginsRolloutHandsTheStepTheSetsItsRolloutLeftForItsKinds`, `chord/nextnode/surfaces/surfaces_build_test.go::TestAFailedBuildAnswers503ForTheSurfacesFilesAndFailsItsStepsHost`, `chord/nextnode/workers/workers_control_test.go::TestFromWorkerReloadedAndReloadFailedWireRoundTrip`, `chord/nextnode/workers/workers_rollout_test.go::TestAReloadFailureInAWorkerRepliesReloadFailedAndSettlesHostAsRolloutFailed`, `chord/nextnode/workers/workers_rollout_test.go::TestFixRound1KeepsNoReloadReportOnceConsumedTheReloadQueueSettlesToNothing`
 
+### BF-cfb02db
+
+**CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique…**
+
+- **Source:** PiG's own defect
+- **Symptom:** CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-<short-sha>`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.
+- **Root cause:** deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `cfb02dbce1` (2026-12-26)
+- **Tests:** `test/ci-images/nightly_release_test.go::TestNightlyReleaseWorkflowSafety`
+- **Release note:** CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-<short-sha>`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.
+
 ### BF-cfe05f8
 
 **A `message_end` handler that returns a system message with missing or null content now keeps that content, as…**
@@ -35017,6 +35079,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** The error of an MCP stdio server that fails to start ends with the last 2000 UTF-16 code units of its standard error, as in Pi.
 
+### BF-de9f86c
+
+**Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.
+- **Root cause:** Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `de9f86cc60` (2026-12-26)
+- **Tests:** `extensions/sdk-py/tests/test_packed_cell.py`
+- **Release note:** Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.
+
 ### BF-deadeb8
 
 **A prompt in a long session no longer costs time in proportion to the session's history: the current branch…**
@@ -36954,6 +37030,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `ed99f429d6` (2026-10-30, #11015)
 - **Tests:** `durable/codemode/output_tool_test.go::TestDurableCodeModeOutputAndToolSearch`, `durable/tools/coding_tools_run_pi_oracle_test.go::TestCodingToolsRunLikePi`, `durable/tools/read_structured_output_test.go::TestReadDeclaresTheTextOrImageStructuredOutputSchema`, `durable/tools/read_structured_output_test.go::TestReadReturnsAnImageBlockAsStructuredOutput`, `durable/tools/read_structured_output_test.go::TestReadReturnsTheShownTextAsStructuredOutput`
 - **Release note:** The built-in `read` tool no longer resolves to `""` for an image in Code Mode scripts, so `image(await tools.read(...))` works: `read` declares a structured output, a text file's text or an image's block. Carried forward from Pi 04414839 (earendil-works/pi#11015), past the 1.4.0+b3a29f11 pin.
+
+### BF-ed9ea20
+
+**fix(sdk-rs): clear packed-cell inbox before sending EOF on close**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(sdk-rs): clear packed-cell inbox before sending EOF on close
+- **Root cause:** Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `ed9ea2097f` (2026-12-26)
+- **Tests:** None recorded.
 
 ### BF-eda66dd
 
