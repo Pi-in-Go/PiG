@@ -211698,7 +211698,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/message_update_delta.go#messageUpdateKeyOf"
+        "call:coding/extension/host/subprocess/message_update_delta.go#matchReusableShape"
       ],
       "evidence": [
         "test:test/extension-conformance/conformance_test.go#TestModelEventPayloadsMatchAcrossSDKs",
@@ -211720,7 +211720,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/message_update_delta.go#messageUpdateKeyOf"
+        "call:coding/extension/host/subprocess/message_update_delta.go#matchReusableShape"
       ],
       "evidence": [
         "test:test/extension-conformance/conformance_test.go#TestModelEventPayloadsMatchAcrossSDKs",

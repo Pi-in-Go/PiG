@@ -16,6 +16,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 )
 
 var trustedInProduction = trustedCaller
@@ -23,7 +24,12 @@ var trustedInProduction = trustedCaller
 // Most tests are about what lies behind the sign-in, and call over a loopback address without one. The tests of the
 // sign-in itself put the real rule back.
 func init() {
-	trustedCaller = func(r *http.Request) bool { return r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr) }
+	trustedCaller = func(r *http.Request) bool {
+		if _, ok := transport.IdentityFromContext(r.Context()); ok {
+			return false
+		}
+		return r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr)
+	}
 }
 
 func requireSignIn(t *testing.T) {

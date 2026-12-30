@@ -57,9 +57,10 @@ type UIBridge struct {
 		valid   bool
 	}
 	// modelCache memoizes the active model's encoded metadata for the model identity GetModelKey last reported.
+	// encoded is stored pre-boxed as any so cache hits return without boxing a slice header.
 	modelCache struct {
 		key     any
-		encoded json.RawMessage
+		encoded any
 		valid   bool
 	}
 	// afterRun returns, for a send of the extension on owner, the function that makes a failure report when the sending code's run ends (Host.syncReports); nil when the Host has none.
@@ -709,6 +710,7 @@ func (b *UIBridge) snapshot(flagNames []string, cursor int, wantSessionLog bool,
 	}
 	if actions.GetSessionID != nil || actions.GetSessionName != nil || actions.GetSessionFile != nil || actions.GetLeafID != nil || actions.GetEntriesPage != nil || actions.SessionRead != nil {
 		if scratch != nil {
+			scratch.session = SessionStatePayload{}
 			state.Session = &scratch.session
 		} else {
 			state.Session = &SessionStatePayload{}
@@ -748,6 +750,7 @@ func (b *UIBridge) snapshot(flagNames []string, cursor int, wantSessionLog bool,
 	}
 	if actions.GetGitBranch != nil || actions.GetExtensionStatuses != nil || actions.GetAvailableProviderCount != nil {
 		if scratch != nil {
+			scratch.footer = FooterDataPayload{}
 			state.FooterData = &scratch.footer
 		} else {
 			state.FooterData = &FooterDataPayload{}
@@ -5302,13 +5305,15 @@ func (b *UIBridge) handleWatchSessionLog(extName string, args json.RawMessage) (
 	return &CallResultPayload{Result: result}, nil
 }
 
+var nullRawMessageAny any = json.RawMessage("null")
+
 // modelWire is the active model's object for a state push, built once for a model when the host names the model's identity and it has not changed since the last push.
 func (b *UIBridge) modelWire(actions *HostCallbacks) any {
 	if actions.GetModelKey == nil {
 		if info := actions.GetModelInfo(); info != nil {
 			return info
 		}
-		return json.RawMessage("null")
+		return nullRawMessageAny
 	}
 	key := actions.GetModelKey()
 	b.mu.Lock()
@@ -5318,18 +5323,21 @@ func (b *UIBridge) modelWire(actions *HostCallbacks) any {
 		return encoded
 	}
 	b.mu.Unlock()
-	encoded := actions.GetModelInfo()
-	if encoded == nil {
-		encoded = json.RawMessage("null")
+	raw := actions.GetModelInfo()
+	var boxed any
+	if raw == nil {
+		boxed = nullRawMessageAny
+	} else {
+		boxed = raw
 	}
 	// The Session can switch models between the two reads; an encoding is kept only for a key that held across them.
 	if actions.GetModelKey() != key {
-		return encoded
+		return boxed
 	}
 	b.mu.Lock()
-	b.modelCache.key, b.modelCache.encoded, b.modelCache.valid = key, encoded, true
+	b.modelCache.key, b.modelCache.encoded, b.modelCache.valid = key, boxed, true
 	b.mu.Unlock()
-	return encoded
+	return boxed
 }
 
 // commandsWire is the encoded command catalog for a state push: built once per version the host reports, or on every push when it reports none.

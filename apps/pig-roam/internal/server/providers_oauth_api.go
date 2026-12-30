@@ -605,69 +605,33 @@ func (s *Server) providerAuthJSONPath() string {
 	return filepath.Join(dir, "auth.json")
 }
 
-// syncOAuthCredentialToAuthFile mirrors an OAuth credential stored in the
-// encrypted vault into <agentDir>/auth.json so `pig --list-models` and `pig`
-// chat turns (which read OAuth credentials from auth.json via ai.AuthStorage)
-// immediately discover and use subscription models.
-func (s *Server) syncOAuthCredentialToAuthFile(providerID string, cred ai.Credential) error {
+func (s *Server) hasProviderInAuthFile(providerID string) bool {
 	authPath := s.providerAuthJSONPath()
-	if authPath == "" || cred.Type != ai.CredentialOAuth {
-		return nil
+	if authPath == "" {
+		return false
 	}
-	if err := os.MkdirAll(filepath.Dir(authPath), 0o700); err != nil {
-		return err
+	if _, err := os.Stat(authPath); err != nil {
+		return false
 	}
 	storage, err := ai.NewAuthStorage(authPath)
 	if err != nil {
-		return err
+		return false
 	}
-	return storage.Set(providerID, cred)
-}
-
-// syncVaultOAuthCredentialsToAuthFile ensures any built-in provider OAuth
-// credential already saved in the vault (e.g. from before auth.json syncing)
-// is present in <agentDir>/auth.json. Missing entries are written once;
-// existing entries are left untouched to avoid clobbering tokens refreshed by
-// the pig CLI.
-func (s *Server) syncVaultOAuthCredentialsToAuthFile() {
-	if s.cfg.Runtime == nil {
-		return
+	creds, err := storage.Load()
+	if err != nil {
+		return false
 	}
-	authPath := s.providerAuthJSONPath()
-	if authPath == "" {
-		return
+	cred, ok := creds[providerID]
+	if !ok {
+		return false
 	}
-	held := s.vaultKeys()
-	var missing []string
-	for _, p := range providers.BuiltInProviders {
-		if held[oauthCredVaultKey(p.ProviderType)] {
-			missing = append(missing, p.ProviderType)
-		}
-	}
-	if len(missing) == 0 {
-		return
-	}
-	var existing map[string]ai.Credential
-	if _, err := os.Stat(authPath); err == nil {
-		if storage, err := ai.NewAuthStorage(authPath); err == nil {
-			existing, _ = storage.Load()
-		}
-	}
-	for _, providerID := range missing {
-		if cur, ok := existing[providerID]; ok && cur.Type == ai.CredentialOAuth {
-			continue
-		}
-		raw, ok, err := s.cfg.Runtime.ResolveSecret(oauthCredVaultKey(providerID))
-		if err != nil || !ok || strings.TrimSpace(raw) == "" {
-			continue
-		}
-		var cred ai.Credential
-		if err := json.Unmarshal([]byte(raw), &cred); err != nil || cred.Type != ai.CredentialOAuth {
-			continue
-		}
-		if err := s.syncOAuthCredentialToAuthFile(providerID, cred); err != nil {
-			s.recordLog("error", "server", "failed to sync OAuth credential to auth.json for "+providerID+": "+err.Error())
-		}
+	switch cred.Type {
+	case ai.CredentialOAuth:
+		return strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != ""
+	case ai.CredentialAPIKey:
+		return strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0
+	default:
+		return true
 	}
 }
 
@@ -685,7 +649,6 @@ func (s *Server) removeProviderFromAuthFile(providerID string) error {
 	}
 	return storage.Delete(context.Background(), providerID)
 }
-
 func (s *Server) persistProviderCredential(providerID string, credVal delta.JsonValue) error {
 	if s.cfg.Runtime == nil {
 		return errors.New("runtime not initialized")
@@ -710,11 +673,6 @@ func (s *Server) persistProviderCredential(providerID string, credVal delta.Json
 
 	if _, err := s.cfg.Runtime.SetSecret(vaultKey, vaultVal); err != nil {
 		return err
-	}
-	if !isAPIKey && cred.Type == ai.CredentialOAuth {
-		if err := s.syncOAuthCredentialToAuthFile(providerID, cred); err != nil {
-			s.recordLog("error", "server", "failed to sync OAuth credential to auth.json for "+providerID+": "+err.Error())
-		}
 	}
 	fleet.ResetModelCache()
 	return nil
