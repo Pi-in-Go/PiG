@@ -139,6 +139,9 @@ type terminalRequest struct {
 	// Generation names the terminal.start() of this connection. What the host sends it carries the name, so the runtime drops what was queued for an earlier one.
 	Generation uint64            `json:"generation,omitempty"`
 	Status     tui.ProgramStatus `json:"status"`
+	// Command and Content are an externalEditor's.
+	Command string `json:"command,omitempty"`
+	Content string `json:"content,omitempty"`
 }
 
 type terminalSize struct {
@@ -223,10 +226,14 @@ func (h *terminalHandoff) reclaim(owner *Conn) {
 	}
 }
 
-func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, owner *Conn, args json.RawMessage) (*CallResultPayload, error) {
+func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, owner *Conn, args json.RawMessage, editor bool) (*CallResultPayload, error) {
 	var request terminalRequest
 	if err := json.Unmarshal(args, &request); err != nil {
 		return nil, err
+	}
+	// editor is the method ui.externalEditor, which starts off its lane: the edit is its one action, and ui.terminal, whose lane the runtime's synchronous calls wait in, has none.
+	if editor != (request.Action == "externalEditor") {
+		return nil, errors.New("unknown terminal operation")
 	}
 	switch request.Action {
 	case "getShowHardwareCursor":
@@ -240,12 +247,12 @@ func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, ow
 			setter.SetExtensionProgramStatus(request.Status)
 		}
 		return &CallResultPayload{}, nil
-	case "stop", "start", "terminalStart", "terminalStop", "drain", "restoreOnExit":
+	case "stop", "start", "terminalStart", "terminalStop", "drain", "restoreOnExit", "externalEditor":
 	default:
 		return nil, errors.New("unknown terminal operation")
 	}
 	serve := terminalServer.Load()
-	if owner == nil || serve == nil && (request.Action == "stop" || request.Action == "terminalStart") {
+	if owner == nil || serve == nil && (request.Action == "stop" || request.Action == "terminalStart" || request.Action == "externalEditor") {
 		return nil, errNoTerminal
 	}
 	if serve == nil {
@@ -272,6 +279,9 @@ func EnableTerminalHandoff() {
 
 // serve is what handle does with a terminal.
 func (h *terminalHandoff) serve(ctx context.Context, ui extension.UIContext, owner *Conn, request *terminalRequest) (*CallResultPayload, error) {
+	if request.Action == "externalEditor" {
+		return serveExternalEditor(ctx, ui, request)
+	}
 	terminal, ok := ui.(handoffTerminal)
 	// The bridge of a replaced Session is detached from the UI, and what its extensions give back is still served: start releases, the rest is nothing to do.
 	if !ok && (request.Action == "stop" || request.Action == "terminalStart") {
@@ -389,6 +399,25 @@ func (h *terminalHandoff) serve(ctx context.Context, ui extension.UIContext, own
 		}
 		return &CallResultPayload{}, err
 	}
+}
+
+// serveExternalEditor runs the external editor of an ExtensionEditorComponent that a Node extension shows. content is absent from the result unless the editor completed.
+func serveExternalEditor(ctx context.Context, ui extension.UIContext, request *terminalRequest) (*CallResultPayload, error) {
+	editor, ok := ui.(interface {
+		RunExternalEditor(context.Context, string, string) (*string, string, error)
+	})
+	if !ok {
+		return nil, errNoTerminal
+	}
+	extension.CallInitiated(ctx)
+	content, failure, err := editor.RunExternalEditor(ctx, request.Command, request.Content)
+	if err != nil {
+		return nil, err
+	}
+	return terminalResult(struct {
+		Content *string `json:"content,omitempty"`
+		Failure string  `json:"failure,omitempty"`
+	}{content, failure})
 }
 
 func terminalResult(value any) (*CallResultPayload, error) {

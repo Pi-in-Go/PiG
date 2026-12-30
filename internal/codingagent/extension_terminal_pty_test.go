@@ -278,6 +278,11 @@ func TestExtensionTerminalHandoffOnPTYChild(t *testing.T) {
 	t.Cleanup(func() { _ = m.Stop() })
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	termiosBefore, err := unix.IoctlGetTermios(0, termiosRead)
+	if err != nil {
+		fail("termios: %v", err)
+	}
+	termiosBefore.Lflag &^= unix.PENDIN
 	if err := m.Init(ctx); err == nil || m.rawRestore == nil || m.inputReader == nil {
 		fail("Init without a session: %v, raw %v", err, m.rawRestore != nil)
 	}
@@ -1283,6 +1288,192 @@ export default function (pi) {
 		fail("the owner loop waits for a read while kept keys wait for their replay")
 	}
 
+	// The external editor does not open while an extension holds the terminal: the tty has its one owner, and Pi's stopped TUI reads no ctrl+g. It opens once
+	// the terminal is given back, and no takeover starts while it has the terminal. In fullscreen mode it leaves the transcript behind first
+	// (stopForExternalEditor).
+	editorDir := t.TempDir()
+	running, release, editor := filepath.Join(editorDir, "running"), filepath.Join(editorDir, "release"), filepath.Join(editorDir, "editor.sh")
+	script := "#!/bin/sh\n: > '" + running + "'\nwhile [ ! -e '" + release + "' ]; do sleep 0.01; done\nprintf edited > \"$1\"\n"
+	if err := os.WriteFile(editor, []byte(script), 0o700); err != nil {
+		fail("write the editor: %v", err)
+	}
+	edited := make(chan string, 2)
+	openEditor := func() {
+		t.Helper()
+		onLoop(func() {
+			m.openExternalEditorBuffer(ctx, editor, "draft", func(text string) { edited <- text }, func(message string) { edited <- message })
+		})
+	}
+	suspend()
+	start()
+	openEditor()
+	// A started editor would have left the tty cooked and the reader paused.
+	if cooked() {
+		fail("the external editor took the terminal from its owner")
+	}
+	typeKeys("o")
+	received("o")
+	giveBack()
+	if _, err := os.Stat(running); err == nil || len(edited) != 0 {
+		fail("the external editor ran while an extension held the terminal: %v, %d results", err, len(edited))
+	}
+	// A row in the middle of more rows than the terminal holds: only the dump of the whole transcript writes it once the alternate screen is left. The
+	// fullscreen renderer's own stop leaves a single row of the transcript.
+	rows := tui.NewText(strings.Repeat("filler\n", 100) + "SCROLLBACK-MIDDLE" + strings.Repeat("\nfiller", 100))
+	if tuiMode == "fullscreen" {
+		onLoop(func() { m.chatContainer.Add(rows) })
+	}
+	beforeEditor := mark()
+	openEditor()
+	eventually("the external editor", func() bool { _, err := os.Stat(running); return err == nil })
+	// The editor waits for release, so what is written by now was written for it to start.
+	if tuiMode == "fullscreen" {
+		// mark first: it waits until the reader has everything written so far.
+		end := mark()
+		written := output.since(0)[beforeEditor:end]
+		left := strings.LastIndex(written, "\x1b[?1049l")
+		if left < 0 || !strings.Contains(written[left:], "SCROLLBACK-MIDDLE") {
+			fail("the transcript was not left in the scrollback before the external editor started: %q", written[max(0, len(written)-600):])
+		}
+		onLoop(func() { m.chatContainer.Remove(rows) })
+	}
+	if _, err := u.SuspendExtensionTerminal(ctx, true); err == nil || !cooked() {
+		fail("a takeover while the external editor has the terminal: %v, cooked %v", err, cooked())
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		fail("release the editor: %v", err)
+	}
+	select {
+	case got := <-edited:
+		if got != "edited" {
+			fail("the external editor returned %q", got)
+		}
+	case <-time.After(testbudget.Wait(t) / 4):
+		fail("the external editor did not return")
+	}
+	onLoop(func() { m.editor.SetText("") })
+	checkStacks("after the external editor")
+	typeKeys("p")
+	eventually("input after the external editor", func() bool {
+		var text string
+		onLoop(func() { text = m.editor.Text() })
+		return text == "p"
+	})
+
+	// The editor key of an extension's ExtensionEditorComponent reaches this editor through the host (RunExternalEditor): it has the terminal as PiG's own
+	// does, the terminal is given back and the next key arrives.
+	for _, path := range []string{running, release} {
+		if err := os.Remove(path); err != nil {
+			fail("reset the editor: %v", err)
+		}
+	}
+	var component *string
+	var componentFailure string
+	ran := make(chan error, 1)
+	go func() {
+		content, failure, err := u.RunExternalEditor(context.WithoutCancel(ctx), editor, "draft")
+		component, componentFailure = content, failure
+		ran <- err
+	}()
+	eventually("the component's external editor", func() bool { _, err := os.Stat(running); return err == nil })
+	if !cooked() {
+		fail("the component's external editor has no cooked terminal")
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		fail("release the component's editor: %v", err)
+	}
+	select {
+	case err := <-ran:
+		if err != nil || component == nil || *component != "edited" || componentFailure != "" {
+			fail("the component's external editor returned %v, %v, %q", err, component, componentFailure)
+		}
+	case <-time.After(testbudget.Wait(t) / 4):
+		fail("the component's external editor did not return")
+	}
+	if cooked() {
+		fail("the terminal is still cooked after the component's external editor")
+	}
+	checkStacks("after the component's external editor")
+	typeKeys("q")
+	eventually("input after the component's external editor", func() bool {
+		var text string
+		onLoop(func() { text = m.editor.Text() })
+		return text == "pq"
+	})
+
+	// The editor has the user's terminal and the edit: the end of the component's call, as when its extension's connection ends, ends neither. The editor runs on
+	// as the one reader of the tty, and PiG takes the terminal back only when it exits.
+	for _, path := range []string{running, release} {
+		if err := os.Remove(path); err != nil {
+			fail("reset the editor: %v", err)
+		}
+	}
+	keyRead, rawEditor := filepath.Join(editorDir, "key"), filepath.Join(editorDir, "raw-editor.sh")
+	// A failed run leaves no process behind: the child's exit hangs up the terminal, which ends dd, and the wait ends with the script.
+	rawScript := "#!/bin/sh\nsaved=$(stty -g)\nstty raw -echo\necho $$ > '" + running + "'\ndd bs=1 count=1 of='" + keyRead + "' 2>/dev/null\n" +
+		"while [ -e \"$0\" ] && [ ! -e '" + release + "' ]; do sleep 0.01; done\nstty \"$saved\"\n"
+	if err := os.WriteFile(rawEditor, []byte(rawScript), 0o700); err != nil {
+		fail("write the raw editor: %v", err)
+	}
+	callCtx, cancelCall := context.WithCancel(ctx)
+	defer cancelCall()
+	go func() {
+		_, _, err := u.RunExternalEditor(callCtx, rawEditor, "draft")
+		ran <- err
+	}()
+	editorPID := 0
+	eventually("the raw external editor", func() bool {
+		data, err := os.ReadFile(running)
+		if err != nil || !bytes.HasSuffix(data, []byte("\n")) {
+			return false
+		}
+		editorPID, err = strconv.Atoi(strings.TrimSpace(string(data)))
+		return err == nil
+	})
+	cancelCall()
+	select {
+	case err := <-ran:
+		if !errors.Is(err, context.Canceled) {
+			fail("the cancelled call returned %v", err)
+		}
+	case <-time.After(testbudget.Wait(t) / 4):
+		fail("the call did not end with its context")
+	}
+	// Time for a kill of the editor to land and for PiG to take the terminal back.
+	read()
+	waiting := false
+	onLoop(func() { waiting = m.externalEditorActive })
+	if err := syscall.Kill(editorPID, 0); err != nil || !waiting {
+		fail("the end of the call ended the external editor: process %v, PiG waits for it %v", err, waiting)
+	}
+	typeKeys("k")
+	eventually("the key in the external editor", func() bool {
+		data, err := os.ReadFile(keyRead)
+		return err == nil && string(data) == "k"
+	})
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		fail("release the raw editor: %v", err)
+	}
+	eventually("the terminal after the external editor", func() bool {
+		active := true
+		onLoop(func() { active = m.externalEditorActive })
+		return !active
+	})
+	checkStacks("after an external editor whose call ended")
+	typeKeys("s")
+	eventually("input after an external editor whose call ended", func() bool {
+		var text string
+		onLoop(func() { text = m.editor.Text() })
+		return text == "pqs"
+	})
+	onLoop(func() { m.editor.SetText("p") })
+	suspend()
+	start()
+	typeKeys("r")
+	received("r")
+	giveBack()
+	checkStacks("after a takeover that follows the external editor")
+
 	// A quit while the terminal is held takes it back first. Nothing of the owner follows, though its process runs on through session_shutdown: not a
 	// frame written meanwhile, not a late one, and its stop() and start() do nothing.
 	suspend()
@@ -1331,6 +1522,16 @@ export default function (pi) {
 	}
 	if !cooked() {
 		fail("the quit left the terminal raw")
+	}
+	// The shell gets back the modes it had: none that another program set on the terminal was taken for them.
+	termiosAfter, err := unix.IoctlGetTermios(0, termiosRead)
+	if err != nil {
+		fail("termios: %v", err)
+	}
+	// The line discipline sets PENDIN by itself.
+	termiosAfter.Lflag &^= unix.PENDIN
+	if *termiosAfter != *termiosBefore {
+		fail("termios after the quit %+v, before PiG started %+v", *termiosAfter, *termiosBefore)
 	}
 	if _, _, err := resume(ctx, nil); err != nil || !cooked() {
 		fail("tui.start after the quit: %v, cooked %v", err, cooked())

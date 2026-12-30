@@ -31,13 +31,13 @@ func TestTerminalStartWaitsForAConcurrentHandoffOperation(t *testing.T) {
 	ui := &fakeTerminalUI{}
 	owner := &Conn{done: make(chan struct{})}
 	var h terminalHandoff
-	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`)); err != nil {
+	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`), false); err != nil {
 		t.Fatal(err)
 	}
 	h.mu.Lock() // another connection's refused stop is inside the handoff
 	result := make(chan error, 1)
 	go func() {
-		_, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`))
+		_, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`), false)
 		result <- err
 	}()
 	select {
@@ -64,7 +64,7 @@ func TestTerminalStopWaitsWhileNobodyOwnsTheTerminal(t *testing.T) {
 	h.mu.Lock() // as that goroutine holds it
 	result := make(chan error, 1)
 	go func() {
-		_, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`))
+		_, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`), false)
 		result <- err
 	}()
 	select {
@@ -82,12 +82,12 @@ func TestTerminalStopWaitsWhileNobodyOwnsTheTerminal(t *testing.T) {
 	}
 	// While it is owned, another stop is refused at once: its caller still has the TUI, and the owner's drain may hold the lock for long.
 	h.mu.Lock()
-	_, err := h.handle(t.Context(), ui, &Conn{done: make(chan struct{})}, json.RawMessage(`{"action":"stop"}`))
+	_, err := h.handle(t.Context(), ui, &Conn{done: make(chan struct{})}, json.RawMessage(`{"action":"stop"}`), false)
 	h.mu.Unlock()
 	if err == nil || err.Error() != "terminal already handed off" {
 		t.Fatalf("a second stop: %v", err)
 	}
-	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`)); err != nil {
+	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`), false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -100,7 +100,7 @@ func TestTerminalStopIsRefusedWhileAnotherSuspends(t *testing.T) {
 	stop := func(conn *Conn) <-chan error {
 		result := make(chan error, 1)
 		go func() {
-			_, err := h.handle(t.Context(), ui, conn, json.RawMessage(`{"action":"stop"}`))
+			_, err := h.handle(t.Context(), ui, conn, json.RawMessage(`{"action":"stop"}`), false)
 			result <- err
 		}()
 		return result
@@ -121,7 +121,7 @@ func TestTerminalStopIsRefusedWhileAnotherSuspends(t *testing.T) {
 	if err := <-first; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`)); err != nil {
+	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`), false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -134,7 +134,7 @@ func TestTerminalOwnerCheckDoesNotWaitForAStopInProgress(t *testing.T) {
 	var h terminalHandoff
 	stopped := make(chan error, 1)
 	go func() {
-		_, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`))
+		_, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`), false)
 		stopped <- err
 	}()
 	<-ui.entered
@@ -155,7 +155,7 @@ func TestTerminalOwnerCheckDoesNotWaitForAStopInProgress(t *testing.T) {
 	if !h.isOwner(owner) {
 		t.Fatal("the owner does not own the terminal after stop")
 	}
-	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`)); err != nil {
+	if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"start"}`), false); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -32,7 +32,7 @@ func TestTerminalHandoffIsRefusedUnlessEnabled(t *testing.T) {
 	var h terminalHandoff
 	owner := &Conn{}
 	call := func(owner *Conn, args string) (string, error) {
-		result, err := h.handle(t.Context(), ui, owner, json.RawMessage(args))
+		result, err := h.handle(t.Context(), ui, owner, json.RawMessage(args), false)
 		if err != nil {
 			return "", err
 		}
@@ -191,7 +191,7 @@ func TestUICustomTerminalHandoffBridge(t *testing.T) {
 		var h terminalHandoff
 
 		// getShowHardwareCursor reflects host state.
-		res, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"getShowHardwareCursor"}`))
+		res, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"getShowHardwareCursor"}`), false)
 		if err != nil {
 			t.Fatalf("getShowHardwareCursor: %v", err)
 		}
@@ -206,7 +206,7 @@ func TestUICustomTerminalHandoffBridge(t *testing.T) {
 		h.write(owner, 0, ui, "nope")
 
 		// stop suspends the UI for owner.
-		if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`)); err != nil {
+		if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`), false); err != nil {
 			t.Fatalf("stop: %v", err)
 		}
 		if !h.isOwner(owner) || h.isOwner(other) {
@@ -214,12 +214,12 @@ func TestUICustomTerminalHandoffBridge(t *testing.T) {
 		}
 
 		// Second stop is rejected while owned.
-		if _, err := h.handle(t.Context(), ui, other, json.RawMessage(`{"action":"stop"}`)); err == nil {
+		if _, err := h.handle(t.Context(), ui, other, json.RawMessage(`{"action":"stop"}`), false); err == nil {
 			t.Fatal("expected error on concurrent stop by non-owner")
 		}
 
 		// Non-owner cannot start/release the terminal.
-		if _, err := h.handle(t.Context(), ui, other, json.RawMessage(`{"action":"start"}`)); err == nil {
+		if _, err := h.handle(t.Context(), ui, other, json.RawMessage(`{"action":"start"}`), false); err == nil {
 			t.Fatal("expected error when non-owner calls start")
 		}
 
@@ -1438,4 +1438,26 @@ func TestTerminalDrainEndsWithTheLease(t *testing.T) {
 		t.Fatal("the drain outlived the extension")
 	}
 	pollUntil(t, testbudget.Wait(t)/4, "the terminal was not resumed", func() bool { return ui.resumes() == 1 })
+}
+
+// The method decides what its call may do: ui.externalEditor starts off its lane and only edits, and ui.terminal, whose lane the runtime's synchronous calls wait in, never does.
+func TestTerminalMethodsKeepToTheirActions(t *testing.T) {
+	EnableTerminalHandoff()
+	ui := &fakeTerminalUI{}
+	var h terminalHandoff
+	owner := &Conn{done: make(chan struct{})}
+	for _, tc := range []struct {
+		args   string
+		editor bool
+	}{
+		{`{"action":"stop","lease":1}`, true},
+		{`{"action":"externalEditor","command":"vi"}`, false},
+	} {
+		if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(tc.args), tc.editor); err == nil || err.Error() != "unknown terminal operation" {
+			t.Errorf("%s, editor %v: %v", tc.args, tc.editor, err)
+		}
+	}
+	if ui.stopped != 0 {
+		t.Errorf("the UI was stopped %d times", ui.stopped)
+	}
 }

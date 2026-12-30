@@ -15,9 +15,10 @@ func (m *InteractiveMode) openExternalEditor(ctx context.Context) {
 }
 
 // openExternalEditorBuffer hands terminal input and output to the child off the UI loop. Completion returns to the owner loop and only a successful edit replaces the caller's buffer.
-func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command, initial string, apply func(string), report func(message string)) {
+// The returned channel closes when that completion has run; it is nil when another child or an extension has the terminal and nothing was started.
+func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command, initial string, apply func(string), report func(message string)) <-chan struct{} {
 	if m.externalEditorActive {
-		return
+		return nil
 	}
 	m.externalEditorActive = true
 	// The fullscreen transcript dump replaces the main screen saved when switching modes.
@@ -29,9 +30,11 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 	if ownerCtx == nil {
 		ownerCtx = ctx
 	}
+	done := make(chan struct{})
 	m.backgroundTasks.Go(func() {
 		result, runErr := OpenExternalEditor(ctx, initial, command)
 		m.runOnMain(ownerCtx, func() {
+			defer close(done)
 			m.externalEditorActive = false
 			if ownerCtx.Err() != nil {
 				return
@@ -49,6 +52,52 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 			m.resumeAfterChild()
 		})
 	})
+	return done
+}
+
+// RunExternalEditor is Pi's handleOpenExternalEditor for an ExtensionEditorComponent that a Node extension shows: its process has no terminal for the editor
+// (D19), so the host hands its own to it. It returns once the TUI has the terminal again. edited is nil unless the editor completed, and failure is the status
+// text to show. The end of ctx ends the call, not an editor that has started.
+func (u *ExtUIContext) RunExternalEditor(ctx context.Context, command, content string) (edited *string, failure string, err error) {
+	if u == nil || u.m == nil {
+		return nil, "", errors.New("terminal unavailable for the external editor")
+	}
+	m := u.m
+	// The completion writes these; they are read only after done closed.
+	var result *string
+	var status string
+	var done <-chan struct{}
+	if err := m.runOnMainAndWait(ctx, func() error {
+		// The editor has the user's terminal and unsaved text, so it runs under the mode's context as PiG's own does. ctx ends with the extension's connection,
+		// and an editor killed then leaves its modes on the terminal.
+		editorCtx := m.runCtx
+		if editorCtx == nil {
+			editorCtx = context.WithoutCancel(ctx)
+		}
+		done = m.openExternalEditorBuffer(editorCtx, command, content,
+			func(text string) { result = &text },
+			func(message string) { status = message })
+		return nil
+	}); err != nil {
+		return nil, "", err
+	}
+	if done == nil {
+		return nil, "External editor unavailable while the terminal is in use; prompt unchanged", nil
+	}
+	// An owner loop that ends or leaves for the quit never runs the completion, and the call, detached from any request, would wait for its connection.
+	var quit <-chan struct{}
+	if !m.servingOwnerLoop.Load() {
+		quit = m.quitEnteredChan()
+	}
+	select {
+	case <-done:
+		return result, status, nil
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	case <-quit:
+	case <-m.runEnded.endedCh():
+	}
+	return nil, "", errOwnerLoopUnavailable
 }
 
 // SuspendExtensionTerminal gives a custom component the same terminal handoff as

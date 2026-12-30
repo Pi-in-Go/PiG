@@ -4859,6 +4859,9 @@ export class Runtime {
       showOverlay: (child, childOptions) => self.showChildOverlay(child, childOptions),
       hideOverlay: () => self.hideTopOverlay(),
       setFocus: target => self.setTuiFocus(target),
+      // pig additive (D19): the host's external editor, for Pi's ExtensionEditorComponent (shims/pi-coding-agent.mjs). The component outlives the request
+      // that made it, so the call is detached from it.
+      editExternally: (command, content) => self.call("ui.externalEditor", { action: "externalEditor", command, content }, { detached: true }),
       get width()  { return self.ready?.width || 80; },
       get height() { return self.ready?.height || 24; },
       terminal: {

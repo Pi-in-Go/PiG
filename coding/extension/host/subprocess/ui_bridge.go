@@ -1692,7 +1692,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleInput(ctx, ui, call.Args)
 	case CallUIFormDialog:
 		return b.handleFormDialog(ctx, ui, call.Args)
-	case "ui.terminal":
+	// pig additive (D19): ui.externalEditor is the terminal's too, under a name of its own: it starts off its lane (startsAsync), and a program with no terminal to hand over links none of it.
+	case "ui.terminal", "ui.externalEditor":
 		// The bridge that holds a connection's takeover serves its give-backs, whichever serves this call: a tui.stop() of a withSession callback belongs to
 		// the replacement Session, and what gives it back names no request, so it arrives at the outgoing one.
 		if owner != nil && givesBackTerminal(call) {
@@ -1700,7 +1701,7 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 				return holder.handleCall(ctx, extName, owner, call)
 			}
 		}
-		return b.terminal.handle(ctx, ui, owner, call.Args)
+		return b.terminal.handle(ctx, ui, owner, call.Args, call.Method == "ui.externalEditor")
 	case CallUICustomControl:
 		return b.handleCustomControl(ctx, extName, owner, call.Args)
 	case CallTuiAlt:

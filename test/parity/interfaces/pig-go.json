@@ -173483,6 +173483,17 @@
       "shapeHash": "sha256:2ced0cc46a73dee7c657bce9032a4d82471b6c489a8791de2ea9fdb4fa876558"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#serveExternalEditor",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "serveExternalEditor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, ui github.com/Pi-in-Go/PiG/coding/extension.UIContext, request *terminalRequest) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:dc54046553b9c39fc7048da4985a475db84378fcca94df9f0e287d0fa9edd41f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#sessionGraphTable",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "sessionGraphTable",
@@ -174765,9 +174776,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(ctx context.Context, ui github.com/Pi-in-Go/PiG/coding/extension.UIContext, owner *Conn, args github.com/Pi-in-Go/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+        "type": "func(ctx context.Context, ui github.com/Pi-in-Go/PiG/coding/extension.UIContext, owner *Conn, args github.com/Pi-in-Go/PiG/extensions/sdk/json.RawMessage, editor bool) (*CallResultPayload, error)"
       },
-      "shapeHash": "sha256:8d1b0cb34a02230f16c8dbb262726b2d62b2d43713521f082b1506037386ef7b"
+      "shapeHash": "sha256:929435969e4f8f64abfbf18d7ef972484d5ff88dba13db8cb895a6a1b094127d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalHandoff.holds",
@@ -277576,6 +277587,17 @@
       "shapeHash": "sha256:c3c01511717fd5262edad6b0221b2dbea54de99930704942a6bbd779746b5145"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.RunExternalEditor",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtUIContext.RunExternalEditor",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(ctx context.Context, command string, content string) (edited *string, failure string, err error)"
+      },
+      "shapeHash": "sha256:5991c5216eb614a749a793f4c2bedcb2771c33f071e2981d52e4acb98a5abc6e"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.RunRemoteOverlay",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ExtUIContext.RunRemoteOverlay",
@@ -287405,9 +287427,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(ctx context.Context, command string, initial string, apply func(string), report func(message string))"
+        "type": "func(ctx context.Context, command string, initial string, apply func(string), report func(message string)) \u003c-chan struct{}"
       },
-      "shapeHash": "sha256:90556fb120b4988000f308b46d299221faf5e8c4fc7ebf97c5f6d8108082c598"
+      "shapeHash": "sha256:7b988be6ffb0139d09574805139d69698569f8982fd184293bbcf2dcba3b4276"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.openFrontend",
