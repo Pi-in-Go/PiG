@@ -1988,20 +1988,15 @@ func (p *openAIProvider) streamResponse(ctx context.Context, request *http.Reque
 	defer func() { _ = resp.Body.Close() }()
 	_, builder.managed = resp.Body.(*observedResponseBody)
 	return builder.responseTurn(func() error {
-		if resp.StatusCode != http.StatusOK {
-			if responseModel != nil {
-				if obsErr := observeProviderResponse(ctx, opts, resp, responseModel); obsErr != nil {
-					return obsErr
-				}
-			}
-			body, _ := readWebText(resp.Body)
-			noteFailureResponse(ctx, resp)
-			return openAIHTTPError(resp.StatusCode, body)
-		}
 		if responseModel != nil {
 			if err := observeProviderResponse(ctx, opts, resp, responseModel); err != nil {
 				return err
 			}
+		}
+		if resp.StatusCode != http.StatusOK {
+			body, _ := readWebText(resp.Body)
+			noteFailureResponse(ctx, resp)
+			return openAIHTTPError(resp.StatusCode, body)
 		}
 		body := io.Reader(resp.Body)
 		if observed, ok := resp.Body.(*observedResponseBody); ok {

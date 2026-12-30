@@ -169,7 +169,7 @@ func (g *tslibAsyncGenerator) step(result tslibIterResult) {
 			promise.settled.onResolved(g.onAwaited)
 			return
 		}
-		g.awaiting = continuationPromise[tslibSettled]{executor: g.executor, resolved: true, value: tslibSettled{value: awaited.v}}
+		g.awaiting = continuationPromise[tslibSettled]{continuationPromiseBase: continuationPromiseBase{executor: g.executor, resolved: true}, value: tslibSettled{value: awaited.v}}
 		g.awaiting.onResolved(g.onAwaited)
 		return
 	}

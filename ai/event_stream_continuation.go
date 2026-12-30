@@ -39,7 +39,7 @@ func (iterator *continuationEventIterator) close() {
 
 // next is one iterator.next() call: its promise settles with the next event, or with done once the stream ends or ctx is canceled during a wait.
 func (iterator *continuationEventIterator) next() *continuationPromise[eventDelivery] {
-	iterator.result = continuationPromise[eventDelivery]{executor: iterator.executor}
+	iterator.result = continuationPromise[eventDelivery]{continuationPromiseBase: continuationPromiseBase{executor: iterator.executor}}
 	stream := iterator.stream
 	stream.mu.Lock()
 	if len(stream.queue) > 0 {
@@ -58,7 +58,7 @@ func (iterator *continuationEventIterator) next() *continuationPromise[eventDeli
 		iterator.result.resolve(eventDelivery{done: true})
 		return &iterator.result
 	}
-	iterator.waiting = continuationPromise[eventDelivery]{executor: iterator.executor}
+	iterator.waiting = continuationPromise[eventDelivery]{continuationPromiseBase: continuationPromiseBase{executor: iterator.executor}}
 	if iterator.ctx.Err() != nil {
 		// The cancellation hook already ran; a wait it would end at once ends now.
 		stream.mu.Unlock()
@@ -133,6 +133,6 @@ func (stream *AssistantMessageEventStream) resultContinuation(executor *continua
 
 // yield settles next's promise through the generator's yield value, one reaction later.
 func (iterator *continuationEventIterator) yield(delivery eventDelivery) {
-	iterator.value = continuationPromise[eventDelivery]{executor: iterator.executor, resolved: true, value: delivery}
+	iterator.value = continuationPromise[eventDelivery]{continuationPromiseBase: continuationPromiseBase{executor: iterator.executor, resolved: true}, value: delivery}
 	iterator.value.onResolved(iterator.resolveResult)
 }
