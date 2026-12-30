@@ -202,13 +202,14 @@ type RegisterPayload struct {
 	flagDefaults map[string]any
 }
 
-func decodeStrictJSON(data []byte, dst any) error {
+func newStrictJSONDecoder(data []byte) *json.Decoder {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(dst); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); err != io.EOF {
+	return decoder
+}
+
+func checkStrictJSONEOF(decoder *json.Decoder) error {
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		if err != nil {
 			return err
 		}
@@ -220,7 +221,11 @@ func decodeStrictJSON(data []byte, dst any) error {
 func (p *RegisterPayload) UnmarshalJSON(data []byte) error {
 	type registerPayload RegisterPayload
 	var decoded registerPayload
-	if err := decodeStrictJSON(data, &decoded); err != nil {
+	decoder := newStrictJSONDecoder(data)
+	if err := decoder.Decode(&decoded); err != nil {
+		return fmt.Errorf("decode register payload: %w", err)
+	}
+	if err := checkStrictJSONEOF(decoder); err != nil {
 		return fmt.Errorf("decode register payload: %w", err)
 	}
 	*p = RegisterPayload(decoded)
@@ -856,7 +861,11 @@ type ToolCallResponsePayload struct {
 func (p *ToolCallResponsePayload) UnmarshalJSON(data []byte) error {
 	type toolCallResponsePayload ToolCallResponsePayload
 	var decoded toolCallResponsePayload
-	if err := decodeStrictJSON(data, &decoded); err != nil {
+	decoder := newStrictJSONDecoder(data)
+	if err := decoder.Decode(&decoded); err != nil {
+		return err
+	}
+	if err := checkStrictJSONEOF(decoder); err != nil {
 		return err
 	}
 	*p = ToolCallResponsePayload(decoded)
@@ -872,7 +881,11 @@ type EventResponsePayload struct {
 func (p *EventResponsePayload) UnmarshalJSON(data []byte) error {
 	type eventResponsePayload EventResponsePayload
 	var decoded eventResponsePayload
-	if err := decodeStrictJSON(data, &decoded); err != nil {
+	decoder := newStrictJSONDecoder(data)
+	if err := decoder.Decode(&decoded); err != nil {
+		return err
+	}
+	if err := checkStrictJSONEOF(decoder); err != nil {
 		return err
 	}
 	*p = EventResponsePayload(decoded)
@@ -918,7 +931,11 @@ type ToolResultEditsPayload struct {
 func (p *ToolResultResponsePayload) UnmarshalJSON(data []byte) error {
 	type toolResultResponsePayload ToolResultResponsePayload
 	var decoded toolResultResponsePayload
-	if err := decodeStrictJSON(data, &decoded); err != nil {
+	decoder := newStrictJSONDecoder(data)
+	if err := decoder.Decode(&decoded); err != nil {
+		return err
+	}
+	if err := checkStrictJSONEOF(decoder); err != nil {
 		return err
 	}
 	*p = ToolResultResponsePayload(decoded)
