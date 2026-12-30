@@ -699,3 +699,62 @@ func TestBloodRoamPluginRoundTrip(t *testing.T) {
 		t.Fatalf("Blood plugin process did not exit after Runtime.Close() on %s", goruntime.GOOS)
 	}
 }
+
+func TestApplyReportsNativePluginBuildFailureWhenChordIsActive(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	tmp := t.TempDir()
+	dataDir := filepath.Join(tmp, "instance")
+	userPluginsDir := filepath.Join(dataDir, "plugins")
+	brokenDir := filepath.Join(userPluginsDir, "broken-go-plugin")
+	if err := os.MkdirAll(brokenDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(brokenDir, "go.mod"), []byte("module example.com/brokengoplugin\n\ngo 1.24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(brokenDir, "plugin.go"), []byte("package main\nfunc main( {\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rt, err := Start(ctx, Options{
+		Name:         "native-fail-active-chord",
+		DataDir:      dataDir,
+		HomeDir:      tmp,
+		DisableChord: false,
+		Minimal:      true,
+	})
+	if err != nil {
+		t.Fatalf("Runtime.Start: %v", err)
+	}
+	defer func() { _ = rt.Close(context.Background()) }()
+
+	if !rt.Liveness().ChordActive {
+		t.Skipf("Chord not active in this environment (chordError=%q)", rt.Liveness().ChordError)
+	}
+
+	res, applyErr := rt.Apply(ctx)
+	if applyErr == nil {
+		t.Fatalf("expected Apply error for broken Go source plugin while Chord is active, got nil (res=%+v)", res)
+	}
+	if res.OK {
+		t.Fatalf("expected res.OK=false, got true (res=%+v)", res)
+	}
+	if !strings.Contains(res.Error, "broken-go-plugin") {
+		t.Fatalf("expected res.Error to mention broken-go-plugin, got %q", res.Error)
+	}
+	if len(res.Errors) == 0 {
+		t.Fatalf("expected non-empty res.Errors, got %+v", res.Errors)
+	}
+	rt.mu.Lock()
+	lastErr := rt.lastApplyError
+	failedMsg := rt.failedPlugins["broken-go-plugin"]
+	rt.mu.Unlock()
+	if !strings.Contains(lastErr, "broken-go-plugin") {
+		t.Fatalf("expected recorded lastApplyError to mention broken-go-plugin, got %q", lastErr)
+	}
+	if failedMsg == "" {
+		t.Fatalf("expected recorded failedPlugins[broken-go-plugin] to be non-empty")
+	}
+}

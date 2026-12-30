@@ -1634,7 +1634,7 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		r.recordApplyOutcome(res, errors.New(res.Error))
 		return res, errors.New(res.Error)
 	}
-	if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 {
+	if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
 		res.Steps = append(res.Steps, "go-plugins")
 	}
 	if restarted {
@@ -1676,6 +1676,28 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	failedMap := map[string]string{}
 	reloadedSet := map[string]bool{}
 	var errMsgs []string
+
+	for _, p := range goRes.Started {
+		reloadedSet[p] = true
+	}
+	for _, p := range goRes.Stopped {
+		reloadedSet[p] = true
+	}
+	if goErr != nil {
+		errMsgs = append(errMsgs, goErr.Error())
+	}
+	if len(goRes.Failed) > 0 {
+		goFailedNames := make([]string, 0, len(goRes.Failed))
+		for name := range goRes.Failed {
+			goFailedNames = append(goFailedNames, name)
+		}
+		sort.Strings(goFailedNames)
+		for _, name := range goFailedNames {
+			msg := fmt.Sprintf("%s: %s", name, goRes.Failed[name])
+			failedMap[name] = msg
+			errMsgs = append(errMsgs, msg)
+		}
+	}
 
 	for _, step := range rollout.Steps {
 		res.Steps = append(res.Steps, step.Name)
@@ -1764,7 +1786,38 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		returnErr = errors.New(res.Error)
 	}
 	if r.applyRecords != nil {
-		steps := make([]base.ApplyStepRecord, 0, len(rollout.Steps))
+		steps := make([]base.ApplyStepRecord, 0, len(rollout.Steps)+1)
+		if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
+			goHosts := make([]base.AppliedHost, 0, 1)
+			if goErr != nil {
+				goHosts = append(goHosts, base.AppliedHost{
+					Kind:  "failed",
+					Host:  "native",
+					Lines: base.LinesOf(goErr),
+				})
+			} else {
+				var nativeFailed []base.FailedPlugin
+				if len(goRes.Failed) > 0 {
+					goFailedNames := make([]string, 0, len(goRes.Failed))
+					for name := range goRes.Failed {
+						goFailedNames = append(goFailedNames, name)
+					}
+					sort.Strings(goFailedNames)
+					for _, name := range goFailedNames {
+						nativeFailed = append(nativeFailed, base.FailedPlugin{
+							Plugin: base.PluginPath(name),
+							Lines:  base.LinesOf(errors.New(goRes.Failed[name])),
+						})
+					}
+				}
+				goHosts = append(goHosts, base.AppliedHost{
+					Kind:   "reloaded",
+					Host:   "native",
+					Failed: nativeFailed,
+				})
+			}
+			steps = append(steps, base.ApplyStepRecord{Name: "go-plugins", Hosts: goHosts})
+		}
 		for _, step := range rollout.Steps {
 			hosts := make([]base.AppliedHost, 0, len(step.Hosts))
 			for _, h := range step.Hosts {
