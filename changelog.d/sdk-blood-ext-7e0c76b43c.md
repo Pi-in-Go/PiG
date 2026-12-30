@@ -1,0 +1,2 @@
+### Added
+- Bloodlang `v0.0.28` PiG Extension SDK (`extensions/sdk-blood`) implementing the exact `coding/extension/host/subprocess/protocol.go` 4-byte BE JSON wire over `AF_UNIX`, reusable `FrameBuffer`, `#756` omit-means-retain `StateReplica`, and `#726` lazy `CompactionBranchPager`, plus content-addressed `blood build` discovery and runner wiring in `coding/extension/source` and `coding/extension/host/subprocess`.
