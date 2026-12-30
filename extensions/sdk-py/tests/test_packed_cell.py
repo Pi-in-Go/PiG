@@ -295,10 +295,21 @@ def test_a_heartbeat_writes_the_frames_finalizers_queued_on_an_idle_member(host)
     """The physical reader answers a ping, so the ping has to wake the member that would otherwise have read it."""
     ext = pig_sdk.Extension("idle")
     host.admit(1, ext)
-    host.send(PING | 1, type="ping", ping={"nonce": "live"})
-    assert host.read(1, "pong")["pong"] == {"nonce": "live"}
+    with ext._sock.condition:
+        assert ext._sock.condition.wait_for(lambda: ext._sock.serving and ext._sock.applied >= 1, 3)
     release = {"method": "ui.autocomplete.release", "args": {"id": "p1"}}
     ext._send_from_finalizer({"type": "notify", "notify": release})
     host.send(PING | 1, type="ping", ping={"nonce": "idle"})
     assert host.read(1, "pong")["pong"] == {"nonce": "idle"}
     assert host.read(1, "notify")["notify"] == release
+
+
+def test_finalizer_frames_queued_before_serving_flush_on_startup(host):
+    """Frames queued before start_serving() must flush before entering receive(), even if a heartbeat arrived early."""
+    ext = pig_sdk.Extension("early-finalizer")
+    release = {"method": "ui.autocomplete.release", "args": {"id": "p0"}}
+    ext._send_from_finalizer({"type": "notify", "notify": release})
+    host.admit(1, ext)
+    assert host.read(1, "notify")["notify"] == release
+    with ext._sock.condition:
+        assert ext._sock.condition.wait_for(lambda: ext._sock.serving and ext._sock.applied >= 1, 3)
