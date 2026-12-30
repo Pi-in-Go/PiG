@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -361,11 +360,8 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 			Cols int    `json:"cols"`
 			Rows int    `json:"rows"`
 		}
-		if r.Body != nil {
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-				writeDecodeError(w, err)
-				return
-			}
+		if !decodeOptional(w, r, 16*1024, &req) {
+			return
 		}
 		if req.Cols <= 0 {
 			req.Cols = 80
@@ -542,8 +538,7 @@ func (s *Server) handleTerminalSubroute(w http.ResponseWriter, r *http.Request) 
 			Cols int `json:"cols"`
 			Rows int `json:"rows"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 4096, &req) {
 			return
 		}
 		ts, ok := s.terminals.get(id)

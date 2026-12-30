@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 
@@ -211,7 +212,16 @@ func decodeBoundaryEditsStrictly(raw json.RawMessage) error {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	return decoder.Decode(&reply)
+	if err := decoder.Decode(&reply); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("trailing data after JSON value")
+	}
+	return nil
 }
 
 // Only a top-level member denotes edits. Notification results can contain
@@ -304,6 +314,15 @@ func applyEventMembers(payload json.RawMessage, members []extension.EventMember)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, fmt.Errorf("the event payload is not an object")
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		if err != nil {
+			return nil, fmt.Errorf("trailing data after event payload: %w", err)
+		}
+		return nil, fmt.Errorf("trailing data after event payload")
 	}
 	for i, member := range members {
 		if !written[i] && !member.Deleted {

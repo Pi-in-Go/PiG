@@ -9,18 +9,52 @@ import (
 	"regexp"
 )
 
+var errTrailingJSON = errors.New("unexpected trailing data after JSON value")
+
+// decodeSingleJSON decodes exactly one JSON value from dec and rejects any trailing non-whitespace tokens.
+// When allowEmpty is true, an empty input (io.EOF on the first decode) succeeds and leaves dst unchanged.
+func decodeSingleJSON(dec *json.Decoder, dst any, allowEmpty bool) error {
+	if err := dec.Decode(dst); err != nil {
+		if allowEmpty && errors.Is(err, io.EOF) {
+			return nil
+		}
+		return err
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return err
+		}
+		return errTrailingJSON
+	}
+	return nil
+}
+
+// decodeJSON reads a required single JSON body up to limit bytes, rejecting trailing tokens.
+// On failure it writes the HTTP error response and returns false.
+func decodeJSON(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	if r.Body == nil {
+		writeDecodeError(w, io.EOF)
+		return false
+	}
+	if err := decodeSingleJSON(json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)), dst, false); err != nil {
+		writeDecodeError(w, err)
+		return false
+	}
+	return true
+}
+
 // decodeOptional reads a JSON body that may be absent. It answers the request and returns false when a body is there but
-// unreadable: its fields must not silently take their defaults.
+// unreadable or contains trailing data: its fields must not silently take their defaults.
 func decodeOptional(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
 	if r.Body == nil {
 		return true
 	}
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(dst)
-	if err == nil || errors.Is(err, io.EOF) {
-		return true
+	if err := decodeSingleJSON(json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)), dst, true); err != nil {
+		writeDecodeError(w, err)
+		return false
 	}
-	writeDecodeError(w, err)
-	return false
+	return true
 }
 
 // writeDecodeError answers a body that did not decode: 413 when it was cut off at its limit, 400 otherwise.
