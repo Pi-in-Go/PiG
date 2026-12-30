@@ -154,36 +154,37 @@ func (h *Host) recoverNodeProcess(failed *packedProcessState, reason string, att
 		h.nodeGroups = map[string]string{}
 		h.nodeCrashes = map[string]int{}
 	}
-	culprit := ""
-	if attributable {
-		culprit = failed.culprit()
-	}
-	h.nodeCrashes[failed.key]++
 	action := "restart packed group"
 	bisect := false
-	if culprit != "" || len(failed.members) == 1 {
-		if culprit == "" {
-			culprit = failed.members[0].config.Name
-		}
-		if h.cells != nil && len(failed.members) == 1 {
-			// pig additive (D232): a lone member has no sibling in this Host to isolate it from, and quarantining it would start it in a process no other Host's instance of the cell joins; it restarts into the shared cell, and the supervisor's breaker stops one that keeps crashing.
-			action = "restart shared cell"
-		} else {
-			h.nodeFaults[culprit] = reason
-			clear(h.nodeGroups)
-			action = "quarantine " + culprit + "; restart healthy members together"
-		}
-	} else if h.nodeCrashes[failed.key] > 1 {
-		bisect = true
-		middle := len(failed.members) / 2
-		for i, me := range failed.members {
-			side := 0
-			if i >= middle {
-				side = 1
+	if attributable {
+		culprit := failed.culprit()
+		h.nodeCrashes[failed.key]++
+		if culprit != "" || len(failed.members) == 1 {
+			if culprit == "" {
+				culprit = failed.members[0].config.Name
 			}
-			h.nodeGroups[me.config.Name] = fmt.Sprintf("%s/%d", failed.key, side)
+			if h.cells != nil && len(failed.members) == 1 {
+				// pig additive (D232): a lone member has no sibling in this Host to isolate it from, and quarantining it would start it in a process no other Host's instance of the cell joins; it restarts into the shared cell, and the supervisor's breaker stops one that keeps crashing.
+				action = "restart shared cell"
+			} else {
+				h.nodeFaults[culprit] = reason
+				clear(h.nodeGroups)
+				action = "quarantine " + culprit + "; restart healthy members together"
+			}
+		} else if h.nodeCrashes[failed.key] > 1 {
+			bisect = true
+			middle := len(failed.members) / 2
+			for i, me := range failed.members {
+				side := 0
+				if i >= middle {
+					side = 1
+				}
+				h.nodeGroups[me.config.Name] = fmt.Sprintf("%s/%d", failed.key, side)
+			}
+			action = "bisect repeatedly failing packed group"
 		}
-		action = "bisect repeatedly failing packed group"
+	} else if h.cells != nil && len(failed.members) == 1 {
+		action = "restart shared cell"
 	}
 	// Reserve the failed process's diagnostic before recovery teardown can remove it. Healthy processes and unreported crashes keep normal cleanup.
 	logPath := ""
