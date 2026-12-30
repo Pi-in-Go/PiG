@@ -18,7 +18,7 @@ var strippedAPIAuthCases = []struct {
 	provider, model string
 	env             map[string]string
 }{
-	{ai.APIBedrockConverseStream, "amazon-bedrock", "amazon.nova-2-lite-v1:0", map[string]string{"AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "y", "AWS_REGION": "us-east-1"}},
+	{ai.APIBedrockConverseStream, "amazon-bedrock", "global.amazon.nova-2-lite-v1:0", map[string]string{"AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "y", "AWS_REGION": "us-east-1"}},
 	{ai.APIMistralConversations, "mistral", "codestral-latest", map[string]string{"MISTRAL_API_KEY": "x"}},
 }
 

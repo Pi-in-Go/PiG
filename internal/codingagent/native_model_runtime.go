@@ -83,6 +83,17 @@ func (r *ModelRegistry) GetProvider(id string) *ai.ModelsProvider {
 	return models.GetProvider(id)
 }
 
+// GetNativeProviders returns the registered native/composed providers without composing static built-in providers.
+func (r *ModelRegistry) GetNativeProviders() []*ai.ModelsProvider {
+	r.nativeMu.Lock()
+	models := r.nativeModels
+	r.nativeMu.Unlock()
+	if models == nil {
+		return nil
+	}
+	return models.GetProviders()
+}
+
 // GetRegisteredNativeProvider returns the caller's original native registration.
 func (r *ModelRegistry) GetRegisteredNativeProvider(id string) *ai.ModelsProvider {
 	r.nativeMu.Lock()

@@ -254,15 +254,29 @@ func CrossedReportOf(report host.ReloadReport) CrossedReport { return crossedRep
 // UncrossedReport turns a CrossedReport back into a host.ReloadReport (ERNDL-1296).
 func UncrossedReport(report CrossedReport) host.ReloadReport { return uncrossedReport(report) }
 
-// crossed is err as it crosses.
+// crossed is err as it crosses; never panics, whatever plugin code threw.
 func crossed(err any) CrossedError {
-	if chordErr, ok := err.(error); ok {
-		if chord, ok := data.IsChordError(chordErr); ok {
-			return CrossedError{Message: chord.Message, Code: string(chord.Code), Reason: string(chord.Reason)}
+	code, reason := crossedCode(err)
+	return CrossedError{Message: data.ThrownMessage(err), Code: code, Reason: reason}
+}
+
+// crossedCode extracts a thrown ChordError's code and reason without panicking even if Unwrap panics.
+func crossedCode(err any) (code, reason string) {
+	defer func() {
+		// upstream: packages/chord/src/node/workers/crossed.ts:crossedCode
+		if recover() != nil {
+			code, reason = "", ""
 		}
-		return CrossedError{Message: chordErr.Error()}
+	}()
+	chordErr, ok := err.(error)
+	if !ok {
+		return "", ""
 	}
-	return CrossedError{Message: fmt.Sprint(err)}
+	chord, ok := data.IsChordError(chordErr)
+	if !ok || chord == nil {
+		return "", ""
+	}
+	return string(chord.Code), string(chord.Reason)
 }
 
 // uncrossed is a crossed error as an error again: a ChordError when its code is one, an `error` otherwise.

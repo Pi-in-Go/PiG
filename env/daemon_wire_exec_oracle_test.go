@@ -252,7 +252,11 @@ func TestDaemonCancelRightBehindItsRequestMatchesPisDaemon(t *testing.T) {
 // TestDaemonHelloMatchesPisDaemon compares the hello reply under each environment that changes it.
 func TestDaemonHelloMatchesPisDaemon(t *testing.T) {
 	version := wireNormalizer{regexp.MustCompile(`"version":"[^"]*"`), `"version":"V"`}
-	normalizers := []wireNormalizer{version, {regexp.MustCompile(`,"search","keptPty"\]`), `]`}}
+	normalizers := []wireNormalizer{
+		version,
+		{regexp.MustCompile(`"exe":"[^"]*",`), ``},
+		{regexp.MustCompile(`,"search"(?:,"pty")?(?:,"keptPty")?(?:,"stagedWrite")?\]`), `]`},
+	}
 	if _, err := os.Stat(pinnedDaemonSource(t, "process.rs")); err != nil {
 		// A pin before Pi 9c9ce8547 does not list the `process` feature PiG's daemon does.
 		normalizers = append(normalizers, wireNormalizer{regexp.MustCompile(`,"process"\]`), `]`})

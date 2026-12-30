@@ -423,8 +423,8 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	if err := cliPackageSourceError(extraExtConfigs); err != nil {
 		return nil, cliCLIError("%v", err)
 	}
-	// The resources' source metadata reuses the -e sources resolved above: Pi resolves them once per load.
-	build.SourceInfo = resourceSourceInfosIn(skillScan, cwd, b.agentDir, services.SettingsManager(), resourceFlags, collectExtensionConfigsWith(cliExtensions, cwd, b.agentDir, services.SettingsManager(), resourceFlags, nil, resolver.Resolve), resolver.Resolve)
+	// The resources' source metadata reuses the -e sources, prompts, themes, and validation already completed above.
+	build.SourceInfo = resourceSourceInfosValidatedIn(skillScan, cwd, b.agentDir, services.SettingsManager(), resourceFlags, build.PromptPaths, build.ThemePaths, collectExtensionConfigsWith(cliExtensions, cwd, b.agentDir, services.SettingsManager(), resourceFlags, nil, resolver.Resolve), resolver.Resolve)
 
 	applyPigletPreStart(b.activePiglet, &flags)
 

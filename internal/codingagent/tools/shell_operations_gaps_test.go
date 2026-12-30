@@ -92,7 +92,7 @@ func TestLocalPowerShellOperationsResolvePowerShellWhenRun(t *testing.T) {
 		t.Fatalf("Exec = %v, want the Windows-only error", err)
 	}
 	cfg, cfgErr := GetPowerShellConfig()
-	if cfgErr == nil || cfgErr.Error() != err.Error() || cfg.Path != "" || len(cfg.Args) != 0 {
+	if cfgErr == nil || cfgErr.Error() != err.Error() || cfg.Shell != "" || len(cfg.Args) != 0 {
 		t.Fatalf("GetPowerShellConfig = %+v, %v", cfg, cfgErr)
 	}
 }
@@ -156,7 +156,7 @@ func TestLocalShellOperationsWrapCommandBeforeTheShellRuns(t *testing.T) {
 	}
 	ops := &LocalShellOperations{
 		ShellName:    "sh",
-		ResolveShell: func() (ShellConfig, error) { return ShellConfig{Path: "/bin/sh", Args: []string{"-c"}}, nil },
+		ResolveShell: func() (ShellConfig, error) { return ShellConfig{Shell: "/bin/sh", Args: []string{"-c"}}, nil },
 		WrapCommand:  func(command string, _ ShellConfig) string { return "printf wrapped-;" + command },
 	}
 	out, _, err := execCollect(t, ops, "printf end", t.TempDir(), BashOperationsExecOptions{})
@@ -231,7 +231,7 @@ func TestGetShellConfigResolvesCustomMissingAndDefaultPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := GetShellConfig(custom)
-	if err != nil || cfg.Path != custom {
+	if err != nil || cfg.Shell != custom {
 		t.Fatalf("custom shell = %+v, %v; want it to be the shell", cfg, err)
 	}
 	missing := filepath.Join(dir, "absent")
@@ -242,7 +242,7 @@ func TestGetShellConfigResolvesCustomMissingAndDefaultPaths(t *testing.T) {
 		return
 	}
 	def, err := GetShellConfig("")
-	if err != nil || def.Path == "" || def.Path == custom {
+	if err != nil || def.Shell == "" || def.Shell == custom {
 		t.Fatalf("default shell = %+v, %v", def, err)
 	}
 	want, wantErr := defaultShellConfig()

@@ -68,8 +68,15 @@ checks:
     reads: [pull, depends-on]
     rule: depends-on-merged
 
-  - name: up-to-date
+  - name: no-conflicts
     when: {always: true}
+    stage: cheap
+    reads: [pull]
+    rule: no-conflicts
+
+  # Disjoint PRs rely on no-conflicts instead of forcing serial CI re-runs on every main merge; only lockfiles, global budgets, upstream pins, and preflight itself require being strictly up to date.
+  - name: up-to-date
+    when: {paths: ['go.mod', 'go.sum', 'go.work', '.upstream/pin', 'docs/bug-ledger.json', 'automation/perf/ratchet.toml', 'automation/ci/preflight/**']}
     stage: cheap
     reads: [pull, compare-main]
     rule: up-to-date

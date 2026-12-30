@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -41,7 +42,7 @@ func TestPowerShellToolCallsCustomOperations(t *testing.T) {
 func TestLocalPowerShellOperationsWrapCommandsWithTheUTF8OutputSwitch(t *testing.T) {
 	ops := NewLocalPowerShellOperations()
 	// pwsh.exe commands are unchanged apart from the prefix.
-	pwsh := ShellConfig{Path: `C:\Program Files\PowerShell\7\pwsh.exe`}
+	pwsh := ShellConfig{Shell: `C:\Program Files\PowerShell\7\pwsh.exe`}
 	if ops.ShellName != "PowerShell" || ops.WrapCommand("x", pwsh) != powerShellUTF8OutputPrefix+"x" {
 		t.Fatalf("ops = %+v, wrapped = %q", ops, ops.WrapCommand("x", pwsh))
 	}
@@ -69,17 +70,29 @@ func TestCreatePowerShellToolPassesOperationsFromOptions(t *testing.T) {
 	}
 }
 
-// powershell.ts createLocalPowerShellOperations resolves the shell with getPowerShellConfig at each run: the operations' resolver answers exactly what GetPowerShellConfig does on this host
-// (the Windows-only error elsewhere), so a local PowerShell tool never runs through another shell.
+// powershell.ts createLocalPowerShellOperations resolves the shell with cacheShellConfig(getPowerShellConfig):
+// on non-Windows hosts CacheShellConfig returns GetPowerShellConfig unchanged, and on Windows it caches the resolved
+// PowerShell config so `where pwsh.exe` is not re-run on every command while the executable remains present.
 func TestLocalPowerShellOperationsResolveTheShellWithGetPowerShellConfig(t *testing.T) {
 	ops := NewLocalPowerShellOperations()
 	if ops.ResolveShell == nil {
 		t.Fatal("the local PowerShell operations have no shell resolver")
 	}
-	// The resolver is GetPowerShellConfig itself. Calling both and comparing their answers ran `where pwsh.exe` twice,
-	// and on a loaded Windows runner one lookup could hit its 5 s timeout (upstream's spawnSync timeout) and fall back to
-	// powershell.exe while the other found pwsh.exe.
-	if reflect.ValueOf(ops.ResolveShell).Pointer() != reflect.ValueOf(GetPowerShellConfig).Pointer() {
-		t.Fatal("the local PowerShell operations resolve the shell with something other than GetPowerShellConfig")
+	if runtime.GOOS != "windows" {
+		if reflect.ValueOf(ops.ResolveShell).Pointer() != reflect.ValueOf(GetPowerShellConfig).Pointer() {
+			t.Fatal("the local PowerShell operations resolve the shell with something other than GetPowerShellConfig")
+		}
+		return
+	}
+	first, firstErr := ops.ResolveShell()
+	second, secondErr := ops.ResolveShell()
+	if firstErr != nil || secondErr != nil {
+		if firstErr == nil || secondErr == nil || firstErr.Error() != secondErr.Error() {
+			t.Fatalf("ResolveShell errors = (%v, %v)", firstErr, secondErr)
+		}
+		return
+	}
+	if !reflect.DeepEqual(first, second) || first.Shell == "" {
+		t.Fatalf("ResolveShell configs = (%+v, %+v)", first, second)
 	}
 }

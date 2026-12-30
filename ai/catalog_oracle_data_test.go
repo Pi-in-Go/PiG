@@ -94,12 +94,15 @@ func generatedModelJSON(model GeneratedModel) map[string]any {
 	set("enabled", model.Enabled != nil, model.Enabled)
 	set("lab", model.Lab != "", model.Lab)
 	set("providers", len(model.Providers) > 0, model.Providers)
-	// Pi's catalog is untyped JSON: radius/recursive/flint carries `free`, which has no typed member and lives in the record.
+	// Pi's catalog is untyped JSON: radius/recursive/flint carries `free` and radius models carry `discount`,
+	// which have no typed members and live in the record.
 	var record struct {
-		Free *bool `json:"free"`
+		Free     *bool          `json:"free"`
+		Discount map[string]any `json:"discount"`
 	}
 	if err := json.Unmarshal([]byte(ResolveCatalogRecord(model.Record)), &record); err == nil {
 		set("free", record.Free != nil, record.Free)
+		set("discount", record.Discount != nil, record.Discount)
 	}
 	return out
 }

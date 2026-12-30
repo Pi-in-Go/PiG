@@ -46,7 +46,7 @@ func TestOpenAIResponses_ImageAndReasoningResolveOneCatalogEntry(t *testing.T) {
 // non-codex responses provider resolves provider-first then bare, unchanged from
 // before the unification, so the reasoning wire stays byte-identical.
 func TestOpenAIResponses_ResolveModelProviderFirstForNonCodex(t *testing.T) {
-	p := &openAIResponsesProvider{cfg: OpenAIResponsesConfig{ProviderID: "openai", Model: "gpt-5"}}
+	p := &openAIResponsesProvider{cfg: OpenAIResponsesConfig{ProviderID: "openai", Model: "gpt-5.1"}}
 	generated, ok := p.resolveResponsesModel()
 	if !ok {
 		t.Fatal("resolveResponsesModel: no entry resolved")
@@ -55,6 +55,6 @@ func TestOpenAIResponses_ResolveModelProviderFirstForNonCodex(t *testing.T) {
 		t.Fatalf("resolved provider = %q, want openai (provider-first)", generated.Provider)
 	}
 	if !p.modelSupportsImages() {
-		t.Error("modelSupportsImages = false, want true for openai/gpt-5")
+		t.Error("modelSupportsImages = false, want true for openai/gpt-5.1")
 	}
 }

@@ -37,10 +37,9 @@ type cliSessionInputs struct {
 // cliRebuild constructs the inputs and mode state of a replacement Session for its destination cwd.
 type cliRebuild[S any] func(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (cliSessionInputs, S, error)
 
-// cliSessionFactory is Pi's createRuntime closure for one process and mode. The first Session takes the inputs startup already built. Every replacement calls the rebuild function, which recreates the destination cwd's services, resources and extension host, as Pi's factory does.
-type cliSessionFactory[S any] struct {
+type cliSessionFactoryCore struct {
 	ctx     context.Context
-	rebuild cliRebuild[S]
+	rebuild func(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (cliSessionInputs, any, error)
 
 	mu    sync.Mutex
 	hosts map[*subprocess.Host]struct{}
@@ -49,33 +48,56 @@ type cliSessionFactory[S any] struct {
 	inputEnded   bool
 	holding      bool
 	initial      *cliSessionInputs
-	initialState S
-	states       map[*coding.Session]S
+	initialState any
+	states       map[*coding.Session]any
 
 	retirement cliRetirement
 }
 
+// cliSessionFactory is Pi's createRuntime closure for one process and mode. The first Session takes the inputs startup already built. Every replacement calls the rebuild function, which recreates the destination cwd's services, resources and extension host, as Pi's factory does.
+type cliSessionFactory[S any] struct {
+	*cliSessionFactoryCore
+}
+
 func newCLISessionFactory[S any](ctx context.Context, initial cliSessionInputs, initialState S, rebuild cliRebuild[S]) *cliSessionFactory[S] {
+	var rebuildAny func(context.Context, coding.CreateAgentSessionRuntimeOptions) (cliSessionInputs, any, error)
+	if rebuild != nil {
+		rebuildAny = func(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (cliSessionInputs, any, error) {
+			in, st, err := rebuild(ctx, options)
+			return in, st, err
+		}
+	}
 	return &cliSessionFactory[S]{
-		ctx: ctx, rebuild: rebuild, initial: &initial, initialState: initialState,
-		states:     make(map[*coding.Session]S),
-		hosts:      make(map[*subprocess.Host]struct{}),
-		retirement: newCLIRetirement(ctx),
+		cliSessionFactoryCore: &cliSessionFactoryCore{
+			ctx: ctx, rebuild: rebuildAny, initial: &initial, initialState: initialState,
+			states:     make(map[*coding.Session]any),
+			hosts:      make(map[*subprocess.Host]struct{}),
+			retirement: newCLIRetirement(ctx),
+		},
 	}
 }
 
 // Factory returns the factory every replacement reuses.
-func (f *cliSessionFactory[S]) Factory() coding.CreateAgentSessionRuntimeFactory { return f.create }
+func (f *cliSessionFactoryCore) Factory() coding.CreateAgentSessionRuntimeFactory { return f.create }
 
-// StateFor returns the mode state of a live Session.
-func (f *cliSessionFactory[S]) StateFor(session *coding.Session) (S, bool) {
+func (f *cliSessionFactoryCore) stateFor(session *coding.Session) (any, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	state, ok := f.states[session]
 	return state, ok
 }
 
-func (f *cliSessionFactory[S]) create(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (coding.CreateAgentSessionRuntimeResult, error) {
+// StateFor returns the mode state of a live Session.
+func (f *cliSessionFactory[S]) StateFor(session *coding.Session) (S, bool) {
+	raw, ok := f.stateFor(session)
+	if !ok || raw == nil {
+		var zero S
+		return zero, ok
+	}
+	return raw.(S), true
+}
+
+func (f *cliSessionFactoryCore) create(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (coding.CreateAgentSessionRuntimeResult, error) {
 	f.mu.Lock()
 	inputs, state := f.initial, f.initialState
 	f.initial = nil
@@ -129,7 +151,7 @@ func (f *cliSessionFactory[S]) create(ctx context.Context, options coding.Create
 	}
 	low, err := coding.NewRuntime(coding.RuntimeOptions{
 		Services: inputs.Services, NewExtensions: inputs.Extensions, ExtensionRuntime: hostRuntime, AbortContext: f.ctx,
-		ExtensionHost: &cliExtensionHost[S]{host: inputs.Host, bridge: inputs.Bridge, factory: f},
+		ExtensionHost: &cliExtensionHost{host: inputs.Host, bridge: inputs.Bridge, factory: f},
 	})
 	if err != nil {
 		release("construct runtime failed")
@@ -169,88 +191,88 @@ func (f *cliSessionFactory[S]) create(ctx context.Context, options coding.Create
 }
 
 // cliExtensionHost is the coding.ExtensionHost of the Sessions of one build: the build's subprocess host and bridge, and the process controls of the factory that created them, which reach every host of the process.
-type cliExtensionHost[S any] struct {
+type cliExtensionHost struct {
 	host    *subprocess.Host
 	bridge  *subprocess.UIBridge
-	factory *cliSessionFactory[S]
+	factory *cliSessionFactoryCore
 }
 
-var _ coding.ExtensionHost = (*cliExtensionHost[struct{}])(nil)
+var _ coding.ExtensionHost = (*cliExtensionHost)(nil)
 
-func (h *cliExtensionHost[S]) UIBridge() *subprocess.UIBridge { return h.bridge }
+func (h *cliExtensionHost) UIBridge() *subprocess.UIBridge { return h.bridge }
 
-func (h *cliExtensionHost[S]) FlushCommands() {
+func (h *cliExtensionHost) FlushCommands() {
 	if h.host != nil {
 		h.host.FlushCommands()
 	}
 }
 
-func (h *cliExtensionHost[S]) SetRuntimeDrainHandler(fn func()) {
+func (h *cliExtensionHost) SetRuntimeDrainHandler(fn func()) {
 	if h.host != nil {
 		h.host.SetRuntimeDrainHandler(fn)
 	}
 }
 
-func (h *cliExtensionHost[S]) SetRuntimeLoopDrainHandler(fn func()) {
+func (h *cliExtensionHost) SetRuntimeLoopDrainHandler(fn func()) {
 	if h.host != nil {
 		h.host.SetRuntimeLoopDrainHandler(fn)
 	}
 }
 
-func (h *cliExtensionHost[S]) SetSettleTailHandler(fn func(suspended int)) {
+func (h *cliExtensionHost) SetSettleTailHandler(fn func(suspended int)) {
 	if h.host != nil {
 		h.host.SetSettleTailHandler(fn)
 	}
 }
 
-func (h *cliExtensionHost[S]) SetBackgroundCallGate(gate func() <-chan struct{}) {
+func (h *cliExtensionHost) SetBackgroundCallGate(gate func() <-chan struct{}) {
 	if h.host != nil {
 		h.host.SetBackgroundCallGate(gate)
 	}
 }
 
-func (h *cliExtensionHost[S]) setPostAckGate(gate func(event string) <-chan struct{}) {
+func (h *cliExtensionHost) setPostAckGate(gate func(event string) <-chan struct{}) {
 	if h.host != nil {
 		h.host.SetPostAckGate(gate)
 	}
 }
 
-func (h *cliExtensionHost[S]) SetTimerTurns(turns *jsloop.Turns) {
+func (h *cliExtensionHost) SetTimerTurns(turns *jsloop.Turns) {
 	if h.host != nil {
 		h.host.SetTimerTurns(turns)
 	}
 }
 
-func (h *cliExtensionHost[S]) SetCommandSuspendHandler(fn func(suspended int)) {
+func (h *cliExtensionHost) SetCommandSuspendHandler(fn func(suspended int)) {
 	if h.host != nil {
 		h.host.SetCommandSuspendHandler(fn)
 	}
 }
 
-func (h *cliExtensionHost[S]) SetCommandWindowHandler(fn func(suspended int)) {
+func (h *cliExtensionHost) SetCommandWindowHandler(fn func(suspended int)) {
 	if h.host != nil {
 		h.host.SetCommandWindowHandler(fn)
 	}
 }
 
-func (h *cliExtensionHost[S]) EndInput()           { h.factory.EndInput() }
-func (h *cliExtensionHost[S]) HoldRetirements()    { h.factory.HoldRetirements() }
-func (h *cliExtensionHost[S]) TerminateProcesses() { h.factory.TerminateProcesses() }
+func (h *cliExtensionHost) EndInput()           { h.factory.EndInput() }
+func (h *cliExtensionHost) HoldRetirements()    { h.factory.HoldRetirements() }
+func (h *cliExtensionHost) TerminateProcesses() { h.factory.TerminateProcesses() }
 
-func (h *cliExtensionHost[S]) Invalidate(message string) {
+func (h *cliExtensionHost) Invalidate(message string) {
 	if h.host != nil {
 		h.host.Invalidate(message)
 	}
 }
 
-func (f *cliSessionFactory[S]) latestHost() *subprocess.Host {
+func (f *cliSessionFactoryCore) latestHost() *subprocess.Host {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.latest
 }
 
 // liveHosts returns the extension hosts that have not been retired: the current Session's and those still finishing a command.
-func (f *cliSessionFactory[S]) liveHosts() []*subprocess.Host {
+func (f *cliSessionFactoryCore) liveHosts() []*subprocess.Host {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	hosts := make([]*subprocess.Host, 0, len(f.hosts))
@@ -261,7 +283,7 @@ func (f *cliSessionFactory[S]) liveHosts() []*subprocess.Host {
 }
 
 // EndInput tells every live extension host, and each host that a later replacement Session registers, that no further input can arrive.
-func (f *cliSessionFactory[S]) EndInput() {
+func (f *cliSessionFactoryCore) EndInput() {
 	f.mu.Lock()
 	f.inputEnded = true
 	f.mu.Unlock()
@@ -271,19 +293,19 @@ func (f *cliSessionFactory[S]) EndInput() {
 }
 
 // HoldRetirements keeps every host that a later retirement would release running, and skips its Services close, until TerminateProcesses. Call it before the quit session_shutdown is emitted, and only on a path that ends in TerminateProcesses: RPC's non-exit return from the shutdown never reaches a held retirement, because commands are joined before the Runtime closes.
-func (f *cliSessionFactory[S]) HoldRetirements() {
+func (f *cliSessionFactoryCore) HoldRetirements() {
 	f.mu.Lock()
 	f.holding = true
 	f.mu.Unlock()
 }
 
 // TerminateProcesses kills the extension processes of every live host. Only a process about to exit calls it.
-func (f *cliSessionFactory[S]) TerminateProcesses() {
+func (f *cliSessionFactoryCore) TerminateProcesses() {
 	subprocess.TerminateHostProcesses(f.liveHosts()...)
 }
 
 // Close ends pending retirements and waits for them. Call it after the Runtime closes.
-func (f *cliSessionFactory[S]) Close() { f.retirement.close() }
+func (f *cliSessionFactoryCore) Close() { f.retirement.close() }
 
 // cliRetirement retires the resources of replaced Sessions. The host process of a replaced Session stays alive while a command handler of that Session is still running, because a handler that requested the replacement still awaits its result. An owned goroutine waits for the handler; close joins it.
 type cliRetirement struct {

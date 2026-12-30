@@ -964,16 +964,25 @@ for (const [name, fields] of Object.entries(VIEW_WALK_FIELDS)) {
   for (const field of fields) assert.ok(Object.hasOwn(instances[name], field), name + "." + field);
 }
 box.render(10);
-// Pi's renderChildLines record: the width the render got (a Box: its content width), the children, each one's rows and their concatenation.
-assert.deepEqual(Object.keys(box.childLines), ["width", "children", "parts", "lines"]);
+// Pi's renderChildLines ChildLines record: the width the render got (a Box: its content width), the children, each one's entry (lines or nested ChildLines), total height, and their lazily joined concatenation.
+assert.deepEqual(Object.keys(box.childLines), ["width", "children", "entries", "height", "joined"]);
 assert.equal(box.childLines.width, 8);
 assert.deepEqual(box.childLines.children, box.children);
-assert.ok(box.childLines.parts.length === box.children.length && box.childLines.parts.every(Array.isArray));
-assert.deepEqual(box.childLines.lines, box.childLines.parts.flat());
+assert.ok(box.childLines.entries.length === box.children.length && box.childLines.entries.every((e) => e.kind === "lines" && Array.isArray(e.lines)));
+assert.equal(box.childLines.height, box.childLines.joined.length);
+assert.deepEqual(box.childLines.joined, box.childLines.entries.flatMap((e) => e.lines));
 const container = new Container(); container.addChild(new Text("x")); container.render(10);
 const rows = container.children[0].render(10);
 assert.equal(rows.length, 3);
-assert.deepEqual(container.childLines, { width: 10, children: [container.children[0]], parts: [rows], lines: rows });
+assert.equal(container.childLines.width, 10);
+assert.deepEqual(container.childLines.children, [container.children[0]]);
+assert.deepEqual(container.childLines.entries, [{ kind: "lines", lines: rows }]);
+assert.equal(container.childLines.height, rows.length);
+assert.deepEqual(container.childLines.joined, rows);
+const nested = new Container(); nested.addChild(container); nested.render(10);
+assert.deepEqual(nested.childLines.entries, [{ kind: "nested", childLines: container.childLines }]);
+assert.equal(nested.childLines.height, rows.length);
+assert.deepEqual(nested.childLines.joined, rows);
 const stack = new VStack([{ component: new Text("x"), grow: 1, basis: 2, visible: () => true }]);
 assert.deepEqual(Object.keys(stack.entries[0]).sort(), ["basis", "component", "grow", "visible"]);
 assert.equal(typeof new SettingsList([], 1, getSettingsListTheme(), () => {}, () => {}, { enableSearch: true }).searchInput.value, "string");

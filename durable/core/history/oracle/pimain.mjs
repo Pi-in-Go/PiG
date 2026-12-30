@@ -9,7 +9,7 @@ register(
 		encodeURIComponent(`
 import {existsSync} from "node:fs";
 const R=${JSON.stringify(root + "/packages/")};
-const map={"pi-ai":"ai","chord":"chord","pi-agent-core":"agent","pi-durable":"durable","pi-env":"env","pi-client":"client","pi-codemode":"codemode"};
+const map={"pi-ai":"ai","chord":"chord","pi-agent-core":"agent","pi-durable":"durable","pi-env":"env","pi-client":"client","pi-codemode":"codemode","pi-telemetry":"telemetry","pi-schema":"schema"};
 export async function resolve(spec, ctx, next){
   const m=/^@earendil-works\\/([^/]+)(?:\\/(.*))?$/.exec(spec);
   if(m && map[m[1]]){

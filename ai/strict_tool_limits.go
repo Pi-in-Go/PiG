@@ -1,12 +1,24 @@
 package ai
 
-// Ports packages/ai/src/api/strict-tool-limits.ts
+// Ports packages/ai/src/api/strict-tool-rejections.ts
 
 import (
 	"container/list"
 	"slices"
 	"strings"
 	"sync"
+)
+
+// StrictToolRejectionReason is why Claude refused a request's strict tools, as recorded in a fallback diagnostic.
+type StrictToolRejectionReason string
+
+const (
+	// StrictToolRejectionLimitsExceeded means the strict tools exceed Claude's limits.
+	StrictToolRejectionLimitsExceeded StrictToolRejectionReason = "strict_tool_limits_exceeded"
+	// StrictToolRejectionSchemaUnsupported means a strict tool schema has a keyword that is not part of JSON Schema, which Claude 5.6 and later reject.
+	StrictToolRejectionSchemaUnsupported StrictToolRejectionReason = "strict_tool_schema_unsupported"
+	// StrictToolRejectionSchemaEnforcementFailed means the reply stopped because Claude could not produce output matching a strict schema.
+	StrictToolRejectionSchemaEnforcementFailed StrictToolRejectionReason = "schema_enforcement_failed"
 )
 
 // strictToolLimitErrorMessages are the messages Claude rejects a request with, on the Anthropic API and on Bedrock, when its strict
@@ -18,52 +30,61 @@ var strictToolLimitErrorMessages = []string{
 	"Schemas contains too many parameters with union types (",
 }
 
-// isStrictToolLimitErrorMessage reports whether a provider error message says the request's strict tools exceed the provider's limits.
-// Mirrors upstream isStrictToolLimitErrorMessage.
-func isStrictToolLimitErrorMessage(message string) bool {
-	return slices.ContainsFunc(strictToolLimitErrorMessages, func(limitMessage string) bool { return strings.Contains(message, limitMessage) })
+// strictToolSchemaErrorMessage matches Claude 5.6+ rejections of keywords outside JSON Schema in strict schemas.
+const strictToolSchemaErrorMessage = "is not supported, because it is not a JSON Schema keyword"
+
+// strictToolRejectionReason returns why a provider error message rejects the request's strict tools, or ("", false) for any other error.
+// Mirrors upstream strictToolRejectionReason.
+func strictToolRejectionReason(message string) (StrictToolRejectionReason, bool) {
+	if slices.ContainsFunc(strictToolLimitErrorMessages, func(limitMessage string) bool { return strings.Contains(message, limitMessage) }) {
+		return StrictToolRejectionLimitsExceeded, true
+	}
+	if strings.Contains(message, strictToolSchemaErrorMessage) {
+		return StrictToolRejectionSchemaUnsupported, true
+	}
+	return "", false
 }
 
-// maxSessionsOverStrictToolLimits is upstream MAX_SESSIONS_OVER_STRICT_TOOL_LIMITS.
-// upstream: packages/ai/src/api/strict-tool-limits.ts:MAX_SESSIONS_OVER_STRICT_TOOL_LIMITS
-const maxSessionsOverStrictToolLimits = 10_000
+// maxSessionsWithRejectedStrictTools is upstream MAX_SESSIONS_WITH_REJECTED_STRICT_TOOLS.
+// upstream: packages/ai/src/api/strict-tool-rejections.ts:MAX_SESSIONS_WITH_REJECTED_STRICT_TOOLS
+const maxSessionsWithRejectedStrictTools = 10_000
 
-// strictToolLimitSessions is upstream sessionsOverStrictToolLimits: the sessions whose strict tools Claude rejected for exceeding its
-// limits, oldest first like a JavaScript Set. Their later requests send "prefer" tools non-strict right away: the tool set rarely changes
-// between turns, so trying strict again would only repeat the rejection, and switching back to strict later would rewrite the tool
-// definitions and miss the prompt cache. Shared by the Anthropic and Bedrock providers, which run the same Claude limits.
-var strictToolLimitSessions = struct {
+// strictToolRejectedSessions is upstream sessionsWithRejectedStrictTools: the sessions whose strict tools Claude rejected or could not
+// follow, oldest first like a JavaScript Set. Their later requests send "prefer" tools non-strict right away: the tool set rarely changes
+// between turns, so trying strict again would only repeat the failure, and switching back to strict later would rewrite the tool
+// definitions and miss the prompt cache. Shared by the Anthropic and Bedrock providers, which run the same Claude checks.
+var strictToolRejectedSessions = struct {
 	mu    sync.Mutex
 	set   map[string]*list.Element
 	order *list.List
 }{set: map[string]*list.Element{}, order: list.New()}
 
-// markStrictToolLimitsExceeded records that a session's strict tools exceeded Claude's limits; it does nothing without a session. It keeps
-// at most maxSessionsOverStrictToolLimits sessions. Entries are normally freed by CleanupSessionResources when a session ends; the cap bounds
+// markStrictToolsRejected records that Claude rejected a session's strict tools; it does nothing without a session. It keeps
+// at most maxSessionsWithRejectedStrictTools sessions. Entries are normally freed by CleanupSessionResources when a session ends; the cap bounds
 // memory for library users that never call it, and a dropped session just pays one more rejection.
-func markStrictToolLimitsExceeded(sessionID string) {
+func markStrictToolsRejected(sessionID string) {
 	if sessionID == "" {
 		return
 	}
-	sessions := &strictToolLimitSessions
+	sessions := &strictToolRejectedSessions
 	sessions.mu.Lock()
 	defer sessions.mu.Unlock()
 	if _, ok := sessions.set[sessionID]; !ok {
 		sessions.set[sessionID] = sessions.order.PushBack(sessionID)
 	}
-	if len(sessions.set) > maxSessionsOverStrictToolLimits {
+	if len(sessions.set) > maxSessionsWithRejectedStrictTools {
 		oldest := sessions.order.Front()
 		sessions.order.Remove(oldest)
 		delete(sessions.set, oldest.Value.(string))
 	}
 }
 
-// hasExceededStrictToolLimits reports whether an earlier request of this session had its strict tools rejected for exceeding Claude's limits.
-func hasExceededStrictToolLimits(sessionID string) bool {
+// haveStrictToolsBeenRejected reports whether Claude rejected the strict tools of an earlier request of this session.
+func haveStrictToolsBeenRejected(sessionID string) bool {
 	if sessionID == "" {
 		return false
 	}
-	sessions := &strictToolLimitSessions
+	sessions := &strictToolRejectedSessions
 	sessions.mu.Lock()
 	defer sessions.mu.Unlock()
 	_, ok := sessions.set[sessionID]
@@ -72,7 +93,7 @@ func hasExceededStrictToolLimits(sessionID string) bool {
 
 func init() {
 	RegisterSessionResourceCleanup(func(sessionID string) {
-		sessions := &strictToolLimitSessions
+		sessions := &strictToolRejectedSessions
 		sessions.mu.Lock()
 		defer sessions.mu.Unlock()
 		if sessionID == "" {

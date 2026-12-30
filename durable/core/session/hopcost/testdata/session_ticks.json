@@ -1,6 +1,6 @@
 {
 	"source": "durable/contract/scenarios/session-ticks.mjs",
-	"pin": "23b38e60d3506a7fefc2b31db65e680f4d7a8350",
+	"pin": "8af3093bee633776a233e26de5fb3bfd3311e3e6",
 	"profiles": {
 		"gate": {
 			"warm tx.conversation": 4,

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/secrets"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -179,7 +179,7 @@ func TestSignInFullOAuthLifecycleErrorsAndSweep(t *testing.T) {
 	otherID := env.makeMCPServerAsOwner(t, "other-srv", map[string]any{"kind": "http", "url": otherMCP.URL()})
 
 	// Hold an unrelated flow attempt in AuthCredentialSignIns to test `otherFlow` refusal.
-	authAdminRef, err := env.host.Get(ctx, p4auth.CredentialSignIns, delta.JsonObjectOf("person", env.ownerID), host.GetOptions{})
+	authAdminRef, err := env.host.Get(ctx, roamauth.CredentialSignIns, delta.JsonObjectOf("person", env.ownerID), host.GetOptions{})
 	if err != nil {
 		t.Fatalf("Get CredentialSignIns: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestSignInFullOAuthLifecycleErrorsAndSweep(t *testing.T) {
 		}
 
 		// Start MCP OAuth loopback+paste flow via CredentialSignIn.
-		signInRef, err := rc.Get(p4auth.CredentialSignIn, delta.NewJsonObject(0), host.GetOptions{ReadyTimeout: &shortTimeout})
+		signInRef, err := rc.Get(roamauth.CredentialSignIn, delta.NewJsonObject(0), host.GetOptions{ReadyTimeout: &shortTimeout})
 		if err != nil {
 			return nil, fmt.Errorf("Get CredentialSignIn: %w", err)
 		}
@@ -529,7 +529,7 @@ func TestMcpOAuthHTTPEndpointsAndHttpsReturnFlow(t *testing.T) {
 	// send cross-site GET callback (no X-Test-Person!), verify CSP + headers + completion!
 	var authURL string
 	if _, err := env2.host.Root(func(rc host.Ctx) (any, error) {
-		signInRef, err := rc.Get(p4auth.CredentialSignIn, delta.NewJsonObject(0), host.GetOptions{ReadyTimeout: &shortTimeout})
+		signInRef, err := rc.Get(roamauth.CredentialSignIn, delta.NewJsonObject(0), host.GetOptions{ReadyTimeout: &shortTimeout})
 		if err != nil {
 			return nil, err
 		}
@@ -587,7 +587,7 @@ func TestMcpOAuthHTTPEndpointsAndHttpsReturnFlow(t *testing.T) {
 
 	// Wait for CredentialSignIn attempt to complete, then adopt via McpServer.signIn -> connected!
 	if _, err := env2.host.Root(func(rc host.Ctx) (any, error) {
-		signInRef, err := rc.Get(p4auth.CredentialSignIn, delta.NewJsonObject(0), host.GetOptions{ReadyTimeout: &shortTimeout})
+		signInRef, err := rc.Get(roamauth.CredentialSignIn, delta.NewJsonObject(0), host.GetOptions{ReadyTimeout: &shortTimeout})
 		if err != nil {
 			return nil, err
 		}
@@ -718,7 +718,7 @@ func newOAuthHTTPTestHarness(t *testing.T, router *fakeFetchRouter) (*mcpFullTes
 		})
 	})
 	authFacet := host.DefineFacet(func(fh host.FacetHost, self host.FacetSelf) error {
-		return p4auth.ServeServerFacet(fh, self)
+		return roamauth.ServeServerFacet(fh, self)
 	})
 	mcpOpts := env.mcpOpts
 	mcpOpts.World = w
@@ -733,7 +733,7 @@ func newOAuthHTTPTestHarness(t *testing.T, router *fakeFetchRouter) (*mcpFullTes
 		{Name: "test.http-auth", Facet: httpAuthFacet},
 		{Name: "test.infra", Facet: infraFacet},
 		{Name: secrets.PluginName, Facet: secretsFacet},
-		{Name: p4auth.PluginName, Facet: authFacet},
+		{Name: roamauth.PluginName, Facet: authFacet},
 		{Name: PluginName, Facet: mcpFacet},
 	}, ctx)
 	if err != nil || len(report.Failed) > 0 {

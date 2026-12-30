@@ -72,6 +72,7 @@ func setupProviderOAuthTestServer(t *testing.T) (*Server, *runtime.Runtime) {
 		Port:         0,
 		AllowRemote:  true,
 		CWD:          workDir,
+		HomeDir:      isolatedRoot,
 		IsolatedRoot: isolatedRoot,
 		Runtime:      rt,
 	})
@@ -350,6 +351,272 @@ func TestProviderOAuthCopilotDeviceCodeFlowAndVaultPersistence(t *testing.T) {
 
 	if gotAnt, ok, err := rt.ResolveSecret("ANTHROPIC_API_KEY"); err != nil || !ok || gotAnt != canaryAnthropicKey {
 		t.Fatalf("ResolveSecret(ANTHROPIC_API_KEY) = (%q, %v, %v)", gotAnt, ok, err)
+	}
+}
+
+func TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys(t *testing.T) {
+	srv, rt := setupProviderOAuthTestServer(t)
+
+	// (a) Anthropic OAuth credential persists to vault AND syncs to <agentDir>/auth.json.
+	anthropicCred := delta.JsonObjectOf(
+		"type", "oauth",
+		"access", "ant-oauth-access",
+		"refresh", "ant-oauth-refresh",
+		"expires", float64(4102444800000),
+	)
+	if err := srv.persistProviderCredential("anthropic", anthropicCred); err != nil {
+		t.Fatalf("persistProviderCredential(anthropic): %v", err)
+	}
+
+	// (b) OpenAI Codex OAuth credential persists to vault AND syncs to <agentDir>/auth.json.
+	codexCred := delta.JsonObjectOf(
+		"type", "oauth",
+		"access", "codex-oauth-access",
+		"refresh", "codex-oauth-refresh",
+		"expires", float64(4102444800000),
+	)
+	if err := srv.persistProviderCredential("openai-codex", codexCred); err != nil {
+		t.Fatalf("persistProviderCredential(openai-codex): %v", err)
+	}
+
+	// (c) OpenAI ChatGPT OAuth credential already in vault (pre-fix upgrade path) auto-syncs on agentKeys().
+	openaiRaw := `{"type":"oauth","access":"openai-oauth-access","refresh":"openai-oauth-refresh","expires":4102444800000}`
+	if _, err := rt.SetSecret("OAUTH_CRED_OPENAI", openaiRaw); err != nil {
+		t.Fatalf("SetSecret(OAUTH_CRED_OPENAI): %v", err)
+	}
+
+	env := srv.agentKeys()
+	wantDir := srv.agentDir()
+	hasPigDir, hasPiDir := false, false
+	for _, kv := range env {
+		if kv == "PIG_CODING_AGENT_DIR="+wantDir {
+			hasPigDir = true
+		}
+		if kv == "PI_CODING_AGENT_DIR="+wantDir {
+			hasPiDir = true
+		}
+	}
+	if !hasPigDir || !hasPiDir {
+		t.Fatalf("agentKeys() missing PIG/PI_CODING_AGENT_DIR=%q: %v", wantDir, env)
+	}
+
+	authPath := srv.providerAuthJSONPath()
+	storage, err := ai.NewAuthStorage(authPath)
+	if err != nil {
+		t.Fatalf("NewAuthStorage(%s): %v", authPath, err)
+	}
+	creds, err := storage.Load()
+	if err != nil {
+		t.Fatalf("storage.Load(): %v", err)
+	}
+	for _, tc := range []struct {
+		id      string
+		access  string
+		refresh string
+	}{
+		{"anthropic", "ant-oauth-access", "ant-oauth-refresh"},
+		{"openai-codex", "codex-oauth-access", "codex-oauth-refresh"},
+		{"openai", "openai-oauth-access", "openai-oauth-refresh"},
+	} {
+		got, ok := creds[tc.id]
+		if !ok {
+			t.Fatalf("auth.json missing %q after sync: %+v", tc.id, creds)
+		}
+		if got.Type != ai.CredentialOAuth || got.Access != tc.access || got.Refresh != tc.refresh {
+			t.Fatalf("auth.json[%q] = %+v, want oauth access=%q refresh=%q", tc.id, got, tc.access, tc.refresh)
+		}
+	}
+
+	// Disconnect removes both vault secret and auth.json entry.
+	if err := srv.disconnectProvider(srv.providerSetup(), "openai-codex"); err != nil {
+		t.Fatalf("disconnectProvider(openai-codex): %v", err)
+	}
+	if _, ok, _ := rt.ResolveSecret("OAUTH_CRED_OPENAI_CODEX"); ok {
+		t.Fatalf("expected OAUTH_CRED_OPENAI_CODEX deleted from vault")
+	}
+	credsAfter, err := storage.Load()
+	if err != nil {
+		t.Fatalf("storage.Load() after disconnect: %v", err)
+	}
+	if _, exists := credsAfter["openai-codex"]; exists {
+		t.Fatalf("expected openai-codex removed from auth.json after disconnect: %+v", credsAfter)
+	}
+}
+
+func TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary(t *testing.T) {
+	// Simulate a fresh machine with NO pig binary anywhere on PATH or BinDirs.
+	emptyBinDir := t.TempDir()
+	t.Setenv("PATH", emptyBinDir)
+	for _, envVar := range []string{
+		"ANTHROPIC_API_KEY",
+		"ANTHROPIC_OAUTH_TOKEN",
+		"OPENAI_API_KEY",
+	} {
+		t.Setenv(envVar, "")
+	}
+
+	root := t.TempDir()
+	home := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+
+	rt, err := runtime.Start(ctx, runtime.Options{
+		Name:         "oauth-inprocess-models-test",
+		IsolatedRoot: root,
+		CWD:          root,
+		URL:          "http://127.0.0.1:18794",
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = rt.Close(context.Background())
+	})
+
+	srv, err := New(Config{
+		Host:         "127.0.0.1",
+		CWD:          root,
+		HomeDir:      home,
+		IsolatedRoot: root,
+		BinDirs:      []string{emptyBinDir},
+		Runtime:      rt,
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = srv.Shutdown(context.Background())
+	})
+
+	getModels := func() ([]map[string]any, string) {
+		t.Helper()
+		req := newLoopbackRequest(http.MethodGet, "/api/models", nil)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/models status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			Models       []map[string]any `json:"models"`
+			Count        int              `json:"count"`
+			DefaultModel string           `json:"defaultModel"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode /api/models: %v", err)
+		}
+		if payload.Count != len(payload.Models) {
+			t.Fatalf("count=%d != len(models)=%d", payload.Count, len(payload.Models))
+		}
+		return payload.Models, payload.DefaultModel
+	}
+
+	// Before any subscription sign-in, no Anthropic/OpenAI models are offered.
+	initial, _ := getModels()
+	for _, m := range initial {
+		p, _ := m["provider"].(string)
+		if p == "anthropic" || p == "openai" || p == "openai-codex" {
+			t.Fatalf("unexpected model before sign-in: %+v", m)
+		}
+	}
+
+	// Sign in with Anthropic, OpenAI (ChatGPT), and OpenAI Codex OAuth subscriptions.
+	for _, providerID := range []string{"anthropic", "openai", "openai-codex"} {
+		cred := delta.JsonObjectOf(
+			"type", "oauth",
+			"access", providerID+"-oauth-access",
+			"refresh", providerID+"-oauth-refresh",
+			"expires", float64(4102444800000),
+		)
+		if err := srv.persistProviderCredential(providerID, cred); err != nil {
+			t.Fatalf("persistProviderCredential(%s): %v", providerID, err)
+		}
+	}
+
+	models, defaultModel := getModels()
+	if defaultModel == "" {
+		t.Fatalf("expected non-empty defaultModel after OAuth sign-in, got empty")
+	}
+	counts := map[string]int{}
+	for _, m := range models {
+		p, _ := m["provider"].(string)
+		id, _ := m["id"].(string)
+		modelID, _ := m["model"].(string)
+		if p == "" || id != p+"/"+modelID {
+			t.Fatalf("malformed model option: %+v", m)
+		}
+		counts[p]++
+	}
+	for _, wantProvider := range []string{"anthropic", "openai", "openai-codex"} {
+		if counts[wantProvider] == 0 {
+			t.Fatalf("expected non-empty models for %q without pig binary on PATH; got counts=%v", wantProvider, counts)
+		}
+	}
+
+	// GET /api/providers/setup should also report non-empty offered models for each signed-in OAuth provider.
+	setupReq := newLoopbackRequest(http.MethodGet, "/api/providers/setup", nil)
+	setupRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(setupRec, setupReq)
+	if setupRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/providers/setup status=%d body=%s", setupRec.Code, setupRec.Body.String())
+	}
+	var setupPayload struct {
+		Providers []struct {
+			ID      string `json:"id"`
+			Status  string `json:"status"`
+			Method  string `json:"method"`
+			Offered []any  `json:"offered"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(setupRec.Body.Bytes(), &setupPayload); err != nil {
+		t.Fatalf("decode /api/providers/setup: %v", err)
+	}
+	setupByID := map[string]struct {
+		status  string
+		method  string
+		offered int
+	}{}
+	for _, p := range setupPayload.Providers {
+		setupByID[p.ID] = struct {
+			status  string
+			method  string
+			offered int
+		}{p.Status, p.Method, len(p.Offered)}
+	}
+	for _, wantProvider := range []string{"anthropic", "openai", "openai-codex"} {
+		got, ok := setupByID[wantProvider]
+		if !ok || got.status != "signedIn" || got.method != "oauth" || got.offered == 0 {
+			t.Fatalf("setup[%q] = %+v (present=%v), want signedIn/oauth with offered>0", wantProvider, got, ok)
+		}
+	}
+
+	// Disconnecting openai-codex removes its models while keeping anthropic and openai.
+	if err := srv.disconnectProvider(srv.providerSetup(), "openai-codex"); err != nil {
+		t.Fatalf("disconnectProvider(openai-codex): %v", err)
+	}
+	afterModels, _ := getModels()
+	afterCounts := map[string]int{}
+	for _, m := range afterModels {
+		p, _ := m["provider"].(string)
+		afterCounts[p]++
+	}
+	if afterCounts["openai-codex"] != 0 {
+		t.Fatalf("expected 0 openai-codex models after disconnect, got %d", afterCounts["openai-codex"])
+	}
+	if afterCounts["anthropic"] == 0 || afterCounts["openai"] == 0 {
+		t.Fatalf("expected anthropic and openai models to remain, got %v", afterCounts)
+	}
+}
+
+func TestProviderOAuthWindowsStyleAgentDir(t *testing.T) {
+	winAgentDir := `C:\Users\alice\.pig\agent`
+	t.Setenv("PIG_CODING_AGENT_DIR", winAgentDir)
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	s := &Server{cfg: Config{}}
+	if got := s.agentDir(); got != winAgentDir {
+		t.Fatalf("agentDir() = %q, want %q", got, winAgentDir)
+	}
+	if got := s.providerAuthJSONPath(); !strings.HasPrefix(got, winAgentDir) || !strings.HasSuffix(got, "auth.json") {
+		t.Fatalf("providerAuthJSONPath() = %q, want prefix %q and suffix auth.json", got, winAgentDir)
 	}
 }
 

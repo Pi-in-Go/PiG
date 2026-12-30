@@ -10,6 +10,8 @@ import { pathToFileURL } from "node:url";
 const packages = process.argv[2].replace(/\/?$/, "/");
 module.registerHooks({
 	resolve(specifier, context, next) {
+		if (specifier === "@earendil-works/pi-telemetry")
+			return { url: pathToFileURL(`${packages}telemetry/src/index.ts`).href, shortCircuit: true };
 		if (!specifier.startsWith(".") && !specifier.startsWith("node:") && !specifier.startsWith("file:") && !specifier.startsWith("/"))
 			return next(specifier, { ...context, parentURL: pathToFileURL(process.env.PI_INTEROP_DIR).href });
 		return next(specifier, context);

@@ -119,6 +119,57 @@ func (r *references) remove(holders []holder, ctx context.Context) {
 	}, ctx)
 }
 
+// callersReplaced: holds act for other principals than before (design §4, "Principal updates"): the entry of each is
+// replaced where it is, in the batch running now or the next one.
+func (r *references) callersReplaced(ctx context.Context) {
+	var changed map[*delta.JsonObject]*delta.JsonObject
+	for node := r.first; node != nil; node = node.next {
+		principal := node.holder.caller().principal
+		// A local object's entries name no principal.
+		oldPrincipal, _ := node.entry.Value("principal").(*delta.JsonObject)
+		if oldPrincipal == nil || principal == nil || oldPrincipal == principal {
+			continue
+		}
+		next := Presence{
+			Params:      node.entry.Value("params"),
+			Principal:   principal,
+			Incarnation: node.entry.Value("incarnation").(string),
+		}.entry()
+		if changed == nil {
+			changed = map[*delta.JsonObject]*delta.JsonObject{}
+		}
+		changed[node.entry] = next
+		node.entry = next
+	}
+	if len(changed) == 0 {
+		return
+	}
+	_ = r.Batch().Within(func() error {
+		if r.follows() {
+			r.replace(changed)
+		}
+		r.Changed()
+		return nil
+	}, ctx)
+}
+
+// replace puts replaced's entries in place of those they replace in the followed list, one splice op each.
+func (r *references) replace(replaced map[*delta.JsonObject]*delta.JsonObject) {
+	// The additions and removals before it first: the ops are in the list's order of changes.
+	r.fold()
+	nextList := make([]any, len(r.list))
+	for index, item := range r.list {
+		entry, _ := item.(*delta.JsonObject)
+		if next, ok := replaced[entry]; ok {
+			r.ops = append(r.ops, delta.Op{"p", delta.Path{}, index, 1, []any{next}})
+			nextList[index] = next
+		} else {
+			nextList[index] = item
+		}
+	}
+	r.list = nextList
+}
+
 // record records holder without a batch (the list being made) and returns its entry.
 func (r *references) record(object *chordObject, holder holder) *delta.JsonObject {
 	from := holder.caller()

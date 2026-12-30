@@ -119,7 +119,7 @@ func TestRPCModeBindsEveryHostCallback(t *testing.T) {
 	bridge := subprocess.NewUIBridge(func() {})
 	// The build binds the child session factory in every mode before the mode binds its own (cli_runtime_build.go); TestExtensionChildSessionsAcrossModes drives that path through the binary.
 	BindChildSessions(bridge, services)
-	runtime, err := coding.NewRuntime(coding.RuntimeOptions{Services: services, ExtensionHost: &cliExtensionHost[struct{}]{bridge: bridge}})
+	runtime, err := coding.NewRuntime(coding.RuntimeOptions{Services: services, ExtensionHost: &cliExtensionHost{bridge: bridge}})
 	if err != nil {
 		t.Fatal(err)
 	}

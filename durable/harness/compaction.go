@@ -32,7 +32,6 @@ type SummaryRequest struct {
 	Model         durable.ModelRef                  `json:"model"`
 	ThinkingLevel ai.ModelThinkingLevel             `json:"thinkingLevel"`
 	StreamOptions durable.ConversationStreamOptions `json:"streamOptions"`
-	MaxTokens     int                               `json:"maxTokens"`
 	// Tail is the newest entry of the context the range was selected from.
 	Tail durable.EntryId `json:"tail"`
 	// FirstKept is the first entry kept verbatim; the summary's head.
@@ -199,10 +198,6 @@ func compactionSelectHandler(ctx context.Context, task compactionTask, runtime c
 	if decision != nil && decision.Kind == CompactionSummary {
 		return placeHookSummary(ctx, runtime, firstKept, decision.Summary)
 	}
-	maxTokens := math.Floor(0.8 * float64(policy.ReserveTokens))
-	if model.Capabilities.MaxOutputTokens > 0 {
-		maxTokens = math.Min(maxTokens, float64(model.Capabilities.MaxOutputTokens))
-	}
 	tail := firstKept
 	for _, entry := range view.Entries {
 		if entry.Id > tail {
@@ -214,7 +209,6 @@ func compactionSelectHandler(ctx context.Context, task compactionTask, runtime c
 		Model:         *ref,
 		ThinkingLevel: agent.ThinkingLevel,
 		StreamOptions: settings.Stream,
-		MaxTokens:     int(maxTokens),
 		Tail:          tail,
 		FirstKept:     firstKept,
 	}
@@ -253,9 +247,10 @@ func compactionSummarizeHandler(ctx context.Context, task compactionTask, runtim
 	}
 	forwarded := request.StreamOptions
 	forwarded.Deferred = nil
+	// No MaxTokens: the provider sizes the output from the model's limit and this request's context, as for a turn.
+	// A cap at a share of reserveTokens left too little room for thinking at high levels (#13546).
 	options := streamOptionsOf(forwarded, runtime.Signal(), request.ThinkingLevel)
 	options.CacheRetention = ai.CacheRetention("none")
-	options.MaxTokens = request.MaxTokens
 	options.Telemetry = chordctx.Telemetry(ctx)
 	if options.SessionID, err = ensureProviderSessionId(ctx, runtime); err != nil {
 		return err

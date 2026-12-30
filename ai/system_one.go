@@ -352,16 +352,14 @@ func ClassifySystemOne(ctx context.Context, transport SystemOneTransport, model 
 
 var systemOneAssetFormats = map[string]string{"image/png": "png", "image/jpeg": "jpeg"}
 
-// maxSystemOneDataURLImages is how many images Clef accepts per request.
-const maxSystemOneDataURLImages = 4
-
 // addSystemOneImages adds the context images to request in the service's form (system-one-shared.ts addImages).
 func addSystemOneImages(label string, model ClassifierModel, input SystemOneImageInput, images []ImageContent, request *SystemOneWireRequest) error {
+	// Checked before sending: an image count the service rejects would still upload every image.
+	if model.InputLimits != nil && model.InputLimits.Images != nil && model.InputLimits.Images.MaxPerRequest > 0 && len(images) > model.InputLimits.Images.MaxPerRequest {
+		return fmt.Errorf("%s accepts at most %d images for %s, got %d", label, model.InputLimits.Images.MaxPerRequest, model.ID, len(images))
+	}
 	switch input {
 	case SystemOneImageInputImages:
-		if len(images) > maxSystemOneDataURLImages {
-			return fmt.Errorf("%s accepts at most %d images for %s, got %d", label, maxSystemOneDataURLImages, model.ID, len(images))
-		}
 		urls := make([]string, len(images))
 		for i, image := range images {
 			if image.MimeType != "image/png" && image.MimeType != "image/jpeg" && image.MimeType != "image/webp" {

@@ -89,8 +89,11 @@ func (f *FramedSource) Failure() error {
 	return f.err
 }
 
-// Detached reports whether its owner ended.
-func (f *FramedSource) Detached() bool { return f.state == framedDetached }
+// Ended reports whether its owner ended (detached): reads return the owner's error, and its watches ended.
+func (f *FramedSource) Ended() bool { return f.state == framedDetached }
+
+// Detached reports whether its owner ended (alias of Ended for compatibility).
+func (f *FramedSource) Detached() bool { return f.Ended() }
 
 // Value is its value; before its first one a not_ready error, while failed its failure, once detached its owner's end.
 func (f *FramedSource) Value() (delta.JsonValue, error) {
@@ -220,11 +223,12 @@ func (f *FramedSource) FailWith(err error) {
 		return
 	}
 	if !f.failing {
-		f.owner.Report(HandedOut(err))
+		f.owner.Report(data.HandedOut(err))
 	}
 	f.failing = true
 	f.keep()
-	f.state, f.err = framedFailed, err
+	// Kept as its state, every failure of the episode: an inert copy.
+	f.state, f.err = framedFailed, data.KeptError(err)
 	f.ops, f.hasOps = nil, false
 	switch before {
 	case framedHasValue:
@@ -258,7 +262,11 @@ func (f *FramedSource) Deliver(ctx context.Context) error {
 			f.Publish(after, ops, false, ctx)
 		}
 	case framedFailed:
-		if beforeKind != framedTold {
+		if beforeKind == framedToldNoLast {
+			if f.hasLast {
+				f.TellRecheck()
+			}
+		} else if beforeKind != framedTold {
 			f.FailWatches(f.err, ctx)
 		}
 	}
@@ -283,7 +291,11 @@ func (f *FramedSource) keep() {
 		case framedHasValue:
 			f.framed, f.framedVal = framedValue, f.value
 		case framedFailed:
-			f.framed, f.framedVal = framedTold, nil
+			if !f.hasLast {
+				f.framed, f.framedVal = framedToldNoLast, nil
+			} else {
+				f.framed, f.framedVal = framedTold, nil
+			}
 		default:
 			f.framed, f.framedVal = framedNoValue, nil
 		}

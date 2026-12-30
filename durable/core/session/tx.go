@@ -164,6 +164,7 @@ type Tx struct {
 	submissions       map[ID]*jv.Object
 	submissionOrder   []ID
 	submissionChanges []submissionChange
+	notes             []RunEndNote
 	// settleReads is the ticks of the settle's awaits that the change callback did not already make (hopcost.Settle): the committed record of
 	// each replaced task and of each staged submission change, the document pages of a task going terminal that the Session did not create, and the
 	// `#currentTask` of each task whose document the commit publishes (transaction.ts #assemble).
@@ -333,6 +334,41 @@ func (tx *Tx) LatestHeadMarkerAt(conversationID, atOrBefore ID) (*jv.Object, err
 func (tx *Tx) LatestEntryID(conversationID ID) (ID, error) {
 	if err := tx.read("latestEntryId"); err != nil {
 		return 0, err
+	}
+	id, ticks, err := tx.s.LatestEntryID(conversationID)
+	if err != nil {
+		return 0, err
+	}
+	tx.charge(ticks)
+	return id, nil
+}
+
+// NoteRunEnd records a run end to publish with this commit for onRunEnd hooks (run-ends.ts noteRunEnd).
+func (tx *Tx) NoteRunEnd(note RunEndNote) {
+	tx.notes = append(tx.notes, note)
+}
+
+// Tail returns the newest entry ID visible from a conversation, this transaction's own appends included, 0 for none
+// (transaction.ts tail). Not a caller table read, so it works after the commit's first table write.
+func (tx *Tx) Tail(conversationID ID) (ID, error) {
+	if err := tx.assertOpen(); err != nil {
+		return 0, err
+	}
+	for i := len(tx.writes); i > 0; i-- {
+		w := tx.writes[i-1]
+		if w.Kind == WriteEntry {
+			if cid, ok := w.Record.Get("conversationId"); ok {
+				if cf, ok := cid.(float64); ok && ID(cf) == conversationID {
+					tx.charge(hopcost.KnownTail)
+					if id, ok := w.Record.Get("id"); ok {
+						if f, ok := id.(float64); ok {
+							return ID(f), nil
+						}
+					}
+					return 0, nil
+				}
+			}
+		}
 	}
 	id, ticks, err := tx.s.LatestEntryID(conversationID)
 	if err != nil {

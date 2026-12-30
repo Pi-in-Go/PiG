@@ -43,6 +43,12 @@ func (runtime *ModelRuntime) RegisterProvider(id string, input ProviderConfigInp
 
 // Refresh first yields to the queued registration refresh (model-runtime.ts:750,788,796), then awaits provider-owned catalog publication and generation-checked availability reconciliation. A full refresh recomposes every provider and so supersedes their in-flight refreshes.
 func (runtime *ModelRuntime) Refresh(ctx context.Context, options ...ai.ModelsRefreshOptions) ai.ModelsRefreshResult {
+	// A catalog refresh resolves (and so refreshes) expired OAuth credentials; it stops with the runtime.
+	if runtime.lifetimeCtx != nil && runtime.lifetimeCtx.Err() != nil {
+		return ai.ModelsRefreshResult{Aborted: true, Errors: map[string]error{}}
+	}
+	ctx, cancel := runtime.withLifetime(ctx)
+	defer cancel()
 	var opts ai.ModelsRefreshOptions
 	if len(options) > 0 {
 		opts = options[0]

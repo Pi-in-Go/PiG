@@ -63,7 +63,7 @@ func newOrderedList(
 // window settles (rows, failure, retirement, or overtaken).
 func (l *orderedList) OpenTarget(target any, ctx context.Context) func() {
 	source, ok := target.(*OrderedSource)
-	if !ok || source == nil || l.Detached() {
+	if !ok || source == nil || l.Ended() {
 		return func() {}
 	}
 	l.inGap = false
@@ -95,7 +95,7 @@ func (l *orderedList) Open(target any, ctx context.Context) func() {
 }
 
 func (l *orderedList) Fail(err error, ctx context.Context) {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	l.requests.failed(err)
@@ -113,7 +113,7 @@ func (l *orderedList) Retire() {
 }
 
 func (l *orderedList) Pause() {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	l.closeWindows()
@@ -195,7 +195,7 @@ func (l *orderedList) more(ctx context.Context) error {
 }
 
 func (l *orderedList) shown(window *orderedWindow, change orderedChange) {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	if window == l.next {
@@ -221,7 +221,7 @@ func (l *orderedList) shown(window *orderedWindow, change orderedChange) {
 }
 
 func (l *orderedList) failed(window *orderedWindow, failure windowFailure) {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	if window == l.next {
@@ -292,7 +292,7 @@ func (l *orderedList) keep(window *orderedWindow) {
 var _ = contracts.SameOrder
 
 func (l *orderedList) restarted(window *orderedWindow) {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	read := l.readOf(window.source)

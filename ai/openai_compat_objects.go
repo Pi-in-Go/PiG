@@ -188,6 +188,12 @@ func MergeOpenAICompat(base, override *OpenAICompat) *OpenAICompat {
 	if ovr.SupportsStrictMode != nil {
 		merged.SupportsStrictMode = ovr.SupportsStrictMode
 	}
+	if ovr.ThinkingConfig != "" {
+		merged.ThinkingConfig = ovr.ThinkingConfig
+	}
+	if ovr.RequiresToolCallID != nil {
+		merged.RequiresToolCallID = ovr.RequiresToolCallID
+	}
 	merged.OpenRouterRouting = mergeCompatObject(&merged.objectOrder, "openRouterRouting", base, ovr)
 	merged.ChatTemplateKwargs = mergeCompatObject(&merged.objectOrder, "chatTemplateKwargs", base, ovr)
 	if ovr.VLLMPriority != nil {

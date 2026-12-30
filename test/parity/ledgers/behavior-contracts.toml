@@ -1,4 +1,4 @@
-upstream_version = "1.10.0"
+upstream_version = "1.12.0+8af3093b"
 
 [[contract]]
 id = "coding-agent/extension-input/remapped-confirm"
@@ -150,7 +150,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
 start = "\tasync init(): Promise<void> {\n\t\tif (this.isInitialized) return;\n"
 end = "\t\t// Add header with keybindings from config (unless silenced)\n"
-sha256 = "85295207931ff1cbcdd036d13e0d6abe11ea1d074360ab6cbc7041ef1deee54f"
+sha256 = "7894786c28cee1f62cdbc55f42118c45a349e0183e047958b218d7c02b6bee95"
 keybindings = ["app.clear"]
 
 [[contract]]
@@ -220,7 +220,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
 start = "\t\tif (this.renderer.mode === \"fullscreen\") this.showFullscreenModelScopeNotice();\n"
 end = "\t/**\n\t * Update terminal title with session name and cwd.\n\t */"
-sha256 = "95a07c90ee0ddef08c79c1ee0b300c02f9c78b89b0fdf694e098a19f1d4c242c"
+sha256 = "c7de552fbddf0a5194b328fe3baa64415e225f5fa3f35b2f1339f09c398dc285"
 keybindings = ["app.clear"]
 
 # This contract covers only the two model-cycle actions in setupKeyHandlers.
@@ -1149,7 +1149,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
 start = "\t\t\t\t} else if (event.entry.type === \"compaction\") {"
 end = "\t\t\tcase \"session_info_changed\":"
-sha256 = "ab76dee2551678b1382cc6ac295a31fa80955ca3fa2bd18d536862f471550106"
+sha256 = "eb3347edc92bc9bd23264ceeece1c7c66b57dd999d182db05db5da646cae7b22"
 keybindings = []
 
 [[contract]]
@@ -1303,7 +1303,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
 start = "\t\t\tcase \"compaction_end\": {"
 end = "\t\t\tcase \"auto_retry_start\": {"
-sha256 = "ce180eeeeb727df4b0408f4ba88d36704108a7aa667f41188487ce9ce61c25b7"
+sha256 = "85e28d10a1e4b561dc1d5656b03fc4e0003f208e6b74b9c031b3509d6e91a355"
 keybindings = []
 
 [[contract]]
@@ -1402,7 +1402,7 @@ evidence = ["tui/editor_literal_input_upstream_test.go#TestEditorHistoryAndSubmi
 path = "packages/tui/src/components/editor.ts"
 start = "\tprivate submitValue(): void {"
 end = "\n\tprivate handleBackspace()"
-sha256 = "a911681463db938b62ced2849f6729151b9a235c83406e030b14468cf6270f90"
+sha256 = "282cd81bd05adad5a6b7926eee33cd068f6d8086581347a3a7c98aa135597eb6"
 keybindings = [
   "matchesKey:\"shift+space\"",
   "tui.editor.cursorDown",
@@ -1558,7 +1558,7 @@ evidence = ["tui/editor_word_segments_upstream_test.go#TestUpstreamEditorWordNav
 path = "packages/tui/src/components/editor.ts"
 start = "\tprivate moveWordBackwards(): void {"
 end = "\n\t// Slash menu only allowed on the first line of the editor"
-sha256 = "6a13f41a16e52d6adf7843dbfbced6dab8d92a9503c0025d9a40c151a1696af3"
+sha256 = "41537e5093d5be2d8ca8dfa1c91b9700822c5b98ce8fd113cd6968a28610c042"
 keybindings = [
   "matchesKey:\"shift+space\"",
   "tui.editor.cursorDown",
@@ -2177,8 +2177,8 @@ evidence = [
 [contract.upstream]
 path = "packages/tui/src/components/editor.ts"
 start = "\thandleInput(data: string): void {\n\t\tconst kb = getKeybindings();"
-end = "\n\tprivate layoutText("
-sha256 = "36eee10b6f3470bf18f85648da8d4a489ccb8a9194f524650dd2e934d9b02cbc"
+end = "\n\t/** Layout lines for rows `start` to `end` of `layout`, with the cursor on row `cursorRow`. */\n\tprivate layoutRows("
+sha256 = "24cde3f105de7f25d5968102f9df7b7ca3de60740ffce37b4e071d186c94e9b6"
 keybindings = [
   "matchesKey:\"shift+space\"",
   "tui.editor.cursorDown",
@@ -2877,9 +2877,9 @@ evidence = [
 
 [contract.upstream]
 path = "packages/tui/src/components/spacer.ts"
-start = "\trender(_width: number): string[] {"
+start = "\trender(_width: number): readonly string[] {"
 end = "\n}"
-sha256 = "146f0b8ced38ca23eb5b1b1f66c5c292469ab162f321e44883e83687665de801"
+sha256 = "66d5c495743a3d53df459eb18eb57b23e7df651fa070fcf0e1e5413a21adcfbf"
 keybindings = []
 
 [[contract]]
@@ -2901,7 +2901,7 @@ evidence = [
 path = "packages/tui/src/components/box.ts"
 start = "\trender(width: number): readonly string[] {"
 end = "\n}\n"
-sha256 = "ce800cc7d3788a90da87571656c034a73aa750a49586d8800567b45890885074"
+sha256 = "d3397030b7b8a2949f4b382f4d446d770c99dfa97af509cab9bf1c023178a243"
 keybindings = []
 
 [[contract]]
@@ -3103,9 +3103,9 @@ evidence = [
 
 [contract.upstream]
 path = "packages/tui/src/tui.ts"
-start = "\trender(width: number): readonly string[] {\n\t\tthis.childLines = renderChildLines"
+start = "\trender(width: number): readonly string[] {\n\t\treturn this[RENDER_CHILD_LINES](width).joinLines();"
 end = "\n/** Ends every text line written to the terminal"
-sha256 = "e39a6d821cc1354e1dfdec3214d254872bac4abbbcc277e7c980defbaa01d674"
+sha256 = "d6d47093c031506d63908858247b624a074f629c8a5f5ac988e711b643e60989"
 keybindings = []
 
 [[contract]]
@@ -3356,7 +3356,7 @@ evidence = [
 path = "packages/tui/src/components/markdown.ts"
 start = "\tprivate renderInlineTokens("
 end = "\n\tprivate getOrderedListMarker("
-sha256 = "70bcbef1e553129f415b30eaa75fbf9b3d88593112693484f33996e246749a0e"
+sha256 = "aa30c4c412002d5ee573f263322923cc6e1c6b0861563a9a3fb0a0659ffda192"
 keybindings = []
 
 [[contract]]
@@ -3725,8 +3725,8 @@ evidence = [
 [contract.upstream]
 path = "packages/tui/src/components/editor.ts"
 start = "\thandleInput(data: string): void {"
-end = "\tprivate layoutText(contentWidth: number): LayoutLine[] {"
-sha256 = "8239556dd46af7024b5f247890dd309d368c83f03c9855ce73520ffafff2f7fe"
+end = "\tprivate layoutRows(layout: VisualLayout, start: number, end: number, cursorRow: number): LayoutLine[] {"
+sha256 = "fea12428ec41aff09e5d742739ec3a67a9115fa1a3c733144537ad0106808581"
 keybindings = [
   "matchesKey:\"shift+space\"",
   "tui.editor.cursorDown",
@@ -4406,32 +4406,6 @@ path = "packages/coding-agent/src/modes/interactive/program-status-reporter.ts"
 start = "\thandleEvent(event: AgentSessionEvent): void {"
 end = "\t\treturn status;\n\t}\n}"
 sha256 = "12dac6762fac8f65ffcbeff4b3a041aeb6075e648d97d4754a3a581d642752d9"
-keybindings = []
-
-[[contract]]
-id = "ai/oauth-page/render-page"
-upstream_id = "render:packages/ai/src/utils/oauth-page.ts#<module>.renderPage"
-family = "oauth"
-kind = "render-layout"
-claim = "the OAuth callback success and error pages are Pi's fixed template with the title, heading, message and details escaped (& < > \" ' as &amp; &lt; &gt; &quot; &#39;) and the details block present only for non-empty details, byte for byte over 307 messages and details"
-status = "ported"
-pig_targets = [
-  "ai/oauth_page.go#renderOAuthPage",
-  "ai/oauth_page.go#escapeOAuthPageHTML",
-  "ai/oauth_page.go#OAuthSuccessHTML",
-  "ai/oauth_page.go#OAuthErrorHTML"
-]
-evidence = [
-  "ai/oauth_page_corpus_test.go#TestOAuthPageCorpusMatchesThePinnedPackage",
-  "ai/oauth_page_upstream_test.go#TestOAuthPageMatchesThePinnedPackage",
-  "test/parity/scenarios/oauth/32-oauth-callback-page-bytes.toml"
-]
-
-[contract.upstream]
-path = "packages/ai/src/utils/oauth-page.ts"
-start = "function renderPage(options: { title: string; heading: string; message: string; details?: string }): string {"
-end = "export function oauthSuccessHtml"
-sha256 = "cb70f8019d7edd9455c656b1d18c1d94a2dd0c65e0cda07bbf0be53bcd5e9a7f"
 keybindings = []
 
 [[contract]]
@@ -5382,7 +5356,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/components/footer.ts"
 start = "\trender(width: number): string[] {\n\t\tconst state = this.session.state;"
 end = "\t\treturn lines;\n\t}\n}"
-sha256 = "254477cbc27489c257c060e0b4dcef1c268affb7132f777f41cb5df7c0326fca"
+sha256 = "cbfb1d67ad2f2757cbdf272d1d4ff519bd58290f322c552ee176d0b9bf0c79a9"
 keybindings = []
 
 [[contract]]
@@ -5567,7 +5541,7 @@ evidence = [
 path = "packages/tui/src/components/editor.ts"
 start = "\trender(width: number): string[] {\n\t\tconst maxPadding"
 end = "\n\thandleMouse(event: TuiMouseEvent)"
-sha256 = "2d14b208426211270280180ec9a7c9f55e18cad8e4b04a7ae7256547ae7dee1a"
+sha256 = "6eed8f1dec9b64060baa62c7cea7429f7e72ad2356c0ad38414d65d93e4c23fa"
 keybindings = []
 
 [[contract]]
@@ -5932,7 +5906,7 @@ evidence = [
 path = "packages/tui/src/tui.ts"
 start = "\trenderNow(force = false): void {"
 end = "\n\n\trequestRender(force = false): void {"
-sha256 = "23457a605b1ef1eeddd730db53bd4ef99901e072d7abaac0d4698bbb63c0b0a3"
+sha256 = "a44252a1dee052c5df3fe51e4325f75492dec10ff9743121cd7b838480f58fe6"
 keybindings = []
 
 [[contract]]
@@ -6202,7 +6176,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/components/tool-execution.ts"
 start = "\toverride render(width: number): readonly string[] {\n\t\tif (this.argsPending) this.updateDisplay();\n\t\tif (this.hideComponent)"
 end = "\toverride handleMouse(event: TuiMouseEvent)"
-sha256 = "d839ad01cad2f26a13d0d1a1c4f48b9c520d5ef9814f5b32882bce6aa52b311a"
+sha256 = "08e79c6ebf092ebcb94a22f266bd993c80677c93f7ea9e6c0ab01881813094c6"
 keybindings = []
 
 [[contract]]
@@ -6595,7 +6569,7 @@ evidence = [
 path = "packages/tui/src/components/editor.ts"
 start = "\t\t// Handle autocomplete mode"
 end = "\t\t// Tab - trigger completion"
-sha256 = "32e308fd5e900c4f81e6b0f9f40d5134a38d68fa52cbdda37646a75a5eeefe14"
+sha256 = "acd29c020da836f5a790db78edcaf6d8b8f1b9ab770beee90b46edd6b4bb0396"
 keybindings = [
   "matchesKey:\"shift+space\"",
   "tui.editor.cursorDown",
@@ -7229,7 +7203,7 @@ evidence = [
 [contract.upstream]
 path = "packages/tui/src/components/editor.ts"
 start = "\t\t// Shift+Space - insert regular space"
-end = "\n\tprivate layoutText("
+end = "\n\t/** Layout lines for rows `start` to `end` of `layout`, with the cursor on row `cursorRow`. */\n\tprivate layoutRows("
 sha256 = "2b8c70c2e75f42666da1f0c839ce666fb926ef3915f88ea36ea220a426dd1969"
 keybindings = [
   "matchesKey:\"shift+space\"",
@@ -7290,8 +7264,8 @@ evidence = [
 [contract.upstream]
 path = "packages/tui/src/components/editor.ts"
 start = "\thandleInput(data: string): void {\n\t\tconst kb = getKeybindings();"
-end = "\n\tprivate layoutText("
-sha256 = "36eee10b6f3470bf18f85648da8d4a489ccb8a9194f524650dd2e934d9b02cbc"
+end = "\n\t/** Layout lines for rows `start` to `end` of `layout`, with the cursor on row `cursorRow`. */\n\tprivate layoutRows("
+sha256 = "24cde3f105de7f25d5968102f9df7b7ca3de60740ffce37b4e071d186c94e9b6"
 keybindings = [
   "matchesKey:\"shift+space\"",
   "tui.editor.cursorDown",
@@ -7492,7 +7466,7 @@ evidence = [
 path = "packages/tui/src/tui.ts"
 start = "\trenderNow(force = false): void {"
 end = "\n\n\trequestRender(force = false): void {"
-sha256 = "23457a605b1ef1eeddd730db53bd4ef99901e072d7abaac0d4698bbb63c0b0a3"
+sha256 = "a44252a1dee052c5df3fe51e4325f75492dec10ff9743121cd7b838480f58fe6"
 keybindings = [
 ]
 
@@ -7520,7 +7494,7 @@ evidence = [
 path = "packages/tui/src/tui.ts"
 start = "\trequestRender(force = false): void {"
 end = "\n\n\tprivate handleTerminalInput(data: string): void {"
-sha256 = "7b79ee023debf490cd7dfbd08493452bc79642745ff4970187bdd25b19be2da3"
+sha256 = "a453601cfca9002c80e41b6ef9ab317ca70dc5c969e5f7ec03018d6804bc93e4"
 keybindings = [
 ]
 
@@ -7544,7 +7518,7 @@ evidence = [
 path = "packages/tui/src/tui.ts"
 start = "\tprivate renderRequested = false;"
 end = "\n\tprivate showHardwareCursor = false;"
-sha256 = "790745ab68be2c49ee25edf6b52e1cb6a4aed71fa7f30fb42690c2315c7c13a2"
+sha256 = "fb89448ae037b671b9e43b6f654a2062ea81bccb6900b147458433c2663aa630"
 keybindings = [
 ]
 
@@ -7639,5 +7613,5 @@ evidence = [
 path = "packages/tui/src/tui.ts"
 start = "function renderChildLines("
 end = "\n/** Dispatch a mouse event"
-sha256 = "f8d111988db80859c7473929b68a56547fce9864a2f4ec2321beaf49679b305b"
+sha256 = "67f3e6b70fdeed98b24c6e9c37a701f0fb020f34d65d7d4a4df556ad67ea746c"
 keybindings = []

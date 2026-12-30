@@ -301,4 +301,56 @@ func TestModelRuntimeNativeCompatibilityUpstream(t *testing.T) {
 			t.Fatal("logout retained credential projection")
 		}
 	})
+
+	// .upstream/v1.12.0+8af3093b/packages/coding-agent/test/model-runtime-modify-models-compat.test.ts:262
+	t.Run("keeps only previously available IDs with current definitions after a cancelled scoped refresh", func(t *testing.T) {
+		agentDir := t.TempDir()
+		modelsPath := filepath.Join(agentDir, "models.json")
+		writeCatalog := func(baseURL string, ids []string) {
+			t.Helper()
+			models := make([]map[string]any, len(ids))
+			for i, id := range ids {
+				models[i] = map[string]any{"id": id}
+			}
+			raw, err := json.Marshal(map[string]any{
+				"providers": map[string]any{
+					"gateway": map[string]any{
+						"baseUrl": baseURL,
+						"api":     "openai-completions",
+						"apiKey":  "test-key",
+						"models":  models,
+					},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(modelsPath, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeCatalog("https://old.example/v1", []string{"removed", "kept"})
+		services, err := CreateAgentSessionServices(CreateAgentSessionServicesOptions{CWD: t.TempDir(), AgentDir: agentDir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer services.Close()
+		runtime := services.ModelRuntime()
+		requireAvailableIDs(t, runtime, "gateway", "removed", "kept")
+
+		writeCatalog("https://new.example/v1", []string{"kept", "added"})
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		res := runtime.Refresh(ctx, ai.ModelsRefreshOptions{Providers: []string{"gateway"}, AllowNetwork: new(false)})
+		if !res.Aborted {
+			t.Fatalf("expected Aborted=true on cancelled refresh, got %+v", res)
+		}
+		if res2 := runtime.Refresh(t.Context(), ai.ModelsRefreshOptions{Providers: []string{"gateway"}, AllowNetwork: new(false)}); res2.Aborted {
+			t.Fatalf("follow-up refresh aborted: %+v", res2)
+		}
+		requireAvailableIDs(t, runtime, "gateway", "kept", "added")
+		if m := runtime.GetModel("gateway", "kept"); m == nil || m.ProviderMeta.BaseURL != "https://new.example/v1" {
+			t.Fatalf("kept model = %+v, want new baseUrl", m)
+		}
+	})
 }

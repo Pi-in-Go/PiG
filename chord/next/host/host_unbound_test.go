@@ -30,6 +30,9 @@ type recordingRequest struct {
 func (r *recordingRequest) principal() data.Principal { return r.who }
 func (r *recordingRequest) wake()                     { r.log = append(r.log, "wake") }
 func (r *recordingRequest) end(err *data.ChordError)  { r.log = append(r.log, "end "+err.Message) }
+func (r *recordingRequest) wakeFailed(err *data.ChordError) {
+	r.log = append(r.log, "wakeFailed "+err.Message)
+}
 
 func unboundRequestOf(principal data.Principal) *recordingRequest {
 	return &recordingRequest{who: principal}
@@ -71,12 +74,16 @@ func TestTheIndexWakesTheRequestsOfTheNamesAReloadServesOnlyCarryOverPublication
 	index.add("app.a", a, nil)
 	index.add("app.b", b, nil)
 	index.add("app.c", c, nil)
-	index.wake([]string{"app.a", "app.c", "app.unknown"})
+	for _, taken := range index.take([]string{"app.a", "app.c", "app.unknown"}) {
+		index.wakeTaken(taken.request)
+	}
 	if got, want := unboundLogsOf(a, b, c), [][]string{{"wake"}, nil, {"wake"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("logs = %v, want %v", got, want)
 	}
 	// The others stay indexed until their own names are served.
-	index.wake([]string{"app.b"})
+	for _, taken := range index.take([]string{"app.b"}) {
+		index.wakeTaken(taken.request)
+	}
 	if !reflect.DeepEqual(b.log, []string{"wake"}) {
 		t.Fatalf("b.log = %v, want [wake]", b.log)
 	}
@@ -169,6 +176,7 @@ func (r *funcRequest) end(err *data.ChordError) {
 		r.endFn(err)
 	}
 }
+func (r *funcRequest) wakeFailed(err *data.ChordError) { r.end(err) }
 
 // --- upstream unbound.test.ts cases that run on hosts -------------------------------------------------------------------
 

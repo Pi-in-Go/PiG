@@ -1,5 +1,5 @@
 {
- "pi": "1.10.0",
+ "pi": "1.12.0+8af3093b",
  "node": "v24.19.0",
  "results": [
   {
@@ -35,7 +35,7 @@
          }
         },
         "stopReason": "pending",
-        "timestamp": 1797046732322
+        "timestamp": 1798352605665
        }
       }
      },
@@ -147,8 +147,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046732322,
-        "durationMs": 1,
+        "timestamp": 1798352605665,
+        "durationMs": 0,
         "thinkingLevel": "off"
        }
       }
@@ -185,7 +185,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732439
+         "timestamp": 1798352605700
         }
        }
       },
@@ -220,8 +220,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732439,
-         "durationMs": 2
+         "timestamp": 1798352605700,
+         "durationMs": 0
         }
        }
       },
@@ -257,8 +257,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732439,
-         "durationMs": 2
+         "timestamp": 1798352605700,
+         "durationMs": 0
         }
        }
       },
@@ -294,8 +294,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732439,
-         "durationMs": 2
+         "timestamp": 1798352605700,
+         "durationMs": 0
         }
        }
       },
@@ -330,8 +330,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732439,
-         "durationMs": 2
+         "timestamp": 1798352605700,
+         "durationMs": 0
         }
        }
       },
@@ -363,8 +363,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046732439,
-        "durationMs": 2
+        "timestamp": 1798352605700,
+        "durationMs": 0
        }
       }
      ]
@@ -398,7 +398,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732453
+         "timestamp": 1798352605703
         }
        }
       },
@@ -435,8 +435,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732453,
-          "durationMs": 1
+          "timestamp": 1798352605703,
+          "durationMs": 0
          }
         },
         "message": {
@@ -465,8 +465,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732453,
-         "durationMs": 1
+         "timestamp": 1798352605703,
+         "durationMs": 0
         }
        }
       },
@@ -504,8 +504,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732453,
-          "durationMs": 1
+          "timestamp": 1798352605703,
+          "durationMs": 0
          }
         },
         "message": {
@@ -534,8 +534,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732453,
-         "durationMs": 1
+         "timestamp": 1798352605703,
+         "durationMs": 0
         }
        }
       },
@@ -573,8 +573,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732453,
-          "durationMs": 1
+          "timestamp": 1798352605703,
+          "durationMs": 0
          }
         },
         "message": {
@@ -603,8 +603,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732453,
-         "durationMs": 1
+         "timestamp": 1798352605703,
+         "durationMs": 0
         }
        }
       },
@@ -638,8 +638,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732453,
-         "durationMs": 1,
+         "timestamp": 1798352605703,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -675,7 +675,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732464
+         "timestamp": 1798352605706
         }
        }
       },
@@ -710,8 +710,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732464,
-         "durationMs": 1
+         "timestamp": 1798352605706,
+         "durationMs": 0
         }
        }
       },
@@ -747,8 +747,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732464,
-         "durationMs": 1
+         "timestamp": 1798352605706,
+         "durationMs": 0
         }
        }
       },
@@ -784,8 +784,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732464,
-         "durationMs": 1
+         "timestamp": 1798352605706,
+         "durationMs": 0
         }
        }
       },
@@ -820,8 +820,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732464,
-         "durationMs": 1
+         "timestamp": 1798352605706,
+         "durationMs": 0
         }
        }
       },
@@ -853,8 +853,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046732464,
-        "durationMs": 1
+        "timestamp": 1798352605706,
+        "durationMs": 0
        }
       }
      ]
@@ -888,7 +888,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732474
+         "timestamp": 1798352605708
         }
        }
       },
@@ -925,8 +925,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732474,
-          "durationMs": 1
+          "timestamp": 1798352605708,
+          "durationMs": 0
          }
         },
         "message": {
@@ -955,8 +955,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732474,
-         "durationMs": 1
+         "timestamp": 1798352605708,
+         "durationMs": 0
         }
        }
       },
@@ -994,8 +994,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732474,
-          "durationMs": 1
+          "timestamp": 1798352605708,
+          "durationMs": 0
          }
         },
         "message": {
@@ -1024,8 +1024,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732474,
-         "durationMs": 1
+         "timestamp": 1798352605708,
+         "durationMs": 0
         }
        }
       },
@@ -1063,8 +1063,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732474,
-          "durationMs": 1
+          "timestamp": 1798352605708,
+          "durationMs": 0
          }
         },
         "message": {
@@ -1093,8 +1093,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732474,
-         "durationMs": 1
+         "timestamp": 1798352605708,
+         "durationMs": 0
         }
        }
       },
@@ -1128,8 +1128,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732474,
-         "durationMs": 1,
+         "timestamp": 1798352605708,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -1165,7 +1165,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732487
+         "timestamp": 1798352605712
         }
        }
       },
@@ -1200,8 +1200,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732487,
-         "durationMs": 1
+         "timestamp": 1798352605712,
+         "durationMs": 0
         }
        }
       },
@@ -1237,8 +1237,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732487,
-         "durationMs": 1
+         "timestamp": 1798352605712,
+         "durationMs": 0
         }
        }
       },
@@ -1274,8 +1274,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732487,
-         "durationMs": 1
+         "timestamp": 1798352605712,
+         "durationMs": 0
         }
        }
       },
@@ -1310,8 +1310,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732487,
-         "durationMs": 1
+         "timestamp": 1798352605712,
+         "durationMs": 0
         }
        }
       },
@@ -1343,8 +1343,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046732487,
-        "durationMs": 1
+        "timestamp": 1798352605712,
+        "durationMs": 0
        }
       }
      ]
@@ -1378,7 +1378,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732501
+         "timestamp": 1798352605715
         }
        }
       },
@@ -1415,8 +1415,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732501,
-          "durationMs": 1
+          "timestamp": 1798352605715,
+          "durationMs": 0
          }
         },
         "message": {
@@ -1445,8 +1445,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732501,
-         "durationMs": 1
+         "timestamp": 1798352605715,
+         "durationMs": 0
         }
        }
       },
@@ -1484,8 +1484,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732501,
-          "durationMs": 1
+          "timestamp": 1798352605715,
+          "durationMs": 0
          }
         },
         "message": {
@@ -1514,8 +1514,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732501,
-         "durationMs": 1
+         "timestamp": 1798352605715,
+         "durationMs": 0
         }
        }
       },
@@ -1553,8 +1553,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046732501,
-          "durationMs": 1
+          "timestamp": 1798352605715,
+          "durationMs": 0
          }
         },
         "message": {
@@ -1583,8 +1583,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732501,
-         "durationMs": 1
+         "timestamp": 1798352605715,
+         "durationMs": 0
         }
        }
       },
@@ -1618,8 +1618,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046732501,
-         "durationMs": 1,
+         "timestamp": 1798352605715,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -1707,7 +1707,7 @@
          }
         },
         "stopReason": "pending",
-        "timestamp": 1797046732941
+        "timestamp": 1798352605885
        }
       }
      },
@@ -1832,8 +1832,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046732941,
-        "durationMs": 1,
+        "timestamp": 1798352605885,
+        "durationMs": 0,
         "thinkingLevel": "off"
        }
       }
@@ -1864,7 +1864,7 @@
          }
         },
         "stopReason": "pending",
-        "timestamp": 1797046732956
+        "timestamp": 1798352605890
        }
       }
      },
@@ -1976,7 +1976,7 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046732956,
+        "timestamp": 1798352605890,
         "durationMs": 0,
         "thinkingLevel": "off"
        }
@@ -2014,7 +2014,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732974
+         "timestamp": 1798352605896
         }
        }
       },
@@ -2053,8 +2053,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732974,
-         "durationMs": 3
+         "timestamp": 1798352605896,
+         "durationMs": 0
         }
        }
       },
@@ -2094,8 +2094,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732974,
-         "durationMs": 3
+         "timestamp": 1798352605896,
+         "durationMs": 0
         }
        }
       },
@@ -2142,8 +2142,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732974,
-         "durationMs": 3
+         "timestamp": 1798352605896,
+         "durationMs": 0
         }
        }
       },
@@ -2182,8 +2182,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732974,
-         "durationMs": 3
+         "timestamp": 1798352605896,
+         "durationMs": 0
         }
        }
       },
@@ -2219,8 +2219,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046732974,
-        "durationMs": 3
+        "timestamp": 1798352605896,
+        "durationMs": 0
        }
       }
      ]
@@ -2254,7 +2254,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046732990
+         "timestamp": 1798352605898
         }
        }
       },
@@ -2295,8 +2295,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046732990,
-          "durationMs": 2
+          "timestamp": 1798352605898,
+          "durationMs": 0
          }
         },
         "message": {
@@ -2329,8 +2329,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732990,
-         "durationMs": 2
+         "timestamp": 1798352605898,
+         "durationMs": 0
         }
        }
       },
@@ -2372,8 +2372,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046732990,
-          "durationMs": 2
+          "timestamp": 1798352605898,
+          "durationMs": 0
          }
         },
         "message": {
@@ -2406,8 +2406,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732990,
-         "durationMs": 2
+         "timestamp": 1798352605898,
+         "durationMs": 0
         }
        }
       },
@@ -2456,8 +2456,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046732990,
-          "durationMs": 2
+          "timestamp": 1798352605898,
+          "durationMs": 0
          }
         },
         "message": {
@@ -2490,8 +2490,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732990,
-         "durationMs": 2
+         "timestamp": 1798352605898,
+         "durationMs": 0
         }
        }
       },
@@ -2529,8 +2529,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046732990,
-         "durationMs": 2,
+         "timestamp": 1798352605898,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -2566,7 +2566,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733006
+         "timestamp": 1798352605900
         }
        }
       },
@@ -2605,8 +2605,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733006,
-         "durationMs": 2
+         "timestamp": 1798352605900,
+         "durationMs": 0
         }
        }
       },
@@ -2646,8 +2646,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733006,
-         "durationMs": 2
+         "timestamp": 1798352605900,
+         "durationMs": 0
         }
        }
       },
@@ -2694,8 +2694,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733006,
-         "durationMs": 2
+         "timestamp": 1798352605900,
+         "durationMs": 0
         }
        }
       },
@@ -2734,8 +2734,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733006,
-         "durationMs": 2
+         "timestamp": 1798352605900,
+         "durationMs": 0
         }
        }
       },
@@ -2771,8 +2771,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046733006,
-        "durationMs": 2
+        "timestamp": 1798352605900,
+        "durationMs": 0
        }
       }
      ]
@@ -2806,7 +2806,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733018
+         "timestamp": 1798352605902
         }
        }
       },
@@ -2847,8 +2847,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733018,
-          "durationMs": 2
+          "timestamp": 1798352605902,
+          "durationMs": 0
          }
         },
         "message": {
@@ -2881,8 +2881,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733018,
-         "durationMs": 2
+         "timestamp": 1798352605902,
+         "durationMs": 0
         }
        }
       },
@@ -2924,8 +2924,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733018,
-          "durationMs": 2
+          "timestamp": 1798352605902,
+          "durationMs": 0
          }
         },
         "message": {
@@ -2958,8 +2958,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733018,
-         "durationMs": 2
+         "timestamp": 1798352605902,
+         "durationMs": 0
         }
        }
       },
@@ -3008,8 +3008,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733018,
-          "durationMs": 2
+          "timestamp": 1798352605902,
+          "durationMs": 0
          }
         },
         "message": {
@@ -3042,8 +3042,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733018,
-         "durationMs": 2
+         "timestamp": 1798352605902,
+         "durationMs": 0
         }
        }
       },
@@ -3081,8 +3081,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733018,
-         "durationMs": 2,
+         "timestamp": 1798352605902,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -3118,7 +3118,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733028
+         "timestamp": 1798352605905
         }
        }
       },
@@ -3157,8 +3157,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733028,
-         "durationMs": 1
+         "timestamp": 1798352605905,
+         "durationMs": 0
         }
        }
       },
@@ -3198,8 +3198,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733028,
-         "durationMs": 1
+         "timestamp": 1798352605905,
+         "durationMs": 0
         }
        }
       },
@@ -3246,8 +3246,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733028,
-         "durationMs": 1
+         "timestamp": 1798352605905,
+         "durationMs": 0
         }
        }
       },
@@ -3286,8 +3286,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733028,
-         "durationMs": 1
+         "timestamp": 1798352605905,
+         "durationMs": 0
         }
        }
       },
@@ -3323,8 +3323,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046733028,
-        "durationMs": 1
+        "timestamp": 1798352605905,
+        "durationMs": 0
        }
       }
      ]
@@ -3358,7 +3358,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733037
+         "timestamp": 1798352605907
         }
        }
       },
@@ -3399,8 +3399,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733037,
-          "durationMs": 1
+          "timestamp": 1798352605907,
+          "durationMs": 0
          }
         },
         "message": {
@@ -3433,8 +3433,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733037,
-         "durationMs": 1
+         "timestamp": 1798352605907,
+         "durationMs": 0
         }
        }
       },
@@ -3476,8 +3476,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733037,
-          "durationMs": 1
+          "timestamp": 1798352605907,
+          "durationMs": 0
          }
         },
         "message": {
@@ -3510,8 +3510,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733037,
-         "durationMs": 1
+         "timestamp": 1798352605907,
+         "durationMs": 0
         }
        }
       },
@@ -3560,8 +3560,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733037,
-          "durationMs": 1
+          "timestamp": 1798352605907,
+          "durationMs": 0
          }
         },
         "message": {
@@ -3594,8 +3594,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733037,
-         "durationMs": 1
+         "timestamp": 1798352605907,
+         "durationMs": 0
         }
        }
       },
@@ -3633,8 +3633,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733037,
-         "durationMs": 1,
+         "timestamp": 1798352605907,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -3722,7 +3722,7 @@
          }
         },
         "stopReason": "pending",
-        "timestamp": 1797046733502
+        "timestamp": 1798352606075
        }
       }
      },
@@ -3943,8 +3943,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046733502,
-        "durationMs": 1,
+        "timestamp": 1798352606075,
+        "durationMs": 0,
         "thinkingLevel": "off"
        }
       }
@@ -3975,7 +3975,7 @@
          }
         },
         "stopReason": "pending",
-        "timestamp": 1797046733527
+        "timestamp": 1798352606102
        }
       }
      },
@@ -4087,7 +4087,7 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046733527,
+        "timestamp": 1798352606102,
         "durationMs": 0,
         "thinkingLevel": "off"
        }
@@ -4125,7 +4125,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733545
+         "timestamp": 1798352606107
         }
        }
       },
@@ -4173,8 +4173,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4223,8 +4223,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4280,8 +4280,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4329,8 +4329,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4379,8 +4379,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4437,8 +4437,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4486,8 +4486,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733545,
-         "durationMs": 3
+         "timestamp": 1798352606107,
+         "durationMs": 0
         }
        }
       },
@@ -4532,8 +4532,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046733545,
-        "durationMs": 3
+        "timestamp": 1798352606107,
+        "durationMs": 0
        }
       }
      ]
@@ -4567,7 +4567,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733561
+         "timestamp": 1798352606109
         }
        }
       },
@@ -4617,8 +4617,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733561,
-          "durationMs": 2
+          "timestamp": 1798352606109,
+          "durationMs": 0
          }
         },
         "message": {
@@ -4660,8 +4660,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2
+         "timestamp": 1798352606109,
+         "durationMs": 0
         }
        }
       },
@@ -4712,8 +4712,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733561,
-          "durationMs": 2
+          "timestamp": 1798352606109,
+          "durationMs": 0
          }
         },
         "message": {
@@ -4755,8 +4755,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2
+         "timestamp": 1798352606109,
+         "durationMs": 0
         }
        }
       },
@@ -4814,8 +4814,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733561,
-          "durationMs": 2
+          "timestamp": 1798352606109,
+          "durationMs": 0
          }
         },
         "message": {
@@ -4857,8 +4857,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2
+         "timestamp": 1798352606109,
+         "durationMs": 0
         }
        }
       },
@@ -4908,8 +4908,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733561,
-          "durationMs": 2
+          "timestamp": 1798352606109,
+          "durationMs": 0
          }
         },
         "message": {
@@ -4951,8 +4951,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2
+         "timestamp": 1798352606109,
+         "durationMs": 0
         }
        }
       },
@@ -5003,8 +5003,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733561,
-          "durationMs": 2
+          "timestamp": 1798352606109,
+          "durationMs": 0
          }
         },
         "message": {
@@ -5046,8 +5046,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2
+         "timestamp": 1798352606109,
+         "durationMs": 0
         }
        }
       },
@@ -5106,8 +5106,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733561,
-          "durationMs": 2
+          "timestamp": 1798352606109,
+          "durationMs": 0
          }
         },
         "message": {
@@ -5149,8 +5149,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2
+         "timestamp": 1798352606109,
+         "durationMs": 0
         }
        }
       },
@@ -5197,8 +5197,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733561,
-         "durationMs": 2,
+         "timestamp": 1798352606109,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -5234,7 +5234,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733578
+         "timestamp": 1798352606111
         }
        }
       },
@@ -5282,8 +5282,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5332,8 +5332,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5389,8 +5389,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5438,8 +5438,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5488,8 +5488,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5546,8 +5546,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5595,8 +5595,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733578,
-         "durationMs": 2
+         "timestamp": 1798352606111,
+         "durationMs": 0
         }
        }
       },
@@ -5641,8 +5641,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046733578,
-        "durationMs": 2
+        "timestamp": 1798352606111,
+        "durationMs": 0
        }
       }
      ]
@@ -5676,7 +5676,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733593
+         "timestamp": 1798352606114
         }
        }
       },
@@ -5726,8 +5726,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733593,
-          "durationMs": 2
+          "timestamp": 1798352606114,
+          "durationMs": 0
          }
         },
         "message": {
@@ -5769,8 +5769,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2
+         "timestamp": 1798352606114,
+         "durationMs": 0
         }
        }
       },
@@ -5821,8 +5821,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733593,
-          "durationMs": 2
+          "timestamp": 1798352606114,
+          "durationMs": 0
          }
         },
         "message": {
@@ -5864,8 +5864,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2
+         "timestamp": 1798352606114,
+         "durationMs": 0
         }
        }
       },
@@ -5923,8 +5923,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733593,
-          "durationMs": 2
+          "timestamp": 1798352606114,
+          "durationMs": 0
          }
         },
         "message": {
@@ -5966,8 +5966,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2
+         "timestamp": 1798352606114,
+         "durationMs": 0
         }
        }
       },
@@ -6017,8 +6017,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733593,
-          "durationMs": 2
+          "timestamp": 1798352606114,
+          "durationMs": 0
          }
         },
         "message": {
@@ -6060,8 +6060,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2
+         "timestamp": 1798352606114,
+         "durationMs": 0
         }
        }
       },
@@ -6112,8 +6112,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733593,
-          "durationMs": 2
+          "timestamp": 1798352606114,
+          "durationMs": 0
          }
         },
         "message": {
@@ -6155,8 +6155,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2
+         "timestamp": 1798352606114,
+         "durationMs": 0
         }
        }
       },
@@ -6215,8 +6215,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733593,
-          "durationMs": 2
+          "timestamp": 1798352606114,
+          "durationMs": 0
          }
         },
         "message": {
@@ -6258,8 +6258,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2
+         "timestamp": 1798352606114,
+         "durationMs": 0
         }
        }
       },
@@ -6306,8 +6306,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733593,
-         "durationMs": 2,
+         "timestamp": 1798352606114,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -6343,7 +6343,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733607
+         "timestamp": 1798352606116
         }
        }
       },
@@ -6391,8 +6391,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6441,8 +6441,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6498,8 +6498,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6547,8 +6547,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6597,8 +6597,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6655,8 +6655,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6704,8 +6704,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733607,
-         "durationMs": 2
+         "timestamp": 1798352606116,
+         "durationMs": 0
         }
        }
       },
@@ -6750,8 +6750,8 @@
          }
         },
         "stopReason": "toolUse",
-        "timestamp": 1797046733607,
-        "durationMs": 2
+        "timestamp": 1798352606116,
+        "durationMs": 0
        }
       }
      ]
@@ -6785,7 +6785,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046733618
+         "timestamp": 1798352606118
         }
        }
       },
@@ -6835,8 +6835,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733618,
-          "durationMs": 1
+          "timestamp": 1798352606118,
+          "durationMs": 0
          }
         },
         "message": {
@@ -6878,8 +6878,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1
+         "timestamp": 1798352606118,
+         "durationMs": 0
         }
        }
       },
@@ -6930,8 +6930,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733618,
-          "durationMs": 1
+          "timestamp": 1798352606118,
+          "durationMs": 0
          }
         },
         "message": {
@@ -6973,8 +6973,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1
+         "timestamp": 1798352606118,
+         "durationMs": 0
         }
        }
       },
@@ -7032,8 +7032,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733618,
-          "durationMs": 1
+          "timestamp": 1798352606118,
+          "durationMs": 0
          }
         },
         "message": {
@@ -7075,8 +7075,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1
+         "timestamp": 1798352606118,
+         "durationMs": 0
         }
        }
       },
@@ -7126,8 +7126,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733618,
-          "durationMs": 1
+          "timestamp": 1798352606118,
+          "durationMs": 0
          }
         },
         "message": {
@@ -7169,8 +7169,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1
+         "timestamp": 1798352606118,
+         "durationMs": 0
         }
        }
       },
@@ -7221,8 +7221,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733618,
-          "durationMs": 1
+          "timestamp": 1798352606118,
+          "durationMs": 0
          }
         },
         "message": {
@@ -7264,8 +7264,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1
+         "timestamp": 1798352606118,
+         "durationMs": 0
         }
        }
       },
@@ -7324,8 +7324,8 @@
            }
           },
           "stopReason": "toolUse",
-          "timestamp": 1797046733618,
-          "durationMs": 1
+          "timestamp": 1798352606118,
+          "durationMs": 0
          }
         },
         "message": {
@@ -7367,8 +7367,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1
+         "timestamp": 1798352606118,
+         "durationMs": 0
         }
        }
       },
@@ -7415,8 +7415,8 @@
           }
          },
          "stopReason": "toolUse",
-         "timestamp": 1797046733618,
-         "durationMs": 1,
+         "timestamp": 1798352606118,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -7504,7 +7504,7 @@
          }
         },
         "stopReason": "pending",
-        "timestamp": 1797046734237
+        "timestamp": 1798352606287
        }
       }
      },
@@ -7534,9 +7534,9 @@
          }
         },
         "stopReason": "error",
-        "timestamp": 1797046734237,
+        "timestamp": 1798352606287,
         "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-        "durationMs": 2,
+        "durationMs": 0,
         "thinkingLevel": "off"
        }
       }
@@ -7573,7 +7573,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046734264
+         "timestamp": 1798352606294
         }
        }
       },
@@ -7603,9 +7603,9 @@
           }
          },
          "stopReason": "error",
-         "timestamp": 1797046734264,
+         "timestamp": 1798352606294,
          "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-         "durationMs": 2
+         "durationMs": 0
         }
        }
       },
@@ -7632,9 +7632,9 @@
          }
         },
         "stopReason": "error",
-        "timestamp": 1797046734264,
+        "timestamp": 1798352606294,
         "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-        "durationMs": 2
+        "durationMs": 0
        }
       }
      ]
@@ -7668,7 +7668,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046734279
+         "timestamp": 1798352606297
         }
        }
       },
@@ -7697,9 +7697,9 @@
           }
          },
          "stopReason": "error",
-         "timestamp": 1797046734279,
+         "timestamp": 1798352606297,
          "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-         "durationMs": 2,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -7735,7 +7735,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046734294
+         "timestamp": 1798352606299
         }
        }
       },
@@ -7765,9 +7765,9 @@
           }
          },
          "stopReason": "error",
-         "timestamp": 1797046734294,
+         "timestamp": 1798352606299,
          "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-         "durationMs": 2
+         "durationMs": 0
         }
        }
       },
@@ -7794,9 +7794,9 @@
          }
         },
         "stopReason": "error",
-        "timestamp": 1797046734294,
+        "timestamp": 1798352606299,
         "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-        "durationMs": 2
+        "durationMs": 0
        }
       }
      ]
@@ -7830,7 +7830,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046734306
+         "timestamp": 1798352606301
         }
        }
       },
@@ -7859,9 +7859,9 @@
           }
          },
          "stopReason": "error",
-         "timestamp": 1797046734306,
+         "timestamp": 1798352606301,
          "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-         "durationMs": 2,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -7897,7 +7897,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046734316
+         "timestamp": 1798352606303
         }
        }
       },
@@ -7927,9 +7927,9 @@
           }
          },
          "stopReason": "error",
-         "timestamp": 1797046734316,
+         "timestamp": 1798352606303,
          "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-         "durationMs": 1
+         "durationMs": 0
         }
        }
       },
@@ -7956,9 +7956,9 @@
          }
         },
         "stopReason": "error",
-        "timestamp": 1797046734316,
+        "timestamp": 1798352606303,
         "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-        "durationMs": 1
+        "durationMs": 0
        }
       }
      ]
@@ -7992,7 +7992,7 @@
           }
          },
          "stopReason": "pending",
-         "timestamp": 1797046734325
+         "timestamp": 1798352606305
         }
        }
       },
@@ -8021,9 +8021,9 @@
           }
          },
          "stopReason": "error",
-         "timestamp": 1797046734325,
+         "timestamp": 1798352606305,
          "errorMessage": "test-faux: unhandled request \"unhandled request for the fixture\"",
-         "durationMs": 1,
+         "durationMs": 0,
          "thinkingLevel": "off"
         }
        }
@@ -8116,7 +8116,7 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046734949
+        "timestamp": 1798352606503
        }
       }
      },
@@ -8826,8 +8826,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046734949,
-        "durationMs": 966,
+        "timestamp": 1798352606503,
+        "durationMs": 1009,
         "thinkingLevel": "off"
        }
       }
@@ -8869,7 +8869,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -8904,7 +8904,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -8940,7 +8940,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -8976,7 +8976,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9012,7 +9012,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9048,7 +9048,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9084,7 +9084,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9120,7 +9120,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9156,7 +9156,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9192,7 +9192,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9228,7 +9228,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9264,7 +9264,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9300,7 +9300,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9336,7 +9336,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9372,7 +9372,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9408,7 +9408,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9444,7 +9444,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9480,7 +9480,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9516,7 +9516,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9552,7 +9552,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9588,7 +9588,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9624,7 +9624,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9660,7 +9660,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9696,7 +9696,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9732,7 +9732,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9768,7 +9768,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938
+         "timestamp": 1798352607517
         }
        }
       },
@@ -9804,8 +9804,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938,
-         "durationMs": 965
+         "timestamp": 1798352607517,
+         "durationMs": 1001
         }
        }
       },
@@ -9840,8 +9840,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046735938,
-         "durationMs": 965
+         "timestamp": 1798352607517,
+         "durationMs": 1001
         }
        }
       },
@@ -9873,8 +9873,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046735938,
-        "durationMs": 965
+        "timestamp": 1798352607517,
+        "durationMs": 1001
        }
       }
      ]
@@ -9913,7 +9913,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -9950,7 +9950,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -9979,7 +9979,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10017,7 +10017,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10046,7 +10046,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10084,7 +10084,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10113,7 +10113,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10151,7 +10151,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10180,7 +10180,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10218,7 +10218,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10247,7 +10247,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10285,7 +10285,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10314,7 +10314,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10352,7 +10352,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10381,7 +10381,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10419,7 +10419,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10448,7 +10448,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10486,7 +10486,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10515,7 +10515,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10553,7 +10553,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10582,7 +10582,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10620,7 +10620,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10649,7 +10649,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10687,7 +10687,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10716,7 +10716,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10754,7 +10754,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10783,7 +10783,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10821,7 +10821,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10850,7 +10850,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10888,7 +10888,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10917,7 +10917,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -10955,7 +10955,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -10984,7 +10984,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11022,7 +11022,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11051,7 +11051,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11089,7 +11089,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11118,7 +11118,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11156,7 +11156,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11185,7 +11185,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11223,7 +11223,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11252,7 +11252,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11290,7 +11290,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11319,7 +11319,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11357,7 +11357,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11386,7 +11386,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11424,7 +11424,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11453,7 +11453,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11491,7 +11491,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11520,7 +11520,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11558,7 +11558,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917
+          "timestamp": 1798352608521
          }
         },
         "message": {
@@ -11587,7 +11587,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917
+         "timestamp": 1798352608521
         }
        }
       },
@@ -11625,8 +11625,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046736917,
-          "durationMs": 963
+          "timestamp": 1798352608521,
+          "durationMs": 1003
          }
         },
         "message": {
@@ -11655,8 +11655,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917,
-         "durationMs": 963
+         "timestamp": 1798352608521,
+         "durationMs": 1003
         }
        }
       },
@@ -11690,8 +11690,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046736917,
-         "durationMs": 963,
+         "timestamp": 1798352608521,
+         "durationMs": 1003,
          "thinkingLevel": "off"
         }
        }
@@ -11732,7 +11732,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11767,7 +11767,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11803,7 +11803,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11839,7 +11839,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11875,7 +11875,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11911,7 +11911,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11947,7 +11947,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -11983,7 +11983,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12019,7 +12019,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12055,7 +12055,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12091,7 +12091,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12127,7 +12127,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12163,7 +12163,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12199,7 +12199,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12235,7 +12235,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12271,7 +12271,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12307,7 +12307,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12343,7 +12343,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12379,7 +12379,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12415,7 +12415,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12451,7 +12451,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12487,7 +12487,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12523,7 +12523,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12559,7 +12559,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12595,7 +12595,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12631,7 +12631,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895
+         "timestamp": 1798352609527
         }
        }
       },
@@ -12667,8 +12667,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895,
-         "durationMs": 965
+         "timestamp": 1798352609527,
+         "durationMs": 996
         }
        }
       },
@@ -12703,8 +12703,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046737895,
-         "durationMs": 965
+         "timestamp": 1798352609527,
+         "durationMs": 996
         }
        }
       },
@@ -12736,8 +12736,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046737895,
-        "durationMs": 965
+        "timestamp": 1798352609527,
+        "durationMs": 996
        }
       }
      ]
@@ -12776,7 +12776,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -12813,7 +12813,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -12842,7 +12842,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -12880,7 +12880,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -12909,7 +12909,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -12947,7 +12947,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -12976,7 +12976,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13014,7 +13014,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13043,7 +13043,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13081,7 +13081,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13110,7 +13110,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13148,7 +13148,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13177,7 +13177,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13215,7 +13215,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13244,7 +13244,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13282,7 +13282,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13311,7 +13311,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13349,7 +13349,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13378,7 +13378,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13416,7 +13416,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13445,7 +13445,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13483,7 +13483,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13512,7 +13512,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13550,7 +13550,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13579,7 +13579,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13617,7 +13617,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13646,7 +13646,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13684,7 +13684,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13713,7 +13713,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13751,7 +13751,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13780,7 +13780,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13818,7 +13818,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13847,7 +13847,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13885,7 +13885,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13914,7 +13914,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -13952,7 +13952,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -13981,7 +13981,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14019,7 +14019,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14048,7 +14048,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14086,7 +14086,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14115,7 +14115,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14153,7 +14153,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14182,7 +14182,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14220,7 +14220,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14249,7 +14249,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14287,7 +14287,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14316,7 +14316,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14354,7 +14354,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14383,7 +14383,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14421,7 +14421,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874
+          "timestamp": 1798352610526
          }
         },
         "message": {
@@ -14450,7 +14450,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874
+         "timestamp": 1798352610526
         }
        }
       },
@@ -14488,8 +14488,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046738874,
-          "durationMs": 967
+          "timestamp": 1798352610526,
+          "durationMs": 1000
          }
         },
         "message": {
@@ -14518,8 +14518,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874,
-         "durationMs": 967
+         "timestamp": 1798352610526,
+         "durationMs": 1000
         }
        }
       },
@@ -14553,8 +14553,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046738874,
-         "durationMs": 967,
+         "timestamp": 1798352610526,
+         "durationMs": 1000,
          "thinkingLevel": "off"
         }
        }
@@ -14595,7 +14595,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14630,7 +14630,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14666,7 +14666,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14702,7 +14702,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14738,7 +14738,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14774,7 +14774,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14810,7 +14810,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14846,7 +14846,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14882,7 +14882,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14918,7 +14918,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14954,7 +14954,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -14990,7 +14990,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15026,7 +15026,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15062,7 +15062,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15098,7 +15098,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15134,7 +15134,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15170,7 +15170,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15206,7 +15206,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15242,7 +15242,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15278,7 +15278,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15314,7 +15314,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15350,7 +15350,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15386,7 +15386,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15422,7 +15422,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15458,7 +15458,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15494,7 +15494,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857
+         "timestamp": 1798352611529
         }
        }
       },
@@ -15530,8 +15530,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857,
-         "durationMs": 964
+         "timestamp": 1798352611529,
+         "durationMs": 1004
         }
        }
       },
@@ -15566,8 +15566,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046739857,
-         "durationMs": 964
+         "timestamp": 1798352611529,
+         "durationMs": 1004
         }
        }
       },
@@ -15599,8 +15599,8 @@
          }
         },
         "stopReason": "stop",
-        "timestamp": 1797046739857,
-        "durationMs": 964
+        "timestamp": 1798352611529,
+        "durationMs": 1004
        }
       }
      ]
@@ -15639,7 +15639,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -15676,7 +15676,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -15705,7 +15705,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -15743,7 +15743,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -15772,7 +15772,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -15810,7 +15810,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -15839,7 +15839,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -15877,7 +15877,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -15906,7 +15906,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -15944,7 +15944,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -15973,7 +15973,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16011,7 +16011,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16040,7 +16040,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16078,7 +16078,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16107,7 +16107,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16145,7 +16145,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16174,7 +16174,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16212,7 +16212,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16241,7 +16241,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16279,7 +16279,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16308,7 +16308,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16346,7 +16346,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16375,7 +16375,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16413,7 +16413,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16442,7 +16442,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16480,7 +16480,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16509,7 +16509,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16547,7 +16547,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16576,7 +16576,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16614,7 +16614,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16643,7 +16643,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16681,7 +16681,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16710,7 +16710,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16748,7 +16748,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16777,7 +16777,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16815,7 +16815,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16844,7 +16844,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16882,7 +16882,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16911,7 +16911,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -16949,7 +16949,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -16978,7 +16978,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -17016,7 +17016,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -17045,7 +17045,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -17083,7 +17083,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -17112,7 +17112,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -17150,7 +17150,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -17179,7 +17179,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -17217,7 +17217,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -17246,7 +17246,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -17284,7 +17284,7 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836
+          "timestamp": 1798352612536
          }
         },
         "message": {
@@ -17313,7 +17313,7 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836
+         "timestamp": 1798352612536
         }
        }
       },
@@ -17351,8 +17351,8 @@
            }
           },
           "stopReason": "stop",
-          "timestamp": 1797046740836,
-          "durationMs": 963
+          "timestamp": 1798352612536,
+          "durationMs": 1003
          }
         },
         "message": {
@@ -17381,8 +17381,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836,
-         "durationMs": 963
+         "timestamp": 1798352612536,
+         "durationMs": 1003
         }
        }
       },
@@ -17416,8 +17416,8 @@
           }
          },
          "stopReason": "stop",
-         "timestamp": 1797046740836,
-         "durationMs": 963,
+         "timestamp": 1798352612536,
+         "durationMs": 1003,
          "thinkingLevel": "off"
         }
        }

@@ -85,8 +85,8 @@ func radiusOAuthCredential(gatewayConfig string) ai.Credential {
 	return ai.Credential{Type: ai.CredentialOAuth, Access: "access-token", Refresh: "refresh-token", Expires: time.Now().Add(time.Hour).UnixMilli(), GatewayConfig: json.RawMessage(gatewayConfig)}
 }
 
-// Ported from coding-agent radius.test.ts "restores the legacy credential
-// catalog without network access".
+// Ported from coding-agent radius.test.ts "does not restore the catalog of a
+// credential from before the gateway was recorded; the network refresh fetches it".
 func TestRadiusRestoresLegacyCredentialCatalogOffline(t *testing.T) {
 	registry, _, store := radiusTestRegistry(t, "", map[string]ai.Credential{
 		"radius": radiusOAuthCredential(radiusTestConfigJSON("https://radius.example.com/v1")),
@@ -97,15 +97,14 @@ func TestRadiusRestoresLegacyCredentialCatalogOffline(t *testing.T) {
 	if len(result.Errors) != 0 || result.Aborted {
 		t.Fatalf("refresh = %+v", result)
 	}
-	entry, ok := registry.Resolve("radius", "auto")
-	if !ok || entry.API != "pi-messages" || entry.BaseURL != "https://radius.example.com/v1" || entry.APIKey != "access-token" {
-		t.Fatalf("radius/auto = %+v, %t", entry, ok)
+	if entry, ok := registry.Resolve("radius", "auto"); ok {
+		t.Fatalf("radius/auto unexpectedly restored offline: %+v", entry)
 	}
 	if registry.GetProviderDisplayName("radius") != "Radius" || !registry.HasConfiguredAuth("radius") {
 		t.Fatalf("display name %q, auth %t", registry.GetProviderDisplayName("radius"), registry.HasConfiguredAuth("radius"))
 	}
-	if stored, _ := store.Read(context.Background(), "radius"); stored == nil || len(stored.Models) != 1 {
-		t.Fatalf("legacy catalog not persisted: %+v", stored)
+	if stored, _ := store.Read(context.Background(), "radius"); stored != nil {
+		t.Fatalf("legacy catalog unexpectedly persisted: %+v", stored)
 	}
 }
 
@@ -144,8 +143,8 @@ func TestRadiusCatalogRefreshStaysOfflineByDefault(t *testing.T) {
 
 	registry.RefreshCatalogs(context.Background(), CatalogRefreshOptions{})
 
-	if !registry.HasModelDefinition("radius", "auto") {
-		t.Fatal("stored radius/auto missing")
+	if registry.HasModelDefinition("radius", "auto") {
+		t.Fatal("legacy radius/auto unexpectedly restored offline")
 	}
 }
 

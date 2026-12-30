@@ -1,0 +1,2298 @@
+from = "1.10.0"
+to = "1.12.0+8af3093b"
+
+[[files]]
+path = "packages/agent/src/agent-loop.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:agent/agent_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported agent loop, abort/state handling, and type updates in agent/."
+
+[[files]]
+path = "packages/agent/src/agent.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:agent/agent_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported agent loop, abort/state handling, and type updates in agent/."
+
+[[files]]
+path = "packages/agent/src/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:agent/agent_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported agent loop, abort/state handling, and type updates in agent/."
+
+[[files]]
+path = "packages/ai/src/api/anthropic-messages.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Anthropic API/OAuth updates in ai/."
+
+[[files]]
+path = "packages/ai/src/api/bedrock-converse-stream.lazy.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] JS lazy dynamic-import wrapper; Go links providers statically."
+
+[[files]]
+path = "packages/ai/src/api/bedrock-converse-stream.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/strict_tool_limit_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Bedrock Converse stream updates in ai/providers/bedrock/bedrock.go."
+
+[[files]]
+path = "packages/ai/src/api/google-interactions-errors.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_errors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Google interactions error handling in ai/google_interactions_errors.go."
+
+[[files]]
+path = "packages/ai/src/api/google-model-id.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/google_stream_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Google model ID normalization and shared helpers in ai/google.go."
+
+[[files]]
+path = "packages/ai/src/api/google-shared.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_stream_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Google model ID normalization and shared helpers in ai/google.go."
+
+[[files]]
+path = "packages/ai/src/api/strict-tool-limits.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed upstream; renamed to packages/ai/src/api/strict-tool-rejections.ts and ported in ai/strict_tool_limits.go."
+
+[[files]]
+path = "packages/ai/src/api/strict-tool-rejections.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/strict_tool_limit_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported strict-tool rejection tracking in ai/strict_tool_limits.go."
+
+[[files]]
+path = "packages/ai/src/api/system-one-shared.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/cloudflare_workers_ai_system_one_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported System One shared classifier updates in ai/system_one.go."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/anthropic.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/anthropic_oauth_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Anthropic API/OAuth updates in ai/."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/callback-server.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported OAuth callback/page/provider updates in ai/."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/google-ai-ultra.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_ai_ultra_oauth_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Google AI Ultra OAuth updates in ai/oauth_google_ai_ultra.go."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/load.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported OAuth callback/page/provider updates in ai/."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/openai-chatgpt.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported OAuth callback/page/provider updates in ai/."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/openai-codex.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/oauth_openai_codex_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported OpenAI Codex OAuth updates in ai/oauth_openai_codex.go."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/radius.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/oauth_radius_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Radius OAuth updates in ai/oauth_radius.go."
+
+[[files]]
+path = "packages/ai/src/auth/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported OAuth callback/page/provider updates in ai/."
+
+[[files]]
+path = "packages/ai/src/classifier-api-registry.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/radius_classifier_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported classifier API registry and builtin registration in ai/classifier_api_registry.go."
+
+[[files]]
+path = "packages/ai/src/compat.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/lazy-bedrock-provider.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] JS lazy dynamic-import wrapper; Go links providers statically."
+
+[[files]]
+path = "packages/ai/src/lazy-oauth.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] JS lazy dynamic-import wrapper; Go links providers statically."
+
+[[files]]
+path = "packages/ai/src/models-store.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/models.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/all.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/classifiers/register-builtins.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/radius_classifier_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported classifier API registry and builtin registration in ai/classifier_api_registry.go."
+
+[[files]]
+path = "packages/ai/src/providers/compat-schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/data-json.d.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed upstream TypeScript JSON ambient declaration; Go embeds model catalogs directly."
+
+[[files]]
+path = "packages/ai/src/providers/images/register-builtins.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/images_models_wire_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported image provider registration updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/model-data-generated-at.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/openrouter-user-models.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/openrouter.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/preferred.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/providers/radius-config.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/radius_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Radius provider and config updates in ai/radius.go and ai/radius_config.go."
+
+[[files]]
+path = "packages/ai/src/providers/radius.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/radius_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported Radius provider and config updates in ai/radius.go and ai/radius_config.go."
+
+[[files]]
+path = "packages/ai/src/utils/identity.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/identity_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported identity/user-agent helpers in ai/identity.go."
+
+[[files]]
+path = "packages/ai/src/utils/oauth-page.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported OAuth callback/page/provider updates in ai/."
+
+[[files]]
+path = "packages/ai/src/utils/retry.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/wave1_ai_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported ai provider, model runtime, preferred providers, and retry updates in ai/."
+
+[[files]]
+path = "packages/ai/src/utils/version.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Package version constant; PiG derives coding.UpstreamVersion from .upstream/pin."
+
+[[files]]
+path = "packages/chord/src/context/abort-origin.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/contracts/contract.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/contracts/add_members_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord contract declaration, evolution, and snapshot updates in chord/next/contracts/."
+
+[[files]]
+path = "packages/chord/src/contracts/declare.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/contracts/add_members_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord contract declaration, evolution, and snapshot updates in chord/next/contracts/."
+
+[[files]]
+path = "packages/chord/src/contracts/evolve.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/contracts/add_members_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord contract declaration, evolution, and snapshot updates in chord/next/contracts/."
+
+[[files]]
+path = "packages/chord/src/contracts/fingerprint.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/contracts/add_members_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord contract declaration, evolution, and snapshot updates in chord/next/contracts/."
+
+[[files]]
+path = "packages/chord/src/contracts/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/contracts/params.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/contracts/add_members_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord contract declaration, evolution, and snapshot updates in chord/next/contracts/."
+
+[[files]]
+path = "packages/chord/src/contracts/snapshot.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/contracts/add_members_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord contract declaration, evolution, and snapshot updates in chord/next/contracts/."
+
+[[files]]
+path = "packages/chord/src/data/errors.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/data/errors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord data, kept-value, error, and principal updates in chord/next/data/."
+
+[[files]]
+path = "packages/chord/src/data/failure.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/data/errors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord data, kept-value, error, and principal updates in chord/next/data/."
+
+[[files]]
+path = "packages/chord/src/data/internal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/data/errors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord data, kept-value, error, and principal updates in chord/next/data/."
+
+[[files]]
+path = "packages/chord/src/data/kept.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/next/data/kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord data, kept-value, error, and principal updates in chord/next/data/."
+
+[[files]]
+path = "packages/chord/src/data/principal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/data/errors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord data, kept-value, error, and principal updates in chord/next/data/."
+
+[[files]]
+path = "packages/chord/src/documents/documents.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/documents/committed_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord documents, slots, and transaction updates in chord/next/documents/."
+
+[[files]]
+path = "packages/chord/src/documents/keyed-slot.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/documents/committed_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord documents, slots, and transaction updates in chord/next/documents/."
+
+[[files]]
+path = "packages/chord/src/documents/slot.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/documents/committed_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord documents, slots, and transaction updates in chord/next/documents/."
+
+[[files]]
+path = "packages/chord/src/documents/transaction.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/documents/committed_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord documents, slots, and transaction updates in chord/next/documents/."
+
+[[files]]
+path = "packages/chord/src/host/adapted.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/attempt.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/call-chain.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/creator-context.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/ctx.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/dependencies.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/follow-over.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/follow.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/host.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/host/internal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/list-lifecycle.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/list-window.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/list.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/members.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/object.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/old-work.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/ordered-list.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/ordered-source.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/own-query.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/presence.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/readiness.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/ref-state.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/reference-source.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/reference.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/reload-cycle.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/route-admission.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/route.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/routines.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/staging.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/unbound-clock.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/unbound.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/host/uuid.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/jobs/job.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/jobs_job_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord jobs and running-job updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/jobs/running.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/jobs_job_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord jobs and running-job updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/link/binary.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/link/message_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord link wire encoding/decoding updates in chord/next/link/."
+
+[[files]]
+path = "packages/chord/src/link/message.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/link/message_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord link wire encoding/decoding updates in chord/next/link/."
+
+[[files]]
+path = "packages/chord/src/link/telling.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/link/message_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord link wire encoding/decoding updates in chord/next/link/."
+
+[[files]]
+path = "packages/chord/src/link/text.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/link/message_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord link wire encoding/decoding updates in chord/next/link/."
+
+[[files]]
+path = "packages/chord/src/node/app/app.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/archive.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/blobs.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/data.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/ephemeral-sign-ins.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/ephemeral.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/files-copy.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/files-entry.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/files-index.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/files.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/folder-views.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/index.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/info.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/invite.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/layout.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/owner.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/pairing.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/secrets.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/sign-ins.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/sync-directory.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/tar.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/uploads.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/users.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/app/worker.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord upstream (app kit moved out of chord); PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/files/content-reads.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_watcher_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node file scanning, snapshotting, watching, and flush-dir in chord/nextnode/."
+
+[[files]]
+path = "packages/chord/src/node/files/file-scan.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_watcher_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node file scanning, snapshotting, watching, and flush-dir in chord/nextnode/."
+
+[[files]]
+path = "packages/chord/src/node/files/file-snapshot.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_watcher_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node file scanning, snapshotting, watching, and flush-dir in chord/nextnode/."
+
+[[files]]
+path = "packages/chord/src/node/files/file-targets.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_watcher_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node file scanning, snapshotting, watching, and flush-dir in chord/nextnode/."
+
+[[files]]
+path = "packages/chord/src/node/files/file-watcher.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_watcher_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node file scanning, snapshotting, watching, and flush-dir in chord/nextnode/."
+
+[[files]]
+path = "packages/chord/src/node/files/flush-dir.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_watcher_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node file scanning, snapshotting, watching, and flush-dir in chord/nextnode/."
+
+[[files]]
+path = "packages/chord/src/node/files/index.ts"
+change = "added"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/node/http/admission.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/http/request_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node HTTP admission, router, request, and upgrade updates in chord/nextnode/http/."
+
+[[files]]
+path = "packages/chord/src/node/http/http.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/http/request_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node HTTP admission, router, request, and upgrade updates in chord/nextnode/http/."
+
+[[files]]
+path = "packages/chord/src/node/http/request.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/http/request_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node HTTP admission, router, request, and upgrade updates in chord/nextnode/http/."
+
+[[files]]
+path = "packages/chord/src/node/http/router.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/http/request_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node HTTP admission, router, request, and upgrade updates in chord/nextnode/http/."
+
+[[files]]
+path = "packages/chord/src/node/http/upgrades.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/http/request_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node HTTP admission, router, request, and upgrade updates in chord/nextnode/http/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/base-records.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/model/model_discover_stack_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin discovery, records, and stack updates in chord/nextnode/plugins/model/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/build.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/code-cache.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/build/build_facet_cache_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin facet/code caching in chord/nextnode/plugins/build/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/command.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_install_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin install and command runner updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/content-reads.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed/moved into packages/chord/src/node/files upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/plugins/discover.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/model/model_discover_stack_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin discovery, records, and stack updates in chord/nextnode/plugins/model/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/evaluate.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/facet-cache.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/build/build_facet_cache_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin facet/code caching in chord/nextnode/plugins/build/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/fingerprints.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed/moved into packages/chord/src/node/files upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/plugins/host-exports.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/build/build_host_exports_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin host-exports resolution in chord/nextnode/plugins/build/build_host_exports.go."
+
+[[files]]
+path = "packages/chord/src/node/plugins/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/node/plugins/install.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_install_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin install and command runner updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/package-records.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/model/model_discover_stack_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin discovery, records, and stack updates in chord/nextnode/plugins/model/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/plugins.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/running-records.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/runtime.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/stack.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/model/model_discover_stack_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin discovery, records, and stack updates in chord/nextnode/plugins/model/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/testing.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/plugins/watcher.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/plugins/plugins_apply_only_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord plugin build, evaluation, runtime, watcher, and testing updates in chord/nextnode/plugins/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/base-process.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/build-memo.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/bundle.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/node-base.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/published.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/script-positions.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_script_positions_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surface script-positions in chord/nextnode/surfaces/surfaces_script_positions.go."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/served.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_served_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord served surface updates in chord/nextnode/surfaces/surfaces_served.go."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/surface-build.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/tui.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/web.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_build_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node surface bundling, publishing, and web/TUI surface updates in chord/nextnode/surfaces/."
+
+[[files]]
+path = "packages/chord/src/node/tui/credentials.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/tui/tui_credentials_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node TUI credentials and filter updates in chord/nextnode/tui/."
+
+[[files]]
+path = "packages/chord/src/node/tui/filter.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/tui/tui_credentials_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node TUI credentials and filter updates in chord/nextnode/tui/."
+
+[[files]]
+path = "packages/chord/src/node/workers/base.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord/src/node/workers upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/workers/child.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord/src/node/workers upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/workers/control.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord/src/node/workers upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/workers/crossed.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/nextnode/workers/workers_workers_exit_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node worker crossed/runs updates in chord/nextnode/workers/."
+
+[[files]]
+path = "packages/chord/src/node/workers/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/node/workers/main.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord/src/node/workers upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/workers/process.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord/src/node/workers upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/node/workers/runs.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/workers/workers_workers_exit_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord node worker crossed/runs updates in chord/nextnode/workers/."
+
+[[files]]
+path = "packages/chord/src/node/workers/workers.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed from packages/chord/src/node/workers upstream; PORT_MAP row retired."
+
+[[files]]
+path = "packages/chord/src/react/hooks.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/client_manifest_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported/revendored chord React and web client runtime updates in chord/nextnode/surfaces/client/pi/."
+
+[[files]]
+path = "packages/chord/src/react/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/react/stores.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/client_manifest_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported/revendored chord React and web client runtime updates in chord/nextnode/surfaces/client/pi/."
+
+[[files]]
+path = "packages/chord/src/registries/contribution.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/registries/retire_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord registry contribution, record, and retirement updates in chord/next/registries/."
+
+[[files]]
+path = "packages/chord/src/registries/internal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/registries/retire_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord registry contribution, record, and retirement updates in chord/next/registries/."
+
+[[files]]
+path = "packages/chord/src/registries/record.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/registries/retire_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord registry contribution, record, and retirement updates in chord/next/registries/."
+
+[[files]]
+path = "packages/chord/src/registries/registry.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/registries/retire_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord registry contribution, record, and retirement updates in chord/next/registries/."
+
+[[files]]
+path = "packages/chord/src/registries/value.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/registries/retire_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord registry contribution, record, and retirement updates in chord/next/registries/."
+
+[[files]]
+path = "packages/chord/src/remote/consumer.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/hold.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/host-link.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/path.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/provider.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/relay.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/remote-object.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/remote/replica.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/remote_hold_kept_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord remote consumer, provider, hold, relay, and replica updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/state/derive.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/erndl1797_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord reactive state (derive, framed, watchable, writable) updates in chord/next/state/."
+
+[[files]]
+path = "packages/chord/src/state/framed.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/erndl1797_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord reactive state (derive, framed, watchable, writable) updates in chord/next/state/."
+
+[[files]]
+path = "packages/chord/src/state/internal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/erndl1797_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord reactive state (derive, framed, watchable, writable) updates in chord/next/state/."
+
+[[files]]
+path = "packages/chord/src/state/native-source.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/erndl1797_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord reactive state (derive, framed, watchable, writable) updates in chord/next/state/."
+
+[[files]]
+path = "packages/chord/src/state/watchable.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/erndl1797_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord reactive state (derive, framed, watchable, writable) updates in chord/next/state/."
+
+[[files]]
+path = "packages/chord/src/state/writable.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/erndl1797_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord reactive state (derive, framed, watchable, writable) updates in chord/next/state/."
+
+[[files]]
+path = "packages/chord/src/store/live-query.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/store/store_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord store, schema, live-query, and shared-read updates in chord/next/store/."
+
+[[files]]
+path = "packages/chord/src/store/schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/store/store_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord store, schema, live-query, and shared-read updates in chord/next/store/."
+
+[[files]]
+path = "packages/chord/src/store/shared-read.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/store/store_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord store, schema, live-query, and shared-read updates in chord/next/store/."
+
+[[files]]
+path = "packages/chord/src/store/store.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/store/store_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord store, schema, live-query, and shared-read updates in chord/next/store/."
+
+[[files]]
+path = "packages/chord/src/surfaces/active-language.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/active-theme.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/client.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/connection.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/format.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/surfaces/language.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/loaded.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/locale-choice.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/messages.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/preference.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/reloads.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_reloads_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/scripts.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/theme-choice.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/themes.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/surfaces/translations.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/surfaces/surfaces_language_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord surfaces (client, connection, reloads, language, themes, scripts) updates in chord/next/surfaces/."
+
+[[files]]
+path = "packages/chord/src/sync/filesystem.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/sync/sync_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord sync filesystem and remote updates in chord/sync/."
+
+[[files]]
+path = "packages/chord/src/sync/remote.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/sync/sync_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord sync filesystem and remote updates in chord/sync/."
+
+[[files]]
+path = "packages/chord/src/telemetry-ingest/batch.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/telemetryingest/ingest_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord telemetry ingest batch/facet updates in chord/next/telemetryingest/."
+
+[[files]]
+path = "packages/chord/src/telemetry-ingest/facet.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/telemetryingest/ingest_upstream_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord telemetry ingest batch/facet updates in chord/next/telemetryingest/."
+
+[[files]]
+path = "packages/chord/src/telemetry-sqlite/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/chord/src/tui/runtime.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/tui/tui_scope_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord TUI runtime and scope updates in chord/next/tui/."
+
+[[files]]
+path = "packages/chord/src/tui/scope.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/tui/tui_scope_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord TUI runtime and scope updates in chord/next/tui/."
+
+[[files]]
+path = "packages/chord/src/watch.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/host/host_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported chord host, call-chain, creator-context, watch, and abort-origin updates in chord/next/host/."
+
+[[files]]
+path = "packages/chord/src/web/page.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/client_manifest_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported/revendored chord React and web client runtime updates in chord/nextnode/surfaces/client/pi/."
+
+[[files]]
+path = "packages/chord/src/web/scripts.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/client_manifest_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported/revendored chord React and web client runtime updates in chord/nextnode/surfaces/client/pi/."
+
+[[files]]
+path = "packages/codemode/src/discovery.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:codemode/discovery_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported codemode discovery updates in codemode/."
+
+[[files]]
+path = "packages/coding-agent/src/cli/auth-login.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/cli/auth_login_mcp_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported CLI auth login updates in coding/cli/."
+
+[[files]]
+path = "packages/coding-agent/src/core/agent-session-runtime.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/agent-session.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/billing.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/client-identity.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/extensions/loader.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/extensions/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/model-config.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/model-resolver.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/model-runtime.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/package-manager.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/pi-ai-schemas.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/preferred-providers.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] Removed upstream; moved to packages/ai/src/providers/preferred.ts and ported in ai/preferred_providers.go."
+
+[[files]]
+path = "packages/coding-agent/src/core/provider-composer.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/radius.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/remote-catalog-provider.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/resource-loader.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/sdk.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/session-manager.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/settings-defaults.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/settings-manager.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/settings-schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/bash.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/edit-diff.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/edit.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/file-mutation-queue.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/find.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/grep.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/ls.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/path-utils.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/powershell.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/tools/read.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/tools/wave1_tools_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core tool updates in internal/codingagent/tools/."
+
+[[files]]
+path = "packages/coding-agent/src/core/virtual-models.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/codemode/tool.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/llama/provider.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/main.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/compacted-history-notice.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/extension-editor.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/footer.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/mermaid.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/oauth-selector.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/settings-selector.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/thinking-selector.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/thinking_selector_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported thinking selector updates in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/tool-execution.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/external-editor.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/theme/theme-controller.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/wave1_interactive_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported interactive mode component updates (including compacted-history-notice) in internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/utils/paths.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/utils/pi-user-agent.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/utils/shell.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/coding-agent/src/utils/tools-manager.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/wave1_coding_delta_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported coding-agent core, billing, model runtime, settings, and utility updates in coding/ and internal/codingagent/."
+
+[[files]]
+path = "packages/durable/src/codemode/codemode.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/codemode/park_and_deadline_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable codemode deadline, nested-status, and tool updates in durable/codemode/."
+
+[[files]]
+path = "packages/durable/src/codemode/deadline.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:durable/codemode/park_and_deadline_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable codemode deadline, nested-status, and tool updates in durable/codemode/."
+
+[[files]]
+path = "packages/durable/src/codemode/nested-status.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:durable/codemode/park_and_deadline_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable codemode deadline, nested-status, and tool updates in durable/codemode/."
+
+[[files]]
+path = "packages/durable/src/env/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/durable/src/env/node.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/tools/delta_behaviors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable env interface and node backend updates in durable/env/."
+
+[[files]]
+path = "packages/durable/src/harness/agent.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/compaction.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/harness_compaction_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness compaction updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/generation.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/harness_generation_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness generation updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/harness.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/inbox.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/live.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/run-ends.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/scheduler.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/scheduler_queued_scopes_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness scheduler updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/tool.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/harness_tool_parks_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness tool execution/parking updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/transcript.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/conversation_transcript_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness transcript updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/usage.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/harness/util.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/run_ends_and_abort_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable harness run-ends, lifecycle, inbox, live, usage, and types updates in durable/harness/."
+
+[[files]]
+path = "packages/durable/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/durable/src/session/session.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/session/session_notes_tail_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable session and transaction updates in durable/session/."
+
+[[files]]
+path = "packages/durable/src/session/transaction.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/session/session_notes_tail_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable session and transaction updates in durable/session/."
+
+[[files]]
+path = "packages/durable/src/tools/bash.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/tools/delta_behaviors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable tools (bash, edit, read, write, path-utils) updates in durable/tools/."
+
+[[files]]
+path = "packages/durable/src/tools/edit.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/tools/delta_behaviors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable tools (bash, edit, read, write, path-utils) updates in durable/tools/."
+
+[[files]]
+path = "packages/durable/src/tools/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/durable/src/tools/path-utils.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/tools/delta_behaviors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable tools (bash, edit, read, write, path-utils) updates in durable/tools/."
+
+[[files]]
+path = "packages/durable/src/tools/read.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/tools/delta_behaviors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable tools (bash, edit, read, write, path-utils) updates in durable/tools/."
+
+[[files]]
+path = "packages/durable/src/tools/write.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/tools/delta_behaviors_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable tools (bash, edit, read, write, path-utils) updates in durable/tools/."
+
+[[files]]
+path = "packages/durable/src/truncate.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/truncate_format_limit_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable truncation and core type updates in durable/."
+
+[[files]]
+path = "packages/durable/src/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/truncate_format_limit_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported durable truncation and core type updates in durable/."
+
+[[files]]
+path = "packages/env/src/connection.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/delta_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported env connection/remote-env/SSH updates in env/."
+
+[[files]]
+path = "packages/env/src/daemon-commands.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:env/daemon_commands_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported env daemon command builders in env/daemon_commands.go."
+
+[[files]]
+path = "packages/env/src/http.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:env/http_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported env HTTP transport helpers in env/http.go."
+
+[[files]]
+path = "packages/env/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.12.0+8af3093b] TypeScript barrel re-export; Go exposes symbols at package level."
+
+[[files]]
+path = "packages/env/src/paths.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/platform_paths_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported platform path helpers in env/platform_paths.go."
+
+[[files]]
+path = "packages/env/src/remote-env.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/delta_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported env connection/remote-env/SSH updates in env/."
+
+[[files]]
+path = "packages/env/src/ssh.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/delta_v112_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported env connection/remote-env/SSH updates in env/."
+
+[[files]]
+path = "packages/env/src/terminal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/terminal_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported env terminal client updates in env/terminal.go."
+
+[[files]]
+path = "packages/mcp/src/oauth/auth-provider.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:mcp/oauth/auth_provider_pi_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported MCP OAuth auth-provider updates in mcp/oauth/."
+
+[[files]]
+path = "packages/mcp/src/oauth/callback.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:mcp/oauth/callback_server_options_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported MCP OAuth callback updates in mcp/oauth/."
+
+[[files]]
+path = "packages/mcp/src/oauth/sign-in.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:mcp/oauth/sign_in_pi_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported MCP OAuth sign-in updates in mcp/oauth/."
+
+[[files]]
+path = "packages/tui/src/autocomplete.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/components/box.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/components/editor.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/components/markdown.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/components/scroll-view.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/components/spacer.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/fuzzy.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/tui.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/undo-stack.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."
+
+[[files]]
+path = "packages/tui/src/utils.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/upstream_v112_port_test.go"]
+rationale = "[v1.12.0+8af3093b] Ported TUI component, layout, fuzzy, undo-stack, and utility updates in tui/."

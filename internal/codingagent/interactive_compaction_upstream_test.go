@@ -175,5 +175,30 @@ func TestInteractiveCompactionUpstream(t *testing.T) {
 				t.Fatal(steering)
 			}
 		})
+		// .upstream/v1.12.0+8af3093b/packages/coding-agent/test/interactive-mode-compaction.test.ts:208
+		run("puts a notice above the kept messages only when some are drawn", func(t *testing.T) {
+			m := compactionUIMode(t, false)
+			kept := contextFixtureEntry(t, "kept", "", "message", map[string]any{
+				"message": map[string]any{"role": "user", "content": "kept message", "timestamp": 0},
+			})
+			m.renderKeptEntriesBelowNotice([]SessionEntry{kept}, 987637)
+			out := stripANSI(strings.Join(m.chatContainer.Render(200), "\n"))
+			if !strings.Contains(out, "[earlier messages compacted]") {
+				t.Fatalf("missing notice heading: %q", out)
+			}
+			if !strings.Contains(out, "987,637 tokens") {
+				t.Fatalf("missing formatted token count: %q", out)
+			}
+			if strings.Index(out, "[earlier messages compacted]") >= strings.Index(out, "kept message") {
+				t.Fatalf("notice should appear above kept message: %q", out)
+			}
+
+			// Nothing kept: chat container stays empty.
+			mEmpty := compactionUIMode(t, false)
+			mEmpty.renderKeptEntriesBelowNotice(nil, 987637)
+			if len(mEmpty.chatContainer.Children()) != 0 {
+				t.Fatalf("expected no children when nothing kept, got %d", len(mEmpty.chatContainer.Children()))
+			}
+		})
 	}
 }

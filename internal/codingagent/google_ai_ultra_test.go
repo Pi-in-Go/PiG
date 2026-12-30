@@ -8,8 +8,8 @@ import (
 )
 
 func TestGoogleAIUltraCodingAgentWiring(t *testing.T) {
-	if got := DefaultModelPerProvider()["google-ai-ultra"]; got != "gemini-4-hydrogen" {
-		t.Fatalf("DefaultModelPerProvider()[google-ai-ultra] = %q, want gemini-4-hydrogen", got)
+	if got := DefaultModelPerProvider()["google-ai-ultra"]; got != "gemini-helium" {
+		t.Fatalf("DefaultModelPerProvider()[google-ai-ultra] = %q, want gemini-helium", got)
 	}
 
 	t.Run("unconfigured by default (D26: no hardcoded Pi client)", func(t *testing.T) {
@@ -43,14 +43,14 @@ func TestGoogleAIUltraCodingAgentWiring(t *testing.T) {
 			t.Fatalf("provider.Auth.OAuth = %+v", provider.Auth.OAuth)
 		}
 		models, err := provider.GetModels()
-		if err != nil || len(models) != 4 {
+		if err != nil || len(models) != 5 {
 			t.Fatalf("models = %d, err = %v", len(models), err)
 		}
 		ids := make([]string, len(models))
 		for i, m := range models {
 			ids[i] = m.ID
 		}
-		for _, wantID := range []string{"gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"} {
+		for _, wantID := range []string{"gemini-helium", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"} {
 			if !slices.Contains(ids, wantID) {
 				t.Fatalf("missing model %q in %v", wantID, ids)
 			}

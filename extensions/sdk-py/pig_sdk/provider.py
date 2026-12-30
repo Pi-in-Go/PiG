@@ -335,6 +335,11 @@ def dispatch_operation(extension, ctx, request):
             return ctx._call("provider.callback", {"provider": provider, "method": method, "params": params}).get("result")
 
         return refresh(refresh_context(extension, callback, args.get("context") or {}, ctx._cancelled))
+    if kind == "getDefaultModelId":
+        get_default = (extension._provider_operations.get(provider) or {}).get("getDefaultModelId")
+        if get_default is None:
+            raise RuntimeError(f"Provider {provider} has no getDefaultModelId")
+        return get_default()
     if kind not in ("images", "classifiers"):
         raise RuntimeError(f"Unknown provider operation {kind!r}")
     implementation = (extension._provider_operations.get(provider) or {}).get(kind, {}).get(args.get("api"))

@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -125,7 +123,7 @@ func runWorker(options WorkerOptions, start workers.WorkerStart, ctx context.Con
 		CloseTimeout: kit.Timeouts.close(), ReadyTimeout: kit.Timeouts.ready(), ReloadDrainTimeout: kit.Timeouts.reloadDrain(),
 	}
 	if kit.Telemetry {
-		scope := uuid.NewString()
+		scope := host.UUIDv7()
 		recorder = telemetryingest.NewRecorder(func() string { return scope }, workerQueue)
 		hostOptions.Telemetry = recorder
 	}

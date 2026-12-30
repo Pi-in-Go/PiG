@@ -37,8 +37,8 @@ func TestFormatUserAgentForms(t *testing.T) {
 	if got, want := FormatUserAgent(&ClientIdentity{Version: new("9.9.9")}), strings.Replace(detailed, ProductVersion, "9.9.9", 1); got != want {
 		t.Fatalf("version override = %q, want %q", got, want)
 	}
-	if got := FormatUserAgent(&ClientIdentity{UserAgent: new(UserAgentShort), Version: new("9.9.9")}); got != pigidentity.UserAgentProduct {
-		t.Fatalf("short = %q, want %q", got, pigidentity.UserAgentProduct)
+	if got, want := FormatUserAgent(&ClientIdentity{UserAgent: new(UserAgentShort), Version: new("9.9.9")}), pigidentity.UserAgentProduct+" pi-ai"; got != want {
+		t.Fatalf("short = %q, want %q", got, want)
 	}
 	if got := FormatUserAgent(&ClientIdentity{UserAgent: new(UserAgentCustom("acme/1.0"))}); got != "acme/1.0" {
 		t.Fatalf("custom = %q, want acme/1.0", got)
@@ -116,7 +116,7 @@ func TestIdentitySendsNoAttributionUnlessEnabled(t *testing.T) {
 	if got := GetAttributionHeaders(openRouter, &ClientIdentity{AttributionNull: true}); len(got) != 0 {
 		t.Fatalf("null attribution = %v, want none", got)
 	}
-	if got, want := GetIdentityHeaders(openRouter, nil), map[string]string{"User-Agent": FormatUserAgent(nil)}; !reflect.DeepEqual(got, want) {
+	if got, want := GetIdentityHeaders(openRouter, nil), map[string]string{"User-Agent": FormatUserAgent(&ClientIdentity{Client: new("")})}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("identity headers = %v, want %v", got, want)
 	}
 }

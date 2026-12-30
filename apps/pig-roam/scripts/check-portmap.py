@@ -126,10 +126,10 @@ PROOFS = {
         ("internal/files/viewer_load_test.go", "TestViewerLoadFailuresAndParentCancellation"),
     ),
     "apps/p4/plugins/providers/model-list.ts": (
-        ("internal/p4providers/model_list.go", "RankedModels"),
+        ("internal/roamproviders/model_list.go", "RankedModels"),
         ("internal/runtime/web_entry.go", "roamWebAPITS"),
-        ("internal/p4providers/model_list_offer_test.go", "TestModelList"),
-        ("internal/runtime/plugins_p4_test.go", "TestSlice2WebEntryAndRuntimeHelpers"),
+        ("internal/roamproviders/model_list_offer_test.go", "TestModelList"),
+        ("internal/runtime/plugins_roam_test.go", "TestSlice2WebEntryAndRuntimeHelpers"),
     ),
     "apps/p4/plugins/runner/local-runner.ts": (
         ("internal/runner/local_runner.go", "LocalRunner"),
@@ -217,9 +217,9 @@ PROOFS = {
     ),
     "apps/p4/plugins/transcript/quote-text.ts": (
         ("internal/transcript/quote_text.go", "PlainText"),
-        ("internal/runtime/plugins_p4.go", "p4TranscriptWebTS"),
+        ("internal/runtime/plugins_roam.go", "p4TranscriptWebTS"),
         ("internal/transcript/quote_text_test.go", "TestPlainTextLinearTimeCases"),
-        ("internal/runtime/plugins_p4_test.go", "TestSeedCoreP4Plugins"),
+        ("internal/runtime/plugins_roam_test.go", "TestSeedCoreP4Plugins"),
     ),
 }
 

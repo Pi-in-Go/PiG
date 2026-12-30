@@ -2860,6 +2860,22 @@ class FooterDataProvider {
   }
 }
 
+function buildToolLoadout(payload) {
+  const exposures = payload.exposures ?? {};
+  const namespaces = payload.namespaces ?? {};
+  const promptGuidelines = payload.promptGuidelines ?? {};
+  return {
+    declared: payload.declared ?? [],
+    callable: payload.callable ?? [],
+    registered: payload.registered ?? [],
+    // A tool without a definition is "direct" (agent-session.ts:1480-1482).
+    getExposure: (name) => (Object.hasOwn(exposures, name) ? exposures[name] : "direct"),
+    getNamespace: (name) => (Object.hasOwn(namespaces, name) ? namespaces[name] : undefined),
+    // A tool without guidelines has none (agent-session.ts getPromptGuidelines).
+    getPromptGuidelines: (name) => (Object.hasOwn(promptGuidelines, name) ? promptGuidelines[name] : []),
+  };
+}
+
 export class Runtime {
   constructor(entry, nativeProviderObjects = new Map(), providerConfigObjects = new Map(), { name, socket, group = "" } = {}) {
     seedHostTerminalCapabilities();
@@ -2950,6 +2966,8 @@ export class Runtime {
     this.providerOperations = new Map();
     // The refreshModels callback of each provider config (types.ts:1930): it cannot cross the process boundary, the register frame says it exists (refresh_models) and the host calls back with provider_operation.
     this.providerRefreshModels = new Map();
+    // The getDefaultModelId callback of each provider config (types.ts:2078): it cannot cross the process boundary, the register frame says it exists (get_default_model_id) and the host calls back with provider_operation.
+    this.providerGetDefaultModelIds = new Map();
     // registeredProviderConfigs holds the provider configs this extension
     // registered, merged per upstream registerProvider, and nativeProviders
     // the provider objects it registered (upstream registerNativeProvider).
@@ -3286,6 +3304,7 @@ export class Runtime {
     this.providerStreams.delete(name);
     this.providerOperations.delete(name);
     this.providerRefreshModels.delete(name);
+    this.providerGetDefaultModelIds.delete(name);
     this.oauthProviders.delete(name);
     this.registeredProviderConfigs.delete(name);
     this.nativeProviders.delete(name);
@@ -3639,6 +3658,7 @@ export class Runtime {
       namespace: tool.namespace,
       default_active: tool.defaultActive,
       prepares_loadout: typeof tool.prepareLoadout === "function" || undefined,
+      direct_call_error: typeof tool.directCallError === "function" || undefined,
       prepares_arguments: typeof tool.prepareArguments === "function" || undefined,
       reaches_tools: typeof tool.reachesTools === "function" || undefined,
       source: tool.source,
@@ -5924,6 +5944,11 @@ export class Runtime {
       const {refreshModels, ...serializable} = config;
       config = serializable;
     } else this.providerRefreshModels.delete(name);
+    if (typeof config.getDefaultModelId === "function") {
+      this.providerGetDefaultModelIds.set(name, config.getDefaultModelId);
+      const {getDefaultModelId, ...serializable} = config;
+      config = serializable;
+    } else this.providerGetDefaultModelIds.delete(name);
     // Pi merges the defined values of a re-registration over the previous root (model-runtime.ts:753-766), so a registration that defines neither keeps the implementations of the root it merged over.
     if (config.images !== undefined || config.classifiers !== undefined) {
       this.providerOperations.set(name, { images: config.images, classifiers: config.classifiers });
@@ -5964,7 +5989,7 @@ export class Runtime {
 
   // The declaration of a provider config, as the register frame and a registration after the factory carry it: the config without its callbacks, and the operations that run in this process.
   providerDeclaration(name, config) {
-    return { name, config, ...(this.providerStreams.has(name) ? { stream_simple: true } : {}), ...(this.providerRefreshModels.has(name) ? { refresh_models: true } : {}), ...this.providerOperationAPIs(name) };
+    return { name, config, ...(this.providerStreams.has(name) ? { stream_simple: true } : {}), ...(this.providerRefreshModels.has(name) ? { refresh_models: true } : {}), ...(this.providerGetDefaultModelIds.has(name) ? { get_default_model_id: true } : {}), ...this.providerOperationAPIs(name) };
   }
 
   // types.ts:1930 ProviderConfig.refreshModels: the callback runs here with the refresh context the host sent and a publish whose calls reach the host's refresh while this request is in flight (provider.callback calls of the request); a publication's update runs here by token (provider_sync "update"). Pi's composer calls it with the effective registered root as its receiver and publishes the models it returns itself, so the models are the answer.
@@ -6003,6 +6028,7 @@ export class Runtime {
     this.providerStreams.delete(provider.id);
     this.providerOperations.delete(provider.id);
     this.providerRefreshModels.delete(provider.id);
+    this.providerGetDefaultModelIds.delete(provider.id);
     this.providers.delete(provider.id);
     this.nativeProviders.set(provider.id, provider);
     if (this.loadState === "active") {
@@ -6025,6 +6051,7 @@ export class Runtime {
     this.providerStreams.delete(name);
     this.providerOperations.delete(name);
     this.providerRefreshModels.delete(name);
+    this.providerGetDefaultModelIds.delete(name);
     this.oauthProviders.delete(name);
     this.registeredProviderConfigs.delete(name);
     this.nativeProviders.delete(name);
@@ -6177,6 +6204,12 @@ export class Runtime {
             await this.respond(id, await this.runProviderRefreshModels(id, request.tool, context ?? {}, ctx[requestSignal]));
             return;
           }
+          if (kind === "getDefaultModelId") {
+            const getDefault = this.providerGetDefaultModelIds.get(request.tool);
+            if (typeof getDefault !== "function") throw new Error(`Provider ${request.tool} has no getDefaultModelId`);
+            await this.respond(id, getDefault.call(this.registeredProviderConfig(request.tool)) ?? null);
+            return;
+          }
           if (kind !== "images" && kind !== "classifiers") throw new Error(`Unknown provider operation ${JSON.stringify(kind)}`);
           const label = kind === "images" ? "image" : "classifier";
           const method = kind === "images" ? "generateImages" : "classify";
@@ -6219,21 +6252,17 @@ export class Runtime {
           // agent-session.ts:1514-1519: the hook is synchronous and answers from the loadout the session built.
           const tool = this.tools.get(request.tool);
           if (typeof tool?.prepareLoadout !== "function") throw new Error(`tool ${request.tool} has no prepareLoadout`);
-          const payload = request.args ?? {};
-          const exposures = payload.exposures ?? {};
-          const namespaces = payload.namespaces ?? {};
-          const promptGuidelines = payload.promptGuidelines ?? {};
-          const loadout = {
-            declared: payload.declared ?? [],
-            callable: payload.callable ?? [],
-            registered: payload.registered ?? [],
-            // A tool without a definition is "direct" (agent-session.ts:1480-1482).
-            getExposure: (name) => (Object.hasOwn(exposures, name) ? exposures[name] : "direct"),
-            getNamespace: (name) => (Object.hasOwn(namespaces, name) ? namespaces[name] : undefined),
-            // A tool without guidelines has none (agent-session.ts getPromptGuidelines).
-            getPromptGuidelines: (name) => (Object.hasOwn(promptGuidelines, name) ? promptGuidelines[name] : []),
-          };
+          const loadout = buildToolLoadout(request.args ?? {});
           await this.respond(id, tool.prepareLoadout(loadout) ?? null);
+          return;
+        }
+        case "tool_direct_call_error": {
+          // agent-session.ts:750-768: synchronous hook returning the error text for a missing tool call, or undefined.
+          const tool = this.tools.get(request.tool);
+          if (typeof tool?.directCallError !== "function") throw new Error(`tool ${request.tool} has no directCallError`);
+          const args = request.args ?? {};
+          const loadout = buildToolLoadout(args.loadout ?? {});
+          await this.respond(id, tool.directCallError(args.toolName ?? "", loadout) ?? null);
           return;
         }
         case "execute_tool_update": {
@@ -6340,11 +6369,55 @@ export class Runtime {
           if (request.streamError) throw request.streamError;
           const selected = this.eventHandler(request.event, request.handler_id);
           // pig divergence (D657): each handler gets its own decoded payload, so a write to it reaches no other handler (the message objects of a message event are shared per process, D541). Pi hands every handler of an emit the one event object.
-          const event = request.args ?? {};
+          let event = request.args ?? {};
           // pig additive (D19): isolated handlers and the final member after a segment break receive the same read-only contract.
           const readOnly = request.event === "message_update" && this.messagesReadOnly;
           if (readOnly) freezeMessageUpdate(event);
           if (Array.isArray(request.message_seqs)) shareEventMessages(request.event, event, request.message_seqs);
+          if (request.event === "session_before_compact" && typeof event._pigBranchEntriesToken === "string") {
+            const token = event._pigBranchEntriesToken;
+            const owner = this.requestContext.getStore();
+            let hasLoaded = false;
+            let loaded;
+            const loadBranchEntries = () => {
+              if (hasLoaded) return loaded;
+              const parent = owner && !owner.settled ? owner.id : this.activeRequest()?.id ?? "";
+              const entries = [];
+              let cursor = 0;
+              while (true) {
+                const page = this.conn.callSync("compaction.branchPage", { token, cursor }, parent);
+                if (Array.isArray(page?.entries)) {
+                  for (const entry of page.entries) entries.push(entry);
+                }
+                if (!page?.hasMore) break;
+                const next = Number(page.nextCursor);
+                if (!Number.isInteger(next) || next <= cursor) {
+                  throw new Error(`compaction.branchPage did not advance cursor (${cursor} -> ${page.nextCursor})`);
+                }
+                cursor = next;
+              }
+              loaded = entries;
+              hasLoaded = true;
+              return loaded;
+            };
+            const rebuilt = {};
+            for (const key of Object.keys(event)) {
+              if (key === "_pigBranchEntriesToken") {
+                Object.defineProperty(rebuilt, "branchEntries", {
+                  enumerable: true,
+                  configurable: true,
+                  get: loadBranchEntries,
+                  set(value) {
+                    loaded = value;
+                    hasLoaded = true;
+                  },
+                });
+              } else {
+                rebuilt[key] = event[key];
+              }
+            }
+            event = rebuilt;
+          }
           // Upstream preparation.fileOps holds Set<string> values; the wire
           // carries arrays (FileOperations.MarshalJSON).
           const fileOps = request.event === "session_before_compact" ? event.preparation?.fileOps : undefined;

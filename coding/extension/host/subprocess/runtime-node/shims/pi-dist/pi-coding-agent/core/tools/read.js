@@ -4,7 +4,7 @@ import { Type } from "../../../../typebox.mjs";
 import { TextDecoder } from "util";
 import { processImage } from "../../utils/image-process.js";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.js";
-import { resolveReadPathAsync } from "./path-utils.js";
+import { findFile, readCandidates } from "./path-utils.js";
 import { readRenderers } from "./renderers/read.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead } from "./truncate.js";
@@ -194,13 +194,13 @@ export function createReadToolDefinition(cwd, options) {
                 signal?.addEventListener("abort", onAbort, { once: true });
                 (async () => {
                     try {
-                        const absolutePath = await resolveReadPathAsync(path, ctx?.cwd || cwd);
+                        // Find the file and check it exists and is readable.
+                        const lookup = await findFile(readCandidates(path, ctx?.cwd || cwd), (candidate) => ops.access(candidate), options?.operations ? "custom" : "local", signal);
                         if (aborted)
                             return;
-                        // Check if file exists and is readable.
-                        await ops.access(absolutePath);
-                        if (aborted)
-                            return;
+                        if (lookup.kind === "failed")
+                            throw lookup.error;
+                        const absolutePath = lookup.candidate.absolutePath;
                         const mimeType = ops.detectImageMimeType ? await ops.detectImageMimeType(absolutePath) : undefined;
                         let content;
                         let details;
@@ -211,12 +211,14 @@ export function createReadToolDefinition(cwd, options) {
                                 autoResizeImages,
                                 resizeOptions: ctx?.model?.inputLimits?.images?.resize ?? fallbackResizeOptions,
                             });
+                            // Name the file: after several reads the model cannot otherwise tell which image is which.
+                            const shown = lookup.candidate.spelling;
                             if (!processed.ok) {
-                                const textNote = `Read image file [${mimeType}]\n${processed.message}`;
+                                const textNote = `Read image file ${shown} [${mimeType}]\n${processed.message}`;
                                 content = [{ type: "text", text: textNote }];
                             }
                             else {
-                                let textNote = `Read image file [${processed.mimeType}]`;
+                                let textNote = `Read image file ${shown} [${processed.mimeType}]`;
                                 if (processed.hints.length > 0)
                                     textNote += `\n${processed.hints.join("\n")}`;
                                 content = [
@@ -247,7 +249,7 @@ export function createReadToolDefinition(cwd, options) {
                             if (truncation.firstLineExceedsLimit) {
                                 // First line alone exceeds the byte limit. Point the model at a bash fallback.
                                 const firstLineSize = formatSize(firstLineBytes);
-                                outputText = `[Line ${startLineDisplay} is ${firstLineSize}, exceeds ${formatSize(DEFAULT_MAX_BYTES)} limit. Use bash: sed -n '${startLineDisplay}p' ${path} | head -c ${DEFAULT_MAX_BYTES}]`;
+                                outputText = `[Line ${startLineDisplay} is ${firstLineSize}, exceeds ${formatSize(DEFAULT_MAX_BYTES)} limit. Use bash: sed -n '${startLineDisplay}p' ${lookup.candidate.spelling} | head -c ${DEFAULT_MAX_BYTES}]`;
                                 details = { truncation };
                             }
                             else if (truncation.truncated) {

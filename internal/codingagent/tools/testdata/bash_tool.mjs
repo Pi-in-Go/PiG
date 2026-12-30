@@ -17,7 +17,8 @@ const realSetTimeout = globalThis.setTimeout;
 let probeTimeoutMs;
 let armedTimeout;
 globalThis.setTimeout = (callback, delay, ...rest) => {
-  if (probeTimeoutMs === undefined || delay !== probeTimeoutMs) return realSetTimeout(callback, delay, ...rest);
+  // Pi 1.12.0 subtracts elapsed startup time from timeoutMs when arming the command timer.
+  if (probeTimeoutMs === undefined || armedTimeout !== undefined || delay > probeTimeoutMs || delay <= probeTimeoutMs - 1000) return realSetTimeout(callback, delay, ...rest);
   armedTimeout = callback;
   // A real timer far in the future gives bash.ts's clearTimeout a handle to clear.
   return realSetTimeout(() => {}, 2 ** 31 - 1);

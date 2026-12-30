@@ -26,7 +26,7 @@ func TestSetModelObjectAcrossSDKs(t *testing.T) {
 	}{
 		{"builtin-in-catalog", "anthropic/claude-haiku-4-5", "true:claude-haiku-4-5", ""},
 		{"builtin-not-in-catalog", "anthropic/claude-handmade-9", "error: Model not found: anthropic/claude-handmade-9", "true:claude-handmade-9"},
-		{"builtin-without-credentials", "openai/gpt-5", "false", ""},
+		{"builtin-without-credentials", "openai/gpt-5.4", "false", ""},
 		{"unknown-provider", "nonesuch/model-1", "error: Model not found: nonesuch/model-1", "false"},
 		{"custom-provider-listed-model", "acme/chat-1", "true:chat-1", ""},
 		{"custom-provider-unlisted-model", "acme/chat-2", "error: Model not found: acme/chat-2", "true:chat-2"},

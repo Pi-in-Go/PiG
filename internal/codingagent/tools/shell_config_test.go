@@ -21,15 +21,15 @@ func TestGetShellConfig_IgnoresSHELL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if cfg.Path == fake {
+	if cfg.Shell == fake {
 		t.Fatalf("GetShellConfig used $SHELL %q; upstream resolves bash", fake)
 	}
 	want, err := defaultShellConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Path != want.Path {
-		t.Fatalf("path = %q, want platform default %q", cfg.Path, want.Path)
+	if cfg.Shell != want.Shell {
+		t.Fatalf("path = %q, want platform default %q", cfg.Shell, want.Shell)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestGetShellConfig_CustomPathUsesDashC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Path != custom || strings.Join(cfg.Args, " ") != "-c" || cfg.CommandTransport != "" {
+	if cfg.Shell != custom || strings.Join(cfg.Args, " ") != "-c" || cfg.CommandTransport != "" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }
@@ -62,7 +62,7 @@ func TestExecuteBashStdinTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := ExecuteBash(context.Background(), "echo via-stdin", t.TempDir(),
-		ShellConfig{Path: sh.Path, Args: []string{"-s"}, CommandTransport: "stdin"}, BashExecOptions{})
+		ShellConfig{Shell: sh.Shell, Args: []string{"-s"}, CommandTransport: "stdin"}, BashExecOptions{})
 	if err != nil || res.ExitCode == nil || *res.ExitCode != 0 {
 		t.Fatalf("err=%v res=%+v", err, res)
 	}
@@ -94,7 +94,7 @@ func TestResolveShellConfigReportsASettingsError(t *testing.T) {
 	if _, err := resolveShellConfig(failingShellSettings{}); err == nil {
 		t.Fatal("a failing shell path lookup must fail the resolution")
 	}
-	if cfg, err := resolveShellConfig(nil); err != nil || cfg.Path == "" {
+	if cfg, err := resolveShellConfig(nil); err != nil || cfg.Shell == "" {
 		t.Fatalf("nil settings resolve the platform default, got %+v, %v", cfg, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
+	"github.com/Pi-in-Go/PiG/chord/next/data"
 	chordtelemetry "github.com/Pi-in-Go/PiG/chord/next/telemetry"
 )
 
@@ -284,13 +285,13 @@ func (sr *SharedRead) loadWith(base context.Context) *ReadRun {
 func (sr *SharedRead) outcomeOf(run ReadRun) ReadOutcome {
 	switch run.Kind {
 	case "failed":
-		return ReadOutcome{Kind: "failed", Err: run.Err}
+		return ReadOutcome{Kind: "failed", Err: data.KeptError(run.Err)}
 	case "count":
 		return ReadOutcome{Kind: "value", Value: float64(run.Count)}
 	default:
 		rows, err := sr.rows.Decode(run.Result.Rows, sr.target, sr.Query.Ctx, run.Result.IDs)
 		if err != nil {
-			return ReadOutcome{Kind: "failed", Err: err}
+			return ReadOutcome{Kind: "failed", Err: data.KeptError(err)}
 		}
 		return ReadOutcome{Kind: "value", Value: sr.shape.Present(rows, run.Result.More)}
 	}

@@ -706,9 +706,9 @@ func TestAgent_AttributesRequestsByDefaultAndMergesAConfiguredIdentityOverIt(t *
 	mustSend(t, a, "and again")
 
 	want := []*ai.ClientIdentity{
-		{Attribution: &ai.PiAttribution},
-		{Attribution: acme, UserAgent: new(ai.UserAgentShort)},
-		{Attribution: &ai.PiAttribution, UserAgent: new(ai.UserAgentShort)},
+		{Attribution: &ai.PiAttribution, Client: new("pi-agent-core")},
+		{Attribution: acme, UserAgent: new(ai.UserAgentShort), Client: new("pi-agent-core")},
+		{Attribution: &ai.PiAttribution, UserAgent: new(ai.UserAgentShort), Client: new("pi-agent-core")},
 	}
 	for i, identity := range want {
 		if got := provider.request(i + 1).opts.Identity; !reflect.DeepEqual(got, identity) {

@@ -46,7 +46,7 @@ func TestDefineToolAndExtensionKeepTheirDefinition(t *testing.T) {
 // retry spread the SummaryRequest and retry adds until; compaction.ts:46-49), SummaryRequest, ToolTaskInput,
 // ToolTaskResult and GenerationResult.
 func TestCheckpointAndRequestWireShapes(t *testing.T) {
-	request := &SummaryRequest{Attempt: 2, Model: durable.ModelRef{}, MaxTokens: 100, Tail: 9, FirstKept: 4}
+	request := &SummaryRequest{Attempt: 2, Model: durable.ModelRef{}, Tail: 9, FirstKept: 4}
 	until := 1234.0
 	control := durable.ToolControl{}
 	for name, c := range map[string]struct {
@@ -74,7 +74,7 @@ func TestCheckpointAndRequestWireShapes(t *testing.T) {
 		}
 		switch name {
 		case "summarize", "retry":
-			for _, k := range []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "maxTokens", "tail", "firstKept"} {
+			for _, k := range []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "tail", "firstKept"} {
 				if _, ok := keys[k]; !ok {
 					t.Errorf("%s lacks %q: %s", name, k, raw)
 				}

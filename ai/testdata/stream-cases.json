@@ -7,7 +7,7 @@
     "provider": "google",
     "model": "gemini-2.5-flash",
     "api": "google-generative-ai",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {}
   },
   {
@@ -18,7 +18,7 @@
     "provider": "google",
     "model": "gemini-2.5-flash",
     "api": "google-generative-ai",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {}
   },
   {
@@ -29,7 +29,7 @@
     "provider": "google",
     "model": "gemini-2.5-flash",
     "api": "google-generative-ai",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {}
   },
   {
@@ -40,7 +40,7 @@
     "provider": "google",
     "model": "gemini-2.5-flash",
     "api": "google-generative-ai",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "thinking": {
         "enabled": true,
@@ -56,7 +56,7 @@
     "provider": "google",
     "model": "gemini-2.5-flash",
     "api": "google-generative-ai",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "thinking": {
         "enabled": true,
@@ -72,7 +72,7 @@
     "provider": "google",
     "model": "gemini-2.5-flash",
     "api": "google-generative-ai",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {}
   },
   {
@@ -83,7 +83,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "project": "fixture-GOOGLE_CLOUD_PROJECT",
       "location": "fixture-GOOGLE_CLOUD_LOCATION"
@@ -97,7 +97,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "apiKey": "fixture-GOOGLE_CLOUD_API_KEY"
     }
@@ -110,7 +110,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "project": "fixture-GOOGLE_CLOUD_PROJECT",
       "location": "fixture-GOOGLE_CLOUD_LOCATION"
@@ -124,7 +124,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "project": "fixture-GOOGLE_CLOUD_PROJECT",
       "location": "fixture-GOOGLE_CLOUD_LOCATION",
@@ -143,7 +143,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "project": "fixture-GOOGLE_CLOUD_PROJECT",
       "location": "fixture-GOOGLE_CLOUD_LOCATION"
@@ -157,7 +157,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "project": "fixture-GOOGLE_CLOUD_PROJECT",
       "location": "fixture-GOOGLE_CLOUD_LOCATION",
@@ -176,7 +176,7 @@
     "provider": "google-vertex",
     "model": "gemini-3-flash-preview",
     "api": "google-vertex",
-    "hasCompat": false,
+    "hasCompat": true,
     "options": {
       "project": "fixture-GOOGLE_CLOUD_PROJECT",
       "location": "fixture-GOOGLE_CLOUD_LOCATION"
@@ -820,12 +820,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:713",
-    "line": 713,
-    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-sonnet-4-5 via /anthropic messages)/should complete basic text generation",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:720",
+    "line": 720,
+    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-haiku-5-5 via /anthropic messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "cloudflare-ai-gateway",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-5-5",
     "api": "anthropic-messages",
     "hasCompat": true,
     "options": {
@@ -835,12 +835,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:717",
-    "line": 717,
-    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-sonnet-4-5 via /anthropic messages)/should handle tool calling",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:724",
+    "line": 724,
+    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-haiku-5-5 via /anthropic messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "cloudflare-ai-gateway",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-5-5",
     "api": "anthropic-messages",
     "hasCompat": true,
     "options": {
@@ -850,12 +850,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:721",
-    "line": 721,
-    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-sonnet-4-5 via /anthropic messages)/should handle streaming",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:728",
+    "line": 728,
+    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-haiku-5-5 via /anthropic messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "cloudflare-ai-gateway",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-5-5",
     "api": "anthropic-messages",
     "hasCompat": true,
     "options": {
@@ -865,12 +865,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:725",
-    "line": 725,
-    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-sonnet-4-5 via /anthropic messages)/should handle thinking mode",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:732",
+    "line": 732,
+    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-haiku-5-5 via /anthropic messages)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "cloudflare-ai-gateway",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-5-5",
     "api": "anthropic-messages",
     "hasCompat": true,
     "options": {
@@ -882,12 +882,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:729",
-    "line": 729,
-    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-sonnet-4-5 via /anthropic messages)/should handle multi-turn with thinking and tools",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:736",
+    "line": 736,
+    "name": "Generate E2E Tests/Cloudflare AI Gateway → Anthropic BYOK (claude-haiku-5-5 via /anthropic messages)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "cloudflare-ai-gateway",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-5-5",
     "api": "anthropic-messages",
     "hasCompat": true,
     "options": {
@@ -899,8 +899,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:738",
-    "line": 738,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:745",
+    "line": 745,
     "name": "Generate E2E Tests/Hugging Face Provider (Kimi-K2.5 via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "huggingface",
@@ -910,8 +910,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:742",
-    "line": 742,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:749",
+    "line": 749,
     "name": "Generate E2E Tests/Hugging Face Provider (Kimi-K2.5 via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "huggingface",
@@ -921,8 +921,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:746",
-    "line": 746,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:753",
+    "line": 753,
     "name": "Generate E2E Tests/Hugging Face Provider (Kimi-K2.5 via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "huggingface",
@@ -932,8 +932,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:750",
-    "line": 750,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:757",
+    "line": 757,
     "name": "Generate E2E Tests/Hugging Face Provider (Kimi-K2.5 via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "huggingface",
@@ -945,8 +945,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:754",
-    "line": 754,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:761",
+    "line": 761,
     "name": "Generate E2E Tests/Hugging Face Provider (Kimi-K2.5 via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "huggingface",
@@ -958,8 +958,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:762",
-    "line": 762,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:769",
+    "line": 769,
     "name": "Generate E2E Tests/Together AI Provider (Kimi-K3 via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "together",
@@ -969,8 +969,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:766",
-    "line": 766,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:773",
+    "line": 773,
     "name": "Generate E2E Tests/Together AI Provider (Kimi-K3 via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "together",
@@ -980,8 +980,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:770",
-    "line": 770,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:777",
+    "line": 777,
     "name": "Generate E2E Tests/Together AI Provider (Kimi-K3 via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "together",
@@ -991,8 +991,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:774",
-    "line": 774,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:781",
+    "line": 781,
     "name": "Generate E2E Tests/Together AI Provider (Kimi-K3 via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "together",
@@ -1004,8 +1004,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:778",
-    "line": 778,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:785",
+    "line": 785,
     "name": "Generate E2E Tests/Together AI Provider (Kimi-K3 via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "together",
@@ -1017,8 +1017,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:782",
-    "line": 782,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:789",
+    "line": 789,
     "name": "Generate E2E Tests/Together AI Provider (Kimi-K3 via OpenAI Completions)/should handle image input",
     "kind": "handleImage",
     "provider": "together",
@@ -1028,8 +1028,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:791",
-    "line": 791,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:798",
+    "line": 798,
     "name": "Generate E2E Tests/Baseten Provider (GLM 5.2 via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "baseten",
@@ -1041,8 +1041,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:795",
-    "line": 795,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:802",
+    "line": 802,
     "name": "Generate E2E Tests/Baseten Provider (GLM 5.2 via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "baseten",
@@ -1054,8 +1054,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:799",
-    "line": 799,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:806",
+    "line": 806,
     "name": "Generate E2E Tests/Baseten Provider (GLM 5.2 via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "baseten",
@@ -1067,8 +1067,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:803",
-    "line": 803,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:810",
+    "line": 810,
     "name": "Generate E2E Tests/Baseten Provider (GLM 5.2 via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "baseten",
@@ -1080,8 +1080,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:807",
-    "line": 807,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:814",
+    "line": 814,
     "name": "Generate E2E Tests/Baseten Provider (GLM 5.2 via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "baseten",
@@ -1093,8 +1093,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:815",
-    "line": 815,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:822",
+    "line": 822,
     "name": "Generate E2E Tests/NVIDIA NIM Provider (Nemotron 3.5 Super VL)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "nvidia",
@@ -1104,8 +1104,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:819",
-    "line": 819,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:826",
+    "line": 826,
     "name": "Generate E2E Tests/NVIDIA NIM Provider (Nemotron 3.5 Super VL)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "nvidia",
@@ -1115,8 +1115,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:823",
-    "line": 823,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:830",
+    "line": 830,
     "name": "Generate E2E Tests/NVIDIA NIM Provider (Nemotron 3.5 Super VL)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "nvidia",
@@ -1126,8 +1126,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:827",
-    "line": 827,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:834",
+    "line": 834,
     "name": "Generate E2E Tests/NVIDIA NIM Provider (Nemotron 3.5 Super VL)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "nvidia",
@@ -1139,8 +1139,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:831",
-    "line": 831,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:838",
+    "line": 838,
     "name": "Generate E2E Tests/NVIDIA NIM Provider (Nemotron 3.5 Super VL)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "nvidia",
@@ -1152,45 +1152,45 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:839",
-    "line": 839,
-    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.5v via OpenAI Completions)/should complete basic text generation",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:846",
+    "line": 846,
+    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.6v via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "openrouter",
-    "model": "z-ai/glm-4.5v",
+    "model": "z-ai/glm-4.6v",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:843",
-    "line": 843,
-    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.5v via OpenAI Completions)/should handle tool calling",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:850",
+    "line": 850,
+    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.6v via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "openrouter",
-    "model": "z-ai/glm-4.5v",
+    "model": "z-ai/glm-4.6v",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:847",
-    "line": 847,
-    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.5v via OpenAI Completions)/should handle streaming",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:854",
+    "line": 854,
+    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.6v via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "openrouter",
-    "model": "z-ai/glm-4.5v",
+    "model": "z-ai/glm-4.6v",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:851",
-    "line": 851,
-    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.5v via OpenAI Completions)/should handle thinking mode",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:858",
+    "line": 858,
+    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.6v via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "openrouter",
-    "model": "z-ai/glm-4.5v",
+    "model": "z-ai/glm-4.6v",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {
@@ -1198,12 +1198,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:855",
-    "line": 855,
-    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.5v via OpenAI Completions)/should handle multi-turn with thinking and tools",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:862",
+    "line": 862,
+    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.6v via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "openrouter",
-    "model": "z-ai/glm-4.5v",
+    "model": "z-ai/glm-4.6v",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {
@@ -1211,19 +1211,19 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:859",
-    "line": 859,
-    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.5v via OpenAI Completions)/should handle image input",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:866",
+    "line": 866,
+    "name": "Generate E2E Tests/OpenRouter Provider (glm-4.6v via OpenAI Completions)/should handle image input",
     "kind": "handleImage",
     "provider": "openrouter",
-    "model": "z-ai/glm-4.5v",
+    "model": "z-ai/glm-4.6v",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:869",
-    "line": 869,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:876",
+    "line": 876,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (google/gemini-2.5-flash via Anthropic Messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "vercel-ai-gateway",
@@ -1233,8 +1233,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:873",
-    "line": 873,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:880",
+    "line": 880,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (google/gemini-2.5-flash via Anthropic Messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "vercel-ai-gateway",
@@ -1244,8 +1244,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:877",
-    "line": 877,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:884",
+    "line": 884,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (google/gemini-2.5-flash via Anthropic Messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "vercel-ai-gateway",
@@ -1255,8 +1255,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:881",
-    "line": 881,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:888",
+    "line": 888,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (google/gemini-2.5-flash via Anthropic Messages)/should handle image input",
     "kind": "handleImage",
     "provider": "vercel-ai-gateway",
@@ -1266,8 +1266,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:885",
-    "line": 885,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:892",
+    "line": 892,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (google/gemini-2.5-flash via Anthropic Messages)/should handle multi-turn with tools",
     "kind": "multiTurn",
     "provider": "vercel-ai-gateway",
@@ -1277,8 +1277,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:896",
-    "line": 896,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:903",
+    "line": 903,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (anthropic/claude-opus-4.5 via Anthropic Messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "vercel-ai-gateway",
@@ -1288,8 +1288,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:900",
-    "line": 900,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:907",
+    "line": 907,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (anthropic/claude-opus-4.5 via Anthropic Messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "vercel-ai-gateway",
@@ -1299,8 +1299,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:904",
-    "line": 904,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:911",
+    "line": 911,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (anthropic/claude-opus-4.5 via Anthropic Messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "vercel-ai-gateway",
@@ -1310,8 +1310,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:908",
-    "line": 908,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:915",
+    "line": 915,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (anthropic/claude-opus-4.5 via Anthropic Messages)/should handle image input",
     "kind": "handleImage",
     "provider": "vercel-ai-gateway",
@@ -1321,8 +1321,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:912",
-    "line": 912,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:919",
+    "line": 919,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (anthropic/claude-opus-4.5 via Anthropic Messages)/should handle multi-turn with tools",
     "kind": "multiTurn",
     "provider": "vercel-ai-gateway",
@@ -1332,8 +1332,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:923",
-    "line": 923,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:930",
+    "line": 930,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (openai/gpt-5.1-codex-max via Anthropic Messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "vercel-ai-gateway",
@@ -1343,8 +1343,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:927",
-    "line": 927,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:934",
+    "line": 934,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (openai/gpt-5.1-codex-max via Anthropic Messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "vercel-ai-gateway",
@@ -1354,8 +1354,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:931",
-    "line": 931,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:938",
+    "line": 938,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (openai/gpt-5.1-codex-max via Anthropic Messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "vercel-ai-gateway",
@@ -1365,8 +1365,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:935",
-    "line": 935,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:942",
+    "line": 942,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (openai/gpt-5.1-codex-max via Anthropic Messages)/should handle image input",
     "kind": "handleImage",
     "provider": "vercel-ai-gateway",
@@ -1376,8 +1376,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:939",
-    "line": 939,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:946",
+    "line": 946,
     "name": "Generate E2E Tests/Vercel AI Gateway Provider (openai/gpt-5.1-codex-max via Anthropic Messages)/should handle multi-turn with tools",
     "kind": "multiTurn",
     "provider": "vercel-ai-gateway",
@@ -1387,45 +1387,45 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:948",
-    "line": 948,
-    "name": "Generate E2E Tests/zAI Provider (glm-5.2 via OpenAI Completions)/should complete basic text generation",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:955",
+    "line": 955,
+    "name": "Generate E2E Tests/zAI Provider (glm-5.4 via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "zai",
-    "model": "glm-5.2",
+    "model": "glm-5.4",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:952",
-    "line": 952,
-    "name": "Generate E2E Tests/zAI Provider (glm-5.2 via OpenAI Completions)/should handle tool calling",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:959",
+    "line": 959,
+    "name": "Generate E2E Tests/zAI Provider (glm-5.4 via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "zai",
-    "model": "glm-5.2",
+    "model": "glm-5.4",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:956",
-    "line": 956,
-    "name": "Generate E2E Tests/zAI Provider (glm-5.2 via OpenAI Completions)/should handle streaming",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:963",
+    "line": 963,
+    "name": "Generate E2E Tests/zAI Provider (glm-5.4 via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "zai",
-    "model": "glm-5.2",
+    "model": "glm-5.4",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:960",
-    "line": 960,
-    "name": "Generate E2E Tests/zAI Provider (glm-5.2 via OpenAI Completions)/should handle thinking mode",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:967",
+    "line": 967,
+    "name": "Generate E2E Tests/zAI Provider (glm-5.4 via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "zai",
-    "model": "glm-5.2",
+    "model": "glm-5.4",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {
@@ -1433,12 +1433,12 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:964",
-    "line": 964,
-    "name": "Generate E2E Tests/zAI Provider (glm-5.2 via OpenAI Completions)/should handle multi-turn with thinking and tools",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:971",
+    "line": 971,
+    "name": "Generate E2E Tests/zAI Provider (glm-5.4 via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "zai",
-    "model": "glm-5.2",
+    "model": "glm-5.4",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {
@@ -1446,19 +1446,19 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:968",
-    "line": 968,
-    "name": "Generate E2E Tests/zAI Provider (glm-5.2 via OpenAI Completions)/should handle image input",
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:975",
+    "line": 975,
+    "name": "Generate E2E Tests/zAI Provider (glm-5.4 via OpenAI Completions)/should handle image input",
     "kind": "handleImage",
     "provider": "zai",
-    "model": "glm-5.2",
+    "model": "glm-5.4",
     "api": "openai-completions",
     "hasCompat": true,
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:976",
-    "line": 976,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:983",
+    "line": 983,
     "name": "Generate E2E Tests/Mistral Provider (mistral-medium-latest)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "mistral",
@@ -1468,8 +1468,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:980",
-    "line": 980,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:987",
+    "line": 987,
     "name": "Generate E2E Tests/Mistral Provider (mistral-medium-latest)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "mistral",
@@ -1479,8 +1479,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:984",
-    "line": 984,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:991",
+    "line": 991,
     "name": "Generate E2E Tests/Mistral Provider (mistral-medium-latest)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "mistral",
@@ -1490,8 +1490,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:988",
-    "line": 988,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:995",
+    "line": 995,
     "name": "Generate E2E Tests/Mistral Provider (mistral-medium-latest)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "mistral",
@@ -1503,8 +1503,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:993",
-    "line": 993,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1000",
+    "line": 1000,
     "name": "Generate E2E Tests/Mistral Provider (mistral-medium-latest)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "mistral",
@@ -1516,8 +1516,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1002",
-    "line": 1002,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1009",
+    "line": 1009,
     "name": "Generate E2E Tests/Mistral Provider (ministral-14b-latest with image support)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "mistral",
@@ -1527,8 +1527,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1006",
-    "line": 1006,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1013",
+    "line": 1013,
     "name": "Generate E2E Tests/Mistral Provider (ministral-14b-latest with image support)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "mistral",
@@ -1538,8 +1538,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1010",
-    "line": 1010,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1017",
+    "line": 1017,
     "name": "Generate E2E Tests/Mistral Provider (ministral-14b-latest with image support)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "mistral",
@@ -1549,8 +1549,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1014",
-    "line": 1014,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1021",
+    "line": 1021,
     "name": "Generate E2E Tests/Mistral Provider (ministral-14b-latest with image support)/should handle image input",
     "kind": "handleImage",
     "provider": "mistral",
@@ -1560,8 +1560,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1022",
-    "line": 1022,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1029",
+    "line": 1029,
     "name": "Generate E2E Tests/MiniMax Provider (MiniMax-M2.7 via Anthropic Messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "minimax",
@@ -1571,8 +1571,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1026",
-    "line": 1026,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1033",
+    "line": 1033,
     "name": "Generate E2E Tests/MiniMax Provider (MiniMax-M2.7 via Anthropic Messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "minimax",
@@ -1582,8 +1582,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1030",
-    "line": 1030,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1037",
+    "line": 1037,
     "name": "Generate E2E Tests/MiniMax Provider (MiniMax-M2.7 via Anthropic Messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "minimax",
@@ -1593,8 +1593,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1034",
-    "line": 1034,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1041",
+    "line": 1041,
     "name": "Generate E2E Tests/MiniMax Provider (MiniMax-M2.7 via Anthropic Messages)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "minimax",
@@ -1607,8 +1607,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1038",
-    "line": 1038,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1045",
+    "line": 1045,
     "name": "Generate E2E Tests/MiniMax Provider (MiniMax-M2.7 via Anthropic Messages)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "minimax",
@@ -1621,8 +1621,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1048",
-    "line": 1048,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1055",
+    "line": 1055,
     "name": "Generate E2E Tests/Kimi For Coding Provider (kimi-for-coding via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "kimi-coding",
@@ -1632,8 +1632,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1052",
-    "line": 1052,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1059",
+    "line": 1059,
     "name": "Generate E2E Tests/Kimi For Coding Provider (kimi-for-coding via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "kimi-coding",
@@ -1643,8 +1643,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1056",
-    "line": 1056,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1063",
+    "line": 1063,
     "name": "Generate E2E Tests/Kimi For Coding Provider (kimi-for-coding via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "kimi-coding",
@@ -1654,8 +1654,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1060",
-    "line": 1060,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1067",
+    "line": 1067,
     "name": "Generate E2E Tests/Kimi For Coding Provider (kimi-for-coding via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "kimi-coding",
@@ -1668,8 +1668,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1064",
-    "line": 1064,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1071",
+    "line": 1071,
     "name": "Generate E2E Tests/Kimi For Coding Provider (kimi-for-coding via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "kimi-coding",
@@ -1682,8 +1682,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1073",
-    "line": 1073,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1080",
+    "line": 1080,
     "name": "Generate E2E Tests/Meta Provider (muse-spark-1.3 via OpenAI Responses)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "meta",
@@ -1693,8 +1693,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1077",
-    "line": 1077,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1084",
+    "line": 1084,
     "name": "Generate E2E Tests/Meta Provider (muse-spark-1.3 via OpenAI Responses)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "meta",
@@ -1704,8 +1704,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1081",
-    "line": 1081,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1088",
+    "line": 1088,
     "name": "Generate E2E Tests/Meta Provider (muse-spark-1.3 via OpenAI Responses)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "meta",
@@ -1715,8 +1715,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1085",
-    "line": 1085,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1092",
+    "line": 1092,
     "name": "Generate E2E Tests/Meta Provider (muse-spark-1.3 via OpenAI Responses)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "meta",
@@ -1729,8 +1729,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1089",
-    "line": 1089,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1096",
+    "line": 1096,
     "name": "Generate E2E Tests/Meta Provider (muse-spark-1.3 via OpenAI Responses)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "meta",
@@ -1743,8 +1743,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1103",
-    "line": 1103,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1110",
+    "line": 1110,
     "name": "Generate E2E Tests/Xiaomi MiMo (API billing) Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "xiaomi",
@@ -1754,8 +1754,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1107",
-    "line": 1107,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1114",
+    "line": 1114,
     "name": "Generate E2E Tests/Xiaomi MiMo (API billing) Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "xiaomi",
@@ -1765,8 +1765,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1111",
-    "line": 1111,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1118",
+    "line": 1118,
     "name": "Generate E2E Tests/Xiaomi MiMo (API billing) Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "xiaomi",
@@ -1776,8 +1776,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1115",
-    "line": 1115,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1122",
+    "line": 1122,
     "name": "Generate E2E Tests/Xiaomi MiMo (API billing) Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "xiaomi",
@@ -1790,8 +1790,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1119",
-    "line": 1119,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1126",
+    "line": 1126,
     "name": "Generate E2E Tests/Xiaomi MiMo (API billing) Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "xiaomi",
@@ -1804,8 +1804,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1134",
-    "line": 1134,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1141",
+    "line": 1141,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, CN region)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "xiaomi-token-plan-cn",
@@ -1815,8 +1815,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1138",
-    "line": 1138,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1145",
+    "line": 1145,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, CN region)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "xiaomi-token-plan-cn",
@@ -1826,8 +1826,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1142",
-    "line": 1142,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1149",
+    "line": 1149,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, CN region)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "xiaomi-token-plan-cn",
@@ -1837,8 +1837,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1146",
-    "line": 1146,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1153",
+    "line": 1153,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, CN region)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "xiaomi-token-plan-cn",
@@ -1851,8 +1851,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1150",
-    "line": 1150,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1157",
+    "line": 1157,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, CN region)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "xiaomi-token-plan-cn",
@@ -1865,8 +1865,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1165",
-    "line": 1165,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1172",
+    "line": 1172,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, AMS region)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "xiaomi-token-plan-ams",
@@ -1876,8 +1876,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1169",
-    "line": 1169,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1176",
+    "line": 1176,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, AMS region)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "xiaomi-token-plan-ams",
@@ -1887,8 +1887,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1173",
-    "line": 1173,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1180",
+    "line": 1180,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, AMS region)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "xiaomi-token-plan-ams",
@@ -1898,8 +1898,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1177",
-    "line": 1177,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1184",
+    "line": 1184,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, AMS region)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "xiaomi-token-plan-ams",
@@ -1912,8 +1912,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1181",
-    "line": 1181,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1188",
+    "line": 1188,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, AMS region)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "xiaomi-token-plan-ams",
@@ -1926,8 +1926,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1196",
-    "line": 1196,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1203",
+    "line": 1203,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, SGP region)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "xiaomi-token-plan-sgp",
@@ -1937,8 +1937,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1200",
-    "line": 1200,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1207",
+    "line": 1207,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, SGP region)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "xiaomi-token-plan-sgp",
@@ -1948,8 +1948,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1204",
-    "line": 1204,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1211",
+    "line": 1211,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, SGP region)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "xiaomi-token-plan-sgp",
@@ -1959,8 +1959,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1208",
-    "line": 1208,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1215",
+    "line": 1215,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, SGP region)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "xiaomi-token-plan-sgp",
@@ -1973,8 +1973,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1212",
-    "line": 1212,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1219",
+    "line": 1219,
     "name": "Generate E2E Tests/Xiaomi MiMo Token Plan Provider (Xiaomi MiMo-V2.5-Pro via Anthropic Messages, SGP region)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "xiaomi-token-plan-sgp",
@@ -1987,8 +1987,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1227",
-    "line": 1227,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1234",
+    "line": 1234,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, international)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "qwen-token-plan",
@@ -1998,8 +1998,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1231",
-    "line": 1231,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1238",
+    "line": 1238,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, international)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "qwen-token-plan",
@@ -2009,8 +2009,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1235",
-    "line": 1235,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1242",
+    "line": 1242,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, international)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "qwen-token-plan",
@@ -2020,8 +2020,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1239",
-    "line": 1239,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1246",
+    "line": 1246,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, international)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "qwen-token-plan",
@@ -2034,8 +2034,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1243",
-    "line": 1243,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1250",
+    "line": 1250,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, international)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "qwen-token-plan",
@@ -2048,8 +2048,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1258",
-    "line": 1258,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1265",
+    "line": 1265,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, international)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "qwen-token-plan-individual",
@@ -2059,8 +2059,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1262",
-    "line": 1262,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1269",
+    "line": 1269,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, international)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "qwen-token-plan-individual",
@@ -2070,8 +2070,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1266",
-    "line": 1266,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1273",
+    "line": 1273,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, international)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "qwen-token-plan-individual",
@@ -2081,8 +2081,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1270",
-    "line": 1270,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1277",
+    "line": 1277,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, international)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "qwen-token-plan-individual",
@@ -2095,8 +2095,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1274",
-    "line": 1274,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1281",
+    "line": 1281,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, international)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "qwen-token-plan-individual",
@@ -2109,8 +2109,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1287",
-    "line": 1287,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1294",
+    "line": 1294,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, CN region)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "qwen-token-plan-cn",
@@ -2120,8 +2120,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1291",
-    "line": 1291,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1298",
+    "line": 1298,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, CN region)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "qwen-token-plan-cn",
@@ -2131,8 +2131,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1295",
-    "line": 1295,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1302",
+    "line": 1302,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, CN region)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "qwen-token-plan-cn",
@@ -2142,8 +2142,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1299",
-    "line": 1299,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1306",
+    "line": 1306,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, CN region)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "qwen-token-plan-cn",
@@ -2156,8 +2156,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1303",
-    "line": 1303,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1310",
+    "line": 1310,
     "name": "Generate E2E Tests/Qwen Token Plan Provider (Qwen3.7-Max, CN region)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "qwen-token-plan-cn",
@@ -2170,8 +2170,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1317",
-    "line": 1317,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1324",
+    "line": 1324,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, CN region)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "qwen-token-plan-individual-cn",
@@ -2181,8 +2181,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1321",
-    "line": 1321,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1328",
+    "line": 1328,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, CN region)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "qwen-token-plan-individual-cn",
@@ -2192,8 +2192,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1325",
-    "line": 1325,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1332",
+    "line": 1332,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, CN region)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "qwen-token-plan-individual-cn",
@@ -2203,8 +2203,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1329",
-    "line": 1329,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1336",
+    "line": 1336,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, CN region)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "qwen-token-plan-individual-cn",
@@ -2217,8 +2217,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1333",
-    "line": 1333,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1340",
+    "line": 1340,
     "name": "Generate E2E Tests/Qwen Token Plan Individual Provider (Qwen3.8-Max, CN region)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "qwen-token-plan-individual-cn",
@@ -2231,8 +2231,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1342",
-    "line": 1342,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1349",
+    "line": 1349,
     "name": "Generate E2E Tests/Ant Ling Provider (Ling 3.1 Flash via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "ant-ling",
@@ -2242,8 +2242,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1346",
-    "line": 1346,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1353",
+    "line": 1353,
     "name": "Generate E2E Tests/Ant Ling Provider (Ling 3.1 Flash via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "ant-ling",
@@ -2253,8 +2253,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1350",
-    "line": 1350,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1357",
+    "line": 1357,
     "name": "Generate E2E Tests/Ant Ling Provider (Ling 3.1 Flash via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "ant-ling",
@@ -2264,8 +2264,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1354",
-    "line": 1354,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1361",
+    "line": 1361,
     "name": "Generate E2E Tests/Ant Ling Provider (Ling 3.1 Flash via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "ant-ling",
@@ -2277,8 +2277,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1367",
-    "line": 1367,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1374",
+    "line": 1374,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-sonnet-4-6)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "anthropic",
@@ -2290,8 +2290,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1371",
-    "line": 1371,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1378",
+    "line": 1378,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-sonnet-4-6)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "anthropic",
@@ -2303,8 +2303,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1375",
-    "line": 1375,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1382",
+    "line": 1382,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-sonnet-4-6)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "anthropic",
@@ -2316,8 +2316,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1379",
-    "line": 1379,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1386",
+    "line": 1386,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-sonnet-4-6)/should handle thinking",
     "kind": "handleThinking",
     "provider": "anthropic",
@@ -2330,8 +2330,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1383",
-    "line": 1383,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1390",
+    "line": 1390,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-sonnet-4-6)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "anthropic",
@@ -2344,8 +2344,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1387",
-    "line": 1387,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1394",
+    "line": 1394,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-sonnet-4-6)/should handle image input",
     "kind": "handleImage",
     "provider": "anthropic",
@@ -2357,8 +2357,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1395",
-    "line": 1395,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1402",
+    "line": 1402,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "anthropic",
@@ -2370,8 +2370,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1399",
-    "line": 1399,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1406",
+    "line": 1406,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "anthropic",
@@ -2383,8 +2383,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1403",
-    "line": 1403,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1410",
+    "line": 1410,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "anthropic",
@@ -2396,8 +2396,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1407",
-    "line": 1407,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1414",
+    "line": 1414,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should handle adaptive thinking with effort high",
     "kind": "handleThinking",
     "provider": "anthropic",
@@ -2411,8 +2411,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1411",
-    "line": 1411,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1418",
+    "line": 1418,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should handle adaptive thinking with effort medium",
     "kind": "handleThinking",
     "provider": "anthropic",
@@ -2426,8 +2426,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1415",
-    "line": 1415,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1422",
+    "line": 1422,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should handle multi-turn with adaptive thinking and tools",
     "kind": "multiTurn",
     "provider": "anthropic",
@@ -2441,8 +2441,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1423",
-    "line": 1423,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1430",
+    "line": 1430,
     "name": "Generate E2E Tests/Anthropic OAuth Provider (claude-opus-4-6 with adaptive thinking)/should handle image input",
     "kind": "handleImage",
     "provider": "anthropic",
@@ -2454,8 +2454,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1431",
-    "line": 1431,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1438",
+    "line": 1438,
     "name": "Generate E2E Tests/GitHub Copilot Provider (gpt-6-luna via OpenAI Responses)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "github-copilot",
@@ -2467,8 +2467,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1435",
-    "line": 1435,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1442",
+    "line": 1442,
     "name": "Generate E2E Tests/GitHub Copilot Provider (gpt-6-luna via OpenAI Responses)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "github-copilot",
@@ -2480,8 +2480,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1439",
-    "line": 1439,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1446",
+    "line": 1446,
     "name": "Generate E2E Tests/GitHub Copilot Provider (gpt-6-luna via OpenAI Responses)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "github-copilot",
@@ -2493,8 +2493,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1443",
-    "line": 1443,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1450",
+    "line": 1450,
     "name": "Generate E2E Tests/GitHub Copilot Provider (gpt-6-luna via OpenAI Responses)/should handle thinking",
     "kind": "handleThinking",
     "provider": "github-copilot",
@@ -2507,8 +2507,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1447",
-    "line": 1447,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1454",
+    "line": 1454,
     "name": "Generate E2E Tests/GitHub Copilot Provider (gpt-6-luna via OpenAI Responses)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "github-copilot",
@@ -2521,8 +2521,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1451",
-    "line": 1451,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1458",
+    "line": 1458,
     "name": "Generate E2E Tests/GitHub Copilot Provider (gpt-6-luna via OpenAI Responses)/should handle image input",
     "kind": "handleImage",
     "provider": "github-copilot",
@@ -2534,8 +2534,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1459",
-    "line": 1459,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1466",
+    "line": 1466,
     "name": "Generate E2E Tests/GitHub Copilot Provider (claude-sonnet-4 via Anthropic Messages)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "github-copilot",
@@ -2547,8 +2547,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1463",
-    "line": 1463,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1470",
+    "line": 1470,
     "name": "Generate E2E Tests/GitHub Copilot Provider (claude-sonnet-4 via Anthropic Messages)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "github-copilot",
@@ -2560,8 +2560,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1467",
-    "line": 1467,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1474",
+    "line": 1474,
     "name": "Generate E2E Tests/GitHub Copilot Provider (claude-sonnet-4 via Anthropic Messages)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "github-copilot",
@@ -2573,8 +2573,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1471",
-    "line": 1471,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1478",
+    "line": 1478,
     "name": "Generate E2E Tests/GitHub Copilot Provider (claude-sonnet-4 via Anthropic Messages)/should handle thinking",
     "kind": "handleThinking",
     "provider": "github-copilot",
@@ -2587,8 +2587,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1475",
-    "line": 1475,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1482",
+    "line": 1482,
     "name": "Generate E2E Tests/GitHub Copilot Provider (claude-sonnet-4 via Anthropic Messages)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "github-copilot",
@@ -2601,8 +2601,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1479",
-    "line": 1479,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1486",
+    "line": 1486,
     "name": "Generate E2E Tests/GitHub Copilot Provider (claude-sonnet-4 via Anthropic Messages)/should handle image input",
     "kind": "handleImage",
     "provider": "github-copilot",
@@ -2614,8 +2614,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1487",
-    "line": 1487,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1494",
+    "line": 1494,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "openai-codex",
@@ -2627,8 +2627,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1491",
-    "line": 1491,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1498",
+    "line": 1498,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "openai-codex",
@@ -2640,8 +2640,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1495",
-    "line": 1495,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1502",
+    "line": 1502,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "openai-codex",
@@ -2653,8 +2653,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1499",
-    "line": 1499,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1506",
+    "line": 1506,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol)/should handle thinking with reasoningEffort xhigh",
     "kind": "handleThinking",
     "provider": "openai-codex",
@@ -2667,8 +2667,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1503",
-    "line": 1503,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1510",
+    "line": 1510,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "openai-codex",
@@ -2681,8 +2681,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1507",
-    "line": 1507,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1514",
+    "line": 1514,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol)/should handle image input",
     "kind": "handleImage",
     "provider": "openai-codex",
@@ -2694,8 +2694,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1516",
-    "line": 1516,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1523",
+    "line": 1523,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol via WebSocket)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "openai-codex",
@@ -2708,8 +2708,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1520",
-    "line": 1520,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1527",
+    "line": 1527,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol via WebSocket)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "openai-codex",
@@ -2722,8 +2722,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1524",
-    "line": 1524,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1531",
+    "line": 1531,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol via WebSocket)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "openai-codex",
@@ -2736,8 +2736,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1528",
-    "line": 1528,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1535",
+    "line": 1535,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol via WebSocket)/should handle thinking with reasoningEffort xhigh",
     "kind": "handleThinking",
     "provider": "openai-codex",
@@ -2751,8 +2751,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1532",
-    "line": 1532,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1539",
+    "line": 1539,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol via WebSocket)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "openai-codex",
@@ -2766,8 +2766,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1536",
-    "line": 1536,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1543",
+    "line": 1543,
     "name": "Generate E2E Tests/OpenAI Codex Provider (gpt-6.1-sol via WebSocket)/should handle image input",
     "kind": "handleImage",
     "provider": "openai-codex",
@@ -2780,8 +2780,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1544",
-    "line": 1544,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1551",
+    "line": 1551,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-sonnet-4-5)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "amazon-bedrock",
@@ -2791,8 +2791,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1548",
-    "line": 1548,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1555",
+    "line": 1555,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-sonnet-4-5)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "amazon-bedrock",
@@ -2802,8 +2802,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1552",
-    "line": 1552,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1559",
+    "line": 1559,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-sonnet-4-5)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "amazon-bedrock",
@@ -2813,8 +2813,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1556",
-    "line": 1556,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1563",
+    "line": 1563,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-sonnet-4-5)/should handle thinking",
     "kind": "handleThinking",
     "provider": "amazon-bedrock",
@@ -2826,8 +2826,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1560",
-    "line": 1560,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1567",
+    "line": 1567,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-sonnet-4-5)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "amazon-bedrock",
@@ -2839,8 +2839,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1564",
-    "line": 1564,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1571",
+    "line": 1571,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-sonnet-4-5)/should handle image input",
     "kind": "handleImage",
     "provider": "amazon-bedrock",
@@ -2850,8 +2850,8 @@
     "options": {}
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1572",
-    "line": 1572,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1579",
+    "line": 1579,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-opus-4-6 interleaved thinking)/should use adaptive thinking without anthropic_beta",
     "kind": "bedrockSpecial",
     "provider": "amazon-bedrock",
@@ -2908,8 +2908,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1615",
-    "line": 1615,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1622",
+    "line": 1622,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-opus-4-6 interleaved thinking)/should pass requestMetadata to the SDK payload",
     "kind": "bedrockSpecial",
     "provider": "amazon-bedrock",
@@ -2933,8 +2933,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1643",
-    "line": 1643,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1650",
+    "line": 1650,
     "name": "Generate E2E Tests/Amazon Bedrock Provider (claude-opus-4-6 interleaved thinking)/should omit requestMetadata from payload when not provided",
     "kind": "bedrockSpecial",
     "provider": "amazon-bedrock",
@@ -2953,8 +2953,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1749",
-    "line": 1749,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1756",
+    "line": 1756,
     "name": "Generate E2E Tests/Ollama Provider (gpt-oss-20b via OpenAI Completions)/should complete basic text generation",
     "kind": "basicTextGeneration",
     "provider": "ollama",
@@ -2985,8 +2985,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1753",
-    "line": 1753,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1760",
+    "line": 1760,
     "name": "Generate E2E Tests/Ollama Provider (gpt-oss-20b via OpenAI Completions)/should handle tool calling",
     "kind": "handleToolCall",
     "provider": "ollama",
@@ -3017,8 +3017,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1757",
-    "line": 1757,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1764",
+    "line": 1764,
     "name": "Generate E2E Tests/Ollama Provider (gpt-oss-20b via OpenAI Completions)/should handle streaming",
     "kind": "handleStreaming",
     "provider": "ollama",
@@ -3049,8 +3049,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1761",
-    "line": 1761,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1768",
+    "line": 1768,
     "name": "Generate E2E Tests/Ollama Provider (gpt-oss-20b via OpenAI Completions)/should handle thinking mode",
     "kind": "handleThinking",
     "provider": "ollama",
@@ -3082,8 +3082,8 @@
     }
   },
   {
-    "source": ".upstream/current/packages/ai/test/stream.test.ts:1765",
-    "line": 1765,
+    "source": ".upstream/current/packages/ai/test/stream.test.ts:1772",
+    "line": 1772,
     "name": "Generate E2E Tests/Ollama Provider (gpt-oss-20b via OpenAI Completions)/should handle multi-turn with thinking and tools",
     "kind": "multiTurn",
     "provider": "ollama",

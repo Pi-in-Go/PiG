@@ -367,6 +367,11 @@ func oauthToAuth(providerID string, provider OAuthProviderInterface) func(Creden
 		case "anthropic", "openai-codex", "openrouter", "xai":
 			return ModelAuth{APIKey: credential.Access}, nil
 		}
+		if custom, ok := provider.(interface {
+			ToAuth(Credential) (ModelAuth, error)
+		}); ok {
+			return custom.ToAuth(credential)
+		}
 		return ModelAuth{APIKey: provider.GetAPIKey(credentialToOAuth(credential))}, nil
 	}
 }

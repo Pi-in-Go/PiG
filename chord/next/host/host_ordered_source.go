@@ -46,6 +46,21 @@ type RowsListener interface {
 // OrderedOverAttach attaches observer for one input value of self.OrderedOver(over, attach) (ERNDL-1399).
 type OrderedOverAttach func(input any, observer FollowObserver[any], ctx context.Context) (*FollowAttachment[[]delta.JsonValue], error)
 
+// OrderedValueOp is one change op of an ordered source over owner values (upstream host/ordered-source.ts OrderedValueOp).
+type OrderedValueOp = delta.Op
+
+// OrderedValueCall is one call of an ordered source's observer over owner values (upstream host/ordered-source.ts OrderedValueCall).
+type OrderedValueCall[V any] = chord.WatchCall[[]V]
+
+// OrderedValueObserver is the observer of an ordered source over owner values (upstream host/ordered-source.ts OrderedValueObserver).
+type OrderedValueObserver[V any] = FollowObserver[[]V]
+
+// OrderedValueAttach attaches an ordered source over owner values (upstream host/ordered-source.ts OrderedValueAttach).
+type OrderedValueAttach[V any] func(observer OrderedValueObserver[V], ctx context.Context) (*FollowAttachment[[]V], error)
+
+// OrderedValueOverAttach attaches an ordered source over owner values for a changing input (upstream host/ordered-source.ts OrderedValueOverAttach).
+type OrderedValueOverAttach[S any, V any] func(input S, observer OrderedValueObserver[V], ctx context.Context) (*FollowAttachment[[]V], error)
+
 func notWritableOrdered(label string) error {
 	return fmt.Errorf("%s: self.ordered(over, attach) takes a writable as its input", label)
 }

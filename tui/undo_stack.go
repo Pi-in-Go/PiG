@@ -4,13 +4,22 @@ package tui
 //
 // Ports upstream packages/tui/src/undo-stack.ts.
 
+// UndoStackLimit is the maximum number of undo steps retained.
+const UndoStackLimit = 1000
+
 // UndoStack stores detached state snapshots for undo/redo style flows.
+// Holds at most UndoStackLimit snapshots; pushing more drops the oldest.
 type UndoStack[S any] struct {
 	stack []S
 }
 
-// Push stores a snapshot.
+// Push stores a snapshot, dropping the oldest snapshot when full.
 func (u *UndoStack[S]) Push(state S) {
+	if len(u.stack) >= UndoStackLimit {
+		copy(u.stack, u.stack[1:])
+		u.stack[len(u.stack)-1] = state
+		return
+	}
 	u.stack = append(u.stack, state)
 }
 
@@ -21,6 +30,7 @@ func (u *UndoStack[S]) Pop() (S, bool) {
 		return zero, false
 	}
 	last := u.stack[len(u.stack)-1]
+	u.stack[len(u.stack)-1] = zero
 	u.stack = u.stack[:len(u.stack)-1]
 	return last, true
 }

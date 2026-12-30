@@ -33,14 +33,13 @@ func TestExpandPath_TildeExpansion(t *testing.T) {
 }
 
 func TestExpandPath_AtPrefix(t *testing.T) {
-	home, _ := os.UserHomeDir()
 	cases := []struct {
 		name string
 		in   string
 		want string
 	}{
-		{"at prefix removed", "@foo.txt", "foo.txt"},
-		{"at with tilde", "@~/config", filepath.Join(home, "config")},
+		{"at prefix kept literal", "@foo.txt", "@foo.txt"},
+		{"at with tilde kept literal", "@~/config", "@~/config"},
 		{"no at", "normal.txt", "normal.txt"},
 	}
 	for _, tc := range cases {
@@ -54,18 +53,15 @@ func TestExpandPath_AtPrefix(t *testing.T) {
 }
 
 func TestExpandPath_UnicodeSpaces(t *testing.T) {
-	// Non-breaking space (U+00A0) in the path should be normalized to regular space.
+	// Upstream v1.12.0 keeps Unicode spaces literal in expandPath; read candidates try plain-space spellings.
 	in := "my\u00A0file.txt"
-	got := expandPath(in)
-	if got != "my file.txt" {
-		t.Errorf("expandPath(%q) = %q, want %q", in, got, "my file.txt")
+	if got := expandPath(in); got != in {
+		t.Errorf("expandPath(%q) = %q, want %q", in, got, in)
 	}
 
-	// Em-space (U+2003)
 	in2 := "path\u2003name"
-	got2 := expandPath(in2)
-	if got2 != "path name" {
-		t.Errorf("expandPath(%q) = %q, want %q", in2, got2, "path name")
+	if got2 := expandPath(in2); got2 != in2 {
+		t.Errorf("expandPath(%q) = %q, want %q", in2, got2, in2)
 	}
 }
 
@@ -95,7 +91,7 @@ func TestResolveToCwd(t *testing.T) {
 		{"relative", "src/main.go", "/project", rooted(t, "/project/src/main.go")},
 		{"absolute", "/etc/hosts", "/project", rooted(t, "/etc/hosts")},
 		{"tilde", "~/docs/foo.md", "/project", filepath.Join(home, "docs", "foo.md")},
-		{"at prefix", "@./local.txt", "/project", rooted(t, "/project/local.txt")},
+		{"at prefix literal", "@./local.txt", "/project", rooted(t, "/project/@./local.txt")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -199,7 +195,6 @@ func TestResolveToCwdConvertsFileURLs(t *testing.T) {
 	cwd := t.TempDir()
 	for _, tc := range []struct{ in, want string }{
 		{"file:///tmp/a.txt", "/tmp/a.txt"},
-		{"@file:///tmp/a.txt", "/tmp/a.txt"},
 		{"file:///tmp/a%20b.txt", "/tmp/a b.txt"},
 	} {
 		if runtime.GOOS == "windows" {

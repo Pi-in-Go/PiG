@@ -44,6 +44,13 @@ type BeforeToolCallFunc func(ctx context.Context, call BeforeToolCallContext) *B
 // upstream: packages/agent/src/types.ts AgentLoopConfig.afterToolCall, agent-loop.ts:860-895
 type AfterToolCallFunc func(ctx context.Context, call AfterToolCallContext) *AfterToolCallResult
 
+// MissingToolErrorFunc returns the error text of a call naming a tool that is not in the loop's tools
+// (RunToolCall: its Tools). Returning ok == false falls back to "Tool <name> not found".
+// The before and after tool-call hooks do not run for a missing tool call.
+//
+// upstream: packages/agent/src/types.ts AgentLoopConfig.missingToolError, agent-loop.ts:726-733
+type MissingToolErrorFunc func(toolCall AgentToolCall) (string, bool)
+
 // beforeToolCallHook adapts the single function to the hook-list form, so it runs first with Pi's context object.
 func (f BeforeToolCallFunc) hook() BeforeToolCallHook {
 	return func(ctx context.Context, toolCallID, toolName string, args json.RawMessage) ToolCallHookResult {

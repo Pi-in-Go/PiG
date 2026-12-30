@@ -5,10 +5,20 @@ import { bindPane } from './terminal-pane.js';
   if (params.get('embed') === '1') {
     document.body.classList.add('embed');
   }
+  const isWindowsDesktop =
+    document.documentElement.dataset.hostShell === 'windows' ||
+    (/Windows/i.test(navigator.userAgent || '') &&
+      (Boolean(window.chrome?.webview) ||
+        document.documentElement.hasAttribute('data-host-shell') ||
+        params.get('desktop') === '1'));
+  if (isWindowsDesktop) {
+    document.body.classList.add('is-desktop-windows');
+  }
 
   const state = {
     harnesses: [],
     activeHarnessId: '',
+    fleetError: '',
     groups: [],
     activeSession: null,
     cwd: '',
@@ -29,6 +39,32 @@ import { bindPane } from './terminal-pane.js';
     const token = localStorage.getItem('p4.sign-in')?.trim();
     return window.fetch(path, { ...init, headers: { ...init.headers, ...(token && { Authorization: `Bearer ${token}` }) } });
   };
+
+  const fetchWithTimeout = (path, init = {}, timeoutMs = 8000) => {
+    if (typeof AbortController === 'undefined') {
+      return fetch(path, init);
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    return fetch(path, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+  };
+
+  function triggerLogoSpin(logo) {
+    if (!logo) return;
+    clearTimeout(Number(logo.dataset.spinTimer || '0'));
+    logo.classList.remove('is-spinning');
+    logo.style.transform = '';
+    void logo.offsetWidth;
+    const finish = () => {
+      clearTimeout(Number(logo.dataset.spinTimer || '0'));
+      delete logo.dataset.spinTimer;
+      logo.classList.remove('is-spinning');
+      logo.style.transform = '';
+    };
+    logo.addEventListener('animationend', finish, { once: true });
+    logo.dataset.spinTimer = String(setTimeout(finish, 650));
+    logo.classList.add('is-spinning');
+  }
 
   // Theme management (respects prefers-color-scheme unless overridden)
   const savedTheme = localStorage.getItem('pig-roam-theme');
@@ -126,6 +162,10 @@ import { bindPane } from './terminal-pane.js';
   $('sessionSearch').addEventListener('input', () => renderSessions());
 
   function wireEmptyStateActions(root) {
+    if (!root) return;
+    root.querySelectorAll('.empty-logo').forEach((logo) => {
+      logo.addEventListener('click', () => triggerLogoSpin(logo));
+    });
     root.querySelectorAll('[data-prompt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         $('promptInput').value = btn.dataset.prompt;
@@ -137,6 +177,9 @@ import { bindPane } from './terminal-pane.js';
     });
   }
   wireEmptyStateActions($('emptyState'));
+  document.querySelectorAll('.brand-logo').forEach((logo) => {
+    logo.addEventListener('click', () => triggerLogoSpin(logo));
+  });
 
   // Composer sizing & keybindings
   const promptInput = $('promptInput');
@@ -227,7 +270,7 @@ import { bindPane } from './terminal-pane.js';
     if (!list.length) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = 'No backend found';
+      opt.textContent = state.fleetError || 'No harnesses';
       sel.appendChild(opt);
     } else {
       for (const h of list) {
@@ -559,15 +602,27 @@ import { bindPane } from './terminal-pane.js';
   }
 
   async function loadFleet() {
-    const res = await fetch('/api/fleet');
-    const data = await res.json();
-    state.harnesses = data.harnesses || [];
-    if (!state.activeHarnessId && state.harnesses.length) {
-      const pigCore = state.harnesses.find((h) => h.id === 'pig');
-      state.activeHarnessId = pigCore ? pigCore.id : state.harnesses[0].id;
+    try {
+      const res = await fetchWithTimeout('/api/fleet', {}, 8000);
+      if (!res.ok) {
+        state.harnesses = [];
+        state.fleetError = res.status === 401 ? 'No models (sign in)' : 'Offline';
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      state.harnesses = Array.isArray(data?.harnesses) ? data.harnesses : [];
+      state.fleetError = state.harnesses.length ? '' : 'No harnesses';
+      if (!state.activeHarnessId && state.harnesses.length) {
+        const pigCore = state.harnesses.find((h) => h.id === 'pig');
+        state.activeHarnessId = pigCore ? pigCore.id : state.harnesses[0].id;
+      }
+    } catch {
+      state.harnesses = [];
+      state.fleetError = 'Offline';
+    } finally {
+      renderHarnesses();
+      renderHeader();
     }
-    renderHarnesses();
-    renderHeader();
   }
 
   function showPluginToast(kind, html) {
@@ -790,9 +845,9 @@ import { bindPane } from './terminal-pane.js';
   }
 
   async function bootstrap() {
-    const signedIn = await fetch('/_p4/signed-in').catch(() => undefined);
+    const signedIn = await fetch('/_pig-roam/signed-in').catch(() => undefined);
     if (signedIn?.status === 401) {
-      window.location.replace('/_p4/sign-in/owner/');
+      window.location.replace('/_pig-roam/sign-in/owner/');
       return;
     }
     const health = await fetch('/api/health').then((r) => r.json()).catch(() => ({}));
@@ -800,7 +855,7 @@ import { bindPane } from './terminal-pane.js';
       state.cwd = health.cwd;
     }
     terminal.ready();
-    await Promise.all([loadFleet(), loadSessions(), loadFiles(), loadRuntime()]);
+    await Promise.allSettled([loadFleet(), loadSessions(), loadFiles(), loadRuntime()]);
     renderHeader();
   }
 

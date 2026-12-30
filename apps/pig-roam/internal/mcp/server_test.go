@@ -14,7 +14,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/environments"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/secrets"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -151,7 +151,7 @@ func (e *mcpFullTestEnv) startHost(t *testing.T) {
 		})
 	})
 	authFacet := host.DefineFacet(func(fh host.FacetHost, self host.FacetSelf) error {
-		return p4auth.ServeServerFacet(fh, self)
+		return roamauth.ServeServerFacet(fh, self)
 	})
 	mcpOpts := e.mcpOpts
 	mcpOpts.World = e.world
@@ -164,7 +164,7 @@ func (e *mcpFullTestEnv) startHost(t *testing.T) {
 		{Name: "p4.server", Facet: base.ServerCoreFacet(rt, nil)},
 		{Name: "test.infra", Facet: infraFacet},
 		{Name: secrets.PluginName, Facet: secretsFacet},
-		{Name: p4auth.PluginName, Facet: authFacet},
+		{Name: roamauth.PluginName, Facet: authFacet},
 		{Name: PluginName, Facet: mcpFacet},
 	}
 	facets = append(facets, e.extraFacets...)

@@ -47,6 +47,9 @@ regexes = [
   # Synthetic masking fixtures in coding/cli/diagnose_test.go.
   '''^sk-1234567890abcdef$''',
   '''^tgt_1234567890abcdef$''',
+  # Synthetic pairing-token test fixture in apps/pig-roam/internal/kernel/transport/kernel_test.go
+  # before it became "aaa-bbb-ccc" (commit adb5e89cb7). The file no longer holds it; PR/history scans still see it there.
+  '''^raw-secret-256bit$''',
 ]
 paths = [
   # Stored archive fixture: "key" fields are UUIDv7 document keys, not credentials.

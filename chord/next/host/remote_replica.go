@@ -75,7 +75,7 @@ func newReplica(batch *state.Batch, snapshot memberSnapshot) *replica {
 	r := &replica{decoder: delta.NewDecoder()}
 	switch snapshot.kind {
 	case "failed":
-		r.state = replicaState{kind: replicaFailed, err: state.HandedOut(snapshot.err)}
+		r.state = replicaState{kind: replicaFailed, err: data.KeptError(snapshot.err)}
 	case "none":
 		r.state = replicaState{kind: replicaNone}
 	default:
@@ -103,6 +103,9 @@ func (r *replica) fork(batch *state.Batch) *replica {
 	fork.generation = r.generation
 	return fork
 }
+
+// Ended reports whether its reference ended: reads return the reference's error, and its watches ended.
+func (r *replica) Ended() bool { return r.state.kind == replicaEnded }
 
 // Value is its value; a failed or ended member returns its error; none returns not_ready.
 func (r *replica) Value() (delta.JsonValue, error) {
@@ -234,7 +237,7 @@ func (r *replica) reset(snapshot memberSnapshot) {
 // stay open, derives over it fail; its recovery is `[["r", value]]`.
 func (r *replica) fail(err error) {
 	previous := r.state
-	next := replicaState{kind: replicaFailed, err: state.HandedOut(err)}
+	next := replicaState{kind: replicaFailed, err: data.KeptError(err)}
 	switch previous.kind {
 	case replicaValue:
 		next.hasLast, next.last = true, previous.value

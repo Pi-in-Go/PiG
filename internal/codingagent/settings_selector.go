@@ -36,6 +36,7 @@ type SettingsConfig struct {
 	AvailableThemes         []string
 	HideThinkingBlock       bool
 	MermaidRenderingMode    MermaidRenderingMode
+	ShowLinkUrls            bool
 	CollapseChangelog       bool
 	DoubleEscapeAction      string
 	TreeFilterMode          string
@@ -79,6 +80,7 @@ type SettingsCallbacks struct {
 	OnThemePreview                     func(theme string)
 	OnHideThinkingBlockChange          func(hidden bool)
 	OnMermaidRenderingModeChange       func(mode MermaidRenderingMode)
+	OnShowLinkUrlsChange               func(show bool)
 	OnCollapseChangelogChange          func(collapsed bool)
 	OnDoubleEscapeActionChange         func(action string)
 	OnTreeFilterModeChange             func(mode string)
@@ -609,6 +611,7 @@ func NewSettingsSelectorComponent(config SettingsConfig, callbacks SettingsCallb
 		cycle("cache-warming-mode", "Cache warming", "off; streaming while the agent runs; idle also between runs while continuation stays profitable", string(config.CacheWarmingMode), cacheWarmingModes...),
 		toggle("hide-thinking", "Hide thinking", "Hide thinking blocks in assistant responses", config.HideThinkingBlock),
 		cycle("mermaid-rendering", "Mermaid diagrams", "Render Mermaid code blocks as Unicode diagrams", string(config.MermaidRenderingMode), string(MermaidRenderingOff), string(MermaidRenderingFinal), string(MermaidRenderingStreaming)),
+		toggle("show-link-urls", "Show link URLs", "Print link targets after link text, also when the terminal makes links clickable", config.ShowLinkUrls),
 		toggle("collapse-changelog", "Collapse changelog", "Show condensed changelog after updates", config.CollapseChangelog),
 		cycle("quiet-startup", "Quiet startup", "Disable verbose printing at startup (header: keep only the startup header)", config.QuietStartup.String(), "true", "header", "false"),
 		cycle("default-project-trust", "Default project trust", "Fallback behavior when no extension or saved trust decision decides project trust", defaultProjectTrustLabel(config.DefaultProjectTrust), trustLabels...),
@@ -765,6 +768,10 @@ func (s *SettingsSelectorComponent) dispatch(callbacks SettingsCallbacks, id, ne
 	case "mermaid-rendering":
 		if callbacks.OnMermaidRenderingModeChange != nil {
 			callbacks.OnMermaidRenderingModeChange(MermaidRenderingMode(newValue))
+		}
+	case "show-link-urls":
+		if callbacks.OnShowLinkUrlsChange != nil {
+			callbacks.OnShowLinkUrlsChange(newValue == "true")
 		}
 	case "collapse-changelog":
 		if callbacks.OnCollapseChangelogChange != nil {

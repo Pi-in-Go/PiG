@@ -60,6 +60,13 @@ type CancelReporter interface {
 	TransactionCancelled(cause error)
 }
 
+// CommitObserver is a DocumentsOwner told when a commit under ctx passed the seal fence (into the store's step, or
+// adopted in memory): no seal withdraws it from here on, so the calls it runs under are answered with their results
+// through a change of their admission.
+type CommitObserver interface {
+	Committed(ctx context.Context)
+}
+
 // DeclaredSlot is what Documents needs of a slot of either kind.
 type DeclaredSlot interface {
 	Definition() *SlotDefinition
@@ -432,9 +439,19 @@ func (d *Documents) Fence(token *SealToken) {
 	}
 }
 
+// Committed tells the owner that a commit under ctx passed the seal fence (CommitObserver.Committed).
+func (d *Documents) Committed(ctx context.Context) {
+	if observer, ok := d.owner.(CommitObserver); ok {
+		observer.Committed(ctx)
+	}
+}
+
+// Ended reports whether the object ended: its documents read `released` from now on.
+func (d *Documents) Ended() bool { return d.state == documentsEnded }
+
 // AssertLive returns `released` once the object ended.
 func (d *Documents) AssertLive() error {
-	if d.state == documentsEnded {
+	if d.Ended() {
 		return d.Released()
 	}
 	return nil

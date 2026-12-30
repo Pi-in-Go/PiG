@@ -220,10 +220,10 @@ func (p *BedrockProvider) Stream(ctx context.Context, transcript ai.TranscriptCo
 		checkBedrockRequest(ctx, input)
 		return input, hasPreferredStrictTools, nil
 	}
-	// upstream: bedrock-converse-stream.ts:stream (let disablePreferredStrictTools = hasExceededStrictToolLimits(options.sessionId)): a session whose
+	// upstream: bedrock-converse-stream.ts:stream (let disablePreferredStrictTools = haveStrictToolsBeenRejected(options.sessionId)): a session whose
 	// strict tools were rejected sends its preferred tools non-strict from the first request, so that request reports no preferred strict tools
 	// and the fallback below, which runs at most once, is not taken again.
-	input, hasPreferredStrictTools, err := buildInput(ai.HasExceededStrictToolLimits(opts.SessionID))
+	input, hasPreferredStrictTools, err := buildInput(ai.HaveStrictToolsBeenRejected(opts.SessionID))
 	if err != nil {
 		return nil, err
 	}
@@ -245,15 +245,16 @@ func (p *BedrockProvider) Stream(ctx context.Context, transcript ai.TranscriptCo
 // bedrockRequestBuilder builds the request again from the transcript, with every strict: "prefer" tool sent non-strict when disablePreferredStrictTools is set.
 type bedrockRequestBuilder func(disablePreferredStrictTools bool) (input *bedrockruntime.ConverseStreamInput, hasPreferredStrictTools bool, err error)
 
-// bedrockStrictToolLimitMessage returns the message of a send error that is a ValidationException saying the request's strict tools exceed Claude's limits.
-// upstream: packages/ai/src/api/bedrock-converse-stream.ts:stream (error instanceof BedrockRuntimeServiceException, name ValidationException and isStrictToolLimitErrorMessage)
-func bedrockStrictToolLimitMessage(err error) (string, bool) {
+// bedrockStrictToolRejection returns the message and reason of a send error that is a ValidationException rejecting the request's strict tools.
+// upstream: packages/ai/src/api/bedrock-converse-stream.ts:stream (error instanceof BedrockRuntimeServiceException, name ValidationException and strictToolRejectionReason)
+func bedrockStrictToolRejection(err error) (string, ai.StrictToolRejectionReason, bool) {
 	apiError, ok := errors.AsType[smithy.APIError](err)
 	if !ok || apiError.ErrorCode() != "ValidationException" {
-		return "", false
+		return "", "", false
 	}
 	message := apiError.ErrorMessage()
-	return message, ai.IsStrictToolLimitErrorMessage(message)
+	reason, ok := ai.DetectStrictToolRejectionReason(message)
+	return message, reason, ok
 }
 
 // streamResponse sends the request and runs the stream loop. A rejection of the request's strict tool limits is sent once more with every strict: "prefer" tool non-strict: Bedrock checks the tool schemas before it starts the stream, so a retry never repeats streamed output. A body the transport can observe is read by the provider as an executor turn; any other body is read by the SDK's event-stream reader.
@@ -296,20 +297,20 @@ func (p *BedrockProvider) streamResponse(ctx, requestContext context.Context, co
 		if err == nil {
 			break
 		}
-		limitMessage, strictToolLimit := bedrockStrictToolLimitMessage(err)
-		if ctx.Err() != nil || disablePreferredStrictTools || !hasPreferredStrictTools || !strictToolLimit {
+		rejectionMessage, rejectionReason, strictRejected := bedrockStrictToolRejection(err)
+		if ctx.Err() != nil || disablePreferredStrictTools || !hasPreferredStrictTools || !strictRejected {
 			failBedrockResponse(ctx, builder, tap.piError(bedrockSendError(ctx, err, p.baseURL, opts.Env)), "", false)
 			tap.close()
 			return
 		}
 		tap.close()
 		disablePreferredStrictTools = true
-		ai.MarkStrictToolLimitsExceeded(opts.SessionID)
+		ai.MarkStrictToolsRejected(opts.SessionID)
 		ai.AppendAssistantMessageDiagnostic(builder.Partial(), ai.AssistantMessageDiagnostic{
 			Type:      "bedrock_strict_tools_fallback",
-			Timestamp: time.Now().UnixMilli(), //portlint:allow clock Pi stamps the fallback diagnostic with Date.now() (bedrock-converse-stream.ts:321)
-			Error:     &ai.DiagnosticErrorInfo{Message: limitMessage},
-			Details:   map[string]any{"reason": "strict_tool_limits_exceeded"},
+			Timestamp: time.Now().UnixMilli(), //portlint:allow clock Pi stamps the fallback diagnostic with Date.now() (bedrock-converse-stream.ts:340)
+			Error:     &ai.DiagnosticErrorInfo{Message: rejectionMessage},
+			Details:   map[string]any{"reason": string(rejectionReason)},
 		})
 		if input, hasPreferredStrictTools, err = buildInput(true); err != nil {
 			failBedrockResponse(ctx, builder, err, "", false)

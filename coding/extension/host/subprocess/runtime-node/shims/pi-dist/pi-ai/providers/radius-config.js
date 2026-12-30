@@ -37,11 +37,12 @@ function isRadiusGatewayModel(value) {
 function sanitizeRadiusGatewayConfig(config) {
     if (typeof config !== "object" || config === null || Array.isArray(config))
         return undefined;
-    const { baseUrl, models, decision, images } = config;
+    const { baseUrl, models, defaultModel, decision, images } = config;
     if (typeof baseUrl !== "string" || !Array.isArray(models))
         return undefined;
     return {
         baseUrl,
+        defaultModel: typeof defaultModel === "string" ? defaultModel : undefined,
         models: models.filter(isRadiusGatewayModel).map((model) => ({ ...model })),
         ...(Array.isArray(decision)
             ? { decision: decision.filter(isRadiusGatewayClassifierModel).map((model) => ({ ...model })) }
@@ -60,6 +61,17 @@ function sanitizeRadiusGatewayConfig(config) {
 export function normalizeRadiusGatewayUrl(value) {
     const withScheme = /^https?:\/\//iu.test(value) ? value : `https://${value}`;
     return withScheme.replace(/\/+$/u, "");
+}
+/**
+ * Throws when another gateway than `gateway` issued `credential`, so its tokens are never sent to this one. A
+ * credential without a recorded gateway passes: it predates the record.
+ */
+export function assertRadiusCredentialGateway(credential, gateway) {
+    const issuer = credential.gateway;
+    const origin = new URL(gateway).origin;
+    if (issuer !== undefined && issuer !== origin) {
+        throw new Error(`This Radius sign-in is from ${issuer}, not ${origin}. Sign in to Radius again.`);
+    }
 }
 export function getRadiusCredentialConfig(credential) {
     return sanitizeRadiusGatewayConfig(credential?.gatewayConfig);

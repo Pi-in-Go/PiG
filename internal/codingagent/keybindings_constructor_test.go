@@ -37,3 +37,12 @@ func TestNewKeybindingsManagerFromBindingsReloadsItsConfigFile(t *testing.T) {
 		t.Fatalf("keys after Reload = %v, want the file's [ctrl+k]", got)
 	}
 }
+
+// Passing loadError as the 3rd constructor argument records it for GetLoadError (packages/coding-agent/src/core/keybindings.ts:338).
+func TestNewKeybindingsManagerFromBindingsRecordsLoadError(t *testing.T) {
+	restoreTUIKeybindings(t)
+	km := NewKeybindingsManagerFromBindings(nil, "", "Invalid keybindings file: bad JSON")
+	if got := km.GetLoadError(); got != "Invalid keybindings file: bad JSON" {
+		t.Fatalf("GetLoadError() = %q, want %q", got, "Invalid keybindings file: bad JSON")
+	}
+}

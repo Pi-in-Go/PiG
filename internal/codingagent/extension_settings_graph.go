@@ -647,6 +647,10 @@ func (g *GraphSettingsManager) Call(_ context.Context, method string, raw json.R
 		return sm.GetMermaidRenderingMode(), nil
 	case "setMermaidRenderingMode":
 		return nil, setString(args, 0, sm.SetMermaidRenderingMode)
+	case "getShowLinkUrls":
+		return sm.GetShowLinkUrls(), nil
+	case "setShowLinkUrls":
+		return nil, setBool(args, 0, sm.SetShowLinkUrls)
 	case "getWarnings":
 		return readMerged(sm, func(s *Settings) WarningSettings {
 			if s.Warnings == nil {

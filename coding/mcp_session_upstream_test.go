@@ -164,7 +164,7 @@ func TestAgentSessionMCPRejectsDirectModelCallsToCodemodeOnlyMCPTools(t *testing
 	if !result.IsError {
 		t.Error("isError = false")
 	}
-	requireEqual(t, "result text", mcpText(result), "Tool mcp__docs__search not found")
+	requireEqual(t, "result text", mcpText(result), "Tool mcp__docs__search is not available as a direct tool call: call it from a codemode script, as `await tools.mcp__docs__search(args)`")
 	requireEqual(t, "server calls", h.calls.all(), []string(nil))
 }
 

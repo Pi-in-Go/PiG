@@ -223,7 +223,13 @@ func (h *handler) startTool(run *turn.ToolRun, io *turn.ToolIO, cancel *session.
 	if h.sched != nil {
 		span = h.sched.SpanOf(run.Task)
 	}
-	id := h.startEffect(abi.EffectTool, withSpan(jv.Append(nil, body), span), &pending{
+	buf := jv.Append(nil, body)
+	if run.Caller != "" {
+		buf = append(buf[:len(buf)-1], `,"caller":`...)
+		buf = jv.AppendString(buf, run.Caller)
+		buf = append(buf, '}')
+	}
+	id := h.startEffect(abi.EffectTool, withSpan(buf, span), &pending{
 		progress: func(ev *abi.Event) bool {
 			payload := append([]byte(nil), ev.Payload...)
 			switch ev.Phase {

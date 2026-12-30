@@ -120,7 +120,9 @@ func (failure *editAccessFailure) Unwrap() error { return failure.cause }
 // CreateEditTool creates the edit tool: exact-text replacement in one file.
 func CreateEditTool() *durable.ToolRegistration {
 	return &durable.ToolRegistration{
-		ToolSchema:       toolSchema("edit", "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.", editParameters),
+		ToolSchema: toolSchema("edit", "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.", editParameters),
+		// A caller listing its calls (code mode) keeps the file, which its cut arguments may lose behind the content.
+		Subject:          pathSubject,
 		PrepareArguments: prepareEditArguments,
 		Execute:          executeEdit,
 	}
@@ -135,12 +137,14 @@ func executeEdit(ctx context.Context, args any, api durable.ToolExecutionApi) (d
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
 	}
-	absolutePath, err := resolveToolPath(ctx, executionEnv, input.Path)
+	// Messages and the patch name the spelling found.
+	resolved, err := resolveReadToolPath(ctx, executionEnv, input.Path)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
 	}
-	return withFileMutationQueue(ctx, executionEnv, absolutePath, func() (durable.ToolExecutionResult, error) {
-		return editFile(ctx, executionEnv, absolutePath, input)
+	input.Path = resolved.Spelling
+	return withFileMutationQueue(ctx, executionEnv, resolved.AbsolutePath, func() (durable.ToolExecutionResult, error) {
+		return editFile(ctx, executionEnv, resolved.AbsolutePath, input)
 	})
 }
 
