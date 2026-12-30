@@ -2288,6 +2288,16 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, http.StatusUnauthorized, "not signed in")
 }
 
+func isInvitePath(reqPath string) bool {
+	for _, base := range []string{signin.BasePrefix, signin.PiRoamBasePrefix, signin.LegacyBasePrefix} {
+		if strings.HasPrefix(reqPath, base+signin.InviteProvider+"/") ||
+			strings.HasPrefix(reqPath, base+"sign-in/"+signin.InviteProvider+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // handleP4SignIn dispatches public GET/POST /_pig-roam/sign-in/<provider>/*, /_pig-roam/invite/*,
 // and their /_pi-roam/* and /_p4/* compatibility aliases via the SignIn ProviderRegistry.
 func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
@@ -2295,6 +2305,11 @@ func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
 	if !off && signin.IsOwnerPath(r.URL.Path) {
 		// The owner's page is there once the sign-in started, so without it the start did not get that far.
 		_, there := s.cfg.Runtime.SignInProviders().Get(signin.OwnerProvider)
+		off = !there
+	}
+	if !off && isInvitePath(r.URL.Path) {
+		// The invite provider is registered once Chord sign-in started, so without it the start did not get that far.
+		_, there := s.cfg.Runtime.SignInProviders().Get(signin.InviteProvider)
 		off = !there
 	}
 	if off {

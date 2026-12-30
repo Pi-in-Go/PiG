@@ -138841,7 +138841,7 @@
       "id": "pkg:chord/files#flushDir",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:0082ae952153aad1b932f03a17bf520e007329ed5bef2c4313817b6288130eb9",
-      "rationale": "Derived by the interface gap detector: flushDir is Go chord/nextnode/tui/tui_flushdir_unix.go#flushDir (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: flushDir is Go chord/nextnode/tui/tui_flushdir_unix.go#flushDir (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "chord/nextnode/tui/tui_flushdir_unix.go#flushDir"
       ],
@@ -138854,7 +138854,7 @@
         "call:chord/nextnode/tui/tui_flushdir_unix.go#flushDir"
       ],
       "evidence": [
-        "reach:chord/nextnode/tui/tui_flushdir_unix.go#flushDir"
+        "test:chord/nextnode/tui/tui_flushdir_unix_test.go#TestFlushDir"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -138862,7 +138862,7 @@
       "id": "pkg:chord/files#flushDir::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:d84bcdd2a3a76ed21344bcca16bf1d2cd4b552e6b63c502c76784d7f48ff7f6c",
-      "rationale": "Derived by the interface gap detector: flushDir::call:0 is Go chord/nextnode/tui/tui_flushdir_unix.go#flushDir (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: flushDir::call:0 is Go chord/nextnode/tui/tui_flushdir_unix.go#flushDir (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "chord/nextnode/tui/tui_flushdir_unix.go#flushDir"
       ],
@@ -138875,7 +138875,7 @@
         "call:chord/nextnode/tui/tui_flushdir_unix.go#flushDir"
       ],
       "evidence": [
-        "reach:chord/nextnode/tui/tui_flushdir_unix.go#flushDir"
+        "test:chord/nextnode/tui/tui_flushdir_unix_test.go#TestFlushDir"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },

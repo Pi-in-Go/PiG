@@ -302,6 +302,7 @@ func TestFramedSourceKeepsEveryFailureOfAnEpisodeAsAnInertCopy(t *testing.T) {
 func TestFramedSourceAvailabilityWaitsThroughFirstFailure(t *testing.T) {
 	t.Run("has a watch waiting for its first value wait through its first failure and open at the value after it", func(t *testing.T) {
 		f := newFed(t, nil)
+		withMutexSection(f.h)
 		type watchResult struct {
 			watch chord.WatchHandle[delta.JsonValue]
 			err   error
@@ -321,7 +322,7 @@ func TestFramedSourceAvailabilityWaitsThroughFirstFailure(t *testing.T) {
 			t.Fatalf("followers = %d, want 1", f.source.Followers())
 		}
 
-		f.commit(t, func() { f.source.FailWith(errors.New("first run failed")) })
+		f.h.batch.Section(func() { f.commit(t, func() { f.source.FailWith(errors.New("first run failed")) }) })
 		// Its follower waits (ERNDL-1797): the failure is no start for a watch.
 		select {
 		case res := <-done:
@@ -332,7 +333,7 @@ func TestFramedSourceAvailabilityWaitsThroughFirstFailure(t *testing.T) {
 			t.Fatalf("followers after failure = %d, want 1", f.source.Followers())
 		}
 
-		f.commit(t, func() { f.source.Set(num(1)) })
+		f.h.batch.Section(func() { f.commit(t, func() { f.source.Set(num(1)) }) })
 		res := <-done
 		if res.err != nil {
 			t.Fatalf("watch err = %v", res.err)
@@ -350,8 +351,9 @@ func TestFramedSourceAvailabilityWaitsThroughFirstFailure(t *testing.T) {
 
 	t.Run("opens a watch waiting through a failure when a value and a failure in one batch give it a last value", func(t *testing.T) {
 		f := newFed(t, nil)
+		withMutexSection(f.h)
 		f.subscribe()
-		f.commit(t, func() { f.source.FailWith(errors.New("first run failed")) })
+		f.h.batch.Section(func() { f.commit(t, func() { f.source.FailWith(errors.New("first run failed")) }) })
 
 		type watchResult struct {
 			watch chord.WatchHandle[delta.JsonValue]
@@ -373,9 +375,11 @@ func TestFramedSourceAvailabilityWaitsThroughFirstFailure(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 		}
 
-		f.commit(t, func() {
-			f.source.Set(num(2))
-			f.source.FailWith(errors.New("failed again"))
+		f.h.batch.Section(func() {
+			f.commit(t, func() {
+				f.source.Set(num(2))
+				f.source.FailWith(errors.New("failed again"))
+			})
 		})
 		res := <-done
 		if res.err != nil {

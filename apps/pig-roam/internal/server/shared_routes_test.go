@@ -33,7 +33,12 @@ type sharing struct {
 }
 
 func newSharing(t *testing.T) *sharing {
+	t.Helper()
 	ts, srv, _, _ := setupSkinExtrasTestServer(t, false)
+	if _, ok := srv.cfg.Runtime.SignInProviders().Get(signin.InviteProvider); !ok {
+		live := srv.cfg.Runtime.Liveness()
+		t.Fatalf("invite sign-in provider not registered (chordActive=%v chordError=%q needsNode=%v)", live.ChordActive, live.ChordError, srv.cfg.Runtime.NeedsNode())
+	}
 	s := &sharing{t: t, ts: ts, srv: srv, rt: srv.cfg.Runtime}
 	s.sharedDir, s.secretDir = s.folder("shared"), s.folder("secret")
 	s.shared, s.private = s.project("Shared", s.sharedDir), s.project("Private", s.secretDir)
