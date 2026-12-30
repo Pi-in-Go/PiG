@@ -36430,6 +36430,30 @@
       "tests": []
     },
     {
+      "id": "BF-820c9aa",
+      "title": "Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`…",
+      "symptom": "Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`, open the editor on PiG's terminal and put the result back, instead of starting it in an extension process that has no terminal (D19) and, with Pi 1.12.0's component, ending the extension process.",
+      "rootCause": "the component starts the editor itself, in an extension process that has no terminal, and Pi 1.12.0's stopForExternalEditor reads tui.mode and tui.children, which a ui.custom TUI does not have",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`, open the editor on PiG's terminal and put the result back, instead of starting it in an extension process that has no terminal (D19) and, with Pi 1.12.0's component, ending the extension process. An editor that has started runs on until you close it, also when the extension's connection ends.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "820c9aa42d",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/extension_terminal_pty_test.go::TestExtensionTerminalHandoffOnPTY",
+        "internal/codingagent/external_editor_async_modes_test.go::TestExternalEditorHandoffOrdering",
+        "test/extension-conformance/external_editor_component_test.go::TestNodeTerminalExternalEditorOfAComponent"
+      ]
+    },
+    {
       "id": "BF-82253c8",
       "title": "fix(chord/nextnode/workers): a process's exit joins its output readers and ends its channel",
       "symptom": "fix(chord/nextnode/workers): a process's exit joins its output readers and ends its channel",

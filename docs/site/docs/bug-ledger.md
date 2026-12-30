@@ -1375,6 +1375,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-81e584b](#bf-81e584b) | anthropic-messages payload now matches Pi for four cases found by the new live-Pi oracle… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-81e584b-2](#bf-81e584b-2) | Live-Pi oracle `TestMistralMessagesPayloadMatchesPi` (`ai/mistral_messages_payload_oracle_test.go`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-81f580b](#bf-81f580b) | GitHub Copilot models on the Responses API (GPT, Grok, MAI-Code) no longer fill omitted optional tool… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-820c9aa](#bf-820c9aa) | Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`… | PiG's own defect | All platforms | Unreleased |
 | [BF-82253c8](#bf-82253c8) | fix(chord/nextnode/workers): a process's exit joins its output readers and ends its channel | PiG's own defect | All platforms | Unreleased |
 | [BF-8239d34](#bf-8239d34) | fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3) | PiG's own defect | All platforms | Unreleased |
 | [BF-8241433](#bf-8241433) | A Mistral stream chunk with a member of an unexpected type is read as Pi's JavaScript reads it instead of… | PiG's own defect | All platforms | 0.5.0 |
@@ -21456,6 +21457,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `81f580b72d` (2026-11-19)
 - **Tests:** None recorded.
 - **Release note:** GitHub Copilot models on the Responses API (GPT, Grok, MAI-Code) no longer fill omitted optional tool arguments with empty strings or invented values. Their tools were sent without `strict`, which Copilot treats as strict mode; they now send `strict: false`, or `strict: true` for tools with JSON-schema constrained sampling. Affects 0.7.0.
+
+### BF-820c9aa
+
+**Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`, open the editor on PiG's terminal and put the result back, instead of starting it in an extension process that has no terminal (D19) and, with Pi 1.12.0's component, ending the extension process.
+- **Root cause:** the component starts the editor itself, in an extension process that has no terminal, and Pi 1.12.0's stopForExternalEditor reads tui.mode and tui.children, which a ui.custom TUI does not have
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `820c9aa42d` (2026-12-30)
+- **Tests:** `internal/codingagent/extension_terminal_pty_test.go::TestExtensionTerminalHandoffOnPTY`, `internal/codingagent/external_editor_async_modes_test.go::TestExternalEditorHandoffOrdering`, `test/extension-conformance/external_editor_component_test.go::TestNodeTerminalExternalEditorOfAComponent`
+- **Release note:** Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`, open the editor on PiG's terminal and put the result back, instead of starting it in an extension process that has no terminal (D19) and, with Pi 1.12.0's component, ending the extension process. An editor that has started runs on until you close it, also when the extension's connection ends.
 
 ### BF-82253c8
 
