@@ -64872,6 +64872,28 @@
       ]
     },
     {
+      "id": "BF-e005f96",
+      "title": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom…",
+      "symptom": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "rootCause": "disconnectProvider left oauth and API key secrets in the encrypted vault and auth.json so removed providers reappeared on refresh",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e005f96f6d",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource"
+      ]
+    },
+    {
       "id": "BF-e045fa5",
       "title": "fix(durable/codemode): count image blocks in a generateImages result as Pi does, and compare the code mode…",
       "symptom": "fix(durable/codemode): count image blocks in a generateImages result as Pi does, and compare the code mode helpers with Pi",
