@@ -40141,4 +40141,5 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 - Follow-up to unreleased work: 63
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
+- lint: 1
 - test-only: 1
