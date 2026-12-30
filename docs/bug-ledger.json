@@ -37027,6 +37027,31 @@
       ]
     },
     {
+      "id": "BF-84f115e",
+      "title": "Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping`…",
+      "symptom": "Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.",
+      "rootCause": "Initial Bloodlang SDK loop read synchronously inside Context.call without queuing incoming requests or servicing heartbeats off the handler path, and packagecontent/platform lacked package.blood/bin.exe entries.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "84f115e860",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/blood_extension_test.go::TestBloodExtensionSubprocessRoundTrip",
+        "coding/extension/host/subprocess/builder_test.go::TestBuilder_DetectBuildType",
+        "coding/extension/host/subprocess/platform_test.go::TestExtensionArtifactNameByPlatform",
+        "coding/packagecontent/extension_discovery_upstream_test.go::TestNativeBuildDirectoriesRemainExtensionEntries"
+      ]
+    },
+    {
       "id": "BF-851696e",
       "title": "fix(tui): a boundary compaction and a provider logout no longer erase the scrollback",
       "symptom": "fix(tui): a boundary compaction and a provider logout no longer erase the scrollback",
