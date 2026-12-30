@@ -1936,6 +1936,9 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 		me.entryCursorMu.Lock()
 		defer me.entryCursorMu.Unlock()
 	}
+	defer func() {
+		me.stateScratch = cellSnapshot{}
+	}()
 
 	for {
 		gen := me.runtimeStateGen.Load()
@@ -2006,12 +2009,10 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 			// The write would leave the recipient's copy unchanged. Cursor
 			// bookkeeping still applies so a large session log keeps paging.
 			if state.Session == nil || !includeEntries {
-				me.stateScratch = cellSnapshot{}
 				return nil
 			}
 			me.entryCursor = state.Session.EntryCount
 			if !state.Session.EntriesRemaining {
-				me.stateScratch = cellSnapshot{}
 				return nil
 			}
 			continue
@@ -2050,7 +2051,6 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 		me.entryPairCursor = pairsNext
 		me.segmentReplica = cellReplica{}
 		me.lastStatePush[conn] = stateCache(state, leanBody, gen)
-		me.stateScratch = cellSnapshot{}
 		if state.Session == nil || !includeEntries {
 			return nil
 		}

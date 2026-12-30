@@ -710,6 +710,7 @@ func (b *UIBridge) snapshot(flagNames []string, cursor int, wantSessionLog bool,
 	}
 	if actions.GetSessionID != nil || actions.GetSessionName != nil || actions.GetSessionFile != nil || actions.GetLeafID != nil || actions.GetEntriesPage != nil || actions.SessionRead != nil {
 		if scratch != nil {
+			scratch.session = SessionStatePayload{}
 			state.Session = &scratch.session
 		} else {
 			state.Session = &SessionStatePayload{}
@@ -749,6 +750,7 @@ func (b *UIBridge) snapshot(flagNames []string, cursor int, wantSessionLog bool,
 	}
 	if actions.GetGitBranch != nil || actions.GetExtensionStatuses != nil || actions.GetAvailableProviderCount != nil {
 		if scratch != nil {
+			scratch.footer = FooterDataPayload{}
 			state.FooterData = &scratch.footer
 		} else {
 			state.FooterData = &FooterDataPayload{}
