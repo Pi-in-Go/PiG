@@ -20958,6 +20958,26 @@
       "tests": []
     },
     {
+      "id": "BF-5328855",
+      "title": "fix(modelgen): restore upstream OpenRouter contextLength for Pi catalog parity (#566)",
+      "symptom": "fix(modelgen): restore upstream OpenRouter contextLength for Pi catalog parity (#566)",
+      "rootCause": "",
+      "rootCauseSource": "",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "532885595c",
+          "date": "2026-12-30",
+          "pr": "566"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-532a009",
       "title": "Accepting an autocomplete suggestion after the cursor moved off the typed text (a word move, Home or End)…",
       "symptom": "Accepting an autocomplete suggestion after the cursor moved off the typed text (a word move, Home or End) cuts the line where Pi does when the text before the cursor holds non-ASCII characters, instead of a few bytes away, where it could split a character.",
