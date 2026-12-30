@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"unsafe"
 
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 )
@@ -56,7 +57,7 @@ func leanStateBody(state *StatePayload) ([]byte, error) {
 // and active session log pages can contain mutable or transient graphs;
 // compare their actual wire bytes instead.
 func rememberLeanState(state *StatePayload) *StatePayload {
-	if len(state.ScopedModels) != 0 || len(state.McpServers) != 0 || state.UIAbilities != nil {
+	if len(state.ScopedModels) != 0 || len(state.McpServers) != 0 || state.UIAbilities != nil || len(state.Flags) != 0 {
 		return nil
 	}
 	if state.Session != nil && (len(state.Session.EntriesAppended) != 0 || len(state.Session.MessageEntries) != 0) {
@@ -71,18 +72,6 @@ func rememberLeanState(state *StatePayload) *StatePayload {
 	lean.Settings = slices.Clone(state.Settings)
 	if model, ok := state.Model.(json.RawMessage); ok {
 		lean.Model = slices.Clone(model)
-	}
-	if len(state.AllThemes) != 0 {
-		lean.AllThemes = slices.Clone(state.AllThemes)
-	} else {
-		lean.AllThemes = nil
-	}
-	if state.Flags != nil {
-		flags := make(map[string]json.RawMessage, len(state.Flags))
-		for k, v := range state.Flags {
-			flags[k] = slices.Clone(v)
-		}
-		lean.Flags = flags
 	}
 	if state.FooterData != nil {
 		footer := *state.FooterData
@@ -101,24 +90,14 @@ func equalLeanState(a, b *StatePayload) bool {
 	}
 	if len(a.ScopedModels) != 0 || len(b.ScopedModels) != 0 ||
 		len(a.McpServers) != 0 || len(b.McpServers) != 0 ||
-		a.UIAbilities != nil || b.UIAbilities != nil {
-		return false
-	}
-	if a.ThinkingLevel != b.ThinkingLevel ||
-		a.IsIdle != b.IsIdle ||
-		a.ProjectTrusted != b.ProjectTrusted ||
-		a.HasPendingMessages != b.HasPendingMessages ||
-		a.SystemPrompt != b.SystemPrompt ||
-		a.HasUI != b.HasUI ||
-		a.Frontend != b.Frontend ||
-		a.EditorText != b.EditorText ||
-		a.ToolsExpanded != b.ToolsExpanded {
-		return false
-	}
-	if !bytes.Equal(a.Settings, b.Settings) ||
-		!slices.Equal(a.AllThemes, b.AllThemes) ||
-		!equalFlags(a.Flags, b.Flags) ||
-		!equalWireValue(a.Model, b.Model) {
+		a.UIAbilities != nil || b.UIAbilities != nil ||
+		len(a.Flags) != 0 || len(b.Flags) != 0 ||
+		a.IsIdle != b.IsIdle || a.ProjectTrusted != b.ProjectTrusted ||
+		a.HasPendingMessages != b.HasPendingMessages || a.HasUI != b.HasUI ||
+		a.Frontend != b.Frontend || a.ToolsExpanded != b.ToolsExpanded ||
+		!sameStr(a.ThinkingLevel, b.ThinkingLevel) || !sameStr(a.SystemPrompt, b.SystemPrompt) || !sameStr(a.EditorText, b.EditorText) ||
+		len(a.AllThemes) != len(b.AllThemes) || unsafe.SliceData(a.AllThemes) != unsafe.SliceData(b.AllThemes) || //nolint:gosec // G103: pointer identity only
+		!bytes.Equal(a.Settings, b.Settings) || !equalWireValue(a.Model, b.Model) {
 		return false
 	}
 	if (a.Session == nil) != (b.Session == nil) {
@@ -128,12 +107,12 @@ func equalLeanState(a, b *StatePayload) bool {
 		as, bs := a.Session, b.Session
 		if len(as.EntriesAppended) != 0 || len(bs.EntriesAppended) != 0 ||
 			len(as.MessageEntries) != 0 || len(bs.MessageEntries) != 0 ||
-			as.SessionID != bs.SessionID ||
-			as.SessionName != bs.SessionName ||
-			as.SessionFile != bs.SessionFile ||
-			as.LeafID != bs.LeafID ||
 			as.EntryCount != bs.EntryCount ||
 			as.EntriesRemaining != bs.EntriesRemaining ||
+			!sameStr(as.SessionID, bs.SessionID) ||
+			!sameStr(as.SessionName, bs.SessionName) ||
+			!sameStr(as.SessionFile, bs.SessionFile) ||
+			!sameStr(as.LeafID, bs.LeafID) ||
 			!bytes.Equal(as.Info, bs.Info) {
 			return false
 		}
@@ -143,10 +122,15 @@ func equalLeanState(a, b *StatePayload) bool {
 	}
 	if a.FooterData != nil {
 		af, bf := a.FooterData, b.FooterData
-		if af.GitBranch != bf.GitBranch ||
-			af.AvailableProviderCount != bf.AvailableProviderCount ||
-			!maps.Equal(af.ExtensionStatuses, bf.ExtensionStatuses) {
+		if af.AvailableProviderCount != bf.AvailableProviderCount ||
+			!sameStr(af.GitBranch, bf.GitBranch) ||
+			len(af.ExtensionStatuses) != len(bf.ExtensionStatuses) {
 			return false
+		}
+		for k, v := range af.ExtensionStatuses {
+			if ov, ok := bf.ExtensionStatuses[k]; !ok || !sameStr(v, ov) {
+				return false
+			}
 		}
 	}
 	return true

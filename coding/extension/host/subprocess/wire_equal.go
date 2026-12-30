@@ -7,6 +7,11 @@ import (
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 )
 
+//go:noinline
+func sameStr(a, b string) bool {
+	return a == b
+}
+
 // equalWireValue reports whether a and b encode to the same JSON, for the value shapes the host builds for a state push: nil, booleans, numbers, strings, string-keyed maps and slices of those. It allocates nothing for them, which matters because a push compares its theme and keybinding table with the last pushed copy on every dispatch; any other shape falls back to reflect.DeepEqual. Map order never matters, as encoding sorts keys.
 func equalWireValue(a, b any) bool {
 	switch x := a.(type) {

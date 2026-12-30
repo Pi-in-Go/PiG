@@ -629,25 +629,30 @@ func (c *Conn) sendOrdered(ctx context.Context, env *Envelope, order *sendOrder)
 	if order == nil {
 		return c.sendAndWait(ctx, env)
 	}
+	mu := order.mu
 	if order.msgStream != nil {
-		order.msgStream.mu.Lock()
-		if err := order.prepareMessageUpdate(); err != nil {
-			order.msgStream.mu.Unlock()
-			return err
+		mu = &order.msgStream.mu
+	}
+	mu.Lock()
+	var err error
+	if order.msgStream != nil {
+		err = order.prepareMessageUpdate()
+	} else {
+		err = order.prepare()
+	}
+	if err != nil {
+		mu.Unlock()
+		return err
+	}
+	err = c.sendAndWait(ctx, env)
+	if order.msgStream != nil {
+		if order.msgPrepared.stream != nil {
+			order.msgStream.sent(order.msgConn, order.msgPrepared, err)
 		}
-		err := c.sendAndWait(ctx, env)
-		order.sentMessageUpdate(err)
-		order.msgStream.mu.Unlock()
-		return err
+	} else {
+		order.sent(err)
 	}
-	order.mu.Lock()
-	if err := order.prepare(); err != nil {
-		order.mu.Unlock()
-		return err
-	}
-	err := c.sendAndWait(ctx, env)
-	order.sent(err)
-	order.mu.Unlock()
+	mu.Unlock()
 	return err
 }
 
