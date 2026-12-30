@@ -115,6 +115,8 @@ func Resolve(input string) (Definition, error) {
 		return resolvePython(absolute)
 	case "node":
 		return resolveNode(absolute)
+	case "blood":
+		return resolveBlood(absolute)
 	default:
 		if languages[0] == "lisp" && lisp.root != nil {
 			return lisp.root(absolute)
@@ -195,6 +197,9 @@ func detectLanguages(root string) []string {
 	}
 	if exists(filepath.Join(root, "package.json")) {
 		languages = append(languages, "node")
+	}
+	if exists(filepath.Join(root, "package.blood")) {
+		languages = append(languages, "blood")
 	}
 	if len(languages) > 0 {
 		slices.Sort(languages)
@@ -585,6 +590,26 @@ func returnsSDKExtension(fn *ast.FuncDecl, aliases map[string]string) (string, b
 	sdkModulePath, ok := aliases[alias.Name]
 	return sdkModulePath, ok
 }
+
+var bloodPackageNameRe = lazyregexp.New(`(?m)^\s*name\s*:\s*"([^"]+)"`)
+
+func resolveBlood(root string) (Definition, error) {
+	data, err := os.ReadFile(filepath.Join(root, "package.blood"))
+	if err != nil {
+		return Definition{}, fmt.Errorf("read Blood manifest: %w", err)
+	}
+	pkgName := filepath.Base(root)
+	if m := bloodPackageNameRe.FindSubmatch(data); len(m) == 2 && len(m[1]) > 0 {
+		pkgName = string(m[1])
+	}
+	return Definition{
+		Language: "blood",
+		Form:     Standalone,
+		Root:     root,
+		Package:  pkgName,
+	}, nil
+}
+
 
 var rustFactory = lazyregexp.New(`(?m)^\s*pub\s+fn\s+new_extension\s*\(\s*\)\s*->\s*(?:pig_sdk::)?Extension\b`)
 

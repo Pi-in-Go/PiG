@@ -1,0 +1,192 @@
+namespace pig_sdk
+
+/// Helper constructors for `ResponsePayload`.
+pub fn ResponsePayload.ok(result_json: str) -> ResponsePayload {
+    ResponsePayload { result: result_json.clone() }
+}
+
+pub fn ResponsePayload.empty() -> ResponsePayload {
+    ResponsePayload { result: "" }
+}
+
+pub fn ResponsePayload.tool_result(res: ToolResult) -> ResponsePayload {
+    ResponsePayload { result: std.json.encode<ToolResult>(res) }
+}
+
+pub fn ResponsePayload.err(message: str, code: str = "") -> ResponsePayload {
+    ResponsePayload { error: .Some(ErrorInfo { code: code.clone(), message: message.clone() }) }
+}
+
+/// PiG subprocess extension manifest and runtime loop.
+pub struct Extension {
+    pub name: str,
+    pub version: str,
+    pub tools: Vec<ToolDecl>,
+    pub handlers: Vec<HandlerDecl>,
+    pub commands: Vec<CommandDecl>,
+    pub flags: Vec<FlagDecl>,
+    next_handler_id: u64,
+}
+
+pub fn Extension.new(name: str, version: str = "0.1.0") -> Extension {
+    Extension {
+        name: name.clone(),
+        version: version.clone(),
+        tools: [],
+        handlers: [],
+        commands: [],
+        flags: [],
+        next_handler_id: 1,
+    }
+}
+
+/// Declare a tool with its JSON Schema parameters.
+pub fn Extension.tool(
+    mut ext: Extension,
+    name: str,
+    description: str,
+    parameters_schema: str,
+    label: str = "",
+) {
+    ext.tools.push(ToolDecl {
+        name: name.clone(),
+        label: label.clone(),
+        description: description.clone(),
+        parameters: parameters_schema.clone(),
+    })
+}
+
+/// Declare a lifecycle event handler (`session_start`, `tool_call`, `session_before_compact`, etc.).
+/// Returns the assigned positive `handler_id`.
+pub fn Extension.on(mut ext: Extension, event: str) -> u64 {
+    let id = ext.next_handler_id
+    ext.next_handler_id = id + 1
+    ext.handlers.push(HandlerDecl { event: event.clone(), handler_id: id })
+    id
+}
+
+/// Declare a slash command.
+pub fn Extension.command(mut ext: Extension, name: str, description: str) {
+    ext.commands.push(CommandDecl { name: name.clone(), description: description.clone() })
+}
+
+/// Declare a CLI flag.
+pub fn Extension.flag(mut ext: Extension, name: str, kind: str, description: str = "", default_json: str = "") {
+    ext.flags.push(FlagDecl {
+        name: name.clone(),
+        description: description.clone(),
+        kind: kind.clone(),
+        default_val: default_json.clone(),
+    })
+}
+
+/// Build the `RegisterPayload` sent during the initial handshake.
+pub fn Extension.register_payload(ext: Extension) -> RegisterPayload {
+    RegisterPayload {
+        name: ext.name.clone(),
+        version: ext.version.clone(),
+        tools: ext.tools.clone(),
+        commands: ext.commands.clone(),
+        handlers: ext.handlers.clone(),
+        flags: ext.flags.clone(),
+    }
+}
+
+/// Dispatch one `RequestPayload` to `on_request` and build the reply `Envelope`.
+pub fn dispatch_request(
+    mut ctx: Context,
+    req_id: str,
+    req: RequestPayload,
+    on_request: |mut Context, RequestPayload| -> ResponsePayload fails E,
+) -> Envelope fails E {
+    ctx.parent_request_id = req_id.clone()
+    let resp_payload = on_request(mut ctx, req)?
+    ctx.parent_request_id = ""
+    Envelope {
+        kind: MSG_RESPONSE,
+        id: req_id.clone(),
+        response: .Some(resp_payload),
+    }
+}
+
+/// Connect to `PIG_EXT_SOCKET`, run the `register` / `ready` handshake,
+/// and serve requests until `shutdown` or EOF.
+pub fn Extension.run(
+    ext: Extension,
+    on_request: |mut Context, RequestPayload| -> ResponsePayload fails E,
+) needs { std.sys.Env, std.sys.Unix, std.sys.Net } fails { SdkError, E } {
+    let fd = connect_host_socket()?
+    ext.run_on_fd(move fd, on_request)?
+}
+
+/// Run the extension protocol loop over an already-connected socket fd.
+/// Closes `fd` before returning.
+pub fn Extension.run_on_fd(
+    ext: Extension,
+    move fd: std.os.Fd,
+    on_request: |mut Context, RequestPayload| -> ResponsePayload fails E,
+) needs { std.sys.Net } fails { SdkError, E } {
+    let ctx = Context {
+        fd: move fd,
+        buf: FrameBuffer.new(),
+        state: StateReplica.new(),
+        parent_request_id: "",
+        next_call_seq: 0,
+        shutdown_requested: false,
+    }
+    defer ctx.close_quiet()
+
+    // 1. Send register handshake.
+    write_envelope(ctx.fd, mut ctx.buf, Envelope.register_msg(ext.register_payload()))?
+
+    // 2. Wait for ready (handling any early state_update or ping).
+    loop {
+        let env = read_envelope(ctx.fd, mut ctx.buf)?
+        if env.kind == MSG_READY {
+            if env.ready is .Some(r) {
+                ctx.state.apply_ready(r)?
+            }
+            break
+        } else if env.kind == MSG_NOTIFY {
+            if env.notify is .Some(n) {
+                ctx.handle_notify(n)?
+            }
+        } else if env.kind == MSG_PING {
+            if env.ping is .Some(p) {
+                write_envelope(ctx.fd, mut ctx.buf, Envelope.pong_msg(p.nonce))?
+            }
+        } else if env.kind == MSG_SHUTDOWN {
+            ctx.shutdown_requested = true
+            break
+        }
+    }
+
+    // 3. Main request/event loop.
+    loop {
+        if ctx.shutdown_requested {
+            break
+        }
+        let env = try {
+            read_envelope(ctx.fd, mut ctx.buf)?
+        } catch {
+            SdkError.UnexpectedEof => break
+            e => fail e
+        }
+        if env.kind == MSG_REQUEST {
+            if env.request is .Some(req) {
+                let resp = dispatch_request(mut ctx, env.id, req, on_request)?
+                write_envelope(ctx.fd, mut ctx.buf, resp)?
+            }
+        } else if env.kind == MSG_NOTIFY {
+            if env.notify is .Some(n) {
+                ctx.handle_notify(n)?
+            }
+        } else if env.kind == MSG_PING {
+            if env.ping is .Some(p) {
+                write_envelope(ctx.fd, mut ctx.buf, Envelope.pong_msg(p.nonce))?
+            }
+        } else if env.kind == MSG_SHUTDOWN {
+            break
+        }
+    }
+}

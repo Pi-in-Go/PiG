@@ -215,6 +215,10 @@ func (b *Builder) BuildContext(ctx context.Context, name, srcDir string) (*Build
 				if err := buildNode(ctx, b.cacheDir, srcDir, out); err != nil {
 					return "", fmt.Errorf("node launcher: %w", err)
 				}
+			case "blood":
+				if err := buildBlood(ctx, srcDir, out); err != nil {
+					return "", err
+				}
 			}
 			// The compiler read the sources after the hash, past the wait for a peer's build and through its own compile. A
 			// source edited since is compiled into an artifact its digest does not describe, which the cache would serve for
@@ -290,10 +294,13 @@ func detectBuildType(src string) (string, error) {
 	if hasNodeSource(src) {
 		return "node", nil
 	}
+	if _, err := os.Stat(filepath.Join(src, "package.blood")); err == nil {
+		return "blood", nil
+	}
 	if lisp.hasSource != nil && lisp.hasSource(src) {
 		return "lisp", nil
 	}
-	return "", fmt.Errorf("cannot detect build type in %s: need go.mod, Cargo.toml, package.json, a .ts/.js entrypoint, or an ASDF .asd/.lisp factory", src)
+	return "", fmt.Errorf("cannot detect build type in %s: need go.mod, Cargo.toml, package.blood, package.json, a .ts/.js entrypoint, or an ASDF .asd/.lisp factory", src)
 }
 
 // sourceUnchanged reports an error when the source files of srcDir no longer hash to the stamp read before the build. Nothing is
@@ -356,6 +363,8 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 		exts = []string{".ts", ".js", ".mjs", ".cjs", ".json"}
 	case "lisp":
 		exts = []string{".lisp", ".asd"}
+	case "blood":
+		exts = []string{".blood", ".lock"}
 	}
 
 	info, err := os.Stat(src)
@@ -394,6 +403,20 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 		}
 		for _, dir := range dirs {
 			mix([]byte("\x00replace\x00"))
+			mix([]byte(dir))
+			if err := hashDirSourcesStamped(h, s, dir, exts); err != nil {
+				return "", "", err
+			}
+		}
+	}
+
+	if buildType == "blood" {
+		dirs, err := bloodLocalPathDeps(src)
+		if err != nil {
+			return "", "", err
+		}
+		for _, dir := range dirs {
+			mix([]byte("\x00blood-path\x00"))
 			mix([]byte(dir))
 			if err := hashDirSourcesStamped(h, s, dir, exts); err != nil {
 				return "", "", err
@@ -748,6 +771,8 @@ func sdkSourceExts(buildType string) []string {
 		return []string{".lisp", ".asd"}
 	case "node":
 		return []string{".js", ".mjs", ".cjs", ".ts", ".json"}
+	case "blood":
+		return []string{".blood", ".lock"}
 	}
 	return []string{".go", ".mod", ".sum"}
 }
@@ -857,7 +882,7 @@ func ensureBuildToolchain(ctx context.Context, buildType string) error {
 // missingCompiler is ensureBuildToolchain's check of a compiled build type: the readiness error, with its remedy, when the compiler
 // is not on PATH.
 func missingCompiler(buildType string) error {
-	tool := map[string]string{"go": "go", "rust": "cargo"}[buildType]
+	tool := map[string]string{"go": "go", "rust": "cargo", "blood": "blood"}[buildType]
 	if tool == "" {
 		return nil
 	}
@@ -1242,6 +1267,71 @@ func (b *Builder) CurrentCacheEntry(name, srcDir string) (string, bool, error) {
 	entry := filepath.Join(b.cacheDir, fileNameComponent(name)+"-"+hash)
 	_, valid := runtimecell.ValidEntry(entry, runtimecell.EntryIdentity{InputDigest: hash, Artifact: extensionArtifactName(runtime.GOOS, buildType), Language: buildType})
 	return entry, valid, nil
+}
+
+var bloodPathDepRe = lazyregexp.New(`\.Path\s*\{\s*path\s*:\s*"([^"]+)"\s*\}`)
+
+// bloodLocalPathDeps returns physical existing directories referenced by
+// `.Path { path: "..." }` dependencies in srcDir/package.blood so edits to a
+// local Blood SDK invalidate cached extension binaries.
+func bloodLocalPathDeps(srcDir string) ([]string, error) {
+	physicalSource, err := filepath.EvalSymlinks(srcDir)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(physicalSource, "package.blood"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	seen := map[string]struct{}{}
+	var dirs []string
+	for _, m := range bloodPathDepRe.FindAllStringSubmatch(string(data), -1) {
+		if len(m) < 2 {
+			continue
+		}
+		target := m[1]
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(physicalSource, target)
+		}
+		target = filepath.Clean(target)
+		physicalTarget, err := filepath.EvalSymlinks(target)
+		if err != nil {
+			continue
+		}
+		info, err := os.Stat(physicalTarget)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if _, ok := seen[physicalTarget]; ok {
+			continue
+		}
+		seen[physicalTarget] = struct{}{}
+		dirs = append(dirs, physicalTarget)
+	}
+	slices.Sort(dirs)
+	return dirs, nil
+}
+
+// buildBlood compiles a Bloodlang extension package into outPath via `blood build`.
+// Uses a temp file + rename to avoid partial binaries on failure.
+func buildBlood(ctx context.Context, srcDir, outPath string) error {
+	tmpPath := outPath + ".tmp"
+	buildprogress.Phase(ctx, "Compiling Blood member", srcDir+" (check, compile, link)")
+	cmd := linkerexec.CommandContext(ctx, "blood", "build", "-o", tmpPath)
+	cmd.Dir = srcDir
+	cmd.Env = withoutGitEnvironmentOverrides(os.Environ())
+	out, err := buildprogress.CombinedOutput(ctx, cmd)
+	if err != nil {
+		_ = os.Remove(tmpPath)
+		if ctx.Err() != nil {
+			return fmt.Errorf("blood build: %w", err)
+		}
+		return fmt.Errorf("blood build %s: %w\n%s", srcDir, err, strings.TrimSpace(string(out)))
+	}
+	return os.Rename(tmpPath, outPath)
 }
 
 // hasLispSource reports whether dir holds an ASDF system definition or a Lisp source file.
