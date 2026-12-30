@@ -1,0 +1,2 @@
+### Fixed
+- PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == "env"`. <!-- fix: e005f96f6d --> <!-- cause: disconnectProvider left oauth and API key secrets in the encrypted vault and auth.json so removed providers reappeared on refresh --> <!-- tests: TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource -->
