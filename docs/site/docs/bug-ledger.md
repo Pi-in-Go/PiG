@@ -942,6 +942,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-619443a](#bf-619443a) | MCP sign-in now rejects authorization endpoints and other OAuth metadata URLs that are not `http:` or… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-61a2559](#bf-61a2559) | Restructured `check-unchanged-main.py` so `decide_ci` and `decide_nightly` return skip from a single proved… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-61af4af](#bf-61af4af) | fix(durable/core): an api read that stores held changes ends with the Storage's answer; the host forgets what… | PiG's own defect | All platforms | Unreleased |
+| [BF-61d33c6](#bf-61d33c6) | Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines… | PiG's own defect | All platforms | Unreleased |
 | [BF-61fc01d](#bf-61fc01d) | `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` return every member a server sent… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-61fc01d-2](#bf-61fc01d-2) | MCP tool descriptions, resource MIME types, a pasted sign-in redirect URL and the resource tools' `server`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-620abb0](#bf-620abb0) | Hidden thinking with an empty label (`ctx.ui.setHiddenThinkingLabel("")`) renders no rows: thinking before a… | PiG's own defect | All platforms | 0.7.0 |
@@ -1498,6 +1499,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8f2ed99](#bf-8f2ed99) | Follows Pi c8c456c85c6e (#12234, same class as #12115): when the saved model of a session you resume, fork or… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8f2f02c](#bf-8f2f02c) | In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for… | PiG's own defect | All platforms | 0.9.6 |
 | [BF-8f45099](#bf-8f45099) | Compaction summaries, branch summaries and bug reports omit thinking blocks (Pi 15e7bdc1, Pi #9602): replayed… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-8f7bb91](#bf-8f7bb91) | Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error… | PiG's own defect | All platforms | Unreleased |
 | [BF-8f81668](#bf-8f81668) | The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8f88d43](#bf-8f88d43) | On Windows, an extension's `exec` no longer returns no output for a command that printed, when the machine is… | PiG's own defect | Windows | 0.7.0 |
 | [BF-8fbbd2d](#bf-8fbbd2d) | Chord workers now start in a session of their own, as Pi's `detached: true` fork does, so a worker no longer… | PiG's own defect | All platforms | 0.8.0 |
@@ -1703,6 +1705,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9d4fe9c](#bf-9d4fe9c) | Selecting a model or cycling models with Ctrl+P no longer freezes the interactive mode when an extension's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-9d587e8](#bf-9d587e8) | A prompt you submit again, or one restored when you switch branches (`/tree`, `/fork`, `/clone`, `/resume`)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-9d64980](#bf-9d64980) | fix(coding): provider order and availability of virtual models follow Pi | PiG's own defect | All platforms | Unreleased |
+| [BF-9d8e761](#bf-9d8e761) | Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches… | PiG's own defect | All platforms | Unreleased |
 | [BF-9dc3adc](#bf-9dc3adc) | fix(chord/nextnode/plugins): the proxies' requests to Go and the callbacks' calls have names of their own on… | PiG's own defect | All platforms | Unreleased |
 | [BF-9df8c5c](#bf-9df8c5c) | `--session <id>` and `--fork <id>` with an exact session ID now read only the session headers of the… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-9e34810](#bf-9e34810) | A plugin view is sent only to a client that draws every node kind it holds (D614): the registry now reads the… | PiG's own defect | All platforms | 0.8.0 |
@@ -1864,6 +1867,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ab68fb7](#bf-ab68fb7) | When SIGINT ends interactive mode (exit status 130), PiG now ends its extension processes before it exits | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ab82b4d](#bf-ab82b4d) | A `/login`, slash command or prompt typed while PiG is still starting no longer runs before the start-up… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ab8e9e4](#bf-ab8e9e4) | Tool output and `!` command output no longer show the parameters of control sequences with a `<`, `=` or `>`… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-ab9690c](#bf-ab9690c) | Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past… | PiG's own defect | All platforms | Unreleased |
 | [BF-ab99da4](#bf-ab99da4) | fix(chord/delta): the tracker holds its one open change without a weak registration | PiG's own defect | All platforms | Unreleased |
 | [BF-abc54d0](#bf-abc54d0) | `pi.sendUserMessage(content, { expandPromptTemplates: true })` and the same option on a `withSession` context… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-abe0137](#bf-abe0137) | fix(durable/core): deliver the extra hops of Pi without closures | PiG's own defect | All platforms | Unreleased |
@@ -1979,6 +1983,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b978381](#bf-b978381) | fix(chord/workers): the rollout lists every retried worker (#489) | PiG's own defect | All platforms | Unreleased |
 | [BF-b99457f](#bf-b99457f) | `tool_search` and codemode tool search match Chinese, Japanese and Korean queries: each such character is a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b9db06c](#bf-b9db06c) | fix(subprocess): keep a user_bash operations object alive while its exec runs | PiG's own defect | All platforms | Unreleased |
+| [BF-ba303ed](#bf-ba303ed) | Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right… | PiG's own defect | All platforms | Unreleased |
 | [BF-ba3bf8f](#bf-ba3bf8f) | fix(chord): state.Batch.AssertOutside is a section of the host, so a caller's goroutine never reads the… | PiG's own defect | All platforms | Unreleased |
 | [BF-ba80002](#bf-ba80002) | fix(chord/nextnode/plugins): a process the Go side killed ends with SIGKILL on Windows too | PiG's own defect | Windows | Unreleased |
 | [BF-ba8b6b7](#bf-ba8b6b7) | `/logout` reads stored credentials with Pi's 15-second signal, so an unreadable `auth.json` reports "Could… | PiG's own defect | All platforms | 0.5.0 |
@@ -2612,6 +2617,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f73c00c](#bf-f73c00c) | Replaying a thinking block that holds only U+FEFF drops it and one that holds only U+0085 keeps it, as… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f78b951](#bf-f78b951) | fix(codingagent): cache the Markdown transformer list per theme and runner (TU-T6) | PiG's own defect | All platforms | Unreleased |
 | [BF-f7b245a](#bf-f7b245a) | A frontend member's main region now matches the transcript after an extension's custom entry is placed before… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-f7bffc4](#bf-f7bffc4) | Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)… | PiG's own defect | All platforms | Unreleased |
 | [BF-f7c4b01](#bf-f7c4b01) | `pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f7d701e](#bf-f7d701e) | Tool argument validation asserts the `format` keyword for the formats TypeBox checks (date, time, date-time… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f7d9549](#bf-f7d9549) | PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there | PiG's own defect | Windows | 0.9.6 |
@@ -15445,6 +15451,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `61af4af9ce` (2026-10-27)
 - **Tests:** None recorded.
 
+### BF-61d33c6
+
+**Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines lone members or bisects packed extension groups.
+- **Root cause:** recoverNodeProcess incremented nodeCrashes and fell into lone-member fault quarantine or group bisection even when attributable was false
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `61d33c68b7` (2026-12-25)
+- **Tests:** `coding/extension/host/subprocess/node_recovery_test.go::TestNodeUnattributableDoesNotFaultOrBisect`
+- **Release note:** Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines lone members or bisects packed extension groups.
+
 ### BF-61fc01d
 
 **`list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` return every member a server sent…**
@@ -23165,6 +23185,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/cli/rpc_compaction_thinking_only_test.go::TestRPCCompactionSurvivesThinkingOnlyMessagesTheRequestsOmit`, `internal/codingagent/compaction/serialization_oracle_test.go::TestSerializeConversationMatchesPiOracle`, `internal/codingagent/compaction/serialization_upstream_test.go::TestSerializeConversationUpstream`, `internal/codingagent/compaction/utils_test.go::TestSerializeConversation_AssistantThinkingIsOmitted`, `test/docs-drift/bug_ledger_test.go::TestBugLedgerTestsExist`, `test/docs-drift/changelog_fragments_test.go::TestChangelogFragmentsFollowTheRules`, `test/docs-drift/divergences_test.go::TestDivergenceLedgerEqualsItsRecordFiles`, `test/docs-drift/divergences_test.go::TestEveryActiveDivergenceIsInTheBundle` and 1 more in docs/bug-ledger.json
 - **Release note:** Compaction summaries, branch summaries and bug reports omit thinking blocks (Pi 15e7bdc1, Pi #9602): replayed thinking is often not in the live context, so including it could make the summarization request larger than the context it summarizes and compaction fail on every attempt.
 
+### BF-8f7bb91
+
+**Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.
+- **Root cause:** SocketTransport.routed indexed pages and destructured member entries outside the try block without verifying array or object types
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `8f7bb91532` (2026-12-30)
+- **Tests:** `coding/extension/host/subprocess/runtime_node_archive_test.go::TestNodeRuntimeArchiveMatchesSources`
+- **Release note:** Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.
+
 ### BF-8f81668
 
 **The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the…**
@@ -26013,6 +26047,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `9d64980afc` (2026-10-10)
 - **Tests:** None recorded.
 
+### BF-9d8e761
+
+**Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.
+- **Root cause:** ExtUIContext.GetShowHardwareCursor read m.tuiInst without holding rendererMu.RLock
+- **User impact:** Wrong display
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9d8e76168d` (2026-12-25, #683)
+- **Tests:** `internal/codingagent/interactive_test.go::TestGetShowHardwareCursorRace`
+- **Release note:** Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.
+
 ### BF-9dc3adc
 
 **fix(chord/nextnode/plugins): the proxies' requests to Go and the callbacks' calls have names of their own on…**
@@ -28282,6 +28330,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/codingagent/tools/sanitize_ansi_generated_test.go::TestStripANSIMatchesTheReferencePatternOnGeneratedInputs`, `internal/codingagent/tools/sanitize_private_csi_test.go::TestSplitIncompleteAnsiSuffixPrivateParameterCSI`, `internal/codingagent/tools/sanitize_private_csi_test.go::TestStripANSIPrivateParameterCSI`
 - **Release note:** Tool output and `!` command output no longer show the parameters of control sequences with a `<`, `=` or `>` prefix as text, for example `35;59;1M` from a mouse report `ESC[<35;59;1M` or `0;276;0c` from a terminal reply `ESC[>0;276;0c`. Text after the keypad-mode sequences `ESC=` and `ESC>` is still kept. Carried forward from Pi b5fc6dc8 (earendil-works/pi#11377), past the 1.4.0+b3a29f11 pin.
 
+### BF-ab9690c
+
+**Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past it and newer work was queued.
+- **Root cause:** publishWake recomputed its trailing wake using the initial clock captured when spawned instead of the latest clock observed under s.mu
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `ab9690cd1d` (2026-12-25, #687)
+- **Tests:** `durable/harness/scheduler_onwake_queue_test.go::TestOnWakeNoStaleParkedAfterAdvance`
+- **Release note:** Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past it and newer work was queued.
+
 ### BF-ab99da4
 
 **fix(chord/delta): the tracker holds its one open change without a weak registration**
@@ -29867,6 +29929,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `b9db06c809` (2026-10-21)
 - **Tests:** None recorded.
+
+### BF-ba303ed
+
+**Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right after inactivity cancellation.
+- **Root cause:** awaitRequest sent MsgCancel before removing the request from c.pending and registering c.abandoned, letting a fast late response land in c.pending instead of closing Settled
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `ba303ed584` (2026-12-25)
+- **Tests:** `coding/extension/host/subprocess/render_retry_test.go::TestRenderProxyRendersAgainOnceTheExtensionAnswersAnAbandonedRender`
+- **Release note:** Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right after inactivity cancellation.
 
 ### BF-ba3bf8f
 
@@ -38622,6 +38698,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/piglet/frontend_dir_test.go::TestFrontendDirResolvesInsideThePigletDirectory`, `coding/piglet/frontend_slot_test.go::TestFrontendSlotInheritsReplacesAndRemoves`, `coding/piglet/piglet_test.go::TestParseBuildSpecRejectsInvalidDefaults`, `coding/piglet/schema_test.go::TestAC1SchemaParserAgreement`, `coding/pigletbuild/fuse_modules_test.go::TestMergeFusedModulesTakesTheHighestMemberVersionAndAnchorsLocalReplacements`, `coding/pigletbuild/native_build_test.go::TestOverlayFuseImportsFactoryPackageWithoutWritingGoMod`, `coding/pigletbuild/native_build_test.go::TestOverlayFuseRegistersFrontendMember`, `coding/pigletbuild/plan_test.go::TestValidateRejectsNonFusedExtensionWhenRequired` and 98 more in docs/bug-ledger.json
 - **Release note:** A frontend member's main region now matches the transcript after an extension's custom entry is placed before the streaming message and a later child of the transcript changes in the same frame. `Container.InsertBefore` did not report the children it kept, so the frame spliced a stale range: the session kept the removed entry and missed the inserted one. An insert alone also walked the whole transcript instead of the inserted entry.
 
+### BF-f7bffc4
+
+**Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).
+- **Root cause:** upstream Pi advanced 12 commits past 8af3093b
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `f7bffc4824` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/roamthings/workspace_changes_test.go::TestWorkspaceChangesRunnerStillHoldingAndOrder`, `apps/pig-roam/internal/transport/radius_backoff_test.go::TestRadiusRetryAfter`, `durable/env/node/filesystem_pi_test.go::TestWriteFileFinishesWhenAbortedAfterTruncate`
+- **Release note:** Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).
+
 ### BF-f7c4b01
 
 **`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the…**
@@ -40170,4 +40260,5 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 - Follow-up to unreleased work: 63
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
+- lint: 1
 - test-only: 1

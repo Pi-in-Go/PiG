@@ -25083,6 +25083,28 @@
       "tests": []
     },
     {
+      "id": "BF-61d33c6",
+      "title": "Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines…",
+      "symptom": "Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines lone members or bisects packed extension groups.",
+      "rootCause": "recoverNodeProcess incremented nodeCrashes and fell into lone-member fault quarantine or group bisection even when attributable was false",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines lone members or bisects packed extension groups.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "61d33c68b7",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/node_recovery_test.go::TestNodeUnattributableDoesNotFaultOrBisect"
+      ]
+    },
+    {
       "id": "BF-61fc01d",
       "title": "`list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` return every member a server sent…",
       "symptom": "Members PiG did not know were dropped and the known ones were reordered.",
@@ -39932,6 +39954,28 @@
       ]
     },
     {
+      "id": "BF-8f7bb91",
+      "title": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error…",
+      "symptom": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.",
+      "rootCause": "SocketTransport.routed indexed pages and destructured member entries outside the try block without verifying array or object types",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8f7bb91532",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_archive_test.go::TestNodeRuntimeArchiveMatchesSources"
+      ]
+    },
+    {
       "id": "BF-8f81668",
       "title": "The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the…",
       "symptom": "The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the pin froze for its commit, checked against its digest, and no longer a copy of the installed pi-ai package, which carries the post-release fixes: a mirror made after a fix changed a provider list held the fixed list and the tests that read the mirror failed (`make upstream-mirror` now also ends with the check that every recorded fix still applies to the mirror once).",
@@ -45087,6 +45131,29 @@
       "tests": []
     },
     {
+      "id": "BF-9d8e761",
+      "title": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches…",
+      "symptom": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.",
+      "rootCause": "ExtUIContext.GetShowHardwareCursor read m.tuiInst without holding rendererMu.RLock",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9d8e76168d",
+          "date": "2026-12-25",
+          "pr": "683"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/interactive_test.go::TestGetShowHardwareCursorRace"
+      ]
+    },
+    {
       "id": "BF-9dc3adc",
       "title": "fix(chord/nextnode/plugins): the proxies' requests to Go and the callbacks' calls have names of their own on…",
       "symptom": "fix(chord/nextnode/plugins): the proxies' requests to Go and the callbacks' calls have names of their own on the control channel",
@@ -50044,6 +50111,29 @@
       ]
     },
     {
+      "id": "BF-ab9690c",
+      "title": "Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past…",
+      "symptom": "Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past it and newer work was queued.",
+      "rootCause": "publishWake recomputed its trailing wake using the initial clock captured when spawned instead of the latest clock observed under s.mu",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past it and newer work was queued.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ab9690cd1d",
+          "date": "2026-12-25",
+          "pr": "687"
+        }
+      ],
+      "tests": [
+        "durable/harness/scheduler_onwake_queue_test.go::TestOnWakeNoStaleParkedAfterAdvance"
+      ]
+    },
+    {
       "id": "BF-ab99da4",
       "title": "fix(chord/delta): the tracker holds its one open change without a weak registration",
       "symptom": "fix(chord/delta): the tracker holds its one open change without a weak registration",
@@ -53157,6 +53247,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-ba303ed",
+      "title": "Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right…",
+      "symptom": "Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right after inactivity cancellation.",
+      "rootCause": "awaitRequest sent MsgCancel before removing the request from c.pending and registering c.abandoned, letting a fast late response land in c.pending instead of closing Settled",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right after inactivity cancellation.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ba303ed584",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/render_retry_test.go::TestRenderProxyRendersAgainOnceTheExtensionAnswersAnAbandonedRender"
+      ]
     },
     {
       "id": "BF-ba3bf8f",
@@ -72186,6 +72298,30 @@
       ]
     },
     {
+      "id": "BF-f7bffc4",
+      "title": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)…",
+      "symptom": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).",
+      "rootCause": "upstream Pi advanced 12 commits past 8af3093b",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f7bffc4824",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/roamthings/workspace_changes_test.go::TestWorkspaceChangesRunnerStillHoldingAndOrder",
+        "apps/pig-roam/internal/transport/radius_backoff_test.go::TestRadiusRetryAfter",
+        "durable/env/node/filesystem_pi_test.go::TestWriteFileFinishesWhenAbortedAfterTruncate"
+      ]
+    },
+    {
       "id": "BF-f7c4b01",
       "title": "`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the…",
       "symptom": "`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the current SDK.",
@@ -75508,6 +75644,7 @@
     "Follow-up to unreleased work": 63,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
+    "lint": 1,
     "test-only": 1
   }
 }

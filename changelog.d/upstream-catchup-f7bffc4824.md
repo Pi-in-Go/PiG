@@ -1,0 +1,2 @@
+### Fixed
+- Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff). <!-- fix: f7bffc4824 --> <!-- cause: upstream Pi advanced 12 commits past 8af3093b --> <!-- tests: TestWriteFileFinishesWhenAbortedAfterTruncate, TestWorkspaceChangesRunnerStillHoldingAndOrder, TestRadiusRetryAfter -->

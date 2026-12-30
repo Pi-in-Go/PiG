@@ -128,9 +128,9 @@ func TestModelCatalogTypes(t *testing.T) {
 			}
 		}
 	})
-	// .upstream/v0.87.1/packages/ai/test/model-catalog-types.test.ts:16
-	t.Run("routes GitHub Copilot Grok 4.5 through the Responses API", func(t *testing.T) {
-		if m := mustGeneratedModel(t, "github-copilot", "grok-4.5"); m.API != APIOpenAIResponses {
+	// .upstream/v0.87.1/packages/ai/test/model-catalog-types.test.ts:16 (updated in upstream c5896f35)
+	t.Run("routes GitHub Copilot Grok 4.7 through the Responses API", func(t *testing.T) {
+		if m := mustGeneratedModel(t, "github-copilot", "grok-4.7"); m.API != APIOpenAIResponses {
 			t.Fatalf("API = %s", m.API)
 		}
 	})
