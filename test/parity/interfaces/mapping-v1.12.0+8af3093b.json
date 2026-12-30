@@ -158444,12 +158444,31 @@
     },
     {
       "id": "pkg:codemode/.#findToolNamed",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:2f24ed92b28f7785507fc2ec50ea0056f3a9ef8419c2c63b32b18ed0e8833112"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:2f24ed92b28f7785507fc2ec50ea0056f3a9ef8419c2c63b32b18ed0e8833112",
+      "rationale": "Derived by the interface gap detector: findToolNamed is Go codemode/names.go#FindToolNamed (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/names.go#FindToolNamed"
+      ],
+      "evidence": [
+        "test:codemode/names_test.go#TestFindToolNamed"
+      ]
     },
     {
       "id": "pkg:codemode/.#findToolNamed::call:0",
-      "disposition": "pending",
+      "disposition": "designed-out",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "rationale": "Pi packages/codemode/src/names.ts:12 findToolNamed<T extends { readonly name: string }>(tools: readonly T[], name: string): T | undefined relies on TypeScript's structural field constraint on a generic type parameter. Go generics cannot constrain a type parameter by a struct field, so codemode/names.go#FindToolNamed[T any](tools []T, nameOf func(T) string, name string) (T, bool) accepts an explicit nameOf accessor (S4: 2 upstream params vs 3 Go params). Designed out as a Go generic constraint mechanic; exercised by codemode/names_test.go#TestFindToolNamed.",
       "upstreamShapeHash": "sha256:71cd5f7d89864443da2385d783c40f483a0f23916154153c96179c9fffc3d7c5"
     },
     {
@@ -162488,12 +162507,31 @@
     },
     {
       "id": "pkg:codemode/cloudflare#findToolNamed",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:2f24ed92b28f7785507fc2ec50ea0056f3a9ef8419c2c63b32b18ed0e8833112"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:2f24ed92b28f7785507fc2ec50ea0056f3a9ef8419c2c63b32b18ed0e8833112",
+      "rationale": "Derived by the interface gap detector: findToolNamed is Go codemode/names.go#FindToolNamed (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/names.go#FindToolNamed"
+      ],
+      "evidence": [
+        "test:codemode/names_test.go#TestFindToolNamed"
+      ]
     },
     {
       "id": "pkg:codemode/cloudflare#findToolNamed::call:0",
-      "disposition": "pending",
+      "disposition": "designed-out",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "rationale": "Pi packages/codemode/src/names.ts:12 findToolNamed<T extends { readonly name: string }>(tools: readonly T[], name: string): T | undefined relies on TypeScript's structural field constraint on a generic type parameter. Go generics cannot constrain a type parameter by a struct field, so codemode/names.go#FindToolNamed[T any](tools []T, nameOf func(T) string, name string) (T, bool) accepts an explicit nameOf accessor (S4: 2 upstream params vs 3 Go params). Designed out as a Go generic constraint mechanic; exercised by codemode/names_test.go#TestFindToolNamed.",
       "upstreamShapeHash": "sha256:71cd5f7d89864443da2385d783c40f483a0f23916154153c96179c9fffc3d7c5"
     },
     {
@@ -164659,12 +164697,31 @@
     },
     {
       "id": "pkg:codemode/names#findToolNamed",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:62ba16c4a36fc1c95cbe3b6d0334204906e196379ca73a3ed4329612451b0030"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:62ba16c4a36fc1c95cbe3b6d0334204906e196379ca73a3ed4329612451b0030",
+      "rationale": "Derived by the interface gap detector: findToolNamed is Go codemode/names.go#FindToolNamed (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/names.go#FindToolNamed"
+      ],
+      "evidence": [
+        "test:codemode/names_test.go#TestFindToolNamed"
+      ]
     },
     {
       "id": "pkg:codemode/names#findToolNamed::call:0",
-      "disposition": "pending",
+      "disposition": "designed-out",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "rationale": "Pi packages/codemode/src/names.ts:12 findToolNamed<T extends { readonly name: string }>(tools: readonly T[], name: string): T | undefined relies on TypeScript's structural field constraint on a generic type parameter. Go generics cannot constrain a type parameter by a struct field, so codemode/names.go#FindToolNamed[T any](tools []T, nameOf func(T) string, name string) (T, bool) accepts an explicit nameOf accessor (S4: 2 upstream params vs 3 Go params). Designed out as a Go generic constraint mechanic; exercised by codemode/names_test.go#TestFindToolNamed.",
       "upstreamShapeHash": "sha256:71cd5f7d89864443da2385d783c40f483a0f23916154153c96179c9fffc3d7c5"
     },
     {
@@ -167007,12 +167064,31 @@
     },
     {
       "id": "pkg:codemode/portable#findToolNamed",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:2f24ed92b28f7785507fc2ec50ea0056f3a9ef8419c2c63b32b18ed0e8833112"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:2f24ed92b28f7785507fc2ec50ea0056f3a9ef8419c2c63b32b18ed0e8833112",
+      "rationale": "Derived by the interface gap detector: findToolNamed is Go codemode/names.go#FindToolNamed (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/names.go#FindToolNamed"
+      ],
+      "evidence": [
+        "test:codemode/names_test.go#TestFindToolNamed"
+      ]
     },
     {
       "id": "pkg:codemode/portable#findToolNamed::call:0",
-      "disposition": "pending",
+      "disposition": "designed-out",
+      "pigTargets": [
+        "codemode/names.go#FindToolNamed"
+      ],
+      "rationale": "Pi packages/codemode/src/names.ts:12 findToolNamed<T extends { readonly name: string }>(tools: readonly T[], name: string): T | undefined relies on TypeScript's structural field constraint on a generic type parameter. Go generics cannot constrain a type parameter by a struct field, so codemode/names.go#FindToolNamed[T any](tools []T, nameOf func(T) string, name string) (T, bool) accepts an explicit nameOf accessor (S4: 2 upstream params vs 3 Go params). Designed out as a Go generic constraint mechanic; exercised by codemode/names_test.go#TestFindToolNamed.",
       "upstreamShapeHash": "sha256:71cd5f7d89864443da2385d783c40f483a0f23916154153c96179c9fffc3d7c5"
     },
     {
@@ -285259,13 +285335,43 @@
     },
     {
       "id": "pkg:env/.#envPathsOn",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:b6c00eb5bc270a28dcbe9e353124b024cc3a949d4dac339b3fac504899f7d0bf"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:b6c00eb5bc270a28dcbe9e353124b024cc3a949d4dac339b3fac504899f7d0bf",
+      "rationale": "Derived by the interface gap detector: envPathsOn is Go env/platform_paths.go#EnvPathsOn (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "env/platform_paths.go#EnvPathsOn"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:env/platform_paths.go#EnvPathsOn"
+      ],
+      "evidence": [
+        "test:env/platform_paths_test.go#TestPlatformPathsFixtureCases"
+      ]
     },
     {
       "id": "pkg:env/.#envPathsOn::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:553c2d2618808b275212cd60c3ab75a4e1b3cfca75246965d4c4e017cb49335e"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:553c2d2618808b275212cd60c3ab75a4e1b3cfca75246965d4c4e017cb49335e",
+      "rationale": "Derived by the interface gap detector: envPathsOn::call:0 is Go env/platform_paths.go#EnvPathsOn (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "env/platform_paths.go#EnvPathsOn"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:env/platform_paths.go#EnvPathsOn"
+      ],
+      "evidence": [
+        "test:env/platform_paths_test.go#TestPlatformPathsFixtureCases"
+      ]
     },
     {
       "id": "pkg:env/.#forgetHostKey",
@@ -287606,13 +287712,43 @@
     },
     {
       "id": "pkg:env/.#piFoldersOn",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:144fbf3132a4391a7658ec62ab3da18dac8822bd25fb3558416e61a632709185"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:144fbf3132a4391a7658ec62ab3da18dac8822bd25fb3558416e61a632709185",
+      "rationale": "Derived by the interface gap detector: piFoldersOn is Go env/platform_paths.go#PiFoldersOn (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "env/platform_paths.go#PiFoldersOn"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:env/platform_paths.go#PiFoldersOn"
+      ],
+      "evidence": [
+        "test:env/platform_paths_test.go#TestPlatformPathsFixtureCases"
+      ]
     },
     {
       "id": "pkg:env/.#piFoldersOn::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:2650c23001b7cb28d265cee17fca060edf734250805bee5980944457cd769a7b"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:2650c23001b7cb28d265cee17fca060edf734250805bee5980944457cd769a7b",
+      "rationale": "Derived by the interface gap detector: piFoldersOn::call:0 is Go env/platform_paths.go#PiFoldersOn (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "env/platform_paths.go#PiFoldersOn"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:env/platform_paths.go#PiFoldersOn"
+      ],
+      "evidence": [
+        "test:env/platform_paths_test.go#TestPlatformPathsFixtureCases"
+      ]
     },
     {
       "id": "pkg:env/.#ProcessOptions",

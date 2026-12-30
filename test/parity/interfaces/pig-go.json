@@ -59534,6 +59534,17 @@
       "shapeHash": "sha256:445d00cf2337a227fc66eea68f6846d181dc04b332b626bfb57c9f07a89af653"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openRouterContextLimit",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openRouterContextLimit",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(fallback float64, modelLength *float64, topLength *float64) float64"
+      },
+      "shapeHash": "sha256:64188dddf3c61431daed55ed86652359b87b09b9da3b204e181532a4f8f05f2b"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openRouterErrorDetail",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "openRouterErrorDetail",
@@ -59719,6 +59730,17 @@
         "type": "func(buf *[32]byte) int"
       },
       "shapeHash": "sha256:2dfd215036b14c3898ddd16ce618fec9fa6ba141357d49869e3171fbf3801867"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openRouterMaxOutputLimit",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openRouterMaxOutputLimit",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(fallback float64, modelLength *float64, topLength *float64, topMaxCompletion *float64) float64"
+      },
+      "shapeHash": "sha256:5f358689a3260dd428193546b7512f2438994724cdaf5e6d2142a6b7e3d2a28b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openRouterMaxSafeInteger",
@@ -60040,6 +60062,17 @@
       "shapeHash": "sha256:2dfd215036b14c3898ddd16ce618fec9fa6ba141357d49869e3171fbf3801867"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openRouterValidLimit",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openRouterValidLimit",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(limit *float64) (float64, bool)"
+      },
+      "shapeHash": "sha256:e8b3c8c55a3cd7be376c83b1c35c152804e9770ed896604e71d8ad44f2e9f562"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openRouterVariantID",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "openRouterVariantID",
@@ -60115,17 +60148,6 @@
         "type": "map[API]*optionalAPI"
       },
       "shapeHash": "sha256:e5f10402eb49e28cffc8266991b85727bc7505999ba209d89d0c8d1d46669d1a"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/ai#orFirstLimit",
-      "package": "github.com/Pi-in-Go/PiG/ai",
-      "name": "orFirstLimit",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(fallback float64, limits ...*float64) float64"
-      },
-      "shapeHash": "sha256:a32b1bf89bfe54c82529361e692bae5893820b586d00b88071083fa13e6a2bb1"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#orderAnswers",

@@ -122,11 +122,12 @@ func PersonalizeOpenRouterCatalog(catalog []AnyModel, refresh PersonalizeContext
 		} else {
 			top = &OpenRouterTopProvider{}
 		}
-		// `||`: OpenRouter reports a missing limit as absent, null or 0, like the generator's fallback.
+		// OpenRouter reports a missing limit as absent, null, or 0; prefer the larger of model-level context_length
+		// and top_provider.context_length so a cheap top_provider endpoint cannot shrink the model's context window (issue #566).
 		//portlint:allow numbers OpenRouter reports whole token counts, and a model's limits are ints here as in every catalog the generator writes
-		updated.Capabilities.ContextWindow = int(orFirstLimit(float64(chat.Capabilities.ContextWindow), top.ContextLength, entry.ContextLength))
+		updated.Capabilities.ContextWindow = int(openRouterContextLimit(float64(chat.Capabilities.ContextWindow), entry.ContextLength, top.ContextLength))
 		//portlint:allow numbers OpenRouter reports whole token counts, and a model's limits are ints here as in every catalog the generator writes
-		updated.Capabilities.MaxOutputTokens = int(orFirstLimit(float64(chat.Capabilities.MaxOutputTokens), top.MaxCompletionTokens))
+		updated.Capabilities.MaxOutputTokens = int(openRouterMaxOutputLimit(float64(chat.Capabilities.MaxOutputTokens), entry.ContextLength, top.ContextLength, top.MaxCompletionTokens))
 		if entry.Pricing != nil {
 			cost := OpenRouterCost(entry.Pricing)
 			updated.Capabilities.InputCostPer1M, updated.Capabilities.OutputCostPer1M = cost.Input, cost.Output
