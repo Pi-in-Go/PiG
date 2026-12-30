@@ -2276,6 +2276,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d9a9c51](#bf-d9a9c51) | `pig status --json` now gives a skill without a `description` and a theme that fails the theme schema… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d9edfc9](#bf-d9edfc9) | `wl-copy` now receives explicit `-t text/plain` on Wayland so clipboard managers such as Klipper do not drop… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-da12a5a](#bf-da12a5a) | A saved "Do not trust" decision is no longer ignored for a project without trust-requiring resources, for… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-da5cff5](#bf-da5cff5) | PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane… | PiG's own defect | All platforms | Unreleased |
 | [BF-da5d32b](#bf-da5d32b) | fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of… | PiG's own defect | All platforms | Unreleased |
 | [BF-da65d9a](#bf-da65d9a) | Extension commands now run one after the other where Pi awaits each prompt: among the positional startup… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-da65d9a-2](#bf-da65d9a-2) | Ctrl+C clears the draft (a second one exits) and Ctrl+D on an empty editor exits while startup is still… | PiG's own defect | All platforms | 0.8.0 |
@@ -33963,6 +33964,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `da12a5a16b` (2026-10-30, #10947)
 - **Tests:** `coding/cli/introspection_truth_test.go::TestReportProjectTrustNamesTheDeciding`, `coding/cli/project_trust_saved_decision_test.go::TestResolveProjectTrustedHonorsASavedDecisionBeforeAutoTrust`, `coding/cli/project_trust_saved_decision_test.go::TestResolveProjectTrustedHonorsASavedDecisionWhenContextFilesNeedTrust`, `coding/cli/project_trust_saved_decision_test.go::TestStartupBuildHonorsASavedDecisionForAProjectWithoutTrustRequiringResources`, `internal/codingagent/reload_trust_models_test.go::TestImplicitProjectTrustAfterReload`
 - **Release note:** A saved "Do not trust" decision is no longer ignored for a project without trust-requiring resources, for example a folder with only `AGENTS.md`. `pig` auto-trusted such a project whatever `trust.json` held, so `ctx.isProjectTrusted()` returned true and the package commands treated it as trusted. A saved decision now takes precedence, and auto-trust applies only when none is saved; `pig status` and `pig diagnose` report the saved decision too. Carried forward from Pi 31ade0e0 (earendil-works/pi#10947), past the 1.4.0+b3a29f11 pin.
+
+### BF-da5cff5
+
+**PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
+- **Root cause:** non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `da5cff57fd` (2026-12-30)
+- **Tests:** `ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind`
+- **Release note:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
 
 ### BF-da5d32b
 
