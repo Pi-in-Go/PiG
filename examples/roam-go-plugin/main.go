@@ -50,13 +50,19 @@ func greeterContract() *contracts.Contract {
 }
 
 func main() {
+	if err := run(); err != nil {
+		fmt.Fprintf(os.Stderr, "roam-go-plugin: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	webFS, err := fs.Sub(embeddedWeb, "web")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "roam-go-plugin: sub web fs: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("sub web fs: %w", err)
 	}
 
 	greeter := greeterContract()
@@ -83,7 +89,7 @@ func main() {
 		}, sdk.ServeOptions{})
 	})
 
-	err = sdk.RunStdio(ctx, sdk.Plugin{
+	return sdk.RunStdio(ctx, sdk.Plugin{
 		Manifest: sdk.Manifest{
 			Name:        pluginName,
 			Version:     "0.1.0",
@@ -92,8 +98,4 @@ func main() {
 		},
 		Facet: facet,
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "roam-go-plugin: %v\n", err)
-		os.Exit(1)
-	}
 }

@@ -30,6 +30,7 @@ func RunStdio(ctx context.Context, plugin Plugin) error {
 // RunIO runs plugin over an explicit reader/writer pair (used by RunStdio and tests).
 func RunIO(ctx context.Context, plugin Plugin, in io.Reader, out io.WriteCloser) error {
 	if ctx == nil {
+		//portlint:allow ctxmapping nil-context fallback for callers that omit ctx
 		ctx = context.Background()
 	}
 	name := strings.TrimSpace(plugin.Manifest.Name)
@@ -74,7 +75,7 @@ func RunIO(ctx context.Context, plugin Plugin, in io.Reader, out io.WriteCloser)
 
 	report, err := h.Load(facets, ctx)
 	if err != nil {
-		_ = closeHostBounded(h)
+		_ = closeHostBounded(ctx, h)
 		return fmt.Errorf("chord/sdk: load facets: %w", err)
 	}
 	if len(report.Failed) > 0 {
@@ -82,7 +83,7 @@ func RunIO(ctx context.Context, plugin Plugin, in io.Reader, out io.WriteCloser)
 		for _, f := range report.Failed {
 			errs = append(errs, fmt.Errorf("facet %s: %w", f.Plugin, f.Error))
 		}
-		_ = closeHostBounded(h)
+		_ = closeHostBounded(ctx, h)
 		return fmt.Errorf("chord/sdk: %w", errors.Join(errs...))
 	}
 
@@ -94,7 +95,7 @@ func RunIO(ctx context.Context, plugin Plugin, in io.Reader, out io.WriteCloser)
 		Codec:     link.BinaryCodec,
 	}, ctx); err != nil {
 		streamLink.Close()
-		_ = closeHostBounded(h)
+		_ = closeHostBounded(ctx, h)
 		return fmt.Errorf("chord/sdk: connect stdio link: %w", err)
 	}
 
@@ -104,11 +105,11 @@ func RunIO(ctx context.Context, plugin Plugin, in io.Reader, out io.WriteCloser)
 	case <-streamLink.Done():
 	}
 
-	return closeHostBounded(h)
+	return closeHostBounded(ctx, h)
 }
 
-func closeHostBounded(h host.Host) error {
-	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func closeHostBounded(ctx context.Context, h host.Host) error {
+	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return h.Close(closeCtx)
 }

@@ -89,9 +89,7 @@ func TestHelperGoPluginProcess(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	if err := sdk.RunStdio(ctx, sdk.Plugin{
+	err := sdk.RunStdio(ctx, sdk.Plugin{
 		Manifest: sdk.Manifest{
 			Name:        "test-greeter",
 			Version:     "1.0.0",
@@ -99,7 +97,9 @@ func TestHelperGoPluginProcess(t *testing.T) {
 			WebFS:       webFS,
 		},
 		Facet: facet,
-	}); err != nil {
+	})
+	cancel()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "RunStdio failed: %v\n", err)
 		os.Exit(1)
 	}

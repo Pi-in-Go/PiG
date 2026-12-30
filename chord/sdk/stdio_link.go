@@ -32,6 +32,7 @@ type StreamLink struct {
 	queued        [][]byte
 	closeListener func()
 	done          chan struct{}
+	doneOnce      sync.Once
 }
 
 var _ link.Link = (*StreamLink)(nil)
@@ -48,6 +49,7 @@ func NewStreamLink(r io.Reader, w io.WriteCloser) *StreamLink {
 		closer: rc,
 		done:   make(chan struct{}),
 	}
+	//portlint:allow golifetime exits when r reaches EOF or Close() closes r
 	go sl.readLoop(r)
 	return sl
 }
@@ -195,9 +197,7 @@ func (s *StreamLink) closeStreams() {
 }
 
 func (s *StreamLink) closeLocked() func() {
-	if !s.closed {
-		close(s.done)
-	}
+	s.doneOnce.Do(func() { close(s.done) })
 	s.closed = true
 	s.ending = false
 	onClose := s.closeListener

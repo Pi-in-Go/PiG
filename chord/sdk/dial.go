@@ -62,13 +62,15 @@ type RemotePlugin struct {
 // protocol v6 link over its stdin/stdout pipes, and returns a live RemotePlugin.
 func DialProcess(ctx context.Context, binaryPath string, args []string, opts DialOptions) (*RemotePlugin, error) {
 	if ctx == nil {
+		//portlint:allow ctxmapping nil-context fallback for callers that omit ctx
 		ctx = context.Background()
 	}
 	if binaryPath == "" {
 		return nil, errors.New("chord/sdk: binaryPath is required")
 	}
 
-	cmd := exec.Command(binaryPath, args...)
+	//portlint:allow ctxmapping plugin subprocess lifetime is managed by RemotePlugin.Close(), not the dial context
+	cmd := exec.Command(binaryPath, args...) //nolint:gosec // G204: DialProcess intentionally launches the caller-configured plugin binary
 	configureSubprocess(cmd)
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
