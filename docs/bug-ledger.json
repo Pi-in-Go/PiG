@@ -50161,15 +50161,15 @@
     },
     {
       "id": "BF-acae549",
-      "title": "OpenRouter model catalog and key personalization now keep the larger of model-level `context_length` and…",
-      "symptom": "OpenRouter model catalog and key personalization now keep the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
-      "rootCause": "openrouter catalog and personalization preferred top_provider limits unconditionally over model-level context_length",
+      "title": "OpenRouter key personalization now keeps the larger of model-level `context_length` and…",
+      "symptom": "OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
+      "rootCause": "PersonalizeOpenRouterCatalog preferred top_provider limits unconditionally over model-level context_length",
       "rootCauseSource": "release note",
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "OpenRouter model catalog and key personalization now keep the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
+      "releaseNote": "OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
       "origin": "release note",
       "commits": [
         {
@@ -50179,8 +50179,7 @@
         }
       ],
       "tests": [
-        "ai/openrouter_user_models_test.go::TestPersonalizeOpenRouterCatalogLimits",
-        "internal/modelgen/source_openrouter_test.go::TestBuildOpenRouterCatalogContextWindowSelection"
+        "ai/openrouter_user_models_test.go::TestPersonalizeOpenRouterCatalogLimits"
       ]
     },
     {
