@@ -35290,6 +35290,17 @@
       "shapeHash": "sha256:a9b945f5aa1649f2bf79a2224511132c8e58445c13b36aa99d3ad9953db78104"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#builtInClassifierAPIProviders",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "builtInClassifierAPIProviders",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() []ClassifierAPIProvider"
+      },
+      "shapeHash": "sha256:03f2f59460ac4bdc46e465c1ab7e4e1e9b98f01227f04c847811c858b449a8d3"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#builtInOAuthProviders",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "builtInOAuthProviders",
@@ -36586,6 +36597,39 @@
         "type": "map[ClassifierAPI]registeredClassifierAPIProvider"
       },
       "shapeHash": "sha256:43fbbe4db8e5ebe187ec7e7b758ab886918c3c2199204fa4e3a4a09244883c5d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#classifierBuiltInsOnce",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "classifierBuiltInsOnce",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "sync.Once"
+      },
+      "shapeHash": "sha256:642d4e6801bec47f76a7435030bd6999c7a240f9dbe32973afd2fc646d25a826"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#classifierBuiltInsOnce.Do",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "classifierBuiltInsOnce.Do",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(f func())"
+      },
+      "shapeHash": "sha256:68e289131fd5e3f508eafc4a9635216800cdaae21d75faad62aa0496c8a28e80"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#classifierBuiltInsOnce.doSlow",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "classifierBuiltInsOnce.doSlow",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(f func())"
+      },
+      "shapeHash": "sha256:68e289131fd5e3f508eafc4a9635216800cdaae21d75faad62aa0496c8a28e80"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#classifierClient",
@@ -63967,6 +64011,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#registerBuiltInClassifierAPIProvidersIfAbsent",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "registerBuiltInClassifierAPIProvidersIfAbsent",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#registerOwnStreamProvider",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "registerOwnStreamProvider",
@@ -71302,6 +71357,17 @@
         "type": "func(api API, stream StreamFunction) StreamFunction"
       },
       "shapeHash": "sha256:266c71f6c022c4a612cdd7f37000e7e451979f42522a13aebfb7fda721f248a7"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#wrapClassifierAPIProvider",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "wrapClassifierAPIProvider",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(provider ClassifierAPIProvider) ClassifierAPIProvider"
+      },
+      "shapeHash": "sha256:2e911cef45ece9b08efd9a01ac850c3588206592578742b66f19e24dbcef2c1f"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#wrapSchemaOrder",
