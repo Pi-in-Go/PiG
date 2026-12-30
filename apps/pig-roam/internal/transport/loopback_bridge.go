@@ -173,6 +173,9 @@ func (b *LoopbackBridge) Forward(w http.ResponseWriter, r *http.Request, id Veri
 	// Normalize Host to loopback for the internal listener while preserving verified
 	// public host via X-Forwarded-Host.
 	forwarded.Host = "127.0.0.1"
+	if strings.TrimSpace(forwarded.RemoteAddr) == "" {
+		forwarded.RemoteAddr = "transport:" + strings.TrimSpace(id.Provider)
+	}
 	if fwdHost := hostFromOrigin(id.Origin); fwdHost != "" {
 		forwarded.Header.Set(HeaderForwardedHost, fwdHost)
 	}
@@ -231,6 +234,11 @@ func (b *LoopbackBridge) Middleware(next http.Handler) http.Handler {
 		r2 := r.Clone(context.WithValue(r.Context(), identityContextKey{}, id))
 		r2.Header = r.Header.Clone()
 		r2.Header.Del(HeaderRemoteMark)
+		for key := range r2.Header {
+			if strings.EqualFold(key, HeaderRemoteMark) {
+				delete(r2.Header, key)
+			}
+		}
 		next.ServeHTTP(w, r2)
 	})
 }

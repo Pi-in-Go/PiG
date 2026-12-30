@@ -189,6 +189,19 @@ func New(cfg Config) (*Server, error) {
 	if err := s.initV2Transport(cfg); err != nil {
 		return nil, err
 	}
+	if !isLoopbackHost(cfg.Host) {
+		authReady := s.signInWorks() || cfg.Runtime == nil
+		if err := s.ValidateTransportBackend(transport.BackendLAN, transport.BackendConfig{
+			Lane:        s.lane,
+			BindHost:    cfg.Host,
+			TrustedLAN:  true,
+			TLSRequired: false,
+			AuthEnabled: authReady,
+			HasOwner:    authReady,
+		}); err != nil {
+			return nil, fmt.Errorf("non-loopback bind %q rejected by lane %q: %w", cfg.Host, s.lane, err)
+		}
+	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.cleanAttachmentsAtStart()
