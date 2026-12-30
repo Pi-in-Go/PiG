@@ -12251,7 +12251,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/classifier_answers_oracle_test.go#TestClassifierAnswersMatchPi",
@@ -12493,6 +12493,7 @@
         "call:ai/pi_decision.go#ClassifyPiDecision"
       ],
       "evidence": [
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier",
         "test:coding/model_runtime_copilot_radius_classifiers_test.go#TestModelRuntimeRadiusClassifierListingAndClassify"
       ]
@@ -31100,7 +31101,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -31340,7 +31341,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -49754,7 +49755,7 @@
       "evidence": [
         "test:ai/openai_decisions_oracle_test.go#TestOpenAIDecisionsMatchesPi",
         "test:ai/openai_decisions_upstream_test.go#TestOpenAIDecisionsUpstream",
-        "test:ai/classifier_request_lifecycle_test.go#TestClassifiersEndWithTheOutcomeOfTheRequestLifecycle"
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -49777,7 +49778,7 @@
       "evidence": [
         "test:ai/openai_decisions_oracle_test.go#TestOpenAIDecisionsMatchesPi",
         "test:ai/openai_decisions_upstream_test.go#TestOpenAIDecisionsUpstream",
-        "test:ai/classifier_request_lifecycle_test.go#TestClassifiersEndWithTheOutcomeOfTheRequestLifecycle"
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -51638,7 +51639,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -51878,7 +51879,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -60688,6 +60689,7 @@
         "call:ai/classifier_api_registry.go#GetClassifierAPIProvider"
       ],
       "evidence": [
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
         "test:ai/v112_hotpath_test.go#TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
@@ -60706,9 +60708,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
         "test:ai/v112_hotpath_test.go#TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries"
       ]
     },
@@ -60716,7 +60719,7 @@
       "id": "pkg:ai/compat#ClassifierApiProvider::property:classify",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:29d346e70ff0bb01068fa070429161295a352a10e96f9231a93193a07e0a5904",
-      "rationale": "Derived by the interface gap detector: ClassifierApiProvider::property:classify is Go ai/classifier_api_registry.go#ClassifierAPIProvider.Classify (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: ClassifierApiProvider::property:classify is Go ai/classifier_api_registry.go#ClassifierAPIProvider.Classify (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "ai/classifier_api_registry.go#ClassifierAPIProvider.Classify"
       ],
@@ -60726,10 +60729,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
-        "reach:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -60737,7 +60740,7 @@
       "id": "pkg:ai/compat#ClassifierApiProvider::property:classify::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:f4ad794075e2d7b53ab67bb5efb5a5417e439c0b98bd8b175cdb8c847971438e",
-      "rationale": "Derived by the interface gap detector: ClassifierApiProvider::property:classify::call:0 is Go ai/classifier_api_registry.go#ClassifierAPIProvider.Classify (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: ClassifierApiProvider::property:classify::call:0 is Go ai/classifier_api_registry.go#ClassifierAPIProvider.Classify (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "ai/classifier_api_registry.go#ClassifierAPIProvider.Classify"
       ],
@@ -60747,10 +60750,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
-        "reach:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -61823,7 +61826,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/classifier_answers_oracle_test.go#TestClassifierAnswersMatchPi",
@@ -62065,6 +62068,7 @@
         "call:ai/pi_decision.go#ClassifyPiDecision"
       ],
       "evidence": [
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier",
         "test:coding/model_runtime_copilot_radius_classifiers_test.go#TestModelRuntimeRadiusClassifierListingAndClassify"
       ]
@@ -66673,6 +66677,7 @@
         "call:ai/classifier_api_registry.go#GetClassifierAPIProvider"
       ],
       "evidence": [
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
         "test:ai/v112_hotpath_test.go#TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries",
         "test:ai/wave1_ai_delta_test.go#TestClassifierAndImageBuiltInRegistriesAndPreferredProviders"
       ]
@@ -66694,6 +66699,7 @@
         "call:ai/classifier_api_registry.go#GetClassifierAPIProvider"
       ],
       "evidence": [
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns",
         "test:ai/v112_hotpath_test.go#TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries",
         "test:ai/wave1_ai_delta_test.go#TestClassifierAndImageBuiltInRegistriesAndPreferredProviders"
       ]
@@ -81929,7 +81935,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -82169,7 +82175,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "call:ai/classifier_api_registry.go#builtInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/pi_decision_test.go#TestClassifyPiDecisionAndOpenRouterClassifier"
@@ -85025,11 +85031,11 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "complete",
+        "production": "public-api-tested",
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "public-api:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/v112_hotpath_test.go#TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries",
@@ -85046,11 +85052,11 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "complete",
+        "production": "public-api-tested",
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
+        "public-api:ai/classifier_api_registry.go#RegisterBuiltInClassifierAPIProviders"
       ],
       "evidence": [
         "test:ai/v112_hotpath_test.go#TestV112_ClassifierModels_ProviderAPIListsAndCompatRegistries",
@@ -85101,40 +85107,40 @@
       "id": "pkg:ai/compat#registerClassifierApiProvider",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:b43771b91ac9530377a0612f05187647d82fb54185ffc0fad529f1e93b83306f",
-      "rationale": "Derived by the interface gap detector: registerClassifierApiProvider is Go ai/classifier_api_registry.go#RegisterClassifierAPIProvider (name rule N2), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: registerClassifierApiProvider is Go ai/classifier_api_registry.go#RegisterClassifierAPIProvider (name rule N2), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
       ],
       "layers": {
         "behavior": "complete",
-        "production": "complete",
+        "production": "public-api-tested",
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
+        "public-api:ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
       ],
       "evidence": [
-        "reach:ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
       ]
     },
     {
       "id": "pkg:ai/compat#registerClassifierApiProvider::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:934b7914cb24493f2c953e3def7c5abd6dfd63bf534a53b7a3193aab3c3f1534",
-      "rationale": "Derived by the interface gap detector: registerClassifierApiProvider::call:0 is Go ai/classifier_api_registry.go#RegisterClassifierAPIProvider (name rule N2), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: registerClassifierApiProvider::call:0 is Go ai/classifier_api_registry.go#RegisterClassifierAPIProvider (name rule N2), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
       ],
       "layers": {
         "behavior": "complete",
-        "production": "complete",
+        "production": "public-api-tested",
         "shape": "complete"
       },
       "production": [
-        "call:ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
+        "public-api:ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
       ],
       "evidence": [
-        "reach:ai/classifier_api_registry.go#RegisterClassifierAPIProvider"
+        "test:ai/classifier_api_registry_test.go#TestClassifierCustomProviderNotOverwrittenByBuiltIns"
       ]
     },
     {
@@ -174869,7 +174875,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -174891,7 +174897,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -175601,7 +175607,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -175623,7 +175629,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -177325,7 +177331,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -177347,7 +177353,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -186563,7 +186569,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -186585,7 +186591,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -196707,7 +196713,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -196729,7 +196735,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -197572,7 +197578,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -197594,7 +197600,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -201333,7 +201339,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -201355,7 +201361,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -209487,7 +209493,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -209509,7 +209515,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -216550,7 +216556,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -216572,7 +216578,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -217200,7 +217206,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -217222,7 +217228,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -230114,7 +230120,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -230136,7 +230142,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -239693,7 +239699,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -239715,7 +239721,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -240293,7 +240299,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -240315,7 +240321,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -242716,7 +242722,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -242738,7 +242744,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -243660,7 +243666,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -243682,7 +243688,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -247132,7 +247138,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -247154,7 +247160,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -248806,7 +248812,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -248828,7 +248834,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -249304,7 +249310,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -249326,7 +249332,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -318188,7 +318194,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -318210,7 +318216,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -321533,7 +321539,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -321555,7 +321561,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -329902,7 +329908,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -329924,7 +329930,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -338041,7 +338047,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -338063,7 +338069,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -340101,7 +340107,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -340123,7 +340129,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -343248,7 +343254,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -343270,7 +343276,7 @@
       "evidence": [
         "test:tui/container_output_reuse_upstream_test.go#TestContainerDispatchesMouseByTheRenderedChildHeights",
         "test:tui/upstream_v112_port_test.go#TestContainerNestedReuseAndMouseDispatch",
-        "test:tui/mouse_test.go#TestContainerHandleMouseRoutesByRenderedRows"
+        "test:tui/mouse_test.go#TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {

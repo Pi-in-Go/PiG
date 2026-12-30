@@ -158,10 +158,8 @@ func (r *dynamicOfflineTestRuntime) RefreshProviderCatalog(context.Context, stri
 func TestFindInitialModelHonorsPIGOffline(t *testing.T) {
 	t.Setenv("PIG_OFFLINE", "1")
 	rt := &dynamicOfflineTestRuntime{
-		initialModelTestRuntime: initialModelTestRuntime{
-			configured: map[string]bool{"dyn": true},
-			available:  []RuntimeModel{{Provider: "dyn", ID: "cached"}},
-		},
+		configured: map[string]bool{"dyn": true},
+		available:  []RuntimeModel{{Provider: "dyn", ID: "cached"}},
 	}
 	got, err := FindInitialModel(FindInitialModelOptions{ModelRuntime: rt})
 	if err != nil {
@@ -174,4 +172,3 @@ func TestFindInitialModelHonorsPIGOffline(t *testing.T) {
 		t.Fatalf("got model = %+v, want dyn/cached", got.Model)
 	}
 }
-

@@ -240,7 +240,6 @@ func (p *RadiusProvider) GetDefaultModelID() string {
 	return p.provider.GetDefaultModelID()
 }
 
-
 // Classify classifies structured state through the Radius provider's pi-decision API.
 func (p *RadiusProvider) Classify(ctx context.Context, model *ClassifierModel, request ClassifierContext, options ClassifierOptions) (ClassifierResult, error) {
 	return p.provider.Classify(ctx, model, request, options)

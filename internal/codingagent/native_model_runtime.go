@@ -153,7 +153,6 @@ func (r *ModelRegistry) DynamicDefaultProviders() []DynamicProviderInfo {
 	return out
 }
 
-
 // GetRegisteredNativeProvider returns the caller's original native registration.
 func (r *ModelRegistry) GetRegisteredNativeProvider(id string) *ai.ModelsProvider {
 	r.nativeMu.Lock()
