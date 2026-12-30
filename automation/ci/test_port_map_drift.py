@@ -89,7 +89,7 @@ class PackageListTests(unittest.TestCase):
         self.assertEqual(len(roots), len(set(roots)))
 
 
-APPS_RECORD = "\nOutside the packages: `apps/p2`, `apps/p2-mac`, `apps/p4`, `apps/p4-mac`, and `apps/p4-windows` are tracked outside the packages.\n"
+APPS_RECORD = "\nOutside the packages: `apps/roam`, `apps/roam-mac`, and `apps/roam-windows` are tracked outside the packages.\n"
 
 
 def build_apps(root: pathlib.Path, files, record=APPS_RECORD):
@@ -106,9 +106,9 @@ def run_listing(listing: str):
 
 
 class AppsTests(unittest.TestCase):
-    RECORDED = ["apps/p2/src/main.ts", "apps/p2-mac/Package.swift", "apps/p4/src/main.ts", "apps/p4-mac/Package.swift", "apps/p4-windows/Pi.slnx"]
-    SYNTHETIC_DOCS_APPS = (drift.App("apps/p2"), drift.App("apps/docs-only", "apps/docs-only/docs", frozenset({".html", ".md"})))
-    SYNTHETIC_DOCS_RECORDED = ["apps/p2/src/main.ts", "apps/docs-only/docs/a.md", "apps/docs-only/docs/part/b.html"]
+    RECORDED = ["apps/roam/src/main.ts", "apps/roam-mac/Package.swift", "apps/roam-windows/Pi.slnx"]
+    SYNTHETIC_DOCS_APPS = (drift.App("apps/roam"), drift.App("apps/docs-only", "apps/docs-only/docs", frozenset({".html", ".md"})))
+    SYNTHETIC_DOCS_RECORDED = ["apps/roam/src/main.ts", "apps/docs-only/docs/a.md", "apps/docs-only/docs/part/b.html"]
 
     def test_documents_under_the_documents_directory_pass(self):
         self.assertEqual(drift.apps_problems(self.SYNTHETIC_DOCS_RECORDED, apps=self.SYNTHETIC_DOCS_APPS), [])
@@ -143,10 +143,9 @@ class AppsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             build_apps(root, self.RECORDED)
-            (root / "PORT_MAP_P4.md").write_text(P4PortMapTests.P4_MAP)
             result = run(root)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("Pi's apps/ directories are as recorded (apps/p2, apps/p2-mac, apps/p4, apps/p4-mac, apps/p4-windows; 5 path names read)", result.stdout)
+            self.assertIn("Pi's apps/ directories are as recorded (apps/roam, apps/roam-mac, apps/roam-windows; 3 path names read)", result.stdout)
             self.assertEqual(run(root, "--apps").returncode, 0)
 
     def test_a_mirror_without_apps_says_it_was_not_checked(self):
@@ -167,19 +166,19 @@ class AppsTests(unittest.TestCase):
                 self.assertIn("Pi added apps/p5: record its disposition in", result.stderr)
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, ["apps/p2/src/main.ts", "apps/p2-mac/Package.swift", "apps/p4/src/main.ts", "apps/p4-windows/Pi.slnx"])
+            build_apps(root, ["apps/roam/src/main.ts", "apps/roam-windows/Pi.slnx"])
             result = run(root)
             self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("apps/p4-mac is recorded but the upstream mirror has no file under it", result.stderr)
+            self.assertIn("apps/roam-mac is recorded but the upstream mirror has no file under it", result.stderr)
 
     def test_the_mirror_fails_when_the_record_is_lost(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, self.RECORDED, record="\nOutside the packages: `apps/p2`, `apps/p2-mac`, `apps/p4`, and `apps/p4-windows` are tracked outside the packages.\n")
+            build_apps(root, self.RECORDED, record="\nOutside the packages: `apps/roam` and `apps/roam-windows` are tracked outside the packages.\n")
             result = run(root)
             self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn('"Package scope" lost its record of apps/p4-mac', result.stderr)
-            self.assertNotIn("lost its record of apps/p2", result.stderr)
+            self.assertIn('"Package scope" lost its record of apps/roam-mac', result.stderr)
+            self.assertNotIn("lost its record of apps/roam`", result.stderr)
 
     def test_a_listing_from_a_clone_is_checked_without_a_mirror(self):
         problems, note = drift.listing_apps_problems("apps/docs-only/docs/a.md\napps/docs-only/docs/part/b.html\n", apps=self.SYNTHETIC_DOCS_APPS)
@@ -214,47 +213,45 @@ class P4PortMapTests(unittest.TestCase):
     def test_p4_file_missing_row_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, [*AppsTests.RECORDED, "apps/p4/src/extra.ts"])
+            (root / "upstream" / "apps" / "p4" / "src").mkdir(parents=True)
+            (root / "upstream" / "apps" / "p4" / "src" / "main.ts").write_text("x\n")
+            (root / "upstream" / "apps" / "p4" / "src" / "extra.ts").write_text("x\n")
             (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
-            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
-            self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("apps/p4/src/extra.ts", result.stderr)
+            missing, stale, unknown, _ = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            self.assertEqual(missing, ["apps/p4/src/extra.ts"])
+            self.assertEqual(stale, [])
+            self.assertEqual(unknown, [])
 
     def test_p4_complete_map_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, AppsTests.RECORDED)
+            (root / "upstream" / "apps" / "p4" / "src").mkdir(parents=True)
+            (root / "upstream" / "apps" / "p4" / "src" / "main.ts").write_text("x\n")
             (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
-            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("1 apps/p4 source files in PORT_MAP_P4.md", result.stdout)
+            missing, stale, unknown, count = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            self.assertEqual((missing, stale, unknown, count), ([], [], [], 1))
 
     def test_p4_stale_row_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, AppsTests.RECORDED)
+            (root / "upstream" / "apps" / "p4" / "src").mkdir(parents=True)
+            (root / "upstream" / "apps" / "p4" / "src" / "main.ts").write_text("x\n")
             (root / "PORT_MAP_P4.md").write_text(self.P4_MAP + "| `apps/p4/src/gone.ts` | `apps/piggy/x.go` | ✅ |\n")
-            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
-            self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("apps/p4/src/gone.ts", result.stderr)
-
-    def test_p4_missing_map_without_flag_fails(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            build_apps(root, AppsTests.RECORDED)
-            result = run(root)
-            self.assertNotEqual(result.returncode, 0, result.stdout)
-            self.assertIn("apps/p4 port map not found", result.stderr)
+            missing, stale, unknown, _ = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            self.assertEqual(missing, [])
+            self.assertEqual([r.upstream for r in stale], ["apps/p4/src/gone.ts"])
+            self.assertEqual(unknown, [])
 
     def test_p4_stale_row_fails_even_when_apps_p4_has_no_ts_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            files = [f for f in AppsTests.RECORDED if not f.startswith("apps/p4/")] + ["apps/p4/README.md"]
-            build_apps(root, files)
+            (root / "upstream" / "apps" / "p4").mkdir(parents=True)
+            (root / "upstream" / "apps" / "p4" / "README.md").write_text("x\n")
             (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
-            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
-            self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("apps/p4/src/main.ts", result.stderr)
+            missing, stale, unknown, _ = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            self.assertEqual(missing, [])
+            self.assertEqual([r.upstream for r in stale], ["apps/p4/src/main.ts"])
+            self.assertEqual(unknown, [])
 
 if __name__ == "__main__":
     unittest.main()

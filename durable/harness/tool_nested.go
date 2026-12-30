@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,10 +98,106 @@ func abortAll(ctx context.Context, runtime toolRuntime, ids []durable.TaskId) er
 	return nil
 }
 
+// intendedCall is a nested call's tool with Subject and a copy of the call's final arguments, taken before the tool's
+// code ran.
+type intendedCall struct {
+	tool *durable.ToolRegistration
+	args map[string]any
+}
+
+// listedSubjectResult is what a nested call's result keeps of its tool's Subject(): the subject, or why it was dropped.
+type listedSubjectResult struct {
+	subject durable.JsonObject
+	dropped *durable.ToolDiagnostic
+}
+
+// maxNestedSubjectChars is the longest compact JSON of a nested call's subject, in characters (spec §7.3).
+const maxNestedSubjectChars = 1024
+
+func intendedAt(input ToolTaskInput, tool *durable.ToolRegistration, checkpoint *ToolTaskCheckpoint) *intendedCall {
+	if checkpoint == nil || checkpoint.Phase == toolPhaseCall {
+		return nil
+	}
+	return intendedOf(input, tool, checkpoint.Arguments)
+}
+
+func intendedOf(input ToolTaskInput, tool *durable.ToolRegistration, args map[string]any) *intendedCall {
+	if input.Kind != ToolTaskNested || tool == nil || tool.Subject == nil {
+		return nil
+	}
+	copied := map[string]any{}
+	if args != nil {
+		if raw, err := durable.CopyJson(args); err == nil {
+			if m, err := durable.FromJsonValue[map[string]any](raw); err == nil && m != nil {
+				copied = m
+			}
+		}
+	}
+	return &intendedCall{tool: tool, args: copied}
+}
+
+func toolOutcomeOf(ending toolEnding, result durable.ToolExecutionResult) *durable.ToolOutcome {
+	if ending.status != durable.OutcomeCompleted || (result.IsError != nil && *result.IsError) {
+		return nil
+	}
+	return &durable.ToolOutcome{
+		StructuredOutput:    result.StructuredOutput,
+		HasStructuredOutput: result.HasStructuredOutput,
+		Details:             result.Details,
+		HasDetails:          result.HasDetails,
+	}
+}
+
+func subjectDropped(message string) *durable.ToolDiagnostic {
+	return &durable.ToolDiagnostic{Severity: durable.SeverityWarn, Code: "subject_dropped", Message: message}
+}
+
+func evalListedSubject(intended *intendedCall, outcome *durable.ToolOutcome) listedSubjectResult {
+	var rawSubject durable.JsonObject
+	var callErr error
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				callErr = panicToError(recovered)
+			}
+		}()
+		rawSubject, callErr = intended.tool.Subject(intended.args, outcome)
+	}()
+	if callErr != nil {
+		return listedSubjectResult{dropped: subjectDropped(fmt.Sprintf("Tool %s's subject() failed: %s", intended.tool.Name, callErr.Error()))}
+	}
+	copied, err := durable.CopyJson(rawSubject)
+	if err != nil {
+		return listedSubjectResult{dropped: subjectDropped(fmt.Sprintf("Tool %s's subject() failed: %s", intended.tool.Name, err.Error()))}
+	}
+	subject, ok := copied.(durable.JsonObject)
+	if !ok {
+		return listedSubjectResult{dropped: subjectDropped(fmt.Sprintf("Tool %s's subject() failed: subject must be a JSON object", intended.tool.Name))}
+	}
+	encoded, err := json.Marshal(subject)
+	if err != nil {
+		return listedSubjectResult{dropped: subjectDropped(fmt.Sprintf("Tool %s's subject() failed: %s", intended.tool.Name, err.Error()))}
+	}
+	length := jsstring.Length(string(encoded))
+	if length <= maxNestedSubjectChars {
+		return listedSubjectResult{subject: subject}
+	}
+	return listedSubjectResult{
+		dropped: subjectDropped(fmt.Sprintf("Tool %s's subject has %d characters of JSON, more than %d: not kept", intended.tool.Name, length, maxNestedSubjectChars)),
+	}
+}
+
 // nestedResult is a nested call's result, as stored and returned: strict JSON, without Output, which only the model
-// reads, and without Control, which only model-issued calls apply.
-func nestedResult(taskId durable.TaskId, result durable.ToolExecutionResult, durationMs *int64, structured bool) durable.NestedToolExecutionResult {
-	nested := durable.NestedToolExecutionResult{
+// reads, and without Control, which only model-issued calls apply; with what listed kept of its tool's Subject().
+func nestedResult(taskId durable.TaskId, result durable.ToolExecutionResult, durationMs *int64, structured bool, listed listedSubjectResult) durable.NestedToolExecutionResult {
+	diagnostics := result.Diagnostics
+	if diagnostics == nil {
+		diagnostics = []durable.ToolDiagnostic{}
+	}
+	if listed.dropped != nil {
+		diagnostics = append(slices.Clone(diagnostics), *listed.dropped)
+	}
+	return durable.NestedToolExecutionResult{
 		TaskId:              taskId,
 		StructuredOutput:    result.StructuredOutput,
 		HasStructuredOutput: result.HasStructuredOutput,
@@ -108,14 +205,11 @@ func nestedResult(taskId durable.TaskId, result durable.ToolExecutionResult, dur
 		IsError:             result.IsError != nil && *result.IsError,
 		Details:             result.Details,
 		HasDetails:          result.HasDetails,
-		Diagnostics:         result.Diagnostics,
+		Diagnostics:         diagnostics,
 		Usage:               result.Usage,
 		DurationMs:          durationMs,
+		Subject:             listed.subject,
 	}
-	if nested.Diagnostics == nil {
-		nested.Diagnostics = []durable.ToolDiagnostic{}
-	}
-	return nested
 }
 
 // storeNestedResult adds a nested call's result to its document in its caller's NestedCallDoc, in the nested call's terminal

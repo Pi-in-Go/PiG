@@ -256,7 +256,7 @@ func runMockKeptPtyDaemon(input io.Reader, output io.Writer, token string) int {
 			}
 			mu.Unlock()
 			_ = writeOut(&daemon.Frame{Kind: daemon.FrameResult, ID: frame.ID, JSON: daemon.Object{
-				"foreground": daemon.Object{"pid": 9999, "name": "sleep"},
+				"kind": "job", "pid": 9999, "name": "sleep",
 			}})
 
 		case "ptyList":
@@ -408,8 +408,8 @@ func TestKeptTerminalOpenListAttachWriteResizeForegroundClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fg == nil || fg.Pid != 9999 || fg.Name != "sleep" {
-		t.Fatalf("Foreground = %+v, want {Pid:9999 Name:sleep}", fg)
+	if fg.Kind != TerminalForegroundJob || fg.Pid != 9999 || fg.Name != "sleep" {
+		t.Fatalf("Foreground = %+v, want {Kind:job Pid:9999 Name:sleep}", fg)
 	}
 
 	// Verify resize reflected in ListTerminals.

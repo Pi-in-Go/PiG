@@ -631,7 +631,7 @@ func TestGeneration(t *testing.T) {
 			must(submitInput(t, root, "hi").Wait(testContext))
 			closeHarness(t, harness)
 		}
-		want := []*ai.ClientIdentity{{Attribution: &ai.PiAttribution}, {Attribution: acme, UserAgent: new(ai.UserAgentShort)}}
+		want := []*ai.ClientIdentity{{Attribution: &ai.PiAttribution, Client: new("pi-durable")}, {Attribution: acme, UserAgent: new(ai.UserAgentShort), Client: new("pi-durable")}}
 		if !reflect.DeepEqual(seen, want) {
 			t.Fatalf("identities = %#v, want %#v", seen, want)
 		}

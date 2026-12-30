@@ -173,7 +173,7 @@ func (u *unit) expand(e js.IExpr, depth int) []string {
 			return []string{text(x)}
 		}
 	case *js.Var:
-		if u.file == "p4gui/chrome_shell/roam_visual.mjs" && name(x) == "base" {
+		if u.file == "roamgui/chrome_shell/roam_visual.mjs" && name(x) == "base" {
 			return []string{""}
 		}
 		if args := u.arguments[binding(x)]; len(args) > 0 {
@@ -378,7 +378,7 @@ func (u *unit) requests(tree *js.AST) ([]request, error) {
 			p, _, _ := strings.Cut(raw, "?")
 			p, _, _ = strings.Cut(p, "#")
 			// The visual driver also polls Chrome's own discovery socket.
-			if u.file == "p4gui/chrome_shell/roam_visual.mjs" && p == "http://127.0.0.1:{id}/json/list" {
+			if u.file == "roamgui/chrome_shell/roam_visual.mjs" && p == "http://127.0.0.1:{id}/json/list" {
 				continue
 			}
 			if !strings.HasPrefix(p, "/") || strings.Contains(p, "{id}") && slices.ContainsFunc(strings.Split(p, "/"), func(segment string) bool { return segment != "{id}" && strings.Contains(segment, "{id}") }) {
@@ -417,7 +417,7 @@ func uiRequests(root string) ([]request, error) {
 		}
 	}
 	// The files client imports this URL builder rather than passing a literal.
-	src, err := os.ReadFile(filepath.Join(root, "p4gui", "files_prompt", "types.ts"))
+	src, err := os.ReadFile(filepath.Join(root, "roamgui", "files_prompt", "types.ts"))
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +434,7 @@ func uiRequests(root string) ([]request, error) {
 			}
 		}
 	}), files)
-	err = filepath.WalkDir(filepath.Join(root, "p4gui"), func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(filepath.Join(root, "roamgui"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -452,7 +452,7 @@ func uiRequests(root string) ([]request, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, file := range []string{"web_entry.go", "plugins_p4.go"} {
+	for _, file := range []string{"web_entry.go", "plugins_roam.go"} {
 		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, file), nil, parser.SkipObjectResolution)
 		if err != nil {
 			return nil, err

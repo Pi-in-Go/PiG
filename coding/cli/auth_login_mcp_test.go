@@ -48,7 +48,7 @@ func TestAuthLoginKeepsUnrelatedMCPServersWhenTheFallbackNameIsOccupied(t *testi
 			if !reflect.DeepEqual(written.McpServers, servers) {
 				t.Fatalf("servers %v, want %v", written.McpServers, servers)
 			}
-			if want := `Added MCP server "radius-mcp-3" in ` + mcpPath + " to use the Login Test login."; !terminal.contains(want) {
+			if want := `Added MCP server "radius-mcp-3" in ` + mcpPath + " using the Login Test login."; !terminal.contains(want) {
 				t.Fatalf("lines %q", terminal.lines)
 			}
 		})
@@ -63,7 +63,7 @@ func TestAuthLoginConfiguresTheRadiusMCPServerWithoutAskingOnce(t *testing.T) {
 	if code := runAuthLoginForTest(t.Context(), []string{"radius"}, runtime, first, agentDir); code != 0 {
 		t.Fatalf("code %d, errors %q", code, first.errors)
 	}
-	if !reflect.DeepEqual(first.questions, []string{"Enter Login Test API key: "}) || !first.contains(`Added MCP server "radius" in `+mcpPath+" to use the Login Test login.") {
+	if !reflect.DeepEqual(first.questions, []string{"Enter Login Test API key: "}) || !first.contains(`Added MCP server "radius" in `+mcpPath+" using the Login Test login.") {
 		t.Fatalf("questions %q, lines %q", first.questions, first.lines)
 	}
 	raw, err := os.ReadFile(mcpPath)

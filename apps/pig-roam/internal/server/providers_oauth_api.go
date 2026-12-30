@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/backup"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/loginimport"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/providers"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 )
@@ -165,7 +166,7 @@ func (s *Server) closeOAuthManager() {
 		if att.status == "working" {
 			att.status = "ended"
 			att.prompt = nil
-			att.message = p4auth.Messages.Render(p4auth.Message("cancelled"))
+			att.message = roamauth.Messages.Render(roamauth.Message("cancelled"))
 			att.finishedAt = time.Now()
 			att.markChangedLocked()
 		}
@@ -427,8 +428,8 @@ func rawNoteText(ev ai.AuthEvent) string {
 func convertAuthPrompt(input ai.AuthPrompt, providerName string) oauthPrompt {
 	id := uuid.NewString()
 	renderMsg := func(raw string) string {
-		if m, ok := p4auth.QuestionOf(raw, providerName); ok {
-			return p4auth.Messages.Render(m)
+		if m, ok := roamauth.QuestionOf(raw, providerName); ok {
+			return roamauth.Messages.Render(m)
 		}
 		return raw
 	}
@@ -437,8 +438,8 @@ func convertAuthPrompt(input ai.AuthPrompt, providerName string) oauthPrompt {
 		opts := make([]oauthSelectOption, len(p.Options))
 		for i, o := range p.Options {
 			label := o.Label
-			if m, ok := p4auth.OptionOf(o.Label); ok {
-				label = p4auth.Messages.Render(m)
+			if m, ok := roamauth.OptionOf(o.Label); ok {
+				label = roamauth.Messages.Render(m)
 			}
 			opts[i] = oauthSelectOption{
 				Option:      o.ID,
@@ -457,21 +458,21 @@ func convertAuthPrompt(input ai.AuthPrompt, providerName string) oauthPrompt {
 			Prompt:      id,
 			Type:        "text",
 			Message:     renderMsg(p.Message),
-			Placeholder: p4auth.PlaceholderOf(p.Message, p.Placeholder),
+			Placeholder: roamauth.PlaceholderOf(p.Message, p.Placeholder),
 		}
 	case ai.AuthSecretPrompt:
 		return oauthPrompt{
 			Prompt:      id,
 			Type:        "secret",
 			Message:     renderMsg(p.Message),
-			Placeholder: p4auth.PlaceholderOf(p.Message, p.Placeholder),
+			Placeholder: roamauth.PlaceholderOf(p.Message, p.Placeholder),
 		}
 	case ai.AuthManualCodePrompt:
 		return oauthPrompt{
 			Prompt:      id,
 			Type:        "code",
 			Message:     renderMsg(p.Message),
-			Placeholder: p4auth.PlaceholderOf(p.Message, p.Placeholder),
+			Placeholder: roamauth.PlaceholderOf(p.Message, p.Placeholder),
 		}
 	default:
 		return oauthPrompt{
@@ -494,11 +495,11 @@ func convertAuthNotice(ev ai.AuthEvent, providerName string) (oauthNotice, bool)
 	case ai.AuthURLEvent:
 		instructions := e.Instructions
 		if instructions != "" {
-			if nr := p4auth.NoteOf(instructions, providerName); nr.Matched {
+			if nr := roamauth.NoteOf(instructions, providerName); nr.Matched {
 				if nr.Hidden {
 					instructions = ""
 				} else {
-					instructions = p4auth.Messages.Render(nr.Message)
+					instructions = roamauth.Messages.Render(nr.Message)
 				}
 			}
 		}
@@ -509,11 +510,11 @@ func convertAuthNotice(ev ai.AuthEvent, providerName string) (oauthNotice, bool)
 		}, false
 	case ai.AuthProgressEvent:
 		msg := e.Message
-		if nr := p4auth.NoteOf(msg, providerName); nr.Matched {
+		if nr := roamauth.NoteOf(msg, providerName); nr.Matched {
 			if nr.Hidden {
 				return oauthNotice{}, true
 			}
-			msg = p4auth.Messages.Render(nr.Message)
+			msg = roamauth.Messages.Render(nr.Message)
 		}
 		return oauthNotice{
 			Type:    "progress",
@@ -521,12 +522,12 @@ func convertAuthNotice(ev ai.AuthEvent, providerName string) (oauthNotice, bool)
 		}, false
 	case ai.AuthInfoEvent:
 		msg := e.Message
-		if nr := p4auth.NoteOf(msg, providerName); nr.Matched {
+		if nr := roamauth.NoteOf(msg, providerName); nr.Matched {
 			if nr.Hidden && len(e.Links) == 0 {
 				return oauthNotice{}, true
 			}
 			if !nr.Hidden {
-				msg = p4auth.Messages.Render(nr.Message)
+				msg = roamauth.Messages.Render(nr.Message)
 			}
 		}
 		var links []oauthNoticeLink
@@ -547,9 +548,9 @@ func convertAuthNotice(ev ai.AuthEvent, providerName string) (oauthNotice, bool)
 }
 
 func scrubOAuthFailure(providerName string, rawNotes []string, rawErr string) string {
-	pasted := p4auth.PastedOf(rawNotes)
-	if failure, ok := p4auth.FailureOf(rawErr, providerName, pasted); ok {
-		rendered := strings.TrimSpace(p4auth.Messages.Render(failure.Message))
+	pasted := roamauth.PastedOf(rawNotes)
+	if failure, ok := roamauth.FailureOf(rawErr, providerName, pasted); ok {
+		rendered := strings.TrimSpace(roamauth.Messages.Render(failure.Message))
 		if rendered != "" {
 			return rendered
 		}
@@ -558,7 +559,7 @@ func scrubOAuthFailure(providerName string, rawNotes []string, rawErr string) st
 	if notice.Message != "" {
 		return notice.Message
 	}
-	return p4auth.Messages.Render(p4auth.Message("failedTo", providerName))
+	return roamauth.Messages.Render(roamauth.Message("failedTo", providerName))
 }
 
 func deltaToPlainJSON(v delta.JsonValue) any {
@@ -596,6 +597,58 @@ func preferredAPIKeyVaultVar(providerID string) string {
 	return ""
 }
 
+func (s *Server) providerAuthJSONPath() string {
+	dir := strings.TrimSpace(s.agentDir())
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "auth.json")
+}
+
+func (s *Server) hasProviderInAuthFile(providerID string) bool {
+	authPath := s.providerAuthJSONPath()
+	if authPath == "" {
+		return false
+	}
+	if _, err := os.Stat(authPath); err != nil {
+		return false
+	}
+	storage, err := ai.NewAuthStorage(authPath)
+	if err != nil {
+		return false
+	}
+	creds, err := storage.Load()
+	if err != nil {
+		return false
+	}
+	cred, ok := creds[providerID]
+	if !ok {
+		return false
+	}
+	switch cred.Type {
+	case ai.CredentialOAuth:
+		return strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != ""
+	case ai.CredentialAPIKey:
+		return strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0
+	default:
+		return true
+	}
+}
+
+func (s *Server) removeProviderFromAuthFile(providerID string) error {
+	authPath := s.providerAuthJSONPath()
+	if authPath == "" {
+		return nil
+	}
+	if _, err := os.Stat(authPath); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	storage, err := ai.NewAuthStorage(authPath)
+	if err != nil {
+		return err
+	}
+	return storage.Delete(context.Background(), providerID)
+}
 func (s *Server) persistProviderCredential(providerID string, credVal delta.JsonValue) error {
 	if s.cfg.Runtime == nil {
 		return errors.New("runtime not initialized")
@@ -609,8 +662,9 @@ func (s *Server) persistProviderCredential(providerID string, credVal delta.Json
 
 	vaultKey := oauthCredVaultKey(providerID)
 	vaultVal := string(rawBytes)
-	if (cred.Type == ai.CredentialAPIKey || cred.Type == "api_key" || cred.Type == "api") &&
-		strings.TrimSpace(cred.Key) != "" && len(cred.Env) == 0 {
+	isAPIKey := (cred.Type == ai.CredentialAPIKey || cred.Type == "api_key" || cred.Type == "api") &&
+		strings.TrimSpace(cred.Key) != "" && len(cred.Env) == 0
+	if isAPIKey {
 		if apiKeyVar := preferredAPIKeyVaultVar(providerID); apiKeyVar != "" {
 			vaultKey = apiKeyVar
 			vaultVal = cred.Key
@@ -804,9 +858,9 @@ func (s *Server) handleProviderOAuthStart(w http.ResponseWriter, r *http.Request
 			att.mu.Lock()
 			if !att.cancelled && att.status == "working" {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					att.message = p4auth.Messages.Render(p4auth.Message("expired"))
+					att.message = roamauth.Messages.Render(roamauth.Message("expired"))
 				} else if errors.Is(ctx.Err(), context.Canceled) {
-					att.message = p4auth.Messages.Render(p4auth.Message("cancelled"))
+					att.message = roamauth.Messages.Render(roamauth.Message("cancelled"))
 				} else {
 					att.message = scrubOAuthFailure(spec.Name, att.rawNotes, runErr.Error())
 				}
@@ -960,7 +1014,7 @@ func (s *Server) handleProviderOAuthCancelAttempt(w http.ResponseWriter, r *http
 	if att.status == "working" {
 		att.status = "ended"
 		att.prompt = nil
-		att.message = p4auth.Messages.Render(p4auth.Message("cancelled"))
+		att.message = roamauth.Messages.Render(roamauth.Message("cancelled"))
 		att.finishedAt = time.Now()
 		att.markChangedLocked()
 	}
@@ -981,6 +1035,6 @@ func (s *Server) handleProviderOAuthCancelAttempt(w http.ResponseWriter, r *http
 		"cancelled": true,
 		"attempt":   id,
 		"status":    "ended",
-		"message":   p4auth.Messages.Render(p4auth.Message("cancelled")),
+		"message":   roamauth.Messages.Render(roamauth.Message("cancelled")),
 	})
 }

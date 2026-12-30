@@ -19,7 +19,20 @@ import (
 // context, records, or queues (onAbort). A ctx that is aborted already runs fn at once. stop removes the listener and reports
 // whether it kept fn from running (safe after fn ran, and from fn itself); a caller that no longer waits MUST call it, a
 // registration is held by every source of ctx until then.
+// unwrapAbortContext strips host wrapper structs (*servedCall, *callContext, chained) so chordctx.OnAbort and
+// chordctx.AbortOrder see the underlying chordctx context instead of treating the wrapper as an external context.
+func unwrapAbortContext(ctx context.Context) context.Context {
+	for {
+		w, ok := ctx.(interface{ UnwrapContext() context.Context })
+		if !ok {
+			return ctx
+		}
+		ctx = w.UnwrapContext()
+	}
+}
+
 func onAbortNow(ctx context.Context, fn func()) (stop func() bool) {
+	ctx = unwrapAbortContext(ctx)
 	var ran atomic.Bool
 	once := func() {
 		if ran.CompareAndSwap(false, true) {

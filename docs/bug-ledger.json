@@ -334,6 +334,26 @@
       ]
     },
     {
+      "id": "BF-01c6f8a",
+      "title": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving…",
+      "symptom": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "rootCause": "BackupBinary deleted GetTempFileName $0 before renaming to $0.old, so consecutive calls for pig-roam-cli.exe and pig-roam.exe in the same Windows clock tick got the same $0 and the second Rename failed with exit code 3 against the still-running locked $0.old",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "01c6f8a796",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-01c9e0b",
       "title": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not…",
       "symptom": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not before the exit starts.",
@@ -4556,9 +4576,7 @@
           "date": "2026-12-24"
         }
       ],
-      "tests": [
-        "apps/pig-roam/internal/runtime/p4_gui_shared_files_test.go::TestSharedCopiesAreEqual"
-      ]
+      "tests": []
     },
     {
       "id": "BF-13f7697",
@@ -9954,9 +9972,7 @@
           "date": "2026-11-10"
         }
       ],
-      "tests": [
-        "chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints"
-      ]
+      "tests": []
     },
     {
       "id": "BF-2a0b22d",
@@ -11782,6 +11798,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-316a125",
+      "title": "PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` /…",
+      "symptom": "PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` / `--titlebar-area-height` so macOS traffic lights and Windows caption buttons never overlap the `PiG Roam` full-window strip, and padded `cmd/pig-roam-desktop/icon.png` to Apple HIG's 824×824 squircle inside 1024×1024 so the Dock icon matches native macOS apps.",
+      "rootCause": "brand-fallback strip used fixed 6px 10px padding ignoring titlebar insets and icon.png filled 1024x1024 edge-to-edge with 0px margin",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "Windows, macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Desktop: inset `[data-pig-roam-brand-fallback]` by `--bar-x` / `--bar-width` / `--titlebar-area-height` so macOS traffic lights and Windows caption buttons never overlap the `PiG Roam` full-window strip, and padded `cmd/pig-roam-desktop/icon.png` to Apple HIG's 824×824 squircle inside 1024×1024 so the Dock icon matches native macOS apps.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "316a12586f",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/windows_reliability_test.go::TestWindowsReliability_WebEntryCaptionSafeArea"
+      ]
     },
     {
       "id": "BF-316eac6",
@@ -14686,6 +14724,30 @@
         "coding/services_async_wcli2_test.go::TestServicesModelRuntimeCreateEndsAtTheModelRuntimeSignal",
         "coding/services_async_wcli2_test.go::TestServicesReloadOutlivesTheModelRuntimeSignal",
         "internal/codingagent/startup_ui_stop_order_async_wcli2_test.go::TestRunStartupComponentClearsAndSettlesBeforeStoppingTheTerminalReader"
+      ]
+    },
+    {
+      "id": "BF-3ce18cf",
+      "title": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch…",
+      "symptom": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "rootCause": "clearing stateScratch before reading state.Session zeroed the aliased session pointer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3ce18cf009",
+          "date": "2026-12-30",
+          "pr": "429"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/session_log_size_test.go::TestSessionLogLargerThanAPageReachesExtensionWhole",
+        "coding/extension/host/subprocess/session_replacement_mirror_test.go::TestStatePushRestartsCursorOnSessionReplacement"
       ]
     },
     {
@@ -20220,8 +20282,7 @@
       ],
       "tests": [
         "chord/nextnode/plugins/plugins_install_tar_test.go::TestInstallPluginNamesTheTarballToTarRelativeToThePackDirectory",
-        "chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName",
-        "chord/nextnode/plugins/plugins_install_test.go::TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints"
+        "chord/nextnode/plugins/plugins_install_test.go::TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName"
       ]
     },
     {
@@ -22223,7 +22284,7 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/internal/runtime/p4gui/coding/folders.test.mjs"
+        "apps/pig-roam/internal/runtime/roamgui/coding/folders.test.mjs"
       ]
     },
     {
@@ -23471,6 +23532,29 @@
         "coding/cli/rpc_shutdown_settle_test.go::TestRPCShutdownInputEndSettlesBeforeShutdownStarts",
         "coding/cli/rpc_shutdown_settle_test.go::TestRPCShutdownRepeatedSignalKeepsItsExitStatus",
         "coding/cli/rpc_shutdown_test.go::TestRPCShutdownTriggers"
+      ]
+    },
+    {
+      "id": "BF-5b837aa",
+      "title": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin…",
+      "symptom": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`.",
+      "rootCause": "filepath.EvalSymlinks on Windows NTFS junctions returned bare ERROR_PATH_NOT_FOUND during chordapp.StartServer plugin discovery",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows: replaced NTFS directory junctions (`chord/plugins -\u003e plugins`) with real mirrored plugin directories on Windows, added optional `chordapp.AppOptions.PluginsDir` and path context on `EvalSymlinks` errors, and added a `windows-latest` Chord boot CI gate (`TestRuntimeBootsChordWithUserPlugin`) so fresh Windows installs never fail owner sign-in with `The system cannot find the path specified`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5b837aa750",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_binding_test.go::TestEnsureUserPluginsBinding",
+        "apps/pig-roam/internal/runtime/windows_boot_test.go::TestRuntimeBootsChordWithUserPlugin"
       ]
     },
     {
@@ -35763,6 +35847,31 @@
       ]
     },
     {
+      "id": "BF-8039044",
+      "title": "PiG Roam Windows desktop \u0026 OAuth subscription models: bypassed Go CRT quote escaping on Windows…",
+      "symptom": "PiG Roam Windows desktop \u0026 OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.",
+      "rootCause": "Go syscall.EscapeArg turned inner quotes into \\\" for cmd.exe /C while buildTerminalEnv dropped case-variant Windows Path/USERPROFILE/SystemRoot, build.py used -H=windows console subsystem, roam_theme.css omitted --bar-x/--bar-width on [data-pig-roam-brand-fallback], and OAuth subscription credentials were stored only in the vault while model discovery required pig CLI and auth.json.",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows desktop \u0026 OAuth subscription models: bypassed Go CRT quote escaping on Windows `/api/chat/shell` (`cmd.exe /D /S /C`), preserved Windows `Path`/`USERPROFILE`/`SystemRoot` env vars case-insensitively, enforced `-H=windowsgui` + `CREATE_NO_WINDOW` with a `scripts/check-pe` PE32+ CI gate, fixed `[data-pig-roam-brand-fallback]` `Default UI` caption-button inset, and mirrored OAuth subscription credentials to `auth.json` with in-process `ai.ListModels` fallback when `pig` CLI is absent.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8039044f21",
+          "date": "2026-12-29"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestHostBridgeTitlebarPreloadSeedsWindowsDefaults",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys",
+        "apps/pig-roam/internal/server/skin_extras_test.go::TestChatShellWindowsCmdLinePreservesNestedQuotes"
+      ]
+    },
+    {
       "id": "BF-8048c85",
       "title": "Tool-call header argument preview no longer splits a character: `truncateArg` (`tui/tool_execution.go`) cut…",
       "symptom": "Tool-call header argument preview no longer splits a character: `truncateArg` (`tui/tool_execution.go`) cut to `max-1` bytes, so a non-ASCII argument longer than the budget ended in a half character that the JSON quoting turned into a visible U+FFFD before the ellipsis (`text:\"ééé…é�…\"`); it now backs up to the start of a character.",
@@ -42698,6 +42807,28 @@
       ]
     },
     {
+      "id": "BF-94c6f90",
+      "title": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing…",
+      "symptom": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.",
+      "rootCause": "changing Abort to a two-value return broke apps/pig-roam builds running with GOWORK=off against released PiG",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Keep `durable.Conversation.Abort` backward-compatible for dual-mode `apps/pig-roam` builds while exposing `AbortWithResult` for withdrawn-input inspection.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "94c6f90ee8",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "durable/harness/run_ends_and_abort_test.go::TestOnRunEndHookAndAbortWithdrawn"
+      ]
+    },
+    {
       "id": "BF-94e3498",
       "title": "On Windows, PiG no longer searches `C:\\etc\\pig\\piglets` or `C:\\opt\\pig\\piglet.yaml` for a Piglet",
       "symptom": "On Windows, PiG no longer searches `C:\\etc\\pig\\piglets` or `C:\\opt\\pig\\piglet.yaml` for a Piglet.",
@@ -43091,10 +43222,7 @@
           "date": "2026-11-09"
         }
       ],
-      "tests": [
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap",
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup"
-      ]
+      "tests": []
     },
     {
       "id": "BF-9624fc4-2",
@@ -43114,10 +43242,7 @@
           "date": "2026-11-09"
         }
       ],
-      "tests": [
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsDropOldestBeyondCap",
-        "ai/strict_tool_limit_upstream_test.go::TestStrictToolLimitSessionsRememberedUntilCleanup"
-      ]
+      "tests": []
     },
     {
       "id": "BF-967def6",
@@ -43786,6 +43911,33 @@
       ]
     },
     {
+      "id": "BF-992b90b",
+      "title": "PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in…",
+      "symptom": "PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in `OnDidFailLoad` to stop flashing `load-failed` loops during sign-in redirects, queued document-start titlebar CSS variables, bound `chord/plugins` via an unprivileged NTFS directory junction (`mklink /J`) when `os.Symlink` is denied without Developer Mode, reserved Windows caption-control right padding so window buttons never overlap top-bar tabs, bounded model/harness loading states, fixed logo click spin animation, and promoted `/_pig-roam/` as the canonical sign-in route prefix (keeping `/_pi-roam/` and `/_p4/` as compatibility aliases).",
+      "rootCause": "On Windows WebView2, client-side redirects emit COREWEBVIEW2_WEB_ERROR_STATUS 0/14 which OnDidFailLoad treated as fatal load failures, document-start titlebar events dropped CSS variables when documentElement was null, os.Symlink failed without Developer Mode leaving chord/plugins empty, and canonical sign-in links still emitted /_p4/.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam Windows desktop: ignored benign WebView2 cancelled-navigation error codes (`0` and `14`) in `OnDidFailLoad` to stop flashing `load-failed` loops during sign-in redirects, queued document-start titlebar CSS variables, bound `chord/plugins` via an unprivileged NTFS directory junction (`mklink /J`) when `os.Symlink` is denied without Developer Mode, reserved Windows caption-control right padding so window buttons never overlap top-bar tabs, bounded model/harness loading states, fixed logo click spin animation, and promoted `/_pig-roam/` as the canonical sign-in route prefix (keeping `/_pi-roam/` and `/_p4/` as compatibility aliases).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "992b90badb",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/webview_error_test.go::TestHostBridgePreloadQueuesDocumentStartTitleBarValues",
+        "apps/pig-roam/cmd/pig-roam-desktop/webview_error_test.go::TestIsBenignLoadError",
+        "apps/pig-roam/internal/runtime/plugin_binding_test.go::TestEnsureUserPluginsBinding",
+        "apps/pig-roam/internal/runtime/windows_reliability_test.go",
+        "apps/pig-roam/internal/signin/signin_test.go::TestCanonicalAndAliasSignInRoutesWorkIdentically",
+        "apps/pig-roam/internal/signin/signin_test.go::TestSignInUIBrandingUsesPiGRoam"
+      ]
+    },
+    {
       "id": "BF-992f3cb",
       "title": "A `before_provider_request` replacement that is not an object leaves Anthropic Messages as Pi's `{ ...value…",
       "symptom": "A `before_provider_request` replacement that is not an object leaves Anthropic Messages as Pi's `{ ...value, stream: true }` (`null`, a number or a boolean send `{\"stream\":true}`, an array or string its index members), `\"betas\": null` sends no `anthropic-beta` header, array-index keys lead a replacement body as in JavaScript, and a Codex WebSocket body's own `type` keeps the first position; a Codex payload hook that returns `null` no longer crashes PiG.",
@@ -44410,6 +44562,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-9bae9b1",
+      "title": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the…",
+      "symptom": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.",
+      "rootCause": "Example_fromHTTPS requested schema.json from raw.githubusercontent.com over HTTPS during go test, flaking with HTTP 503 on upstream errors",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9bae9b1fe6",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "third_party/jsonschema/example_http_test.go"
+      ]
     },
     {
       "id": "BF-9be5765",
@@ -45944,13 +46118,6 @@
         "chord/nextnode/app/app_import_kill_test.go::TestOneAddressWhoseStoreFilesAreGarbageFailsItsOwnWorkerAndTheOthersServe",
         "chord/nextnode/app/app_import_kill_test.go::TestTheIntentIsFlushedBeforeTheFirstCommitAndItsRemovalAfterTheSecond",
         "chord/nextnode/app/app_import_kill_test.go::TestTheIntentStandsFromBeforeTheFirstCommitUntilTheOperationEnds",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiGArchiveRoundTripsThroughPiBackIntoPiG",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiGArchiveRoundTripsThroughPiGWithEverythingTheStoresHold",
-        "chord/nextnode/app/archive_pi_export_test.go::TestAPiMadeArchiveRoundTripsThroughPiGBackIntoPi",
-        "chord/nextnode/app/archive_pi_export_test.go::TestPisOwnImportOfHostDataAcceptsAPiGArchivesServerPart",
-        "chord/nextnode/app/archive_pi_export_test.go::TestPisOwnUnpackStagingAcceptsAPiGArchive",
-        "chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis",
-        "chord/nextnode/app/archive_pi_interop_test.go::TestImportsAPiMadeArchiveWithItsFilesIndex",
         "chord/nextnode/app/data_export_test.go::TestPackRunningExportsBothStoresAtOnePointWhileTheyAreWritten"
       ]
     },
@@ -47423,6 +47590,25 @@
           "hash": "a222037a72",
           "date": "2026-10-29",
           "pr": "385"
+        }
+      ],
+      "tests": []
+    },
+    {
+      "id": "BF-a230202",
+      "title": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
+      "symptom": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
+      "rootCause": "v1.12.0+ added GetDefaultModelID, ChatAPIs, ImageAPIs, and ClassifierAPIs to ai.ModelsProvider without mirroring them onto extension.NativeProvider.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a230202334",
+          "date": "2026-12-28"
         }
       ],
       "tests": []
@@ -51222,6 +51408,29 @@
         "test/extension-conformance/extension_runner_signal_test.go::TestPackedSessionGraphRunSignalAcrossSDKs",
         "test/extension-conformance/extension_runner_signal_test.go::TestSessionGraphRunSignalAcrossSDKs",
         "test/extension-conformance/session_graph_gc_test.go::TestSessionGraphRowsUnderAggressiveCollector"
+      ]
+    },
+    {
+      "id": "BF-b29db51",
+      "title": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and…",
+      "symptom": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.",
+      "rootCause": "the sign-out cancellation tests timed out after 3s on a 30s sleep harness, shorter than runner defaultStopGrace (4s plus 250ms pipe drain) under macOS -race CPU contention",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b29db51044",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/people_whomay_signin_test.go::TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns",
+        "apps/pig-roam/internal/server/terminal_test.go::TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns"
       ]
     },
     {
@@ -58229,6 +58438,28 @@
       ]
     },
     {
+      "id": "BF-cfb02db",
+      "title": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique…",
+      "symptom": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "rootCause": "deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cfb02dbce1",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "test/ci-images/nightly_release_test.go::TestNightlyReleaseWorkflowSafety"
+      ]
+    },
+    {
       "id": "BF-cfe05f8",
       "title": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as…",
       "symptom": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as Pi does, instead of getting an empty string.",
@@ -59369,7 +59600,6 @@
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertStrictTools",
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools",
         "ai/providers/bedrock/bedrock_test.go::TestBedrockConvertTools_Empty",
-        "ai/strict_tool_limit_upstream_test.go::TestIsStrictToolLimitErrorMessage",
         "ai/strict_tool_limit_upstream_test.go::TestPrefersJSONSchemaStrictSampling"
       ]
     },
@@ -61397,6 +61627,30 @@
         "coding/cli/project_trust_saved_decision_test.go::TestResolveProjectTrustedHonorsASavedDecisionWhenContextFilesNeedTrust",
         "coding/cli/project_trust_saved_decision_test.go::TestStartupBuildHonorsASavedDecisionForAProjectWithoutTrustRequiringResources",
         "internal/codingagent/reload_trust_models_test.go::TestImplicitProjectTrustAfterReload"
+      ]
+    },
+    {
+      "id": "BF-da5cff5",
+      "title": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…",
+      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "rootCause": "non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "da5cff57fd",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind"
       ]
     },
     {
@@ -64439,6 +64693,28 @@
       "tests": []
     },
     {
+      "id": "BF-de9f86c",
+      "title": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…",
+      "symptom": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de9f86cc60",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "extensions/sdk-py/tests/test_packed_cell.py"
+      ]
+    },
+    {
       "id": "BF-deadeb8",
       "title": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch…",
       "symptom": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch and its context are cached instead of rebuilt from the whole path several times per prompt (630 ms to 50 ms per prompt at 50,000 entries).",
@@ -64778,6 +65054,28 @@
       "tests": [
         "apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation",
         "apps/pig-roam/internal/server/plugin_asset_test.go::TestHandlePluginAssetSetsSandboxCSPAndNosniff"
+      ]
+    },
+    {
+      "id": "BF-e005f96",
+      "title": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom…",
+      "symptom": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "rootCause": "disconnectProvider left oauth and API key secrets in the encrypted vault and auth.json so removed providers reappeared on refresh",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e005f96f6d",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource"
       ]
     },
     {
@@ -66773,7 +67071,6 @@
         }
       ],
       "tests": [
-        "chord/nextnode/app/archive_pi_files_tables_test.go::TestGoFilesTablesAreIdenticalToPis",
         "chord/nextnode/app/archive_split_test.go::TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMiscount",
         "chord/nextnode/app/archive_split_test.go::TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite",
         "chord/nextnode/app/archive_upstream_test.go::TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay",
@@ -67395,6 +67692,30 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-ebb1d5a",
+      "title": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs…",
+      "symptom": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS",
+      "rootCause": "desktop main.go omitted Lane from server.Config and gated boot on an external pig binary while scheduled runs bypassed startRun() and chat_turn discarded Runner.Run errors",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ebb1d5a27b",
+          "date": "2026-12-29"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/harness/inprocess_test.go::TestRunInProcessOAuthCredentialFromResolveSecret",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDiscoverHarnessesAlwaysIncludesBuiltInPiG"
+      ]
     },
     {
       "id": "BF-ebb4c0e",
@@ -68246,6 +68567,25 @@
         "durable/tools/read_structured_output_test.go::TestReadReturnsAnImageBlockAsStructuredOutput",
         "durable/tools/read_structured_output_test.go::TestReadReturnsTheShownTextAsStructuredOutput"
       ]
+    },
+    {
+      "id": "BF-ed9ea20",
+      "title": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "symptom": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "rootCause": "Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "ed9ea2097f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-eda66dd",
@@ -70502,7 +70842,7 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/internal/runtime/p4gui/terminals_ui/terminal-view.model.test.mjs"
+        "apps/pig-roam/internal/runtime/roamgui/terminals_ui/terminal-view.model.test.mjs"
       ]
     },
     {
@@ -75105,7 +75445,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 56,
+    "Follow-up to unreleased work": 63,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1

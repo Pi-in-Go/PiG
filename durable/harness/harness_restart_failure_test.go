@@ -111,8 +111,10 @@ func TestTheRestartLimitOnTheNormalPath(t *testing.T) {
 			submit("round")
 		}
 		waitForIdle(t, root)
-		if others.Load() != 15*rounds {
-			t.Fatalf("a round resolved the settings %v times outside the idle checks, want Pi's 15 (6 agents, 9 phases)", float64(others.Load())/rounds)
+		// 16 per round: 6 agents, 9 phases, plus 1 for followRunEnds delivering onRunEnd asynchronously after each run's
+		// end commit (the warm-up round's async delivery may land after reset, or the last round's after waitForIdle).
+		if got := others.Load(); got < 15*rounds || got > 16*rounds+1 {
+			t.Fatalf("a round resolved the settings %v times outside the idle checks, want Pi's 16 (6 agents, 9 phases, 1 run end)", float64(got)/rounds)
 		}
 		// No more often than Pi's 34 per round (harness-restart-failure.test.ts: 49 in all, no more often than before the
 		// restart limit applied to every kind; group commit coalesces some reconcile passes): a settlement that finds nothing to

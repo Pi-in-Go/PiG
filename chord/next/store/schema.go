@@ -95,6 +95,9 @@ var migrations = []sqlite.SqliteMigration{
 			`CREATE INDEX chord_documents_host ON ` + TableDocuments + ` (host) WHERE host IS NOT NULL`,
 		},
 	},
+	// Entry 4 changes nothing: its number marks a store an app converted to a clean history of its own definitions
+	// (Pi Roam's first release, ERNDL-1192), so code of entry 3 refuses it instead of migrating it again.
+	{Version: 4, Statements: []string{}},
 }
 
 // StoreSchema is the store's schema version: the newest entry of its history (archives carry it).

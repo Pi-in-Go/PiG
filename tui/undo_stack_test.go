@@ -72,3 +72,27 @@ func TestUndoStackClearThenReuse(t *testing.T) {
 		t.Fatalf("Pop after reuse = (%q,%v), want (c,true)", got, ok)
 	}
 }
+
+func TestUndoStackDropsOldestAtLimit(t *testing.T) {
+	var s UndoStack[int]
+	for step := range UndoStackLimit + 5 {
+		s.Push(step)
+	}
+	if s.Len() != UndoStackLimit {
+		t.Fatalf("Len = %d, want %d", s.Len(), UndoStackLimit)
+	}
+	if got, ok := s.Pop(); !ok || got != UndoStackLimit+4 {
+		t.Fatalf("newest Pop = (%d,%v), want (%d,true)", got, ok, UndoStackLimit+4)
+	}
+	oldest := -1
+	for {
+		v, ok := s.Pop()
+		if !ok {
+			break
+		}
+		oldest = v
+	}
+	if oldest != 5 {
+		t.Fatalf("oldest retained snapshot = %d, want 5", oldest)
+	}
+}

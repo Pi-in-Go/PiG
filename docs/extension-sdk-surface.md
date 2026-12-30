@@ -2,7 +2,7 @@
 
 # Extension SDK surface matrix
 
-Every extension-facing surface of Pi 1.10.0's extension API, and how each PiG extension runtime realizes it. The rows come from Pi's `packages/coding-agent/src/core/extensions/types.ts` and the declarations it re-exports or exposes through its members (`EventBus`, `ExecOptions`/`ExecResult`, `CacheWarmingDecisionEvent`, `ReadonlySessionManager`, `ModelRegistry`, `Theme`, `AgentToolResult`), read from `.upstream/v1.10.0`.
+Every extension-facing surface of Pi 1.12.0+8af3093b's extension API, and how each PiG extension runtime realizes it. The rows come from Pi's `packages/coding-agent/src/core/extensions/types.ts` and the declarations it re-exports or exposes through its members (`EventBus`, `ExecOptions`/`ExecResult`, `CacheWarmingDecisionEvent`, `ReadonlySessionManager`, `ModelRegistry`, `Theme`, `AgentToolResult`), read from `.upstream/v1.12.0+8af3093b`.
 
 A cell's status comes from the runtime itself: the Go SDK's exported identifiers, the Rust SDK's `pub` items, the Python SDK's classes, members and parameters and the Lisp SDK's exported symbols and the keyword and optional parameters of its exported functions, read from their source, and the Node runtime's objects, read by instantiating the runtime in Node (`test/parity/cmd/sdksurface/probe.mjs`), plus the properties it reads from an extension's definitions. [`test/parity/ledgers/sdk-surface.toml`](../test/parity/ledgers/sdk-surface.toml) names the symbol where a language's naming differs from the default rule and says why a realization is a stand-in; a named symbol that does not exist is `missing`. Payload, result and option fields that cross the subprocess wire are also checked against the host's Go decoding type, so a field an SDK sends but the host drops is `missing`. The PiG additive sections list surfaces PiG adds where Pi has none, such as the component kit (D107); the map names each one's symbols, and its cells are classified the same way.
 
@@ -10,7 +10,7 @@ A cell's status comes from the runtime itself: the Go SDK's exported identifiers
 - `stand-in/partial`: the symbol exists; the note says what differs and why.
 - `missing`: no symbol. Each missing cell is listed in [`test/parity/sdk-surface-exceptions.toml`](../test/parity/sdk-surface-exceptions.toml) with its reviewed reason, and `go test ./test/parity/cmd/sdksurface` fails on any other.
 
-The package sections list every runtime export of the modules Pi serves to extensions (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-ai/compat`, `pi-ai/models`, `pi-ai/providers/all`, `pi-agent-core`), from the compiler-derived inventory of Pi's `.d.ts` files (`test/parity/interfaces/upstream-v1.10.0.json`), and every public instance member of each exported class represented by that inventory. Static factories and overload-specific reachability are outside this probe. Only the Node runtime imports these modules. The probe loads each module the runtime serves and classifies every value by where its code lives, using the V8 inspector's function locations:
+The package sections list every runtime export of the modules Pi serves to extensions (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-ai/compat`, `pi-ai/models`, `pi-ai/providers/all`, `pi-agent-core`), from the compiler-derived inventory of Pi's `.d.ts` files (`test/parity/interfaces/upstream-v1.12.0+8af3093b.json`), and every public instance member of each exported class represented by that inventory. Static factories and overload-specific reachability are outside this probe. Only the Node runtime imports these modules. The probe loads each module the runtime serves and classifies every value by where its code lives, using the V8 inspector's function locations:
 
 - `Pi's own code`: the function originates in the vendored pinned modules or their dependencies; host import rewrites can still affect behavior (D73).
 - `bridged`: PiG's implementation in the extension runtime, a line-for-line port or a host bridge, locked by the D73 tests (`TestNodeRuntimeShimsExportEveryPinnedPiValue`, `TestPiTuiComponentsMatchThePinnedPackage`, `TestPiAiUtilitiesMatchThePinnedPackage`, `TestPiThemeHelpersMatchThePinnedPackage`).
@@ -21,15 +21,15 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 
 ## Summary
 
-535 extension API surfaces:
+537 extension API surfaces:
 
 | Runtime | implemented | stand-in/partial | missing (all with a reviewed exception) |
 |---|---|---|---|
-| Node runtime | 508 | 26 | 1 |
-| Go | 512 | 23 | 0 |
-| Rust | 510 | 25 | 0 |
-| Python | 512 | 23 | 0 |
-| Lisp | 516 | 19 | 0 |
+| Node runtime | 510 | 26 | 1 |
+| Go | 514 | 23 | 0 |
+| Rust | 512 | 25 | 0 |
+| Python | 514 | 23 | 0 |
+| Lisp | 518 | 19 | 0 |
 
 35 PiG-only surfaces:
 
@@ -41,17 +41,17 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | Python | 35 | 0 | 0 |
 | Lisp | 35 | 0 | 0 |
 
-1673 package exports and class members, Node runtime:
+1733 package exports and class members, Node runtime:
 
 | Module | Pi's own code | bridged | stand-in | missing (all with a reviewed exception) |
 |---|---|---|---|---|
-| `pi-coding-agent` | 911 | 11 | 0 | 11 |
-| `pi-tui` | 374 | 1 | 0 | 1 |
-| `pi-ai` | 107 | 7 | 0 | 0 |
-| `pi-ai/compat` | 161 | 15 | 0 | 0 |
-| `pi-ai/models` | 16 | 0 | 0 | 0 |
+| `pi-coding-agent` | 952 | 11 | 0 | 11 |
+| `pi-tui` | 386 | 1 | 0 | 1 |
+| `pi-ai` | 108 | 7 | 0 | 0 |
+| `pi-ai/compat` | 165 | 15 | 0 | 0 |
+| `pi-ai/models` | 17 | 0 | 0 | 0 |
 | `pi-ai/providers/all` | 13 | 0 | 0 | 0 |
-| `pi-agent-core` | 45 | 0 | 0 | 0 |
+| `pi-agent-core` | 46 | 0 | 0 | 0 |
 
 ## pi (ExtensionAPI)
 
@@ -1290,6 +1290,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `tool.annotations` | `ToolDefinition.annotations` | implemented `read:tool.annotations` | implemented `ToolDefinition.Annotations` | implemented `ToolDefinition.annotations` | implemented `ToolDefinition.annotations` | implemented `pig:register-tool(annotations)` |
 | `tool.defaultActive` | `ToolDefinition.defaultActive` | implemented `read:tool.defaultActive` | implemented `ToolDefinition.DefaultActive` | implemented `ToolDefinition.default_active` | implemented `ToolDefinition.default_active` | implemented `pig:register-tool(default-active)` |
 | `tool.prepareLoadout` | `ToolDefinition.prepareLoadout` | implemented `read:tool.prepareLoadout` | implemented `ToolDefinition.PrepareLoadout` | implemented `ToolDefinition.prepare_loadout` | implemented `ToolDefinition.prepare_loadout` | implemented `pig:register-tool(prepare-loadout)` |
+| `tool.directCallError` | `ToolDefinition.directCallError` | implemented `read:tool.directCallError` | implemented `ToolDefinition.DirectCallError` | implemented `ToolDefinition.direct_call_error` | implemented `ToolDefinition.direct_call_error` | implemented `pig:register-tool(direct-call-error)` |
 | `tool.executionMode` | `ToolDefinition.executionMode` | implemented `read:tool.executionMode` | implemented `ToolDefinition.ExecutionMode` | implemented `ToolDefinition.execution_mode` | implemented `ToolDefinition.execution_mode` | implemented `pig:register-tool(execution-mode)` |
 | `tool.execute` | `ToolDefinition.execute` | stand-in/partial `read:tool.execute`: the AbortSignal is the tool request's, aborted by the signal-only cancel, which cancels none of the tool's host calls; the ordinary cancel follows when D111's grace period ends | stand-in/partial `ToolDefinition.Execute`: params arrive as JSON; onUpdate is ctx.OnUpdate/on_update and the AbortSignal is the request's cancellation: the host aborts it with a signal-only cancel (CancelPayload.signal_only), which cancels none of the tool's host calls, as in Pi; only its nested executeTool calls take the abort, and the ordinary cancel follows when D111's grace period ends | stand-in/partial `ToolDefinition.execute`: params arrive as JSON; onUpdate is ctx.OnUpdate/on_update and the AbortSignal is the request's cancellation: the host aborts it with a signal-only cancel (CancelPayload.signal_only), which cancels none of the tool's host calls, as in Pi; only its nested executeTool calls take the abort, and the ordinary cancel follows when D111's grace period ends | stand-in/partial `ToolDefinition.execute`: params arrive as JSON; onUpdate is ctx.OnUpdate/on_update and the AbortSignal is the request's cancellation: the host aborts it with a signal-only cancel (CancelPayload.signal_only), which cancels none of the tool's host calls, as in Pi; only its nested executeTool calls take the abort, and the ordinary cancel follows when D111's grace period ends | stand-in/partial `pig:register-tool(execute)`: params arrive as JSON; onUpdate is ctx.OnUpdate/on_update and the AbortSignal is the request's cancellation: the host aborts it with a signal-only cancel (CancelPayload.signal_only), which cancels none of the tool's host calls, as in Pi; only its nested executeTool calls take the abort, and the ordinary cancel follows when D111's grace period ends |
 | `tool.renderCall` | `ToolDefinition.renderCall` | stand-in/partial `read:tool.renderCall`: the returned Component renders to lines inside the extension process | stand-in/partial `ToolDefinition.RenderCall`: returns lines at the requested width: a Pi Component cannot cross the process boundary | stand-in/partial `ToolDefinition.render_call`: returns lines at the requested width: a Pi Component cannot cross the process boundary | stand-in/partial `ToolDefinition.render_call`: returns lines at the requested width: a Pi Component cannot cross the process boundary | stand-in/partial `pig:register-tool(render-call)`: returns lines at the requested width: a Pi Component cannot cross the process boundary |
@@ -1342,6 +1343,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `provider.authHeader` | `ProviderConfig.authHeader` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider.models` | `ProviderConfig.models` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider.refreshModels` | `ProviderConfig.refreshModels` | implemented `read:config.refreshModels` | implemented `ProviderRefreshModelsFunc` | implemented `ProviderOperations.refresh_models` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
+| `provider.getDefaultModelId` | `ProviderConfig.getDefaultModelId` | implemented `read:config.getDefaultModelId` | implemented `ProviderGetDefaultModelIDFunc` | implemented `ProviderOperations.get_default_model_id` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider.oauth` | `ProviderConfig.oauth` | implemented `api.registerProvider` | implemented `OAuthProvider` | implemented `Extension::register_oauth_provider` | implemented `Extension.register_oauth_provider` | implemented `pig:register-oauth-provider` |
 | `provider.oauth.name` | `ProviderConfig.oauth.name` | implemented `read:oauth.name` | implemented `OAuthProvider.Name` | implemented `OAuthProvider.name` | implemented `OAuthProvider.name` | implemented `pig:oauth-provider-name` |
 | `provider.oauth.isSubscription` | `ProviderConfig.oauth.isSubscription` | implemented `read:oauth.isSubscription` | implemented `OAuthProvider.IsSubscription` | implemented `OAuthProvider.is_subscription` | implemented `OAuthProvider.is_subscription` | implemented `pig:oauth-provider-is-subscription` |
@@ -1532,6 +1534,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ArminComponent.invalidate` | `ArminComponent.invalidate` | Pi's own code |
 | `pi-coding-agent: ArminComponent.render` | `ArminComponent.render` | Pi's own code |
 | `pi-coding-agent: AssistantMessageComponent` | `class AssistantMessageComponent` | Pi's own code |
+| `pi-coding-agent: AssistantMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | `AssistantMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: AssistantMessageComponent.[Symbol.RENDER_CHILD_LINES]` | `AssistantMessageComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: AssistantMessageComponent.addChild` | `AssistantMessageComponent.addChild` | Pi's own code |
 | `pi-coding-agent: AssistantMessageComponent.children` | `AssistantMessageComponent.children` | Pi's own code |
 | `pi-coding-agent: AssistantMessageComponent.clear` | `AssistantMessageComponent.clear` | Pi's own code |
@@ -1544,6 +1548,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: AssistantMessageComponent.setOutputPad` | `AssistantMessageComponent.setOutputPad` | Pi's own code |
 | `pi-coding-agent: AssistantMessageComponent.updateContent` | `AssistantMessageComponent.updateContent` | Pi's own code |
 | `pi-coding-agent: BashExecutionComponent` | `class BashExecutionComponent` | Pi's own code |
+| `pi-coding-agent: BashExecutionComponent.[Symbol.RENDERED_CHILD_LINES]` | `BashExecutionComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: BashExecutionComponent.[Symbol.RENDER_CHILD_LINES]` | `BashExecutionComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: BashExecutionComponent.addChild` | `BashExecutionComponent.addChild` | Pi's own code |
 | `pi-coding-agent: BashExecutionComponent.appendOutput` | `BashExecutionComponent.appendOutput` | Pi's own code |
 | `pi-coding-agent: BashExecutionComponent.children` | `BashExecutionComponent.children` | Pi's own code |
@@ -1558,6 +1564,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: BashExecutionComponent.setExpanded` | `BashExecutionComponent.setExpanded` | Pi's own code |
 | `pi-coding-agent: BashExecutionComponent.setOutputPad` | `BashExecutionComponent.setOutputPad` | Pi's own code |
 | `pi-coding-agent: BorderedLoader` | `class BorderedLoader` | Pi's own code |
+| `pi-coding-agent: BorderedLoader.[Symbol.RENDERED_CHILD_LINES]` | `BorderedLoader.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: BorderedLoader.[Symbol.RENDER_CHILD_LINES]` | `BorderedLoader.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: BorderedLoader.addChild` | `BorderedLoader.addChild` | Pi's own code |
 | `pi-coding-agent: BorderedLoader.children` | `BorderedLoader.children` | Pi's own code |
 | `pi-coding-agent: BorderedLoader.clear` | `BorderedLoader.clear` | Pi's own code |
@@ -1636,6 +1644,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: CustomEditor.setText` | `CustomEditor.setText` | Pi's own code |
 | `pi-coding-agent: CustomEditor.setWorkingStatusIndicator` | `CustomEditor.setWorkingStatusIndicator` | Pi's own code |
 | `pi-coding-agent: CustomMessageComponent` | `class CustomMessageComponent` | Pi's own code |
+| `pi-coding-agent: CustomMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | `CustomMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: CustomMessageComponent.[Symbol.RENDER_CHILD_LINES]` | `CustomMessageComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: CustomMessageComponent.addChild` | `CustomMessageComponent.addChild` | Pi's own code |
 | `pi-coding-agent: CustomMessageComponent.children` | `CustomMessageComponent.children` | Pi's own code |
 | `pi-coding-agent: CustomMessageComponent.clear` | `CustomMessageComponent.clear` | Pi's own code |
@@ -1679,6 +1689,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: DynamicBorder.invalidate` | `DynamicBorder.invalidate` | Pi's own code |
 | `pi-coding-agent: DynamicBorder.render` | `DynamicBorder.render` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent` | `class ExtensionEditorComponent` | Pi's own code |
+| `pi-coding-agent: ExtensionEditorComponent.[Symbol.RENDERED_CHILD_LINES]` | `ExtensionEditorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ExtensionEditorComponent.[Symbol.RENDER_CHILD_LINES]` | `ExtensionEditorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.addChild` | `ExtensionEditorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.children` | `ExtensionEditorComponent.children` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.clear` | `ExtensionEditorComponent.clear` | Pi's own code |
@@ -1689,6 +1701,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ExtensionEditorComponent.removeChild` | `ExtensionEditorComponent.removeChild` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.render` | `ExtensionEditorComponent.render` | Pi's own code |
 | `pi-coding-agent: ExtensionInputComponent` | `class ExtensionInputComponent` | Pi's own code |
+| `pi-coding-agent: ExtensionInputComponent.[Symbol.RENDERED_CHILD_LINES]` | `ExtensionInputComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ExtensionInputComponent.[Symbol.RENDER_CHILD_LINES]` | `ExtensionInputComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ExtensionInputComponent.addChild` | `ExtensionInputComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ExtensionInputComponent.children` | `ExtensionInputComponent.children` | Pi's own code |
 | `pi-coding-agent: ExtensionInputComponent.clear` | `ExtensionInputComponent.clear` | Pi's own code |
@@ -1745,6 +1759,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ExtensionRunner.setUIContext` | `ExtensionRunner.setUIContext` | Pi's own code |
 | `pi-coding-agent: ExtensionRunner.shutdown` | `ExtensionRunner.shutdown` | Pi's own code |
 | `pi-coding-agent: ExtensionSelectorComponent` | `class ExtensionSelectorComponent` | Pi's own code |
+| `pi-coding-agent: ExtensionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `ExtensionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ExtensionSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `ExtensionSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ExtensionSelectorComponent.addChild` | `ExtensionSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ExtensionSelectorComponent.children` | `ExtensionSelectorComponent.children` | Pi's own code |
 | `pi-coding-agent: ExtensionSelectorComponent.clear` | `ExtensionSelectorComponent.clear` | Pi's own code |
@@ -1783,6 +1799,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: KeybindingsManager.reload` | `KeybindingsManager.reload` | missing [exception](#exceptions) |
 | `pi-coding-agent: KeybindingsManager.setUserBindings` | `KeybindingsManager.setUserBindings` | missing [exception](#exceptions) |
 | `pi-coding-agent: LoginDialogComponent` | `class LoginDialogComponent` | Pi's own code |
+| `pi-coding-agent: LoginDialogComponent.[Symbol.RENDERED_CHILD_LINES]` | `LoginDialogComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: LoginDialogComponent.[Symbol.RENDER_CHILD_LINES]` | `LoginDialogComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: LoginDialogComponent.addChild` | `LoginDialogComponent.addChild` | Pi's own code |
 | `pi-coding-agent: LoginDialogComponent.children` | `LoginDialogComponent.children` | Pi's own code |
 | `pi-coding-agent: LoginDialogComponent.clear` | `LoginDialogComponent.clear` | Pi's own code |
@@ -1837,6 +1855,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ModelRuntime.classify` | `ModelRuntime.classify` | Pi's own code |
 | `pi-coding-agent: ModelRuntime.complete` | `ModelRuntime.complete` | Pi's own code |
 | `pi-coding-agent: ModelRuntime.completeSimple` | `ModelRuntime.completeSimple` | Pi's own code |
+| `pi-coding-agent: ModelRuntime.dispose` | `ModelRuntime.dispose` | Pi's own code |
 | `pi-coding-agent: ModelRuntime.fetchDeferred` | `ModelRuntime.fetchDeferred` | Pi's own code |
 | `pi-coding-agent: ModelRuntime.generateImages` | `ModelRuntime.generateImages` | Pi's own code |
 | `pi-coding-agent: ModelRuntime.getAllAvailable` | `ModelRuntime.getAllAvailable` | Pi's own code |
@@ -1878,6 +1897,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ModelRuntime.unregisterProvider` | `ModelRuntime.unregisterProvider` | Pi's own code |
 | `pi-coding-agent: ModelRuntime.unregisterVirtualModel` | `ModelRuntime.unregisterVirtualModel` | Pi's own code |
 | `pi-coding-agent: ModelSelectorComponent` | `class ModelSelectorComponent` | Pi's own code |
+| `pi-coding-agent: ModelSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `ModelSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ModelSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `ModelSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ModelSelectorComponent.addChild` | `ModelSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ModelSelectorComponent.capturesViewportInput` | `ModelSelectorComponent.capturesViewportInput` | Pi's own code |
 | `pi-coding-agent: ModelSelectorComponent.children` | `ModelSelectorComponent.children` | Pi's own code |
@@ -1891,6 +1912,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ModelSelectorComponent.removeChild` | `ModelSelectorComponent.removeChild` | Pi's own code |
 | `pi-coding-agent: ModelSelectorComponent.render` | `ModelSelectorComponent.render` | Pi's own code |
 | `pi-coding-agent: OAuthSelectorComponent` | `class OAuthSelectorComponent` | Pi's own code |
+| `pi-coding-agent: OAuthSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `OAuthSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: OAuthSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `OAuthSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: OAuthSelectorComponent.addChild` | `OAuthSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: OAuthSelectorComponent.capturesViewportInput` | `OAuthSelectorComponent.capturesViewportInput` | Pi's own code |
 | `pi-coding-agent: OAuthSelectorComponent.children` | `OAuthSelectorComponent.children` | Pi's own code |
@@ -1989,6 +2012,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: SessionManager.setSessionFile` | `SessionManager.setSessionFile` | Pi's own code |
 | `pi-coding-agent: SessionManager.usesDefaultSessionDir` | `SessionManager.usesDefaultSessionDir` | Pi's own code |
 | `pi-coding-agent: SessionSelectorComponent` | `class SessionSelectorComponent` | Pi's own code |
+| `pi-coding-agent: SessionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `SessionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: SessionSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `SessionSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: SessionSelectorComponent.addChild` | `SessionSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: SessionSelectorComponent.capturesViewportInput` | `SessionSelectorComponent.capturesViewportInput` | Pi's own code |
 | `pi-coding-agent: SessionSelectorComponent.children` | `SessionSelectorComponent.children` | Pi's own code |
@@ -2062,6 +2087,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: SettingsManager.getShellPath` | `SettingsManager.getShellPath` | Pi's own code |
 | `pi-coding-agent: SettingsManager.getShowHardwareCursor` | `SettingsManager.getShowHardwareCursor` | Pi's own code |
 | `pi-coding-agent: SettingsManager.getShowImages` | `SettingsManager.getShowImages` | Pi's own code |
+| `pi-coding-agent: SettingsManager.getShowLinkUrls` | `SettingsManager.getShowLinkUrls` | Pi's own code |
 | `pi-coding-agent: SettingsManager.getShowTerminalProgress` | `SettingsManager.getShowTerminalProgress` | Pi's own code |
 | `pi-coding-agent: SettingsManager.getSkillPaths` | `SettingsManager.getSkillPaths` | Pi's own code |
 | `pi-coding-agent: SettingsManager.getSteeringMode` | `SettingsManager.getSteeringMode` | Pi's own code |
@@ -2128,6 +2154,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: SettingsManager.setShellPath` | `SettingsManager.setShellPath` | Pi's own code |
 | `pi-coding-agent: SettingsManager.setShowHardwareCursor` | `SettingsManager.setShowHardwareCursor` | Pi's own code |
 | `pi-coding-agent: SettingsManager.setShowImages` | `SettingsManager.setShowImages` | Pi's own code |
+| `pi-coding-agent: SettingsManager.setShowLinkUrls` | `SettingsManager.setShowLinkUrls` | Pi's own code |
 | `pi-coding-agent: SettingsManager.setShowTerminalProgress` | `SettingsManager.setShowTerminalProgress` | Pi's own code |
 | `pi-coding-agent: SettingsManager.setSkillPaths` | `SettingsManager.setSkillPaths` | Pi's own code |
 | `pi-coding-agent: SettingsManager.setSteeringMode` | `SettingsManager.setSteeringMode` | Pi's own code |
@@ -2138,6 +2165,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: SettingsManager.setTuiMode` | `SettingsManager.setTuiMode` | Pi's own code |
 | `pi-coding-agent: SettingsManager.setWarnings` | `SettingsManager.setWarnings` | Pi's own code |
 | `pi-coding-agent: SettingsSelectorComponent` | `class SettingsSelectorComponent` | Pi's own code |
+| `pi-coding-agent: SettingsSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `SettingsSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: SettingsSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `SettingsSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: SettingsSelectorComponent.addChild` | `SettingsSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: SettingsSelectorComponent.children` | `SettingsSelectorComponent.children` | Pi's own code |
 | `pi-coding-agent: SettingsSelectorComponent.clear` | `SettingsSelectorComponent.clear` | Pi's own code |
@@ -2147,6 +2176,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: SettingsSelectorComponent.removeChild` | `SettingsSelectorComponent.removeChild` | Pi's own code |
 | `pi-coding-agent: SettingsSelectorComponent.render` | `SettingsSelectorComponent.render` | Pi's own code |
 | `pi-coding-agent: ShowImagesSelectorComponent` | `class ShowImagesSelectorComponent` | Pi's own code |
+| `pi-coding-agent: ShowImagesSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `ShowImagesSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ShowImagesSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `ShowImagesSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ShowImagesSelectorComponent.addChild` | `ShowImagesSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ShowImagesSelectorComponent.children` | `ShowImagesSelectorComponent.children` | Pi's own code |
 | `pi-coding-agent: ShowImagesSelectorComponent.clear` | `ShowImagesSelectorComponent.clear` | Pi's own code |
@@ -2187,6 +2218,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: Theme.style` | `Theme.style` | Pi's own code |
 | `pi-coding-agent: Theme.underline` | `Theme.underline` | Pi's own code |
 | `pi-coding-agent: ThemeSelectorComponent` | `class ThemeSelectorComponent` | Pi's own code |
+| `pi-coding-agent: ThemeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `ThemeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ThemeSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `ThemeSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ThemeSelectorComponent.addChild` | `ThemeSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ThemeSelectorComponent.children` | `ThemeSelectorComponent.children` | Pi's own code |
 | `pi-coding-agent: ThemeSelectorComponent.clear` | `ThemeSelectorComponent.clear` | Pi's own code |
@@ -2196,6 +2229,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ThemeSelectorComponent.removeChild` | `ThemeSelectorComponent.removeChild` | Pi's own code |
 | `pi-coding-agent: ThemeSelectorComponent.render` | `ThemeSelectorComponent.render` | Pi's own code |
 | `pi-coding-agent: ThinkingSelectorComponent` | `class ThinkingSelectorComponent` | Pi's own code |
+| `pi-coding-agent: ThinkingSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `ThinkingSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ThinkingSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `ThinkingSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ThinkingSelectorComponent.addChild` | `ThinkingSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ThinkingSelectorComponent.children` | `ThinkingSelectorComponent.children` | Pi's own code |
 | `pi-coding-agent: ThinkingSelectorComponent.clear` | `ThinkingSelectorComponent.clear` | Pi's own code |
@@ -2207,6 +2242,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ThinkingSelectorComponent.removeChild` | `ThinkingSelectorComponent.removeChild` | Pi's own code |
 | `pi-coding-agent: ThinkingSelectorComponent.render` | `ThinkingSelectorComponent.render` | Pi's own code |
 | `pi-coding-agent: ToolExecutionComponent` | `class ToolExecutionComponent` | Pi's own code |
+| `pi-coding-agent: ToolExecutionComponent.[Symbol.RENDERED_CHILD_LINES]` | `ToolExecutionComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: ToolExecutionComponent.[Symbol.RENDER_CHILD_LINES]` | `ToolExecutionComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: ToolExecutionComponent.addChild` | `ToolExecutionComponent.addChild` | Pi's own code |
 | `pi-coding-agent: ToolExecutionComponent.children` | `ToolExecutionComponent.children` | Pi's own code |
 | `pi-coding-agent: ToolExecutionComponent.clear` | `ToolExecutionComponent.clear` | Pi's own code |
@@ -2223,6 +2260,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ToolExecutionComponent.updateArgs` | `ToolExecutionComponent.updateArgs` | Pi's own code |
 | `pi-coding-agent: ToolExecutionComponent.updateResult` | `ToolExecutionComponent.updateResult` | Pi's own code |
 | `pi-coding-agent: TreeSelectorComponent` | `class TreeSelectorComponent` | Pi's own code |
+| `pi-coding-agent: TreeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `TreeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: TreeSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `TreeSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: TreeSelectorComponent.addChild` | `TreeSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: TreeSelectorComponent.capturesViewportInput` | `TreeSelectorComponent.capturesViewportInput` | Pi's own code |
 | `pi-coding-agent: TreeSelectorComponent.children` | `TreeSelectorComponent.children` | Pi's own code |
@@ -2236,6 +2275,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: TreeSelectorComponent.removeChild` | `TreeSelectorComponent.removeChild` | Pi's own code |
 | `pi-coding-agent: TreeSelectorComponent.render` | `TreeSelectorComponent.render` | Pi's own code |
 | `pi-coding-agent: UserMessageComponent` | `class UserMessageComponent` | Pi's own code |
+| `pi-coding-agent: UserMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | `UserMessageComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: UserMessageComponent.[Symbol.RENDER_CHILD_LINES]` | `UserMessageComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: UserMessageComponent.addChild` | `UserMessageComponent.addChild` | Pi's own code |
 | `pi-coding-agent: UserMessageComponent.children` | `UserMessageComponent.children` | Pi's own code |
 | `pi-coding-agent: UserMessageComponent.clear` | `UserMessageComponent.clear` | Pi's own code |
@@ -2245,6 +2286,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: UserMessageComponent.render` | `UserMessageComponent.render` | Pi's own code |
 | `pi-coding-agent: UserMessageComponent.setOutputPad` | `UserMessageComponent.setOutputPad` | Pi's own code |
 | `pi-coding-agent: UserMessageSelectorComponent` | `class UserMessageSelectorComponent` | Pi's own code |
+| `pi-coding-agent: UserMessageSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | `UserMessageSelectorComponent.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-coding-agent: UserMessageSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | `UserMessageSelectorComponent.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-coding-agent: UserMessageSelectorComponent.addChild` | `UserMessageSelectorComponent.addChild` | Pi's own code |
 | `pi-coding-agent: UserMessageSelectorComponent.children` | `UserMessageSelectorComponent.children` | Pi's own code |
 | `pi-coding-agent: UserMessageSelectorComponent.clear` | `UserMessageSelectorComponent.clear` | Pi's own code |
@@ -2401,6 +2444,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-tui: CombinedAutocompleteProvider.getSuggestions` | `CombinedAutocompleteProvider.getSuggestions` | Pi's own code |
 | `pi-tui: CombinedAutocompleteProvider.shouldTriggerFileCompletion` | `CombinedAutocompleteProvider.shouldTriggerFileCompletion` | Pi's own code |
 | `pi-tui: Container` | `class Container` | Pi's own code |
+| `pi-tui: Container.[Symbol.RENDERED_CHILD_LINES]` | `Container.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-tui: Container.[Symbol.RENDER_CHILD_LINES]` | `Container.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-tui: Container.addChild` | `Container.addChild` | Pi's own code |
 | `pi-tui: Container.children` | `Container.children` | Pi's own code |
 | `pi-tui: Container.clear` | `Container.clear` | Pi's own code |
@@ -2434,6 +2479,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-tui: Editor.setText` | `Editor.setText` | Pi's own code |
 | `pi-tui: HStack` | `class HStack` | Pi's own code |
 | `pi-tui: HStack.[Symbol.LAYOUT_NODE]` | `HStack.[Symbol.LAYOUT_NODE]` | Pi's own code |
+| `pi-tui: HStack.[Symbol.RENDERED_CHILD_LINES]` | `HStack.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-tui: HStack.[Symbol.RENDER_CHILD_LINES]` | `HStack.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-tui: HStack.addChild` | `HStack.addChild` | Pi's own code |
 | `pi-tui: HStack.children` | `HStack.children` | Pi's own code |
 | `pi-tui: HStack.clear` | `HStack.clear` | Pi's own code |
@@ -2504,6 +2551,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-tui: ProcessTerminal.write` | `ProcessTerminal.write` | Pi's own code |
 | `pi-tui: ScrollView` | `class ScrollView` | Pi's own code |
 | `pi-tui: ScrollView.[Symbol.LAYOUT_NODE]` | `ScrollView.[Symbol.LAYOUT_NODE]` | Pi's own code |
+| `pi-tui: ScrollView.[Symbol.RENDERED_CHILD_LINES]` | `ScrollView.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-tui: ScrollView.[Symbol.RENDER_CHILD_LINES]` | `ScrollView.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-tui: ScrollView.addChild` | `ScrollView.addChild` | Pi's own code |
 | `pi-tui: ScrollView.children` | `ScrollView.children` | Pi's own code |
 | `pi-tui: ScrollView.clear` | `ScrollView.clear` | Pi's own code |
@@ -2587,6 +2636,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-tui: TruncatedText.invalidate` | `TruncatedText.invalidate` | Pi's own code |
 | `pi-tui: TruncatedText.render` | `TruncatedText.render` | Pi's own code |
 | `pi-tui: TuiAltScreen` | `class TuiAltScreen` | Pi's own code |
+| `pi-tui: TuiAltScreen.[Symbol.RENDERED_CHILD_LINES]` | `TuiAltScreen.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-tui: TuiAltScreen.[Symbol.RENDER_CHILD_LINES]` | `TuiAltScreen.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-tui: TuiAltScreen.[Symbol.VIEWPORT_TUI]` | `TuiAltScreen.[Symbol.VIEWPORT_TUI]` | Pi's own code |
 | `pi-tui: TuiAltScreen.addChild` | `TuiAltScreen.addChild` | Pi's own code |
 | `pi-tui: TuiAltScreen.addInputListener` | `TuiAltScreen.addInputListener` | Pi's own code |
@@ -2634,6 +2685,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-tui: TuiAltScreen.terminal` | `TuiAltScreen.terminal` | Pi's own code |
 | `pi-tui: TuiAltScreen.viewportTop` | `TuiAltScreen.viewportTop` | Pi's own code |
 | `pi-tui: TuiMainScreen` | `class TuiMainScreen` | Pi's own code |
+| `pi-tui: TuiMainScreen.[Symbol.RENDERED_CHILD_LINES]` | `TuiMainScreen.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-tui: TuiMainScreen.[Symbol.RENDER_CHILD_LINES]` | `TuiMainScreen.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-tui: TuiMainScreen.addChild` | `TuiMainScreen.addChild` | Pi's own code |
 | `pi-tui: TuiMainScreen.addInputListener` | `TuiMainScreen.addInputListener` | Pi's own code |
 | `pi-tui: TuiMainScreen.captureRenderState` | `TuiMainScreen.captureRenderState` | Pi's own code |
@@ -2669,6 +2722,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-tui: TuiMainScreen.terminal` | `TuiMainScreen.terminal` | Pi's own code |
 | `pi-tui: VStack` | `class VStack` | Pi's own code |
 | `pi-tui: VStack.[Symbol.LAYOUT_NODE]` | `VStack.[Symbol.LAYOUT_NODE]` | Pi's own code |
+| `pi-tui: VStack.[Symbol.RENDERED_CHILD_LINES]` | `VStack.[Symbol.RENDERED_CHILD_LINES]` | Pi's own code |
+| `pi-tui: VStack.[Symbol.RENDER_CHILD_LINES]` | `VStack.[Symbol.RENDER_CHILD_LINES]` | Pi's own code |
 | `pi-tui: VStack.addChild` | `VStack.addChild` | Pi's own code |
 | `pi-tui: VStack.children` | `VStack.children` | Pi's own code |
 | `pi-tui: VStack.clear` | `VStack.clear` | Pi's own code |
@@ -2847,6 +2902,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai: lazyOAuth` | `function lazyOAuth` | Pi's own code |
 | `pi-ai: lazyStream` | `function lazyStream` | Pi's own code |
 | `pi-ai: mergeClientIdentity` | `function mergeClientIdentity` | Pi's own code |
+| `pi-ai: mergeHeaders` | `function mergeHeaders` | Pi's own code |
 | `pi-ai: modelsAreEqual` | `function modelsAreEqual` | Pi's own code |
 | `pi-ai: normalizeContext` | `function normalizeContext` | Pi's own code |
 | `pi-ai: parseJsonWithRepair` | `function parseJsonWithRepair` | Pi's own code |
@@ -2959,6 +3015,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai/compat: getAttributionHeaders` | `function getAttributionHeaders` | Pi's own code |
 | `pi-ai/compat: getCacheWarmingDelayMs` | `function getCacheWarmingDelayMs` | Pi's own code |
 | `pi-ai/compat: getCacheWarmingRequestOptions` | `function getCacheWarmingRequestOptions` | Pi's own code |
+| `pi-ai/compat: getClassifierApiProvider` | `function getClassifierApiProvider` | Pi's own code |
 | `pi-ai/compat: getClientVersion` | `function getClientVersion` | Pi's own code |
 | `pi-ai/compat: getCurrentSystemMessage` | `function getCurrentSystemMessage` | Pi's own code |
 | `pi-ai/compat: getCurrentSystemPrompt` | `function getCurrentSystemPrompt` | Pi's own code |
@@ -2996,6 +3053,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai/compat: lazyOAuth` | `function lazyOAuth` | Pi's own code |
 | `pi-ai/compat: lazyStream` | `function lazyStream` | Pi's own code |
 | `pi-ai/compat: mergeClientIdentity` | `function mergeClientIdentity` | Pi's own code |
+| `pi-ai/compat: mergeHeaders` | `function mergeHeaders` | Pi's own code |
 | `pi-ai/compat: mistralConversationsApi` | `variable mistralConversationsApi` | Pi's own code |
 | `pi-ai/compat: modelsAreEqual` | `function modelsAreEqual` | Pi's own code |
 | `pi-ai/compat: normalizeContext` | `function normalizeContext` | Pi's own code |
@@ -3008,7 +3066,9 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai/compat: piMessagesApi` | `variable piMessagesApi` | Pi's own code |
 | `pi-ai/compat: registerApiProvider` | `function registerApiProvider` | Pi's own code |
 | `pi-ai/compat: registerBuiltInApiProviders` | `function registerBuiltInApiProviders` | Pi's own code |
+| `pi-ai/compat: registerBuiltInClassifierApiProviders` | `function registerBuiltInClassifierApiProviders` | Pi's own code |
 | `pi-ai/compat: registerBuiltInImagesApiProviders` | `function registerBuiltInImagesApiProviders` | Pi's own code |
+| `pi-ai/compat: registerClassifierApiProvider` | `function registerClassifierApiProvider` | Pi's own code |
 | `pi-ai/compat: registerFauxProvider` | `function registerFauxProvider` | Pi's own code |
 | `pi-ai/compat: registerImagesApiProvider` | `function registerImagesApiProvider` | Pi's own code |
 | `pi-ai/compat: registerSessionResourceCleanup` | `function registerSessionResourceCleanup` | Pi's own code |
@@ -3066,6 +3126,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai/models: getSupportedThinkingLevels` | `function getSupportedThinkingLevels` | Pi's own code |
 | `pi-ai/models: hasApi` | `function hasApi` | Pi's own code |
 | `pi-ai/models: isModelType` | `function isModelType` | Pi's own code |
+| `pi-ai/models: mergeHeaders` | `function mergeHeaders` | Pi's own code |
 | `pi-ai/models: modelsAreEqual` | `function modelsAreEqual` | Pi's own code |
 
 ## Package exports: pi-ai/providers/all
@@ -3106,6 +3167,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-agent-core: Agent.hasQueuedMessages` | `Agent.hasQueuedMessages` | Pi's own code |
 | `pi-agent-core: Agent.identity` | `Agent.identity` | Pi's own code |
 | `pi-agent-core: Agent.maxRetryDelayMs` | `Agent.maxRetryDelayMs` | Pi's own code |
+| `pi-agent-core: Agent.missingToolError` | `Agent.missingToolError` | Pi's own code |
 | `pi-agent-core: Agent.onPayload` | `Agent.onPayload` | Pi's own code |
 | `pi-agent-core: Agent.onProviderStreamEvent` | `Agent.onProviderStreamEvent` | Pi's own code |
 | `pi-agent-core: Agent.onResponse` | `Agent.onResponse` | Pi's own code |

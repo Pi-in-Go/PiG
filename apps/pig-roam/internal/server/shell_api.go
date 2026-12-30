@@ -18,6 +18,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 )
 
 // requireHostGuard prevents DNS rebinding attacks:
@@ -120,6 +121,15 @@ func isUnsafeRequestPath(r *http.Request) bool {
 	return cleaned != p
 }
 
+func isPublicAuthPostPath(p string) bool {
+	for _, prefix := range []string{"/_pig-roam/", "/_pi-roam/", "/_p4/"} {
+		if strings.HasPrefix(p, prefix+"sign-in/") || strings.HasPrefix(p, prefix+"invite/") || p == prefix+"sign-out" {
+			return true
+		}
+	}
+	return false
+}
+
 // requireAudience enforces the route's declared RouteAudience directly inside the selected handler.
 func (s *Server) requireAudience(w http.ResponseWriter, r *http.Request, audience RouteAudience) bool {
 	if audience == AudiencePublic {
@@ -127,7 +137,7 @@ func (s *Server) requireAudience(w http.ResponseWriter, r *http.Request, audienc
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			return true
 		}
-		if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/_p4/sign-in/") || r.URL.Path == "/_p4/sign-out" || strings.HasPrefix(r.URL.Path, "/_pi-roam/sign-in/") || r.URL.Path == "/_pi-roam/sign-out") {
+		if r.Method == http.MethodPost && isPublicAuthPostPath(r.URL.Path) {
 			return true
 		}
 		// Non-GET/HEAD on any other public route falls through to owner check (or 405 from handler).
@@ -177,7 +187,12 @@ const (
 
 // trustedCaller says whether r needs no sign-in: only a call made inside this process does not, which names no address.
 // Another program on this computer is not the owner. A variable, for the tests of what lies behind the sign-in.
-var trustedCaller = func(r *http.Request) bool { return r.RemoteAddr == "" }
+var trustedCaller = func(r *http.Request) bool {
+	if _, ok := transport.IdentityFromContext(r.Context()); ok {
+		return false
+	}
+	return r.RemoteAddr == ""
+}
 
 func (s *Server) signInWorks() bool {
 	return s.cfg.Runtime != nil && s.cfg.Runtime.SignInController() != nil && !s.cfg.Runtime.NeedsNode()

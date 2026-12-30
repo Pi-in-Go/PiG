@@ -52,18 +52,19 @@ func IsGoTransportError(err error) bool {
 	return isGoTransportError(err)
 }
 
-func IsStrictToolLimitErrorMessage(message string) bool {
-	return isStrictToolLimitErrorMessage(message)
+// DetectStrictToolRejectionReason returns why a provider error message rejects the request's strict tools (upstream strictToolRejectionReason).
+func DetectStrictToolRejectionReason(message string) (StrictToolRejectionReason, bool) {
+	return strictToolRejectionReason(message)
 }
 
-// MarkStrictToolLimitsExceeded records that a session's strict tools exceeded Claude's limits (upstream markStrictToolLimitsExceeded).
-func MarkStrictToolLimitsExceeded(sessionID string) {
-	markStrictToolLimitsExceeded(sessionID)
+// MarkStrictToolsRejected records that Claude rejected a session's strict tools (upstream markStrictToolsRejected).
+func MarkStrictToolsRejected(sessionID string) {
+	markStrictToolsRejected(sessionID)
 }
 
-// HasExceededStrictToolLimits reports whether the session's strict tools were rejected before (upstream hasExceededStrictToolLimits).
-func HasExceededStrictToolLimits(sessionID string) bool {
-	return hasExceededStrictToolLimits(sessionID)
+// HaveStrictToolsBeenRejected reports whether Claude rejected the session's strict tools before (upstream haveStrictToolsBeenRejected).
+func HaveStrictToolsBeenRejected(sessionID string) bool {
+	return haveStrictToolsBeenRejected(sessionID)
 }
 
 type JsAsyncGenerator[T any] = jsAsyncGenerator[T]

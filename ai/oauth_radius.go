@@ -44,6 +44,8 @@ type RadiusOAuthOptions struct {
 	ID      string
 	Name    string
 	Gateway string
+	// Product names the app signing in, as Radius names its products (e.g. "pi-roam").
+	Product string
 }
 
 // RadiusOAuth is the Radius gateway OAuth flow (browser PKCE or device code).
@@ -51,6 +53,7 @@ type RadiusOAuth struct {
 	id      string
 	name    string
 	gateway string
+	product string
 	// callbackAddress is the loopback listen address; the redirect URI names it.
 	callbackAddress string
 	now             func() time.Time
@@ -66,6 +69,7 @@ func CreateRadiusOAuth(options RadiusOAuthOptions) *RadiusOAuth {
 		id:              id,
 		name:            options.Name,
 		gateway:         NormalizeRadiusGatewayURL(options.Gateway),
+		product:         options.Product,
 		callbackAddress: fmt.Sprintf("%s:%d", radiusCallbackHost, radiusCallbackPort),
 		now:             time.Now,
 	}
@@ -87,6 +91,7 @@ func (o *RadiusOAuth) LoginMethodPrompt() OAuthSelectPrompt {
 			{ID: RadiusLoginMethodBrowser, Label: "Sign in with browser (recommended)"},
 			{ID: RadiusLoginMethodDeviceCode, Label: "Sign in with device code (when signing in from another device)"},
 		},
+		Default: RadiusLoginMethodBrowser,
 	}
 }
 
@@ -126,11 +131,22 @@ func (o *RadiusOAuth) RefreshToken(credentials OAuthCredentials) (OAuthCredentia
 
 // RefreshTokenContext exchanges the token with the owning operation's cancellation.
 func (o *RadiusOAuth) RefreshTokenContext(ctx context.Context, credentials OAuthCredentials) (OAuthCredentials, error) {
+	if err := assertRadiusExtraGateway(credentials.Extra, o.gateway); err != nil {
+		return OAuthCredentials{}, err
+	}
 	return o.requestOAuthToken(ctx, formFields{
 		{"grant_type", "refresh_token"},
 		{"client_id", radiusOAuthClientID},
 		{"refresh_token", credentials.Refresh},
 	})
+}
+
+// ToAuth derives request auth from credential after checking that it was issued by this gateway.
+func (o *RadiusOAuth) ToAuth(credential Credential) (ModelAuth, error) {
+	if err := AssertRadiusCredentialGateway(credential, o.gateway); err != nil {
+		return ModelAuth{}, err
+	}
+	return ModelAuth{APIKey: credential.Access}, nil
 }
 
 func (o *RadiusOAuth) redirectURI() string {
@@ -285,7 +301,12 @@ func (o *RadiusOAuth) requestOAuthToken(ctx context.Context, form formFields) (O
 			expiresIn = 0
 		}
 	}
-	creds := OAuthCredentials{Access: access, Refresh: refresh, Scope: scope, order: credentialKeyOrder{keys: radiusCredentialMembers}}
+	var extra map[string]json.RawMessage
+	if origin := radiusGatewayOrigin(o.gateway); origin != "" {
+		gatewayJSON, _ := json.Marshal(origin)
+		extra = map[string]json.RawMessage{"gateway": gatewayJSON}
+	}
+	creds := OAuthCredentials{Access: access, Refresh: refresh, Scope: scope, Extra: extra, order: credentialKeyOrder{keys: radiusCredentialMembers}}
 	creds.SetExpiresMillis(float64(o.now().UnixMilli()) + float64(expiresIn*1000) - float64(radiusTokenExpirySkew.Milliseconds()))
 	return creds, nil
 }
@@ -296,13 +317,14 @@ func (o *RadiusOAuth) loginWithBrowser(ctx context.Context, authorizationEndpoin
 		return OAuthCredentials{}, err
 	}
 	state := uuid.NewString()
-	authorizeURL, err := radiusAuthorizeURL(authorizationEndpoint, orderedQuery(
-		"response_type", "code", "client_id", radiusOAuthClientID, "redirect_uri", o.redirectURI(),
-		"scope", radiusOAuthScope, "code_challenge", pkce.Challenge, "code_challenge_method", "S256",
-		"handoff", "url", "state", state,
-	))
-	if err != nil {
-		return OAuthCredentials{}, err
+	exchange := func(exchangeCtx context.Context, code, redirectURI string) (OAuthCredentials, error) {
+		return o.requestOAuthToken(exchangeCtx, formFields{
+			{"grant_type", "authorization_code"},
+			{"client_id", radiusOAuthClientID},
+			{"redirect_uri", redirectURI},
+			{"code", code},
+			{"code_verifier", pkce.Verifier},
+		})
 	}
 	host, port, err := net.SplitHostPort(o.callbackAddress)
 	if err != nil {
@@ -312,40 +334,78 @@ func (o *RadiusOAuth) loginWithBrowser(ctx context.Context, authorizationEndpoin
 	if err != nil {
 		return OAuthCredentials{}, err
 	}
-	callback, err := StartOAuthCallbackServer(ctx, OAuthCallbackServerOptions[OAuthCredentials]{
+	listen := func(p int) (*OAuthCallbackServer[OAuthCredentials], error) {
+		return StartOAuthCallbackServer(ctx, OAuthCallbackServerOptions[OAuthCredentials]{
+			ProviderName:         "Radius",
+			Host:                 host,
+			Port:                 p,
+			Path:                 radiusCallbackPath,
+			State:                &state,
+			CompleteWithRedirect: exchange,
+		})
+	}
+
+	// Radius accepts any loopback redirect with an explicit port. The app's catcher comes first; else this flow listens
+	// on its usual port, then on a free one.
+	caught, err := CatchOAuthRedirectInApp(ctx, oauthCatchRedirectFromContext(ctx), AppOAuthRedirectOptions[OAuthCredentials]{
 		ProviderName: "Radius",
-		Host:         host,
-		Port:         portNumber,
-		Path:         radiusCallbackPath,
+		Accepts:      AuthRedirectLoopback{},
 		State:        &state,
-		Complete: func(ctx context.Context, code string) (OAuthCredentials, error) {
-			return o.requestOAuthToken(ctx, formFields{
-				{"grant_type", "authorization_code"},
-				{"client_id", radiusOAuthClientID},
-				{"redirect_uri", o.redirectURI()},
-				{"code", code},
-				{"code_verifier", pkce.Verifier},
-			})
-		},
+		Complete:     exchange,
 	})
 	if err != nil {
 		return OAuthCredentials{}, err
 	}
+	callback := caught
+	if callback == nil {
+		callback, err = listen(portNumber)
+		if err != nil {
+			callback, err = listen(0)
+			if err != nil {
+				return OAuthCredentials{}, err
+			}
+		}
+	}
 	defer callback.Close()
-	if callbacks.OnProgress != nil {
-		callbacks.OnProgress("Listening for OAuth callback on " + o.redirectURI())
+
+	redirectURI := callback.RedirectURI
+	queryPairs := []string{
+		"response_type", "code", "client_id", radiusOAuthClientID, "redirect_uri", redirectURI,
+		"scope", radiusOAuthScope, "code_challenge", pkce.Challenge, "code_challenge_method", "S256",
+		"handoff", "url", "state", state,
+	}
+	if o.product != "" {
+		queryPairs = append(queryPairs, "product", o.product)
+	}
+	authorizeURL, err := radiusAuthorizeURL(authorizationEndpoint, orderedQuery(queryPairs...))
+	if err != nil {
+		return OAuthCredentials{}, err
+	}
+	if caught == nil && callbacks.OnProgress != nil {
+		callbacks.OnProgress("Listening for OAuth callback on " + redirectURI)
 	}
 	if callbacks.OnAuth != nil {
 		callbacks.OnAuth(OAuthAuthInfo{URL: authorizeURL, Instructions: "Continue in your browser."})
 	}
-	credentials, ok, err := callback.Wait()
+
+	result, err := WaitForCallbackOrManualInput(ctx, manualCodeInteraction(callbacks), callback, AuthManualCodePrompt{
+		Message:     "Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",
+		Placeholder: redirectURI,
+	})
 	if err != nil {
 		return OAuthCredentials{}, err
 	}
-	if !ok {
-		return OAuthCredentials{}, errors.New("OAuth callback did not complete.")
+	if result.Callback {
+		return result.Value, nil
 	}
-	return credentials, nil
+	code, err := AuthorizationCodeFromRedirect(result.Input, "Radius", &state)
+	if err != nil {
+		return OAuthCredentials{}, err
+	}
+	if callbacks.OnProgress != nil {
+		callbacks.OnProgress("Exchanging authorization code for tokens...")
+	}
+	return exchange(ctx, code, redirectURI)
 }
 
 // radiusAuthorizeURL is `const url = new URL(endpoint); url.search = query; url.toString()` (radius.ts loginWithBrowser).
@@ -367,7 +427,11 @@ func orderedQuery(pairs ...string) string {
 }
 
 func (o *RadiusOAuth) requestDeviceAuthorization(ctx context.Context) (radiusDeviceAuthorization, error) {
-	reply, err := o.sendForm(ctx, "/v1/oauth/device", formFields{{"client_id", radiusOAuthClientID}, {"scope", radiusOAuthScope}})
+	form := formFields{{"client_id", radiusOAuthClientID}, {"scope", radiusOAuthScope}}
+	if o.product != "" {
+		form = append(form, [2]string{"product", o.product})
+	}
+	reply, err := o.sendForm(ctx, "/v1/oauth/device", form)
 	if err != nil {
 		return radiusDeviceAuthorization{}, err
 	}
@@ -397,15 +461,17 @@ func (o *RadiusOAuth) requestDeviceAuthorization(ctx context.Context) (radiusDev
 	if device.VerificationURI == "" {
 		return radiusDeviceAuthorization{}, errors.New("Untrusted verification_uri in Radius OAuth device authorization response")
 	}
+	device.VerificationURIComplete = trustedHTTPURL(data["verification_uri_complete"])
 	return device, nil
 }
 
 type radiusDeviceAuthorization struct {
-	DeviceCode      string   `json:"device_code"`
-	UserCode        string   `json:"user_code"`
-	VerificationURI string   `json:"verification_uri"`
-	ExpiresIn       float64  `json:"expires_in"`
-	Interval        *float64 `json:"interval"`
+	DeviceCode              string   `json:"device_code"`
+	UserCode                string   `json:"user_code"`
+	VerificationURI         string   `json:"verification_uri"`
+	VerificationURIComplete string   `json:"verification_uri_complete,omitempty"`
+	ExpiresIn               float64  `json:"expires_in"`
+	Interval                *float64 `json:"interval"`
 }
 
 func (o *RadiusOAuth) loginWithDeviceCode(ctx context.Context, callbacks OAuthLoginCallbacks) (OAuthCredentials, error) {
@@ -414,7 +480,12 @@ func (o *RadiusOAuth) loginWithDeviceCode(ctx context.Context, callbacks OAuthLo
 		return OAuthCredentials{}, err
 	}
 	if callbacks.OnDeviceCode != nil {
-		info := OAuthDeviceCodeInfo{UserCode: device.UserCode, VerificationURI: device.VerificationURI, ExpiresInSeconds: device.ExpiresIn}
+		info := OAuthDeviceCodeInfo{
+			UserCode:                device.UserCode,
+			VerificationURI:         device.VerificationURI,
+			VerificationURIComplete: device.VerificationURIComplete,
+			ExpiresInSeconds:        device.ExpiresIn,
+		}
 		if device.Interval != nil {
 			info.IntervalSeconds = *device.Interval
 		}

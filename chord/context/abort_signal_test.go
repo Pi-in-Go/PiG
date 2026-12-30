@@ -102,3 +102,23 @@ func TestWithoutAbortSignalLooksAKeyOfThisPackageUpInItsParentAndAllocatesNothin
 		t.Fatalf("err = %v, cause = %v, want none", detached.Err(), context.Cause(detached))
 	}
 }
+
+// Ports packages/chord/test/context/abort-origin.test.ts (v1.12.0):
+// "stays the first: a second abort from another source changes neither its origin nor its reason".
+func TestSecondAbortFromAnotherSourceChangesNeitherOrderNorCause(t *testing.T) {
+	attempt, abortAttempt := chordctx.WithCancel(chordctx.Background())
+	caller, abortCaller := chordctx.WithCancel(chordctx.Background())
+	sealed := errors.New("sealed")
+	released := errors.New("released")
+	abortAttempt(sealed)
+	abortCaller(released)
+
+	// Linking an already-aborted attempt first, then caller: the first source's order and cause win.
+	call := chordctx.WithAbortSignal(chordctx.WithAbortSignal(chordctx.Background(), attempt), caller)
+	if got := context.Cause(call); !errors.Is(got, sealed) {
+		t.Fatalf("cause = %v, want %v", got, sealed)
+	}
+	if got, want := chordctx.AbortOrder(call), chordctx.AbortOrder(attempt); got == 0 || got != want {
+		t.Fatalf("AbortOrder = %d, want attempt's %d", got, want)
+	}
+}

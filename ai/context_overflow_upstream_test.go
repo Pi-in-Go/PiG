@@ -28,7 +28,7 @@ func TestContextOverflowMatrixUpstream(t *testing.T) {
 		{"openai-codex", "gpt-5.6-sol", "responses", ""}, {"amazon-bedrock", "global.anthropic.claude-sonnet-4-5-20250929-v1:0", "bedrock", ""},
 		{"xai", "grok-4.3", "xai", `maximum prompt length is \d+`}, {"groq", "openai/gpt-oss-120b", "groq", "reduce the length of the messages"},
 		{"cerebras", "gpt-oss-120b", "cerebras", `4(00|13|29).*\(no body\)`}, {"huggingface", "moonshotai/Kimi-K2.5", "generic", ""},
-		{"together", "moonshotai/Kimi-K3", "together", ""}, {"zai", "glm-5.2", "zai", ""},
+		{"together", "moonshotai/Kimi-K3", "together", ""}, {"zai", "glm-5.4", "zai", ""},
 		{"mistral", "mistral-medium-latest", "mistral", `too large for model with \d+ maximum context length`}, {"minimax", "MiniMax-M2.7", "minimax", ""},
 		{"xiaomi", "mimo-v2.6-pro", "length", ""}, {"xiaomi-token-plan-cn", "mimo-v2.6-pro", "length", ""},
 		{"xiaomi-token-plan-ams", "mimo-v2.6-pro", "length", ""}, {"xiaomi-token-plan-sgp", "mimo-v2.6-pro", "length", ""},

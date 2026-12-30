@@ -1001,6 +1001,7 @@ static RETRYABLE_PROVIDER_ERROR_PATTERN: LazyLock<Pattern> = LazyLock::new(|| {
         "timed? out",
         "timeout",
         "terminated",
+        "schema_enforcement_failed",
         "websocket.?closed",
         "websocket.?error",
         // Pi bb1a2b3542b5 (#12124): the Codex 60-minute WebSocket lifetime limit, as code websocket_connection_limit_reached or as text "Responses websocket connection limit reached".

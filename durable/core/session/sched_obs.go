@@ -375,7 +375,7 @@ func (j *reconcileJob) change(tx *Tx) error {
 	}
 	for _, id := range queued {
 		if s.belowCancelled(up{id: id}) {
-			if err := s.env.WithdrawInputs(tx, id); err != nil {
+			if err := s.env.WithdrawInputs(tx, id, nil); err != nil {
 				return err
 			}
 		}
@@ -791,13 +791,20 @@ func (s *Scheduler) waitingOn(rec *jv.Object, first bool) []ID {
 	if taskStatus(rec) != StatusWaiting {
 		return nil
 	}
+	state := getObj(rec, "state")
+	anyPolicy := false
+	if pol, _ := getStr(state, "policy"); pol == "any" {
+		anyPolicy = true
+	}
 	var out []ID
-	for _, id := range idsOf(getObj(rec, "state"), "on") {
+	for _, id := range idsOf(state, "on") {
 		if _, ok := s.live.get(id); ok {
 			out = append(out, id)
-			if first {
+			if first && !anyPolicy {
 				break
 			}
+		} else if anyPolicy {
+			return nil
 		}
 	}
 	return out
@@ -946,10 +953,21 @@ func (s *Scheduler) woke(rec *jv.Object) *jv.Object {
 	state := getObj(rec, "state")
 	switch taskStatus(rec) {
 	case StatusWaiting:
-		on, _ := state.Get("on")
+		var ended any
+		if pol, _ := getStr(state, "policy"); pol == "any" {
+			var list []any
+			for _, id := range idsOf(state, "on") {
+				if _, ok := s.live.get(id); !ok {
+					list = append(list, float64(id))
+				}
+			}
+			ended = list
+		} else {
+			ended, _ = state.Get("on")
+		}
 		w := jv.NewObject()
 		w.Set("reason", "tasks")
-		w.Set("ended", on)
+		w.Set("ended", ended)
 		return w
 	case StatusSleeping:
 		until, hasUntil := getNum(state, "until")

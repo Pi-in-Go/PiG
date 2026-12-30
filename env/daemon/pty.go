@@ -219,8 +219,9 @@ func (s *server) ptyResize(request Object) (Object, *Failure) {
 	return Object{}, nil
 }
 
-// ptyForeground is the process group in the terminal's foreground when it is not the program's own: a job a shell
-// started, such as an editor. `{ foreground: null }` while the program itself is in front (a shell at its prompt).
+// ptyForeground reports what is in the terminal's foreground: `{ kind: "program" }` while the program itself is in
+// front (a shell at its prompt), `{ kind: "job", pid, name }` when a job it started is in front, or
+// `{ kind: "unknown" }` where the system cannot tell.
 func (s *server) ptyForeground(request Object) (Object, *Failure) {
 	found, failure := findRunning(s, s.terminals, request, "terminal")
 	if failure != nil {
@@ -231,13 +232,13 @@ func (s *server) ptyForeground(request Object) (Object, *Failure) {
 		return nil, ioFailure(err, "tcgetpgrp", "pty")
 	}
 	if group <= 0 || group == found.proc.pid {
-		return Object{"foreground": nil}, nil
+		return Object{"kind": "program"}, nil
 	}
 	var name any
 	if text, ok := processName(group); ok {
 		name = text
 	}
-	return Object{"foreground": Object{"pid": group, "name": name}}, nil
+	return Object{"kind": "job", "pid": group, "name": name}, nil
 }
 
 type ptyMessageKind int

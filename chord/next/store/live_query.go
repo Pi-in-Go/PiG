@@ -82,7 +82,7 @@ func (query *LiveQuery) Open(target LiveTarget, ctx context.Context) (load func(
 	var created bool
 	var wait <-chan struct{}
 	query.site.Batch.Section(func() {
-		if query.Detached() {
+		if query.Ended() {
 			return
 		}
 		read, created = SharedReadOf(query.site, query.shape, target, ctx)
@@ -119,7 +119,7 @@ func (query *LiveQuery) Open(target LiveTarget, ctx context.Context) (load func(
 // the failure; the next `Read` does.
 func (query *LiveQuery) Fail(err error, ctx context.Context) {
 	query.site.Batch.Section(func() {
-		if query.Detached() {
+		if query.Ended() {
 			return
 		}
 		query.close()
@@ -137,7 +137,7 @@ func (query *LiveQuery) Retire() {
 // Pause is: nothing follows it (ERNDL-1242): its shared reads let go of it (the last reader closes one, leaving the
 // store's index) and its value goes; its next Read/Open runs again.
 func (query *LiveQuery) Pause() {
-	if query.Detached() {
+	if query.Ended() {
 		return
 	}
 	query.close()
@@ -163,7 +163,7 @@ func (query *LiveQuery) close() {
 // Adopted takes an outcome of one of its shared reads, inside a batch. The first outcome of the read that replaces the
 // current one makes it the current one. A failure makes the query a failed member.
 func (query *LiveQuery) Adopted(read *SharedRead, outcome ReadOutcome) {
-	if query.Detached() {
+	if query.Ended() {
 		return
 	}
 	if read == query.next {

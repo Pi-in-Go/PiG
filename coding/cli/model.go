@@ -25,20 +25,23 @@ import (
 // buildModelFromRef resolves the startup model with resolveStartupModelEntry
 // and builds it with coding.BuildModelFromEntry, the constructor /model uses.
 func buildModelFromRef(ctx context.Context, providerID, modelID string, services *coding.AgentSessionServices) (*ai.Model, error) {
+	return buildModelFromRefWithRuntimeModel(ctx, providerID, modelID, services.ModelRuntime().GetModel(providerID, modelID), services)
+}
+
+func buildModelFromRefWithRuntimeModel(ctx context.Context, providerID, modelID string, runtimeModel *ai.Model, services *coding.AgentSessionServices) (*ai.Model, error) {
 	registry := services.Registry().ModelRegistry
 	// A virtual model is a catalog entry of the model runtime, not of the registry (model-runtime.ts:285-293).
-	if model := services.ModelRuntime().GetModel(providerID, modelID); coding.IsVirtualModel(model) {
-		return model, nil
+	if coding.IsVirtualModel(runtimeModel) {
+		return runtimeModel, nil
 	}
 	if model := coding.BuildNativeModel(registry, providerID, modelID); model != nil {
 		return model, nil
 	}
 	if registry.GetProvider(providerID) != nil {
-		model := services.ModelRuntime().GetModel(providerID, modelID)
-		if model == nil {
+		if runtimeModel == nil {
 			return nil, fmt.Errorf("model not found: %s/%s", providerID, modelID)
 		}
-		return model, nil
+		return runtimeModel, nil
 	}
 	entry := resolveStartupModelEntry(providerID, modelID, registry)
 

@@ -253,14 +253,26 @@ func pathWithinDir(path, root string) bool {
 func (s *Server) buildTerminalEnv() []string {
 	allowedKeys := map[string]bool{
 		"PATH":                 true,
+		"PATHEXT":              true,
 		"HOME":                 true,
+		"USERPROFILE":          true,
+		"HOMEDRIVE":            true,
+		"HOMEPATH":             true,
+		"APPDATA":              true,
+		"LOCALAPPDATA":         true,
+		"SYSTEMROOT":           true,
+		"WINDIR":               true,
+		"COMSPEC":              true,
+		"TEMP":                 true,
+		"TMP":                  true,
+		"TMPDIR":               true,
 		"USER":                 true,
+		"USERNAME":             true,
 		"LOGNAME":              true,
 		"SHELL":                true,
 		"LANG":                 true,
 		"LC_ALL":               true,
 		"LC_CTYPE":             true,
-		"TMPDIR":               true,
 		"PIG_CODING_AGENT_DIR": true,
 		"PI_CODING_AGENT_DIR":  true,
 	}
@@ -271,7 +283,7 @@ func (s *Server) buildTerminalEnv() []string {
 			continue
 		}
 		k := kv[:idx]
-		if allowedKeys[k] {
+		if allowedKeys[strings.ToUpper(k)] {
 			envMap[k] = kv[idx+1:]
 		}
 	}

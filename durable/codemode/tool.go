@@ -40,6 +40,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -71,6 +72,9 @@ type ToolOptions struct {
 	InlineBudget *int
 	// Models gives scripts `models.*`: the model catalog, classifiers, and image generation. Nil: true.
 	Models *bool
+	// MaxOutputTokens is the token budget of a script's output when its options line sets no max_output_tokens;
+	// nil uses DefaultMaxOutputTokens.
+	MaxOutputTokens *int
 	// Globals are host functions scripts call as globals.
 	Globals []Global
 }
@@ -108,8 +112,8 @@ func CreateTool(options ToolOptions) *durable.ToolRegistration {
 	})
 }
 
-// CreateExtension creates the `codemode` extension: the code mode tool, and the `codemode` prompt section listing the
-// tools scripts can call.
+// CreateExtension creates the `codemode` extension: the code mode tool, the `codemode` prompt section listing the tools
+// scripts can call, and a hint on the model's direct calls of those tools (scriptOnlyHint).
 func CreateExtension(options ToolOptions) *durable.Extension {
 	tools := []*durable.ToolRegistration{CreateTool(options)}
 	if options.models() {
@@ -119,28 +123,67 @@ func CreateExtension(options ToolOptions) *durable.Extension {
 	if options.InlineBudget != nil {
 		budget = *options.InlineBudget
 	}
-	return &durable.Extension{Name: "codemode", Tools: tools, Sections: []*durable.PromptSection{
-		harness.Section("codemode", func(_ context.Context, input durable.PromptInput) (*string, error) {
-			// Deferred tools are found with `api()`, also once `tool_search` offered them, so loading one leaves the
-			// section as it was; the tools the model is offered it knows already, but for what they resolve to in scripts.
-			offeredNames := make(map[string]bool, len(input.Agent.Tools))
-			for _, candidate := range input.Agent.Tools {
-				offeredNames[candidate.Name] = true
-			}
-			var callable, offered []*durable.ToolRegistration
-			for _, tool := range input.Agent.Callable {
-				if strings.HasPrefix(tool.Name, InternalPrefix) || tool.Deferred {
-					continue
+	return &durable.Extension{
+		Name:  "codemode",
+		Tools: tools,
+		// The timer of a parked script with timeout_ms: without it, such a script never parks.
+		Tasks: []durable.AnyTask{CodemodeDeadlineTask.Erased()},
+		Hooks: []durable.HookRegistration{harness.Hook(harness.ToolTask, &harness.ToolHooks{AfterTool: scriptOnlyHint})},
+		Sections: []*durable.PromptSection{
+			harness.Section("codemode", func(_ context.Context, input durable.PromptInput) (*string, error) {
+				// Deferred tools are found with `api()`, also once `tool_search` offered them, so loading one leaves the
+				// section as it was; the tools the model is offered it knows already, but for what they resolve to in scripts.
+				offeredNames := make(map[string]bool, len(input.Agent.Tools))
+				for _, candidate := range input.Agent.Tools {
+					offeredNames[candidate.Name] = true
 				}
-				if offeredNames[tool.Name] {
-					offered = append(offered, tool)
-				} else {
-					callable = append(callable, tool)
+				var callable, offered []*durable.ToolRegistration
+				for _, tool := range input.Agent.Callable {
+					if strings.HasPrefix(tool.Name, InternalPrefix) || tool.Deferred {
+						continue
+					}
+					if offeredNames[tool.Name] {
+						offered = append(offered, tool)
+					} else {
+						callable = append(callable, tool)
+					}
 				}
-			}
-			return Section(callable, input.Agent.Extensions, budget, offered...)
-		}),
-	}}
+				return Section(callable, input.Agent.Extensions, budget, offered...)
+			}),
+		},
+	}
+}
+
+// scriptOnlyHint rewrites a direct tool_unavailable diagnostic for a tool only scripts may call so the model knows to
+// call it from a code mode script instead of retrying blind.
+func scriptOnlyHint(ctx context.Context, call harness.ToolHookCall, result durable.ToolExecutionResult, api harness.HookApi) (*durable.ToolExecutionResult, error) {
+	if call.Parent != nil || strings.HasPrefix(call.Name, InternalPrefix) {
+		return nil, nil
+	}
+	index := -1
+	for i, v := range slices.Backward(result.Diagnostics) {
+		if v.Code == "tool_unavailable" {
+			index = i
+			break
+		}
+	}
+	if index == -1 {
+		return nil, nil
+	}
+	agent, err := api.Agent(ctx)
+	if err != nil {
+		return nil, nil
+	}
+	hasCodemode := slices.ContainsFunc(agent.Tools, func(t *durable.ToolRegistration) bool { return t.Name == ToolName })
+	hasDirect := slices.ContainsFunc(agent.Tools, func(t *durable.ToolRegistration) bool { return t.Name == call.Name })
+	hasCallable := slices.ContainsFunc(agent.Callable, func(t *durable.ToolRegistration) bool { return t.Name == call.Name })
+	if !hasCodemode || hasDirect || !hasCallable {
+		return nil, nil
+	}
+	updated := result
+	updated.Diagnostics = slices.Clone(result.Diagnostics)
+	updated.Diagnostics[index].Message = fmt.Sprintf("Tool %s is not available as a direct tool call: call it from a %s script, as `await tools.%s(args)`", call.Name, ToolName, cm.ToCodemodeIdentifier(call.Name))
+	return &updated, nil
 }
 
 func mustSchema(name, description string) ai.ToolSchema {

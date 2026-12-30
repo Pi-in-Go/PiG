@@ -3,11 +3,14 @@
 // usage: node google_model_ids.mjs <path to google-shared.ts>
 import { readFileSync } from "node:fs";
 import module from "node:module";
+import { dirname, join } from "node:path";
 const source = readFileSync(process.argv[2], "utf8");
-const names = ["usesGoogleThinkingLevel", "getGeminiMajorVersion", "requiresToolCallId", "supportsMultimodalFunctionResponse", "supportsGoogleStrictToolSampling"];
+const idHelper = readFileSync(join(dirname(process.argv[2]), "google-model-id.ts"), "utf8");
+const names = ["usesThinkingLevelById", "isGemini3OrLaterById", "usesGoogleThinkingLevel", "getGeminiMajorVersion", "requiresToolCallId", "supportsMultimodalFunctionResponse", "supportsGoogleStrictToolSampling"];
 let text = "";
 for (const name of names) {
-	const m = new RegExp(`^(?:export )?function ${name}[\\s\\S]*?\\n}\\n`, "m").exec(source);
+	const re = new RegExp(`^(?:export )?function ${name}[\\s\\S]*?\\n}\\n?`, "m");
+	const m = re.exec(source) ?? re.exec(idHelper);
 	if (!m) throw new Error(`${name} not found`);
 	text += `${m[0].replace(/^export /, "")}\n`;
 }
@@ -22,7 +25,7 @@ process.stdout.write(
 			return {
 				thinkingLevel: fns.usesGoogleThinkingLevel({ id }),
 				major: major === undefined ? null : String(major),
-				toolCallId: fns.requiresToolCallId(id),
+				toolCallId: fns.requiresToolCallId({ id }),
 				multimodal: fns.supportsMultimodalFunctionResponse(id),
 				strict: fns.supportsGoogleStrictToolSampling({ id }),
 			};

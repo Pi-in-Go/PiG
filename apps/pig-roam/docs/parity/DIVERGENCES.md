@@ -45,7 +45,7 @@ This document records intentional architectural and security divergences between
 
 11. **PiG Roam Branding Invariant, `PiG/apps/pig-roam` Monorepo & Unified `@pig-roam/*` (`scripts/check-branding.py`)**
     - PiG Roam lives directly inside the `Pi-in-Go/PiG` monorepo as `apps/pig-roam` (`module github.com/Pi-in-Go/PiG/apps/pig-roam`), with mobile/desktop identifiers `PiG Roam.app`, `pig-roam.apk`, and `dev.piingo.pigroam`.
-    - Every user-facing string across UI plugins (`internal/runtime/p4gui/`), `web_entry.go`, desktop/CLI output and flags (`pig-roam on ...`, `pig-roam: ...`), domain error/status catalogs, and all six localized i18n catalogs (`internal/i18n/{de,ja,zh,ko,es,fr}/`) must brand the application and host strictly as **PiG Roam** (`pig-roam`) and user storage as `~/.pig-roam/...` — with zero leaks of `Pi Roam`, `pi-roam`, `p4`, `~/.pi/p4`, `<PisRoot>`, `Pis`, or unbranded `Pi`.
+    - Every user-facing string across UI plugins (`internal/runtime/roamgui/`), `web_entry.go`, desktop/CLI output and flags (`pig-roam on ...`, `pig-roam: ...`), domain error/status catalogs, and all six localized i18n catalogs (`internal/i18n/{de,ja,zh,ko,es,fr}/`) must brand the application and host strictly as **PiG Roam** (`pig-roam`) and user storage as `~/.pig-roam/...` — with zero leaks of `Pi Roam`, `pi-roam`, `p4`, `~/.pi/p4`, `<PisRoot>`, `Pis`, or unbranded `Pi`.
     - Internal plugin/package/DOM contracts are unified under `@pig-roam/*` (`@pig-roam/workspaces`, `@pig-roam/app/v1/web`, `@pig-roam/gui-*`, `@pig-roam/skin-*`), stylesheet attribute `data-pig-roam-plugin-css`, desktop CustomEvents (`pig-roam:navigate`, `pig-roam:workspace-changed`, `pig-roam:deeplink`, `pig-roam:toggle-inspector`, `pig-roam:toggle-theme`), and primary env vars (`PIG_ROAM_HOME`, `PIG_ROAM_ISOLATED_ROOT`, `PIG_ROAM_SUPERVISOR_LISTEN_{FD,FILE}`).
     - Explicitly scoped backwards-compatibility exceptions are limited to: (a) migration copy and subcommands naming the source being imported (`pig-roam eat p4`, `pig-roam eat pi-roam`, and `~/.pi/p4` descriptions in `internal/cli/eat.go` / `internal/cli/cli.go`, and `"Pi / PiG auth.json"` / `"existing Pi or PiG"` in `loginimport` / `auth_providers`), (b) real on-disk compatibility filenames/binaries (`.pi/mcp.json`, `pi-env`, `pi.json`) and `--pi` CLI flag alias, and (c) internal wire/route/CSS/plugin IDs (`piHost`, `pi-host`, `/api/p4/...`, `/_p4/...`, `/_pi-roam/...`, `pi.*`, `p4.*`, `p4__`, `slot: "inspector"`).
     - The product mark is 28px in the top bar and at the foot of the sidebar, where upstream's is 20px: at 28px each square of the 14-square pig is whole. The owner approved this size on 2026-12-22.
@@ -174,38 +174,38 @@ agent-to-agent/plugin !plugin agent-to-agent
 agent-to-agent/rpc !rpc A2AStore.forget A2AStore.inboxOf A2AStore.owedTo A2AStore.owes A2AStore.placed A2AStore.replied A2AStore.sent A2AStore.setInbox A2AStore.started A2AStore.unreplied MessagesKind.answer MessagesKind.list MessagesKind.send MessagesKind.stop MessagesKind.switchTool SessionInbox.setInbox
 agent-to-agent/slot !slot selection:network-sessions
 agent-to-agent/tool !tool brokerTools:answer brokerTools:list brokerTools:send brokerTools:stop inboxTool:inbox
-auth/api internal/p4auth/contract_server.go#local:credential-sign-ins local:credential-sign-ins
-auth/api internal/p4auth/contract.go#remote:credential-sign-in remote:credential-sign-in
+auth/api internal/roamauth/contract_server.go#local:credential-sign-ins local:credential-sign-ins
+auth/api internal/roamauth/contract.go#remote:credential-sign-in remote:credential-sign-in
 auth/api !api route:callback
 auth/http !http GET:callback
 auth/plugin !plugin auth
-auth/rpc internal/p4auth/contract.go#rpc:CredentialSignIn.answer CredentialSignIn.answer
-auth/rpc internal/p4auth/contract.go#rpc:CredentialSignIn.cancel CredentialSignIn.cancel
-auth/rpc internal/p4auth/contract.go#rpc:CredentialSignIn.start CredentialSignIn.start
-auth/rpc internal/p4auth/contract_server.go#rpc:CredentialSignIns.adopt CredentialSignIns.adopt
-auth/rpc internal/p4auth/contract_server.go#rpc:CredentialSignIns.answer CredentialSignIns.answer
-auth/rpc internal/p4auth/contract_server.go#rpc:CredentialSignIns.cancel CredentialSignIns.cancel
-auth/rpc internal/p4auth/contract_server.go#rpc:CredentialSignIns.hold CredentialSignIns.hold
-auth/rpc internal/p4auth/contract_server.go#rpc:CredentialSignIns.start CredentialSignIns.start
+auth/rpc internal/roamauth/contract.go#rpc:CredentialSignIn.answer CredentialSignIn.answer
+auth/rpc internal/roamauth/contract.go#rpc:CredentialSignIn.cancel CredentialSignIn.cancel
+auth/rpc internal/roamauth/contract.go#rpc:CredentialSignIn.start CredentialSignIn.start
+auth/rpc internal/roamauth/contract_server.go#rpc:CredentialSignIns.adopt CredentialSignIns.adopt
+auth/rpc internal/roamauth/contract_server.go#rpc:CredentialSignIns.answer CredentialSignIns.answer
+auth/rpc internal/roamauth/contract_server.go#rpc:CredentialSignIns.cancel CredentialSignIns.cancel
+auth/rpc internal/roamauth/contract_server.go#rpc:CredentialSignIns.hold CredentialSignIns.hold
+auth/rpc internal/roamauth/contract_server.go#rpc:CredentialSignIns.start CredentialSignIns.start
 auth/slot !slot registry:credential-flows registry:oauth-returns
-auth/view internal/runtime/p4gui/auth_providers/sign_in_form.ts#renderSignInForm component:sign-in-form
+auth/view internal/runtime/roamgui/auth_providers/sign_in_form.ts#renderSignInForm component:sign-in-form
 auth/view !view component:sign-in-press
-backup/api internal/p4backup/own.go#local:onboarding local:onboarding
-backup/api internal/p4backup/own.go#remote:list remote:list
-backup/api internal/p4backup/own.go#remote:session remote:session
+backup/api internal/roambackup/own.go#local:onboarding local:onboarding
+backup/api internal/roambackup/own.go#remote:list remote:list
+backup/api internal/roambackup/own.go#remote:session remote:session
 backup/api !api local:catch-up local:deletions local:device local:server local:store local:uploads thing:backup
 backup/command !command backup-list backup-machines backup-restore
-backup/plugin internal/runtime/plugins_p4_ops.go#plugin:backup backup
-backup/rpc internal/p4backup/own.go#rpc:BackupsList.more BackupsList.more
-backup/rpc internal/p4backup/own.go#rpc:Onboarding.backupsIn Onboarding.backupsIn
-backup/rpc internal/p4backup/own.go#rpc:Onboarding.isNew Onboarding.isNew
-backup/rpc internal/p4backup/own.go#rpc:Onboarding.restore Onboarding.restore
-backup/rpc internal/p4backup/own.go#rpc:SessionBackup.abort SessionBackup.abort
-backup/rpc internal/p4backup/own.go#rpc:SessionBackup.append SessionBackup.append
-backup/rpc internal/p4backup/own.go#rpc:SessionBackup.begin SessionBackup.begin
-backup/rpc internal/p4backup/own.go#rpc:SessionBackup.describe SessionBackup.describe
-backup/rpc internal/p4backup/own.go#rpc:SessionBackup.finish SessionBackup.finish
-backup/rpc internal/p4backup/own.go#rpc:SessionBackup.report SessionBackup.report
+backup/plugin internal/runtime/plugins_roam_ops.go#plugin:backup backup
+backup/rpc internal/roambackup/own.go#rpc:BackupsList.more BackupsList.more
+backup/rpc internal/roambackup/own.go#rpc:Onboarding.backupsIn Onboarding.backupsIn
+backup/rpc internal/roambackup/own.go#rpc:Onboarding.isNew Onboarding.isNew
+backup/rpc internal/roambackup/own.go#rpc:Onboarding.restore Onboarding.restore
+backup/rpc internal/roambackup/own.go#rpc:SessionBackup.abort SessionBackup.abort
+backup/rpc internal/roambackup/own.go#rpc:SessionBackup.append SessionBackup.append
+backup/rpc internal/roambackup/own.go#rpc:SessionBackup.begin SessionBackup.begin
+backup/rpc internal/roambackup/own.go#rpc:SessionBackup.describe SessionBackup.describe
+backup/rpc internal/roambackup/own.go#rpc:SessionBackup.finish SessionBackup.finish
+backup/rpc internal/roambackup/own.go#rpc:SessionBackup.report SessionBackup.report
 backup/rpc !rpc BackupKindV1.backupsIn BackupKindV1.isNew BackupKindV1.restore BackupKindV1.setEnabled BackupKindV1.setTarget BackupKindV4.cancelRestore BackupStore.forget BackupStore.has BackupStore.report BackupStore.setEnabled BackupStore.setTarget BackupStore.track CatchUp.failed CatchUp.forget CatchUp.pending CatchUp.reported CatchUp.settle Deletions.deleted Onboarding.cancelRestore ServerBackup.upload Uploads.abort Uploads.append Uploads.begin Uploads.describe Uploads.drain Uploads.finish
 backup/slot !slot registry:restore-carry-overs registry:targets selection:live-sessions
 backup/view !view component:restore-backup
@@ -217,38 +217,38 @@ canvas/rpc !rpc BoardKindV1.add BoardKindV1.clear BoardKindV1.erase BoardKindV1.
 canvas/slot !slot pageSlot:camera pageSlot:undo
 canvas/tool !tool change:change draw:draw erase:erase make:make read:read view:view
 canvas/view !view view:board
-chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#goHome home
-chrome/command internal/runtime/p4gui/chrome_shell/language.ts#createLanguagePicker language
-chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#account me
-chrome/command internal/runtime/p4gui/chrome_shell/plugins-page.ts#createPluginsPage plugins
-chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#openPalette switch-app
-chrome/command internal/runtime/p4gui/chrome_shell/theme.ts#createThemePicker theme
+chrome/command internal/runtime/roamgui/chrome_shell/frame.ts#goHome home
+chrome/command internal/runtime/roamgui/chrome_shell/language.ts#createLanguagePicker language
+chrome/command internal/runtime/roamgui/chrome_shell/frame.ts#account me
+chrome/command internal/runtime/roamgui/chrome_shell/plugins-page.ts#createPluginsPage plugins
+chrome/command internal/runtime/roamgui/chrome_shell/frame.ts#openPalette switch-app
+chrome/command internal/runtime/roamgui/chrome_shell/theme.ts#createThemePicker theme
 chrome/command !command apply-plugins restart-server sign-out text-bigger text-reset text-smaller
-chrome/plugin internal/runtime/plugins_p4.go#plugin:chrome chrome
-chrome/slot internal/runtime/p4gui/chrome_shell/language.ts#createLanguagePicker preference:language
-chrome/slot internal/runtime/p4gui/chrome_shell/theme.ts#createAppearanceHold preference:theme
+chrome/plugin internal/runtime/plugins_roam.go#plugin:chrome chrome
+chrome/slot internal/runtime/roamgui/chrome_shell/language.ts#createLanguagePicker preference:language
+chrome/slot internal/runtime/roamgui/chrome_shell/theme.ts#createAppearanceHold preference:theme
 chrome/slot !slot pageSlot:source-notice registry:host-keeps-sign-in registry:host-needs-separate-bar registry:host-phone-rail
-chrome/view internal/runtime/p4gui/chrome_shell/plugins-page.ts#createPluginsPage app:plugins
-chrome/view internal/runtime/p4gui/chrome_shell/person-initial.ts#createPersonInitial component:person-initial
-chrome/view internal/runtime/p4gui/chrome_shell/frame.ts#account modalRoute:me
+chrome/view internal/runtime/roamgui/chrome_shell/plugins-page.ts#createPluginsPage app:plugins
+chrome/view internal/runtime/roamgui/chrome_shell/person-initial.ts#createPersonInitial component:person-initial
+chrome/view internal/runtime/roamgui/chrome_shell/frame.ts#account modalRoute:me
 chrome/view !view component:app-tiles component:title-bar-item component:title-bar-title component:title-bar-view
 coding/api !api local:starter-store workspace:project
 coding/command !command archive-project close-side-panel delete-project hide-sidebar hide-things new-project new-session new-thing open-inbox open-row-menu pin-session rename-project restore-project settings show-all-things show-content show-sidebar unpin-session
-coding/plugin internal/runtime/plugins_p4.go#plugin:coding coding
+coding/plugin internal/runtime/plugins_roam.go#plugin:coding coding
 coding/rpc !rpc StarterStore.decide
-coding/slot internal/runtime/p4gui/coding/session-settings.ts#renderSessionSettings sidePart:session-settings
+coding/slot internal/runtime/roamgui/coding/session-settings.ts#renderSessionSettings sidePart:session-settings
 coding/slot !slot mark:pinned pageSlot:area pageSlot:rail-fold pageSlot:rail-level pageSlot:rail-reached pageSlot:rail-started pageSlot:rail-width pageSlot:sidebar pageSlot:sidebar-collapsed registry:rail-actions registry:rail-rows registry:rail-sections selection:pinned-sessions
 coding/tool !tool make:make
-coding/view internal/runtime/p4gui/coding/coding-app.ts#mountCodingApp app:app
-coding/view internal/runtime/p4gui/coding/rail-foot.ts#renderRailFoot component:rail-foot-view
-coding/view internal/runtime/p4gui/coding/rail-row-view.ts#renderRailRow component:rail-row-view
-coding/view internal/runtime/p4gui/coding/rail-view.ts#renderRailView component:rail-view
-coding/view internal/runtime/p4gui/coding/session-here.ts#renderSessionHere component:session-here
-coding/view internal/runtime/p4gui/coding/session-strip.ts#renderSessionStrip component:session-strip-view
-coding/view internal/runtime/p4gui/coding/start-composer.ts#renderStartComposer component:start-composer
+coding/view internal/runtime/roamgui/coding/coding-app.ts#mountCodingApp app:app
+coding/view internal/runtime/roamgui/coding/rail-foot.ts#renderRailFoot component:rail-foot-view
+coding/view internal/runtime/roamgui/coding/rail-row-view.ts#renderRailRow component:rail-row-view
+coding/view internal/runtime/roamgui/coding/rail-view.ts#renderRailView component:rail-view
+coding/view internal/runtime/roamgui/coding/session-here.ts#renderSessionHere component:session-here
+coding/view internal/runtime/roamgui/coding/session-strip.ts#renderSessionStrip component:session-strip-view
+coding/view internal/runtime/roamgui/coding/start-composer.ts#renderStartComposer component:start-composer
 coding/view !view component:screen-title component:session-frame view:project
 commands/api !api remote:pi-keys remote:pi-keys-file
-commands/command internal/runtime/p4gui/chrome_shell/frame.ts#openPalette open
+commands/command internal/runtime/roamgui/chrome_shell/frame.ts#openPalette open
 commands/command !command log-keys
 commands/plugin !plugin commands
 commands/slot !slot preference:keys registry:menu-opener
@@ -259,7 +259,7 @@ context/rpc !rpc ContextToolsKind.configure ContextToolsKind.switchTool
 context/tool !tool config:config configure:configure handoffTool:handoff historyRead:read historySearch:search make:make switchOne:switch
 control/api !api local:plugin-lists local:sources local:sources-store remote:agent-plugins remote:plugins thing:tools
 control/command !command apply config config-check plugin-cancel plugin-check-updates plugin-install plugin-list plugin-look-up plugin-new plugin-remove plugin-retry plugin-sources plugin-switch plugin-update stop
-control/plugin internal/runtime/plugins_p4_ops.go#plugin:control control
+control/plugin internal/runtime/plugins_roam_ops.go#plugin:control control
 control/rpc !rpc AgentPlugins.errors AgentPluginsV3.apply AgentPluginsV3.config AgentPluginsV3.restart AgentPluginsV4.list AgentPluginsV4.switch AgentPluginsV5.checkUpdates AgentPluginsV5.install AgentPluginsV5.removeSource AgentPluginsV5.retrySource AgentPluginsV5.sources AgentPluginsV5.update AgentPluginsV7.new AgentPluginsV9.howStarted ControlPluginsV10.cancel ControlPluginsV11.changes ControlPluginsV4.apply ControlPluginsV4.details ControlPluginsV4.file ControlPluginsV4.more ControlPluginsV4.restart ControlPluginsV4.topics ControlPluginsV6.switch ControlPluginsV7.checkUpdates ControlPluginsV7.install ControlPluginsV7.lookUp ControlPluginsV7.removeSource ControlPluginsV7.retrySource ControlPluginsV7.setAutomatic ControlPluginsV7.update ControlPluginsV9.recheck PluginToolsKind.switchTool SOURCE_METHODS.cancel SOURCE_METHODS.checkUpdates SOURCE_METHODS.install SOURCE_METHODS.lookUp SOURCE_METHODS.removeSource SOURCE_METHODS.retrySource SOURCE_METHODS.setAutomatic SOURCE_METHODS.update SourcesObject.add SourcesObject.list SourcesStore.checked SourcesStore.forget SourcesStore.ran SourcesStore.setAutomatic SourcesStore.updates
 control/tool !tool applyTool:apply configTool:config errorsTool:errors listTool:list newTool:new restartTool:restart sourceTools:check_updates sourceTools:install sourceTools:remove sourceTools:retry sourceTools:sources sourceTools:update switchTool:switch
 debug/api !api local:followed-tasks remote:session-debug
@@ -271,7 +271,7 @@ docs/plugin !plugin docs
 docs/rpc !rpc Docs.list Docs.outline Docs.read
 docs/tool !tool listTool:list readTool:read
 environments/api !api interface:machine local:keeper local:machine-rows remote:machines thing:this-device
-environments/plugin internal/runtime/plugins_p4_platform.go#plugin:environments environments
+environments/plugin internal/runtime/plugins_roam_platform.go#plugin:environments environments
 environments/rpc !rpc MachineKeeper.forget MachineKeeper.home MachineKeeper.place MachineKeeper.reconnect MachineKeeper.scratch
 environments/slot !slot registry:connections registry:envs registry:fetches registry:hosts registry:machine-settings-parts registry:processes registry:uploads
 files/api internal/files/files_service.go#NewFilesService remote:files
@@ -280,7 +280,7 @@ files/api internal/files/contract_web.go#DownloadRoutePath route:download
 files/api internal/files/contract_web.go#PageRoutePath route:page
 files/api internal/files/contract_web.go#UploadRoutePath route:upload
 files/api !api local:attach-slots local:file-changes local:folder-rows local:place-folders-of remote:file
-files/command internal/runtime/p4gui/files_prompt/files_browser.ts#renderFolderBrowseButton browse
+files/command internal/runtime/roamgui/files_prompt/files_browser.ts#renderFolderBrowseButton browse
 files/http internal/server/files_download.go#Server.handleWorkspaceFileDownload GET:download/:workspace/:machine/*
 files/http internal/server/files_page.go#Server.handleFilesPage GET:page/:workspace/:machine/*
 files/http !http PUT:upload/:workspace/:machine/*
@@ -298,24 +298,24 @@ files/rpc internal/files/folders.go#FoldersStore.More FolderListing.more
 files/rpc internal/files/folders.go#FoldersStore.Reload FolderListing.refresh
 files/rpc !rpc AttachSlots.issue AttachSlots.take FileChanges.tell FileShown.refresh Files.folder Files.makeFolder Files.nearestFolder Files.refresh FolderRows.refresh
 files/slot internal/files/contract_web.go#NewViewerRegistry registry:viewers
-files/slot internal/runtime/p4gui/files_prompt/file_view.ts#renderFilePane sidePart:file
-files/slot internal/runtime/p4gui/files_prompt/files_browser.ts#renderFilesPane sidePart:pane
+files/slot internal/runtime/roamgui/files_prompt/file_view.ts#renderFilePane sidePart:file
+files/slot internal/runtime/roamgui/files_prompt/files_browser.ts#renderFilesPane sidePart:pane
 files/slot !slot pageSlot:asked-line pageSlot:conversation-spots pageSlot:show-hidden registry:place-folders registry:types
 files/view !view component:file-links component:file-picker component:folder-picker
 git/plugin !plugin git
 harness/api !api interface:agent-tools local:shows remote:shown-things thing:codemode thing:places
 harness/event !event ShownThings.shownPart Shows.shown Shows.shownPart
-harness/plugin internal/runtime/plugins_p4.go#plugin:harness harness
+harness/plugin internal/runtime/plugins_roam.go#plugin:harness harness
 harness/rpc !rpc CodemodeKind.configure CodemodeKind.switchCodemode CodemodeKind.switchTool PlacesToolsKind.switchTool PlacesToolsKindV2.switchTool Shows.show Shows.showPart toolSwitches.switchTool
 harness/slot !slot registry:held registry:interface-parts registry:kind-tools registry:parts registry:plugins registry:session registry:session-settings registry:settings
 harness/tool !tool addMemberTool:add-member archiveTool:archive archivedTool:archived askElevationTool:ask-elevation askTool:ask candidatesTool:candidates config:config configure:configure dropElevationTool:drop-elevation groupTool:group groupsTool:groups hideTool:hide inviteLinkTool:invite-link inviteTool:invite invitesTool:invites make:make makeGroupTool:make-group moveTool:move openTool:open previewInviteTool:preview-invite previewMoveTool:preview-move previewPrivateTool:preview-private removeGroupTool:remove-group removeMemberTool:remove-member removeTool:remove renameGroupTool:rename-group renameTool:rename replyExtension:reply requestSchemaTool:request-schema requestThingTool:request requestsTool:requests restoreTool:restore revokeInviteTool:revoke-invite rolesTool:roles setPrivateTool:set-private setRoleExtraTool:set-role-extra setRoleTool:set-role showThingsTool:show-things switchOne:switch switchesTools:config switchesTools:make switchesTools:switch things:things unsetRoleTool:unset-role withdrawTool:withdraw workspaces:workspaces
-home/plugin internal/runtime/plugins_p4.go#plugin:home home
+home/plugin internal/runtime/plugins_roam.go#plugin:home home
 home/slot !slot pageSlot:intro-seen registry:parts
-home/view internal/runtime/p4gui/onboarding/home.ts#renderHome app:app
-home/view internal/runtime/p4gui/onboarding/home.ts#providerChoice component:provider-choice
+home/view internal/runtime/roamgui/onboarding/home.ts#renderHome app:app
+home/view internal/runtime/roamgui/onboarding/home.ts#providerChoice component:provider-choice
 home/view !view component:act component:building-logo component:global-things-of component:hero component:mark-flight component:mini component:provider-square component:slot-square component:square-group component:thing-square
 host-bridge/command !command pi-look-up
-host-bridge/plugin internal/runtime/plugins_p4_workspace.go#plugin:host-bridge host-bridge
+host-bridge/plugin internal/runtime/plugins_roam_workspace.go#plugin:host-bridge host-bridge
 host-bridge/slot !slot registry:drag-mentions
 html-widgets/api !api local:open-frames local:store remote:frame route:frame thing:widget
 html-widgets/event !event entry:send
@@ -325,8 +325,8 @@ html-widgets/rpc !rpc OpenFrames.answer OpenFrames.closed OpenFrames.present Ope
 html-widgets/tool !tool changeState:change-state edit:edit errors:errors frames:frames make:make read:read run:run state:state write:write
 html-widgets/view !view view:widget
 layout/command !command close next-tab previous-tab select-all split-down split-right tab zoom
-layout/plugin internal/runtime/plugins_p4.go#plugin:layout layout
-layout/view internal/runtime/p4gui/chrome_shell/pane-splits.ts#createPaneSplits component:panes
+layout/plugin internal/runtime/plugins_roam.go#plugin:layout layout
+layout/view internal/runtime/roamgui/chrome_shell/pane-splits.ts#createPaneSplits component:panes
 layout/view !view component:tab component:tab-bar component:tab-menu
 markdown-documents/api !api local:store thing:document
 markdown-documents/event !event entry:comments
@@ -374,13 +374,13 @@ model-tools/plugin !plugin model-tools
 model-tools/rpc !rpc ModelToolsKind.switchTool ModelToolsStore.remove ModelToolsStore.set ModelToolsStore.switchTool
 model-tools/tool !tool classifyTool:classify config:config imagesTool:generate-images make:make modelsTool:models switchOne:switch
 onboarding/api !api local:store remote:tracks
-onboarding/command internal/runtime/p4gui/onboarding/tour_steps.ts#skipTour end-tour
-onboarding/command internal/runtime/p4gui/onboarding/tour_steps.ts#nextStep next-step
-onboarding/command internal/runtime/p4gui/onboarding/tour_steps.ts#prevStep previous-step
+onboarding/command internal/runtime/roamgui/onboarding/tour_steps.ts#skipTour end-tour
+onboarding/command internal/runtime/roamgui/onboarding/tour_steps.ts#nextStep next-step
+onboarding/command internal/runtime/roamgui/onboarding/tour_steps.ts#prevStep previous-step
 onboarding/plugin !plugin onboarding
 onboarding/rpc !rpc Onboarding.finish Onboarding.open Onboarding.reach OnboardingStore.finish OnboardingStore.opened OnboardingStore.reach OnboardingStore.workspaceOf
-onboarding/view internal/runtime/p4gui/onboarding/web.ts#renderHub app:app
-onboarding/view internal/runtime/p4gui/onboarding/tour_stage.ts#renderShowAroundChip component:show-around
+onboarding/view internal/runtime/roamgui/onboarding/web.ts#renderHub app:app
+onboarding/view internal/runtime/roamgui/onboarding/tour_stage.ts#renderShowAroundChip component:show-around
 ports/api !api local:machine-ports remote:forwards-on thing:forwards
 ports/plugin !plugin ports
 ports/rpc !rpc PortsKind.close PortsKind.closePort PortsKind.forwardPort PortsKind.forwardsOn PortsKind.open PortsKind.setPublic PortsKind.switchTool
@@ -417,7 +417,7 @@ providers/api internal/providers/contract.go#remote:model-provider-models remote
 providers/api internal/providers/contract.go#remote:session-models remote:session-models
 providers/api !api interface:model-provider local:models-keeper local:provider-catalog local:provider-model-rows local:provider-setup local:provider-variables remote:keys remote:model-provider-prompt-cache remote:worker-definitions thing:amazon-bedrock thing:ant-ling thing:anthropic thing:azure thing:baseten thing:cerebras thing:cloudflare-ai-gateway thing:cloudflare-workers-ai thing:compatible thing:deepseek thing:fireworks thing:github-copilot thing:google thing:google-vertex thing:groq thing:huggingface thing:kimi-coding thing:meta thing:minimax thing:minimax-cn thing:mistral thing:moonshotai thing:moonshotai-cn thing:nvidia thing:openai thing:openai-codex thing:opencode thing:opencode-go thing:openrouter thing:qwen-token-plan thing:qwen-token-plan-cn thing:qwen-token-plan-individual thing:qwen-token-plan-individual-cn thing:radius thing:together thing:typesafe thing:vercel-ai-gateway thing:xai thing:xiaomi thing:xiaomi-token-plan-ams thing:xiaomi-token-plan-cn thing:xiaomi-token-plan-sgp thing:zai thing:zai-coding-cn
 providers/command !command change-model thinking-level
-providers/plugin internal/runtime/plugins_p4_platform.go#plugin:providers providers
+providers/plugin internal/runtime/plugins_roam_platform.go#plugin:providers providers
 providers/rpc internal/providers/contract_server.go#rpc:ModelProviderStore.authorize ModelProviderStore.authorize
 providers/rpc internal/providers/contract_server.go#rpc:ModelProviderStore.create ModelProviderStore.create
 providers/rpc internal/providers/contract_server.go#rpc:ModelProviderStore.device ModelProviderStore.device
@@ -429,7 +429,7 @@ providers/rpc internal/providers/contract.go#rpc:SessionModels.list SessionModel
 providers/rpc !rpc CONFIG_METHODS.model CONFIG_METHODS.replaceConfig CONFIG_METHODS.setConnection CONFIG_METHODS.setHeader CONFIG_METHODS.setModel CONFIG_METHODS.setOverride CONFIG_METHODS.signInAt ModelProviderAccount.bound ModelProviderAccount.definition ModelProviderAccount.model ModelProviderAccount.refresh ModelProviderStore.catalogAuth ModelProviderStore.createConnected ModelProviderStore.createKept ModelProviderStore.logins ModelProviderStore.ownerValues ModelProviderStore.placeOf ModelProviderStore.replaceConfig ModelProviderStore.request ModelProviderStore.saveCatalog ModelProviderStore.setConnection ModelProviderStore.setHeader ModelProviderStore.setHeaderValue ModelProviderStore.setKeyValue ModelProviderStore.setModel ModelProviderStore.setOverride ModelProviderStore.setPromptCache ModelProviderStore.settleKept ModelProviderStore.signInAt ModelProviderV1.authorize ModelProviderV1.signInAgain ModelProviderV3.refreshModels ModelProviderV4.setPromptCache ProviderCatalog.refresh ProviderKeys.setHeader ProviderKeys.setKey ProviderKeys.values ProviderVariables.read SessionModels.typed WorkerDefinitions.definition builtInModelProvider.model builtInModelProvider.replaceConfig builtInModelProvider.setConnection builtInModelProvider.setHeader builtInModelProvider.setModel builtInModelProvider.setOverride builtInModelProvider.signInAt
 providers/slot !slot pageSlot:recent-providers registry:code registry:model-definitions registry:model-provider-types registry:typed-models
 providers/tool !tool configTools:config configTools:configure modelsTool:models
-providers/view internal/runtime/p4gui/auth_providers/model_picker.ts#renderModelPicker component:model-picker
+providers/view internal/runtime/roamgui/auth_providers/model_picker.ts#renderModelPicker component:model-picker
 providers/view !view component:model-choices component:model-commands component:models-refreshed-row component:models-row component:prompt-cache-settings component:provider-mark component:thinking-choices
 public-address/api !api local:store thing:address
 public-address/plugin !plugin public-address
@@ -441,57 +441,57 @@ radius/plugin !radius radius
 radius/rpc !radius DeviceForwardsStore.close DeviceForwardsStore.open DeviceForwardsStore.setPublic McpSync.gone McpSync.setOn McpSync.writeSwitch ProviderSync.gone ProviderSync.setOn ProviderSync.writeSwitch RadiusAccount.replaceDevice RadiusAccount.setDevice RadiusAccountSignIn.adopt RadiusAccountSignIn.carried RadiusAccountSignIn.carriedHeld RadiusAccountSignIn.signIn RadiusAccountSignIn.signOut RadiusAccountSignIn.startCommandSignIn RadiusAccountSignIn.token RadiusAccountV1.addMachine RadiusAccountV1.cancel RadiusAccountV1.setModels RadiusAccountV1.setSync RadiusAccountV1.signIn RadiusAccountV1.signOut RadiusAccountV2.setTools RadiusAccountV3.setRemote RadiusAccountV4.signInWith RadiusAccountV5.setModels RadiusAccountV7.enroll RadiusAccountV8.setRemoteName RadiusApi.enroll RadiusApi.list RadiusApi.remove RadiusChannels.forget RadiusChannels.target RadiusCredential.authorize RadiusCredential.credential RadiusCredential.credentialHeld RadiusCredential.settle RadiusCredential.signIn RadiusCredential.signOut RadiusDeviceAgent.disable RadiusDeviceAgent.enable RadiusDeviceAgent.read RadiusDeviceAgent.replace RadiusMachines.remove RadiusModelsOffered.definition RadiusModelsOffered.refresh RadiusRemote.setName RadiusRemote.setOn RadiusStore.clear RadiusStore.report RadiusStore.set RadiusSync.add RadiusSync.gone RadiusSync.made RadiusSync.setOn RadiusSync.wake RadiusSync.writeSwitch RadiusTargets.target RadiusThisDevice.replaceDevice RadiusThisDevice.setDevice
 radius/slot !radius registry:access
 radius/view !radius component:mark component:sign-in
-runner/plugin internal/runtime/plugins_p4.go#plugin:runner runner
+runner/plugin internal/runtime/plugins_roam.go#plugin:runner runner
 search/api !api local:index remote:feed remote:history remote:sessions
 search/command !command messages
 search/plugin !plugin search
 search/rpc !rpc SearchFeed.bookmark SearchFeed.index SearchFeed.trim SearchHistory.search SearchIndex.bookmark SearchIndex.history SearchIndex.index SearchIndex.matches SearchIndex.matchingSessions SearchIndex.remove SearchIndex.trim SearchIndex.visibleMatches SessionSearch.search
 secrets/api internal/secrets/encrypted_value_store.go#local:encrypted-value-store local:encrypted-value-store
-secrets/api internal/p4secrets/server.go#local:file-provisioner local:file-provisioner
+secrets/api internal/roamsecrets/server.go#local:file-provisioner local:file-provisioner
 secrets/api internal/secrets/contract.go#local:secrets local:secrets
-secrets/api internal/p4secrets/vault_migration.go#local:vault-migration local:vault-migration
+secrets/api internal/roamsecrets/vault_migration.go#local:vault-migration local:vault-migration
 secrets/api !api interface:vault local:vault-carry-over remote:recovery remote:vault-settings thing:file thing:macos-keychain thing:settings
-secrets/plugin internal/runtime/plugins_p4_platform.go#plugin:secrets secrets
-secrets/rpc internal/p4secrets/server.go#rpc:EncryptedValueStore.advance EncryptedValueStore.advance
+secrets/plugin internal/runtime/plugins_roam_platform.go#plugin:secrets secrets
+secrets/rpc internal/roamsecrets/server.go#rpc:EncryptedValueStore.advance EncryptedValueStore.advance
 secrets/rpc internal/secrets/encrypted_value_store.go#rpc:EncryptedValueStore.discard EncryptedValueStore.discard
 secrets/rpc internal/secrets/encrypted_value_store.go#rpc:EncryptedValueStore.insert EncryptedValueStore.insert
-secrets/rpc internal/p4secrets/server.go#rpc:EncryptedValueStore.move EncryptedValueStore.move
+secrets/rpc internal/roamsecrets/server.go#rpc:EncryptedValueStore.move EncryptedValueStore.move
 secrets/rpc internal/secrets/encrypted_value_store.go#rpc:EncryptedValueStore.read EncryptedValueStore.read
-secrets/rpc internal/p4secrets/server.go#rpc:EncryptedValueStore.registerKey EncryptedValueStore.registerKey
+secrets/rpc internal/roamsecrets/server.go#rpc:EncryptedValueStore.registerKey EncryptedValueStore.registerKey
 secrets/rpc internal/secrets/encrypted_value_store.go#rpc:EncryptedValueStore.remove EncryptedValueStore.remove
 secrets/rpc internal/secrets/encrypted_value_store.go#rpc:EncryptedValueStore.replace EncryptedValueStore.replace
-secrets/rpc internal/p4secrets/server.go#rpc:EncryptedValueStore.vaultSelection EncryptedValueStore.vaultSelection
-secrets/rpc internal/p4secrets/server.go#rpc:FileVaultProvisioner.provision FileVaultProvisioner.provision
+secrets/rpc internal/roamsecrets/server.go#rpc:EncryptedValueStore.vaultSelection EncryptedValueStore.vaultSelection
+secrets/rpc internal/roamsecrets/server.go#rpc:FileVaultProvisioner.provision FileVaultProvisioner.provision
 secrets/rpc internal/secrets/contract.go#rpc:Secrets.get Secrets.get
-secrets/rpc internal/p4secrets/server.go#rpc:Secrets.keepOnly Secrets.keepOnly
+secrets/rpc internal/roamsecrets/server.go#rpc:Secrets.keepOnly Secrets.keepOnly
 secrets/rpc internal/secrets/contract.go#rpc:Secrets.put Secrets.put
 secrets/rpc internal/secrets/contract.go#rpc:Secrets.remove Secrets.remove
 secrets/rpc internal/secrets/contract.go#rpc:Secrets.replace Secrets.replace
-secrets/rpc internal/p4secrets/vault_migration.go#rpc:VaultMigration.cancel VaultMigration.cancel
-secrets/rpc internal/p4secrets/vault_migration.go#rpc:VaultMigration.finish VaultMigration.finish
-secrets/rpc internal/p4secrets/vault_migration.go#rpc:VaultMigration.prepare VaultMigration.prepare
-secrets/rpc internal/p4secrets/vault_migration.go#rpc:VaultMigration.status VaultMigration.status
-secrets/rpc internal/p4secrets/vault_migration.go#rpc:VaultMigration.switchVault VaultMigration.switchVault
+secrets/rpc internal/roamsecrets/vault_migration.go#rpc:VaultMigration.cancel VaultMigration.cancel
+secrets/rpc internal/roamsecrets/vault_migration.go#rpc:VaultMigration.finish VaultMigration.finish
+secrets/rpc internal/roamsecrets/vault_migration.go#rpc:VaultMigration.prepare VaultMigration.prepare
+secrets/rpc internal/roamsecrets/vault_migration.go#rpc:VaultMigration.status VaultMigration.status
+secrets/rpc internal/roamsecrets/vault_migration.go#rpc:VaultMigration.switchVault VaultMigration.switchVault
 secrets/rpc !rpc EncryptedValueStore.adopt EncryptedValueStore.dropSource Secrets.seal Secrets.stageRecoveryKey Secrets.unseal Secrets.unstageRecoveryKey VaultCarryOver.attempt VaultRecovery.recoveryKey VaultSettings.change VaultSettings.inventory
 secrets/slot !slot registry:backends
 secrets/view !view component:recovery-key-row
 sessions/api internal/sessions/defaults.go#local:defaults-store local:defaults-store
 sessions/api internal/sessions/facts.go#local:facts-publisher local:facts-publisher
 sessions/api internal/sessions/worker_conversation.go#local:followed-conversation local:followed-conversation
-sessions/api internal/p4sessions/presence.go#local:here-rows local:here-rows
-sessions/api internal/p4sessions/presence.go#local:presences local:presences
+sessions/api internal/roamsessions/presence.go#local:here-rows local:here-rows
+sessions/api internal/roamsessions/presence.go#local:presences local:presences
 sessions/api internal/sessions/session_access.go#local:session-of local:session-of
 sessions/api internal/sessions/store.go#local:store local:store
 sessions/api internal/sessions/contract.go#remote:agent-things remote:agent-things
-sessions/api internal/p4sessions/own.go#remote:here remote:here
+sessions/api internal/roamsessions/own.go#remote:here remote:here
 sessions/api internal/sessions/contract.go#remote:own-agent remote:own-agent
-sessions/api internal/p4sessions/own.go#remote:presence remote:presence
-sessions/api internal/p4sessions/own.go#remote:recent-folders remote:recent-folders
+sessions/api internal/roamsessions/own.go#remote:presence remote:presence
+sessions/api internal/roamsessions/own.go#remote:recent-folders remote:recent-folders
 sessions/api internal/sessions/contract.go#remote:start remote:start
 sessions/api !api local:given-rows local:place-folders remote:agent-conversation remote:control remote:conversation-choice remote:deliveries thing:agent thing:defaults workspace:session
 sessions/command !command archive change-location default-location default-model default-thinking delete make-default move rename restore switch
 sessions/event !event entry:chat
-sessions/plugin internal/runtime/plugins_p4.go#plugin:sessions sessions
+sessions/plugin internal/runtime/plugins_roam.go#plugin:sessions sessions
 sessions/rpc internal/sessions/store.go#rpc:AgentStore.insert AgentStore.insert
 sessions/rpc internal/sessions/store.go#rpc:AgentStore.moveLocation AgentStore.moveLocation
 sessions/rpc internal/sessions/store.go#rpc:AgentStore.remove AgentStore.remove
@@ -501,13 +501,13 @@ sessions/rpc internal/sessions/store.go#rpc:AgentStore.setModel AgentStore.setMo
 sessions/rpc internal/sessions/defaults.go#rpc:DefaultsStore.remove DefaultsStore.remove
 sessions/rpc internal/sessions/defaults.go#rpc:DefaultsStore.set DefaultsStore.set
 sessions/rpc internal/sessions/facts.go#rpc:FactsPublisher.publish FactsPublisher.publish
-sessions/rpc internal/p4sessions/own.go#rpc:OwnAgent.name OwnAgent.name
+sessions/rpc internal/roamsessions/own.go#rpc:OwnAgent.name OwnAgent.name
 sessions/rpc internal/sessions/contract.go#rpc:OwnAgent.report OwnAgent.report
 sessions/rpc !rpc AgentConversation.abort AgentConversation.cancelCompaction AgentConversation.compact AgentConversation.entries AgentConversation.image AgentConversation.submit AgentConversation.take AgentConversation.withdraw AgentKindV1.moveLocation AgentKindV1.setCompaction AgentKindV1.setModel AgentKindV4.addAgent AgentKindV4.archiveAgent AgentKindV4.setMain AgentKindV4.setTools AgentStore.addAgent AgentStore.archive AgentStore.named AgentStore.remember AgentStore.setMain AgentStore.setTools DefaultsStore.setFields OwnAgent.archive QuestionDeliveries.deliver RequestDeliveriesV3.main SessionControl.answer SessionControl.send SessionControl.stop SessionDefaultsKindV1.setFields
 sessions/slot !slot mark:read-at pageSlot:deleting pageSlot:moving registry:removed
 sessions/tool !tool archiveOwnTool:archive editDefaults:configure editSession:configure makeDefaults:make makeSession:make readDefaults:config readSession:config
-sessions/view internal/runtime/p4gui/chrome_shell/sessions.ts#mountSessions component:conversation-picker
-sessions/view internal/runtime/p4gui/coding/session-rows.ts#renderSessionMarkIcon component:session-mark
+sessions/view internal/runtime/roamgui/chrome_shell/sessions.ts#mountSessions component:conversation-picker
+sessions/view internal/runtime/roamgui/coding/session-rows.ts#renderSessionMarkIcon component:session-mark
 sessions/view !view component:first-login component:location-command component:location-page component:location-picker component:make-default-command component:place-defaults-commands component:place-page component:session-commands component:session-location
 shell-env/api !api local:env
 shell-env/plugin !plugin shell-env
@@ -515,14 +515,14 @@ shell-env/slot !slot registry:followers
 sign-in/api internal/signin/contract.go#local:flow local:flow
 sign-in/api internal/signin/contract.go#local:sign-ins local:sign-ins
 sign-in/api internal/signin/contract.go#remote:mine remote:mine
-sign-in/api internal/p4signin/people.go#remote:people remote:people
+sign-in/api internal/roamsignin/people.go#remote:people remote:people
 sign-in/api !api local:device-links
 sign-in/command internal/signin/providers.go#OwnerServerCommand owner-link
 sign-in/http !http device-link:GET:/ device-link:GET:/link.css device-link:POST:/ owner:GET:/ owner:GET:/link.css owner:POST:/
-sign-in/plugin internal/runtime/plugins_p4_platform.go#plugin:sign-in sign-in
+sign-in/plugin internal/runtime/plugins_roam_platform.go#plugin:sign-in sign-in
 sign-in/rpc internal/signin/contract.go#rpc:MySignIns.more MySignIns.more
 sign-in/rpc internal/signin/contract.go#rpc:MySignIns.revoke MySignIns.revoke
-sign-in/rpc internal/p4signin/people.go#rpc:PeopleSignIns.endSignIns PeopleSignIns.endSignIns
+sign-in/rpc internal/roamsignin/people.go#rpc:PeopleSignIns.endSignIns PeopleSignIns.endSignIns
 sign-in/rpc internal/signin/contract.go#rpc:SignInFlow.complete SignInFlow.complete
 sign-in/rpc internal/signin/contract.go#rpc:SignInFlow.identify SignInFlow.identify
 sign-in/rpc internal/signin/contract.go#rpc:SignInFlow.revokeIdentity SignInFlow.revokeIdentity
@@ -533,7 +533,7 @@ sign-in/rpc internal/signin/contract.go#rpc:SignIns.urlToken SignIns.urlToken
 sign-in/rpc internal/signin/contract.go#rpc:SignIns.verify SignIns.verify
 sign-in/rpc !rpc DeviceLinks.forget DeviceLinks.mint DeviceLinks.redeem MySignIns.linkDevice SignInFlow.personOf SignInFlow.syncPeople
 sign-in/slot !slot registry:providers registry:relayed-identities
-sign-in/view internal/runtime/p4gui/chrome_shell/me-another-device.ts#createAnotherDeviceView component:sign-in-another-device
+sign-in/view internal/runtime/roamgui/chrome_shell/me-another-device.ts#createAnotherDeviceView component:sign-in-another-device
 ssh/api internal/ssh/access.go#NewAccess local:access
 ssh/api internal/ssh/store.go#OpenFileStore local:store
 ssh/api internal/ssh/config_hosts.go#ConfigHostsService.List remote:config-hosts
@@ -576,7 +576,7 @@ subagents/tool internal/subagents/tool.go#sendAction subagentTools:send
 subagents/tool internal/subagents/tool.go#spawnAction subagentTools:spawn
 subagents/tool internal/subagents/tool.go#stopAction subagentTools:stop
 subagents/tool !tool config:config make:make subagentTools:update switchOne:switch
-subagents/view internal/runtime/p4gui/subagents_ops/subagents-bar.ts#createSubagentsPanel component:bar
+subagents/view internal/runtime/roamgui/subagents_ops/subagents-bar.ts#createSubagentsPanel component:bar
 subagents/view !view component:conversation-commands
 terminals/api internal/terminals/host.go#NewTerminalHost local:host
 terminals/api internal/terminals/store.go#local:store local:store
@@ -585,9 +585,9 @@ terminals/api internal/terminals/own.go#remote:terminal-tools remote:terminal-to
 terminals/api internal/terminals/own.go#remote:terminals remote:terminals
 terminals/api internal/terminals/own.go#FormatAttachPath route:attach
 terminals/api !api local:kept-rows local:screen-rows thing:tools
-terminals/command internal/runtime/p4gui/terminals_ui/terminals-pane.ts#openNew new
-terminals/command internal/runtime/p4gui/terminals_ui/terminals-pane.ts#selectTerminal open
-terminals/command internal/runtime/p4gui/terminals_ui/terminal-view.ts#triggerPaste paste
+terminals/command internal/runtime/roamgui/terminals_ui/terminals-pane.ts#openNew new
+terminals/command internal/runtime/roamgui/terminals_ui/terminals-pane.ts#selectTerminal open
+terminals/command internal/runtime/roamgui/terminals_ui/terminal-view.ts#triggerPaste paste
 terminals/http internal/server/terminal.go#Server.handleTerminalWS WS:attach/:session/:terminal
 terminals/plugin !plugin terminals
 terminals/rpc internal/terminals/machine_terminals.go#MachineListing.Kill KeptRows.kill
@@ -615,7 +615,7 @@ terminals/rpc internal/terminals/store.go#rpc:TerminalsStore.rename TerminalsSto
 terminals/rpc internal/terminals/store.go#rpc:TerminalsStore.setEnded TerminalsStore.setEnded
 terminals/rpc internal/terminals/store.go#rpc:TerminalsStore.setKept TerminalsStore.setKept
 terminals/rpc internal/terminals/store.go#rpc:TerminalsStore.setReadAt TerminalsStore.setReadAt
-terminals/slot internal/runtime/p4gui/terminals_ui/terminals-pane.ts#createTerminalsPane sidePart:pane
+terminals/slot internal/runtime/roamgui/terminals_ui/terminals-pane.ts#createTerminalsPane sidePart:pane
 terminals/slot !slot pageSlot:list-width registry:running
 terminals/tool internal/terminals/tools.go#buildCaptureTool captureTool:capture
 terminals/tool internal/terminals/tools.go#buildCloseTool closeTool:close
@@ -623,27 +623,27 @@ terminals/tool internal/terminals/tools.go#buildListTool listTool:list
 terminals/tool internal/terminals/tools.go#buildOpenTool openTool:open
 terminals/tool internal/terminals/tools.go#buildReadTool readTool:read
 terminals/tool internal/terminals/tools.go#buildSendTool sendTool:send
-things/command internal/runtime/p4gui/things/sheets-and-links.ts#openCreateInviteSheet invite-link
+things/command internal/runtime/roamgui/things/sheets-and-links.ts#openCreateInviteSheet invite-link
 things/command !command copy-link share
-things/plugin internal/runtime/plugins_p4_workspace.go#plugin:things things
+things/plugin internal/runtime/plugins_roam_workspace.go#plugin:things things
 things/slot !slot registry:public-address-parts registry:share-parts
-things/view internal/runtime/p4gui/things/qr-code.ts#renderQrSvg component:qr-code
-things/view internal/runtime/p4gui/things/sheets-and-links.ts#openThingRowSheet component:settings-detail-sheet
+things/view internal/runtime/roamgui/things/qr-code.ts#renderQrSvg component:qr-code
+things/view internal/runtime/roamgui/things/sheets-and-links.ts#openThingRowSheet component:settings-detail-sheet
 things/view !view component:request-browser component:target-commands component:thing-settings-pane component:titled-page component:workspace-settings-pane
 tools/api !api local:coding-store thing:coding
-tools/plugin internal/runtime/plugins_p4_workspace.go#plugin:tools tools
+tools/plugin internal/runtime/plugins_roam_workspace.go#plugin:tools tools
 tools/rpc !rpc CodingToolsKind.configure CodingToolsKind.switchTool CodingToolsKindV1.switchTool CodingToolsStore.configure CodingToolsStore.remove CodingToolsStore.set CodingToolsStore.switchTool
 tools/tool !tool config:config configure:configure make:make switchOne:switch
 transcript/api !api remote:chat-member
 transcript/command !command chat-mode compact detail queue send send-other stop stop-run
 transcript/event !event entry:elevation-ended entry:reply entry:request entry:request-status
-transcript/plugin internal/runtime/plugins_p4.go#plugin:transcript transcript
-transcript/slot internal/runtime/p4gui/transcript/detail-picker.ts#createDetailPicker preference:detail
-transcript/slot internal/runtime/p4gui/transcript/steps-view.ts#createStepsView sidePart:steps
+transcript/plugin internal/runtime/plugins_roam.go#plugin:transcript transcript
+transcript/slot internal/runtime/roamgui/transcript/detail-picker.ts#createDetailPicker preference:detail
+transcript/slot internal/runtime/roamgui/transcript/steps-view.ts#createStepsView sidePart:steps
 transcript/slot !slot pageSlot:chat-mode pageSlot:draft pageSlot:drafts pageSlot:steps-shown-in-areas pageSlot:uploads registry:composer-parts registry:entry-renderers registry:session-parts registry:tool-cards sidePart:note sidePart:summary
-transcript/view internal/runtime/p4gui/transcript/attach-drop.ts#createAttachDropZone component:attach-drop
-transcript/view internal/runtime/p4gui/transcript/session-composer.ts#createSessionComposer component:session-composer
-transcript/view internal/runtime/p4gui/transcript/session-view.ts#createSessionView view:session
+transcript/view internal/runtime/roamgui/transcript/attach-drop.ts#createAttachDropZone component:attach-drop
+transcript/view internal/runtime/roamgui/transcript/session-composer.ts#createSessionComposer component:session-composer
+transcript/view internal/runtime/roamgui/transcript/session-view.ts#createSessionView view:session
 transcript/view !view component:answer-foot component:composer component:composer-footer-view component:entry-link component:message-mention component:path-chip component:sender-line component:session-commands component:thing-item component:transcript component:transcript-column component:transcript-dock component:working-mark
 translations/plugin !plugin translations
 vcs/api !api local:store remote:review thing:tools

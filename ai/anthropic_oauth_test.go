@@ -472,7 +472,7 @@ func TestAnthropicClientUserAgent(t *testing.T) {
 		headers ProviderHeaders
 		want    string
 	}{
-		{name: "api key defaults to the identity User-Agent", apiKey: "kimi-key", want: FormatUserAgent(nil)},
+		{name: "api key defaults to the identity User-Agent", apiKey: "kimi-key", want: FormatUserAgent(&ClientIdentity{Client: new("")})},
 		{name: "oauth identity defaults to the Claude Code identity", apiKey: "sk-ant-oat-test", want: "claude-cli/2.1.322"},
 		// anthropic-auth-token.test.ts: lets explicit headers override the default Anthropic Messages User-Agent.
 		{name: "api key keeps a request User-Agent", apiKey: "kimi-key", headers: ProviderHeaders{"User-Agent": new("custom-client")}, want: "custom-client"},

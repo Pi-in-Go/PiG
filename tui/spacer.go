@@ -7,7 +7,8 @@ package tui
 // Spacer component that renders empty lines.
 type Spacer struct {
 	invalidatable
-	Lines int
+	Lines  int
+	cached []string
 }
 
 func NewSpacer(n int) *Spacer { return &Spacer{Lines: n} }
@@ -19,9 +20,9 @@ func (s *Spacer) SetLines(n int) {
 }
 
 func (s *Spacer) Render(_ int) []string {
-	result := make([]string, s.Lines)
-	for i := range result {
-		result[i] = ""
+	count := max(s.Lines, 0)
+	if s.cached == nil || len(s.cached) != count {
+		s.cached = make([]string, count)
 	}
-	return result
+	return s.cached
 }

@@ -43,7 +43,7 @@ func newCacheWarmingModels(t *testing.T) cacheWarmingModels {
 	return cacheWarmingModels{
 		adaptive: adaptive,
 		budget:   cacheWarmingTestModel(t, "anthropic/claude-haiku-4-5", ai.ModelPromptCache{"short": 300, "long": 3600}),
-		openai:   cacheWarmingTestModel(t, "openai/gpt-5", ai.ModelPromptCache{"short": 300, "long": 86_400}),
+		openai:   cacheWarmingTestModel(t, "openai/gpt-5.4", ai.ModelPromptCache{"short": 300, "long": 86_400}),
 		unknown:  &unknown,
 	}
 }

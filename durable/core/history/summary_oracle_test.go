@@ -130,11 +130,11 @@ func TestSummaryOracle(t *testing.T) {
 			got, _ = AppendCheckpoint(nil, &nx)
 			expectText(t, "retry to summarize checkpoint", n, got, f[3])
 		case "O":
-			dst, err := AppendSummaryOptions(nil, unhex(t, f[1]), parseFloatField(t, f[2]), jsonString(t, unhex(t, f[3])), unhex(t, f[4]))
+			dst, err := AppendSummaryOptions(nil, unhex(t, f[1]), jsonString(t, unhex(t, f[2])), unhex(t, f[3]))
 			if err != nil {
 				t.Fatal(err)
 			}
-			expectText(t, "summary options", n, dst, f[5])
+			expectText(t, "summary options", n, dst, f[4])
 		case "X":
 			msg := unhex(t, f[1])
 			out := DecideSummary(msg, parseInt(t, f[2]), RetryPolicy{

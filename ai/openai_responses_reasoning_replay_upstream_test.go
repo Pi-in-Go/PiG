@@ -55,7 +55,7 @@ func runReasoningReplayCase(t *testing.T, ctx context.Context, aborted, anthropi
 	var firstProvider Provider
 	options := StreamOptions{ReasoningEffort: "high", IsReasoning: true}
 	if anthropic {
-		firstModel = "claude-sonnet-4-5"
+		firstModel = "claude-sonnet-4-6"
 		firstProvider = NewAnthropicProvider(AnthropicConfig{APIKey: anthropicKey, Model: firstModel, ProviderID: "anthropic", BaseURL: base})
 		// upstream: packages/ai/test/openai-responses-reasoning-replay-e2e.test.ts:215-229 uses raw provider options, not a simple reasoning-level budget.
 		options = StreamOptions{ThinkingEnabled: new(true), ThinkingBudgetTokens: new(5000)}
@@ -142,7 +142,7 @@ func reasoningReplayEndpoint(t *testing.T, aborted, anthropic bool) string {
 		count := calls.Add(1)
 		wantModel := "gpt-5-mini"
 		if count == 1 && anthropic {
-			wantModel = "claude-sonnet-4-5"
+			wantModel = "claude-sonnet-4-6"
 		} else if count == 2 && !aborted {
 			wantModel = "gpt-5.5"
 		}
@@ -167,17 +167,17 @@ func reasoningReplayEndpoint(t *testing.T, aborted, anthropic bool) string {
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			if anthropic {
-				// upstream: packages/ai/src/api/anthropic-messages.ts:1177-1182 preserves the requested 5000-token raw budget and defaults display to summarized.
+				// upstream: packages/ai/test/openai-responses-reasoning-replay-e2e.test.ts:190 uses claude-sonnet-4-6, which forces adaptive thinking with summarized display.
 				var thinking any
 				if err := json.Unmarshal(payload["thinking"], &thinking); err != nil {
 					t.Error(err)
 					http.Error(w, "invalid thinking payload", http.StatusBadRequest)
 					return
 				}
-				want := map[string]any{"type": "enabled", "budget_tokens": float64(5000), "display": "summarized"}
+				want := map[string]any{"type": "adaptive", "display": "summarized"}
 				if !reflect.DeepEqual(thinking, want) {
 					t.Errorf("thinking=%#v, want %#v", thinking, want)
-					http.Error(w, "wrong raw thinking budget", http.StatusBadRequest)
+					http.Error(w, "wrong adaptive thinking payload", http.StatusBadRequest)
 					return
 				}
 				_, _ = fmt.Fprint(w, reasoningReplayAnthropicSSE())

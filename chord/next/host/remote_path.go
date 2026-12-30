@@ -139,6 +139,14 @@ func (p *path) withholds(holder upstream) bool {
 	return held
 }
 
+// unused: a placement chose this path and nothing was attached (its reference was released while the placement ran):
+// with no holder its route is told as at a last release, so it forgets an address nothing keeps.
+func (p *path) unused() {
+	if len(p.holders_) == 0 && p.changed != nil {
+		p.changed(pathEvent{kind: pathReleased})
+	}
+}
+
 // attach holds holder over this path: on the current link now, and on every next one. A gated path asks its gate first: a
 // holder it does not admit yet is on no link until forward.
 func (p *path) attach(holder upstream) {

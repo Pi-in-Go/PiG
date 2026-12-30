@@ -38,8 +38,12 @@ type HostErrorKind string
 const (
 	// ErrActivationFailed: an object's activation failed (Object, Failure).
 	ErrActivationFailed HostErrorKind = "activation_failed"
+	// ErrReloadStepFailed: a step of a reload after its commit threw on Name (a fault in Chord): reporting the
+	// undeclared registry Name, or waking a request waiting for Name (it ends with the error). The reload went on with
+	// the rest.
+	ErrReloadStepFailed HostErrorKind = "reload_step_failed"
 	// ErrObjectFailed: a live object failed at runtime (Object, Failure): a `migrate` failing on access, a stored version
-	// newer than the code.
+	// newer than the code, or a reload's start of its fate or of a new host-lifetime object threw (`broken`).
 	ErrObjectFailed HostErrorKind = "object_failed"
 	// ErrStorageFailed: the host's store stopped after a backend error (Error): the host closes itself, once.
 	ErrStorageFailed HostErrorKind = "storage_failed"
@@ -99,9 +103,19 @@ const (
 // HostError is what `onError` gets, by Kind (Pi's tagged union, one struct as registries.RegistryError is). Object is the
 // object's type, with its params key when it has params. Only the fields the Kind lists are set; Batch and Registry are
 // set for their kinds, which Kind then repeats.
+// ReloadStep is a step of a reload after its commit, as `reload_step_failed` names it.
+type ReloadStep string
+
+const (
+	ReloadStepUndeclared ReloadStep = "undeclared"
+	ReloadStepWake       ReloadStep = "wake"
+)
+
 type HostError struct {
 	Kind    HostErrorKind
 	Object  string
+	Step    ReloadStep
+	Name    string
 	Failure data.FailureCause
 	Error   error
 	Native  Position

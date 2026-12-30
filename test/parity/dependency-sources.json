@@ -57,19 +57,19 @@
     "reference": "node_modules/minimatch/dist/esm/assert-valid-pattern.js",
     "manifest": "packages/coding-agent/package.json",
     "package": "minimatch",
-    "version": "11.0.9",
-    "source": "test/parity/dependency-sources/minimatch/11.0.9/dist/esm/assert-valid-pattern.js",
+    "version": "11.0.13",
+    "source": "test/parity/dependency-sources/minimatch/11.0.13/dist/esm/assert-valid-pattern.js",
     "sha256": "90e8d3327d573b9d2391edf03dc7d50c1c0b468d720a4c0fb4a08a36ee5c50dc",
-    "integrity": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q=="
+    "integrity": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w=="
   },
   {
     "reference": "node_modules/minimatch/dist/esm/index.js",
     "manifest": "packages/coding-agent/package.json",
     "package": "minimatch",
-    "version": "11.0.9",
-    "source": "test/parity/dependency-sources/minimatch/11.0.9/dist/esm/index.js",
-    "sha256": "20e7addae47ac9ea1e512dc2f4d17a12341156bac2a818e5ff25a4f2b6aff3fb",
-    "integrity": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q=="
+    "version": "11.0.13",
+    "source": "test/parity/dependency-sources/minimatch/11.0.13/dist/esm/index.js",
+    "sha256": "cc58c375a17923845f767dd4d5c31e126517085b2757750149b703218a2c5903",
+    "integrity": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w=="
   },
   {
     "reference": "node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.js",

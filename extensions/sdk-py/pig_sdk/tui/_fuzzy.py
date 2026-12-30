@@ -95,34 +95,70 @@ def _index_units(text: bytes, query: bytes, start: int) -> int:
         position = found + 1  # a match straddling two code units is not a match
 
 
+def _align_from(query: array, text: array, text_bytes: bytes, start: int) -> tuple[float, int] | None:
+    """Greedy alignment from ``start``: each query code point (matching JS ``for (const char of normalizedQuery)``)."""
+    alignment = _Alignment()
+    next_pos = start
+    first_pos = -1
+    idx = 0
+    qlen = len(query)
+    while idx < qlen:
+        unit = query[idx]
+        if idx + 1 < qlen and 0xD800 <= unit <= 0xDBFF and 0xDC00 <= query[idx + 1] <= 0xDFFF:
+            i = _index_units(text_bytes, query[idx : idx + 2].tobytes(), next_pos)
+            if i < 0:
+                return None
+            idx += 2
+        else:
+            try:
+                i = text.index(unit, next_pos)
+            except ValueError:
+                return None
+            idx += 1
+        if first_pos < 0:
+            first_pos = i
+        alignment.add(text, i)
+        next_pos = i + 1
+    return (alignment.score, first_pos)
+
+
+def _fuzzy_anchor(query: array) -> array:
+    if len(query) < 2:
+        return query
+    first = query[0]
+    if 0x61 <= first <= 0x7A:
+        end = 1
+        while end < len(query) and 0x61 <= query[end] <= 0x7A:
+            end += 1
+        return query[:end] if end >= 2 else query
+    if 0x30 <= first <= 0x39:
+        end = 1
+        while end < len(query) and 0x30 <= query[end] <= 0x39:
+            end += 1
+        return query[:end] if end >= 2 else query
+    return query
+
+
 def _match_query(query: array, text: array) -> FuzzyMatch:
     if len(query) == 0:
         return FuzzyMatch(True, 0)
     if len(query) > len(text):
         return FuzzyMatch(False, 0)
-    # Greedy alignment: each query character at its first occurrence after the previous one.
-    greedy = _Alignment()
-    start = 0
-    for unit in query:
-        try:
-            i = text.index(unit, start)
-        except ValueError:
-            return FuzzyMatch(False, 0)
-        greedy.add(text, i)
-        start = i + 1
-    score = greedy.score
-    # The greedy alignment can scatter the query over an earlier, unrelated part of the text, e.g. "opus" in
-    # "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter". Also score every contiguous
-    # occurrence and keep the best alignment.
     text_bytes = text.tobytes()
-    query_bytes = query.tobytes()
-    found = _index_units(text_bytes, query_bytes, 0)
+    aligned = _align_from(query, text, text_bytes, 0)
+    if aligned is None:
+        return FuzzyMatch(False, 0)
+    score, first_pos = aligned
+    # The greedy alignment can scatter the query over an earlier, unrelated part of the text.
+    # Also align from every occurrence of an anchor and keep the best score.
+    anchor_bytes = _fuzzy_anchor(query).tobytes()
+    found = _index_units(text_bytes, anchor_bytes, first_pos + 1)
     while found >= 0:
-        run = _Alignment()
-        for k in range(len(query)):
-            run.add(text, found + k)
-        score = min(score, run.score)
-        found = _index_units(text_bytes, query_bytes, found + 1)
+        alt = _align_from(query, text, text_bytes, found)
+        if alt is None:
+            break
+        score = min(score, alt[0])
+        found = _index_units(text_bytes, anchor_bytes, found + 1)
     if query == text:
         score -= 100
     return FuzzyMatch(True, score)

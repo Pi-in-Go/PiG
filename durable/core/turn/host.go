@@ -73,7 +73,9 @@ type ToolLimits struct {
 type ToolRun struct {
 	Task, Conversation ID
 	CallID, Name       string
-	Arguments          *jv.Object
+	// Caller is "model" for a model-issued call and "tools" for a nested call (tool.ts api.caller).
+	Caller    string
+	Arguments *jv.Object
 	// OutputWindow is the retained window for tail retention ({maxBytes, maxLines, minIntervalMs, bytesPerSecond}), else nil.
 	OutputWindow *jv.Object
 }

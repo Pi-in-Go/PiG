@@ -160,6 +160,7 @@ func TestRadiusProviderObjectRestoresOnlyItsOwnStoredModels(t *testing.T) {
 	own := GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t))
 	foreign := GetRadiusModelsFromConfig("other", radiusTestGatewayConfig(t))
 	stored := radiusStoreEntry(append(foreign[:1:1], own[1]))
+	stored.Source = radiusGatewayOrigin(DefaultRadiusGateway)
 	var value any = NewRadiusProvider(RadiusProviderOptions{})
 	provider, ok := value.(*ModelsProvider)
 	if !ok {

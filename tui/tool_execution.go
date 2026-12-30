@@ -157,6 +157,8 @@ type ToolExecutionComponent struct {
 	definitionDirty           atomic.Bool
 	definitionCall            Component
 	definitionResultComponent Component
+	definitionBgOpen          string
+	definitionBgSet           bool
 	mouseChild                Component
 	mouseWidth                int
 	mouseHeight               int
@@ -267,7 +269,7 @@ func NewToolExecutionComponent(toolName, toolCallID string, args json.RawMessage
 
 // addChildren adds Pi's constructor children (tool-execution.ts:93-104): a spacer, the content box, then the image spacers and images. The card and the images are private children that render from the component's current state, so a parent Container never serves a stale frame.
 func (c *ToolExecutionComponent) addChildren() {
-	c.contentBox = NewPaddedBox(c.outputPad, 1, func(text string) string { return c.definitionBg()(text) })
+	c.contentBox = NewPaddedBox(c.outputPad, 1, nil)
 	c.selfRenderContainer = NewContainer()
 	c.legacyCard = &toolCardBox{children: []Component{toolSection(c.renderLegacyHeader), toolSection(c.renderLegacyBody)}, open: c.bgOpenSGR, pad: &c.outputPad}
 	c.Add(NewSpacer(1))

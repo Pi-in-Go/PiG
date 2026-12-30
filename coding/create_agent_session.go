@@ -5,6 +5,7 @@ package coding
 // `excludeTools`, `noTools`, the `+name`/`-name` modifiers) and the session construction. NewSession takes the resolved inputs.
 
 import (
+	"context"
 	"errors"
 	"slices"
 
@@ -242,48 +243,85 @@ func resolveSDKModel(services *AgentSessionServices, manager *SessionManager, gi
 	}
 	runtime := services.ModelRuntime()
 	models := runtime.RuntimeModels()
-	catalog := &sdkModelCatalog{models: models, available: runtime.AvailableRuntimeModels(models), hasAuth: runtime.HasConfiguredAuth}
+	catalog := &sdkModelCatalog{runtime: runtime, models: models, available: runtime.AvailableRuntimeModels(models), hasAuth: runtime.HasConfiguredAuth}
 	branch := icodingagent.ContextSettingsBranch(manager)
 	existing := manager.BuildSessionContext()
 	hasExisting := len(existing.Messages) > 0
-	var fallback string
+	var sessionModel *icodingagent.SessionModelRef
 	if hasExisting {
 		// Assistant messages name the physical model that answered, so a virtual selection is only in model_change entries (sdk.ts:201-205).
-		saved := GetBranchSelection(branch, func(provider, modelID string) *ai.Model { return runtime.GetModel(provider, modelID) })
-		if saved != nil {
-			if !saved.Unresolvable {
-				if restored := runtime.GetModel(saved.Provider, saved.ModelID); restored != nil && runtime.HasConfiguredAuth(restored.ProviderMeta.ProviderID) {
-					return restored, ""
-				}
-			}
-			fallback = "Could not restore model " + saved.Provider + "/" + saved.ModelID
+		if saved := GetBranchSelection(branch, func(provider, modelID string) *ai.Model { return runtime.GetModel(provider, modelID) }); saved != nil {
+			sessionModel = &icodingagent.SessionModelRef{Provider: saved.Provider, ModelID: saved.ModelID}
 		}
 	}
 	settings := services.SettingsManager()
 	result, err := icodingagent.FindInitialModel(icodingagent.FindInitialModelOptions{
 		IsContinuing:         hasExisting,
+		SessionModel:         sessionModel,
 		DefaultProvider:      settings.GetDefaultProvider(),
 		DefaultModelId:       settings.GetDefaultModel(),
 		DefaultThinkingLevel: string(settings.GetDefaultThinkingLevel()),
 		ModelThinkingLevels:  thinkingLevelStrings(settings.GetAllModelThinkingLevels()),
 		ModelRuntime:         catalog,
 	})
+	fallback := result.FallbackMessage
 	if err == nil && result.Model != nil {
 		if model := runtime.GetModel(result.Model.Provider, result.Model.ID); model != nil {
 			if fallback != "" {
-				fallback += ". Using " + result.Model.Provider + "/" + result.Model.ID
+				fallback += " Using " + result.Model.Provider + "/" + result.Model.ID
 			}
 			return model, fallback
 		}
 	}
-	return nil, icodingagent.FormatNoModelsAvailableMessage()
+	noModels := icodingagent.FormatNoModelsAvailableMessage()
+	if fallback != "" {
+		return nil, fallback + " " + noModels
+	}
+	return nil, noModels
 }
 
 // sdkModelCatalog is the model-runtime surface findInitialModel reads: the composed models, the models the published availability lists (model-resolver.ts:598 getAvailableSnapshot), and per-provider configured auth.
 type sdkModelCatalog struct {
+	runtime   *ModelRuntime
 	models    []icodingagent.RuntimeModel
 	available []icodingagent.RuntimeModel
 	hasAuth   func(providerID string) bool
+}
+
+func (c *sdkModelCatalog) GetProviderDefaultModelID(providerID string) string {
+	if c.runtime == nil || c.runtime.services == nil {
+		return ""
+	}
+	// Only native/composed providers expose GetDefaultModelID; avoid composing static built-in providers during startup selection.
+	if p := c.runtime.services.Registry().GetProvider(providerID); p != nil && p.GetDefaultModelID != nil {
+		return p.GetDefaultModelID()
+	}
+	return ""
+}
+
+func (c *sdkModelCatalog) DynamicDefaultProviders() []icodingagent.DynamicProviderInfo {
+	if c.runtime == nil || c.runtime.services == nil {
+		return nil
+	}
+	// Only native/composed providers expose both GetDefaultModelID and RefreshModels; avoid composing all static built-in providers at startup.
+	var out []icodingagent.DynamicProviderInfo
+	for _, p := range c.runtime.services.Registry().GetNativeProviders() {
+		if p != nil && p.GetDefaultModelID != nil && p.RefreshModels != nil {
+			out = append(out, icodingagent.DynamicProviderInfo{ID: p.ID, Name: p.Name})
+		}
+	}
+	return out
+}
+
+func (c *sdkModelCatalog) RefreshProviderCatalog(ctx context.Context, providerID string) (bool, error) {
+	if c.runtime == nil {
+		return false, nil
+	}
+	res := c.runtime.Refresh(ctx, ai.ModelsRefreshOptions{Providers: []string{providerID}})
+	// Refresh updated the runtime snapshot; refresh our cached slices too.
+	c.models = c.runtime.RuntimeModels()
+	c.available = c.runtime.AvailableRuntimeModels(c.models)
+	return res.Aborted, res.Errors[providerID]
 }
 
 func (c *sdkModelCatalog) GetModels(providerID string) []icodingagent.RuntimeModel {

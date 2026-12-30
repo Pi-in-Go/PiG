@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Pi-in-Go/PiG/chord"
+	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
 
 // Ports packages/chord/src/state/writable.ts (Writable, WritableOwner, WritableSource). Writables (slice 8 §2, design
@@ -103,7 +104,8 @@ func (w *WritableSource[T]) set(value T) error {
 // Detach is its attempt ended with err: its watches end ended, Set returns err, its value stays readable; it keeps neither
 // its attempt nor the host.
 func (w *WritableSource[T]) Detach(err error) {
-	w.ended = err
+	// Kept by Set: an inert copy, so it holds none of the frames' objects.
+	w.ended = data.KeptError(err)
 	w.owner = nil
 	w.End()
 }

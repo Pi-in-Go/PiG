@@ -209,22 +209,30 @@ impl Member {
         Ok(*frame)
     }
 
-    fn end(&self) {
+    fn end(&self, discard: bool) {
         let mut inbox = self.inbox.lock().unwrap();
         inbox.closed = true;
+        if discard {
+            inbox.frames.clear();
+            inbox.bytes = 0;
+        }
         self.changed.notify_all();
     }
 
     pub(crate) fn close(&self) {
         // A retained Context must not pin undelivered frames after the main loop stops.
-        self.detach();
-        let mut inbox = self.inbox.lock().unwrap();
-        inbox.frames.clear();
-        inbox.bytes = 0;
+        // Discard buffered frames before sending EOF so neither the consumer nor a
+        // host observing EOF can read undelivered frames through receive().
+        self.end(true);
+        self.detach_route();
     }
 
     fn detach(&self) {
-        self.end();
+        self.end(false);
+        self.detach_route();
+    }
+
+    fn detach_route(&self) {
         if let Some(cell) = self.cell.upgrade()
             && cell
                 .routes
@@ -267,7 +275,7 @@ impl Cell {
         let _ = reader.get_ref().shutdown(std::net::Shutdown::Both);
         CELLS.lock().unwrap().remove(&address);
         for (_, member) in self.routes.lock().unwrap().members.drain() {
-            member.end();
+            member.end(false);
         }
     }
 
@@ -286,7 +294,7 @@ impl Cell {
             if kind == EOF {
                 let mut routes = self.routes.lock().unwrap();
                 if let Some(member) = routes.members.remove(&id) {
-                    member.end();
+                    member.end(false);
                 } else {
                     routes.claim(id);
                 }

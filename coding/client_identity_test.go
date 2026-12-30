@@ -62,7 +62,7 @@ func unsetTelemetryEnv(t *testing.T) {
 func TestSDKIdentifiesPiGWithADetailedUserAgentAndAttributionAsACLIAgent(t *testing.T) {
 	unsetTelemetryEnv(t)
 	options := captureIdentityOptions(t, identityCaptureCase{provider: "openrouter", baseURL: "https://openrouter.ai/api/v1"})
-	want := &ai.ClientIdentity{UserAgent: new(ai.UserAgentDetailed), Version: new(Version), Attribution: &ai.PiAttribution}
+	want := &ai.ClientIdentity{UserAgent: new(ai.UserAgentDetailed), Version: new(Version), Client: new("pi-coding-agent"), Attribution: &ai.PiAttribution}
 	if !reflect.DeepEqual(options.Identity, want) {
 		t.Fatalf("identity = %#v, want %#v", options.Identity, want)
 	}
@@ -74,7 +74,7 @@ func TestSDKIdentifiesPiGWithADetailedUserAgentAndAttributionAsACLIAgent(t *test
 
 func TestSDKAlwaysSendsProviderAttributionHeaders(t *testing.T) {
 	nvidia := captureIdentityOptions(t, identityCaptureCase{provider: "nvidia", baseURL: "https://integrate.api.nvidia.com/v1"})
-	want := &ai.ClientIdentity{UserAgent: new(ai.UserAgentDetailed), Version: new(Version), Attribution: new(ai.PiAttribution)}
+	want := &ai.ClientIdentity{UserAgent: new(ai.UserAgentDetailed), Version: new(Version), Client: new("pi-coding-agent"), Attribution: new(ai.PiAttribution)}
 	if !reflect.DeepEqual(nvidia.Identity, want) {
 		t.Fatalf("nvidia identity = %+v, want %+v", nvidia.Identity, want)
 	}

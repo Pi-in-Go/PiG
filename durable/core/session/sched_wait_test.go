@@ -89,7 +89,7 @@ func openNodeWorld(t *testing.T) *nodeWorld {
 		Report:         func(err error, _ *jv.Object) { t.Logf("report: %v", err) },
 		Now:            func() float64 { return 1000 },
 		SettleOutcome:  func(*session.Tx, *jv.Object, *jv.Object) error { return nil },
-		WithdrawInputs: func(*session.Tx, session.ID) error { return nil },
+		WithdrawInputs: func(*session.Tx, session.ID, *[]*jv.Object) error { return nil },
 		Timer:          func(float64, func()) func() { return func() {} },
 	})
 	w.sched.Open(func(err error) {

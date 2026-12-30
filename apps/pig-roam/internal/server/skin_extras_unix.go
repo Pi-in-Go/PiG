@@ -10,6 +10,10 @@ import (
 
 const shellKillGrace = 150 * time.Millisecond
 
+func newChatShellCommand(cmdStr string) *exec.Cmd {
+	return exec.Command("/bin/sh", "-c", cmdStr)
+}
+
 func configureShellProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }

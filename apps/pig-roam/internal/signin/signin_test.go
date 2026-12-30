@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -390,8 +391,17 @@ func TestOwnerInviteSignOutAndMySignIns(t *testing.T) {
 		t.Fatalf("owner-link: %v", err)
 	}
 	linkURL := rawURL.(string)
-	if !strings.HasPrefix(linkURL, "http://127.0.0.1:4242"+OwnerPath+"#") {
-		t.Fatalf("owner-link = %q", linkURL)
+	if OwnerPath != "/_pig-roam/sign-in/owner/" {
+		t.Fatalf("OwnerPath = %q, want /_pig-roam/sign-in/owner/", OwnerPath)
+	}
+	if InvitePath != "/_pig-roam/invite/" {
+		t.Fatalf("InvitePath = %q, want /_pig-roam/invite/", InvitePath)
+	}
+	if SignOutPath != "/_pig-roam/sign-out" || SignedInPath != "/_pig-roam/signed-in" {
+		t.Fatalf("SignOutPath=%q SignedInPath=%q", SignOutPath, SignedInPath)
+	}
+	if !strings.HasPrefix(linkURL, "http://127.0.0.1:4242/_pig-roam/sign-in/owner/#") {
+		t.Fatalf("owner-link = %q, want canonical /_pig-roam/sign-in/owner/#...", linkURL)
 	}
 	tok := linkURL[strings.IndexByte(linkURL, '#')+1:]
 
@@ -602,6 +612,152 @@ func TestSignInPageSecurityHeaders(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Fatalf("GET %s body missing host-bridge signed-out handshake token %q", p, want)
 			}
+		}
+	}
+}
+
+func TestCanonicalAndAliasSignInRoutesWorkIdentically(t *testing.T) {
+	env := openTestSignInEnv(t, 1_700_000_000_000)
+	defer env.cleanup()
+
+	ownerPaths := []string{
+		"/_pig-roam/sign-in/owner/",
+		"/_pi-roam/sign-in/owner/",
+		"/_p4/sign-in/owner/",
+	}
+	for i, ownerPath := range ownerPaths {
+		t.Run("owner_"+ownerPath, func(t *testing.T) {
+			// GET link page renders and posts back to the requested prefix.
+			recPage := httptest.NewRecorder()
+			env.providers.ServeHTTP(recPage, httptest.NewRequest(http.MethodGet, ownerPath, nil))
+			if recPage.Code != http.StatusOK {
+				t.Fatalf("GET %s = %d, want 200", ownerPath, recPage.Code)
+			}
+			html := recPage.Body.String()
+			if !strings.Contains(html, `fetch("`+ownerPath+`"`) {
+				t.Fatalf("GET %s page did not target %q in fetch", ownerPath, ownerPath)
+			}
+
+			// GET link.css works under every prefix.
+			recCSS := httptest.NewRecorder()
+			env.providers.ServeHTTP(recCSS, httptest.NewRequest(http.MethodGet, ownerPath+"link.css", nil))
+			if recCSS.Code != http.StatusOK || !strings.Contains(recCSS.Header().Get("Content-Type"), "text/css") {
+				t.Fatalf("GET %slink.css = %d (%q)", ownerPath, recCSS.Code, recCSS.Header().Get("Content-Type"))
+			}
+
+			// POST token redemption works under every prefix (ownerLink always emits canonical /_pig-roam/).
+			link, err := env.ownerLink.Renew("http://127.0.0.1:8799")
+			if err != nil {
+				t.Fatalf("Renew: %v", err)
+			}
+			if !strings.HasPrefix(link, "http://127.0.0.1:8799/_pig-roam/sign-in/owner/#") {
+				t.Fatalf("Renew emitted %q, want canonical /_pig-roam/sign-in/owner/#", link)
+			}
+			tok := link[strings.IndexByte(link, '#')+1:]
+			body, _ := json.Marshal(map[string]string{"token": tok})
+			postReq := httptest.NewRequest(http.MethodPost, ownerPath, bytes.NewReader(body))
+			postReq.RemoteAddr = fmt.Sprintf("198.51.100.%d:5000", 20+i)
+			postReq.Header.Set("Content-Type", "application/json")
+			recPost := httptest.NewRecorder()
+			env.providers.ServeHTTP(recPost, postReq)
+			if recPost.Code != http.StatusOK || !strings.Contains(recPost.Body.String(), `"token":"`) {
+				t.Fatalf("POST %s = %d %s", ownerPath, recPost.Code, recPost.Body.String())
+			}
+
+			// 413 body cap enforced under every prefix.
+			huge := `{"token":"` + strings.Repeat("a", maxSignInBodyBytes+64) + `"}`
+			hugeReq := httptest.NewRequest(http.MethodPost, ownerPath, strings.NewReader(huge))
+			hugeReq.RemoteAddr = fmt.Sprintf("198.51.100.%d:5001", 30+i)
+			hugeReq.Header.Set("Content-Type", "application/json")
+			recHuge := httptest.NewRecorder()
+			env.providers.ServeHTTP(recHuge, hugeReq)
+			if recHuge.Code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("oversized POST %s = %d, want 413", ownerPath, recHuge.Code)
+			}
+
+			// 429 rate limit enforced under every prefix.
+			rateIP := fmt.Sprintf("198.51.100.%d", 40+i)
+			for attempt := range ownerSignInMaxAttempts {
+				r := httptest.NewRequest(http.MethodPost, ownerPath, strings.NewReader(`{"token":"bad"}`))
+				r.RemoteAddr = rateIP + ":6000"
+				r.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				env.providers.ServeHTTP(rec, r)
+				if rec.Code != http.StatusForbidden {
+					t.Fatalf("POST %s attempt %d = %d, want 403", ownerPath, attempt, rec.Code)
+				}
+			}
+			overReq := httptest.NewRequest(http.MethodPost, ownerPath, strings.NewReader(`{"token":"bad"}`))
+			overReq.RemoteAddr = rateIP + ":6001"
+			overReq.Header.Set("Content-Type", "application/json")
+			recOver := httptest.NewRecorder()
+			env.providers.ServeHTTP(recOver, overReq)
+			if recOver.Code != http.StatusTooManyRequests {
+				t.Fatalf("rate-limited POST %s = %d, want 429", ownerPath, recOver.Code)
+			}
+		})
+	}
+
+	invitePaths := []string{
+		"/_pig-roam/invite/",
+		"/_pi-roam/invite/",
+		"/_p4/invite/",
+		"/_pig-roam/sign-in/invite/",
+		"/_pi-roam/sign-in/invite/",
+		"/_p4/sign-in/invite/",
+	}
+	ownerCaller := things.PersonCaller(env.world.MachineOwner())
+	for i, invitePath := range invitePaths {
+		t.Run("invite_"+invitePath, func(t *testing.T) {
+			recPage := httptest.NewRecorder()
+			env.providers.ServeHTTP(recPage, httptest.NewRequest(http.MethodGet, invitePath, nil))
+			if recPage.Code != http.StatusOK || !strings.Contains(recPage.Body.String(), `fetch("`+invitePath+`"`) {
+				t.Fatalf("GET %s = %d (missing fetch target %q)", invitePath, recPage.Code, invitePath)
+			}
+			recCSS := httptest.NewRecorder()
+			env.providers.ServeHTTP(recCSS, httptest.NewRequest(http.MethodGet, invitePath+"link.css", nil))
+			if recCSS.Code != http.StatusOK || !strings.Contains(recCSS.Header().Get("Content-Type"), "text/css") {
+				t.Fatalf("GET %slink.css = %d", invitePath, recCSS.Code)
+			}
+			invSecret, err := env.world.CreateInvite(ownerCaller, things.InviteArgs{
+				Workspace: env.world.Pi(),
+				Role:      "member",
+				Note:      "guest",
+			})
+			if err != nil {
+				t.Fatalf("CreateInvite: %v", err)
+			}
+			body, _ := json.Marshal(map[string]any{"token": invSecret, "name": fmt.Sprintf("Guest %d", i)})
+			req := httptest.NewRequest(http.MethodPost, invitePath, bytes.NewReader(body))
+			req.RemoteAddr = fmt.Sprintf("198.51.100.%d:7000", 60+i)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			env.providers.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"token":"`) {
+				t.Fatalf("POST %s = %d %s", invitePath, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestSignInUIBrandingUsesPiGRoam(t *testing.T) {
+	ownerHTML := LinkPage(OwnerPath, "nonce-1")
+	inviteHTML := InviteLinkPage(InvitePath, "nonce-2")
+
+	for name, html := range map[string]string{"owner": ownerHTML, "invite": inviteHTML} {
+		if !strings.Contains(html, "<title>PiG Roam</title>") {
+			t.Fatalf("%s link page missing <title>PiG Roam</title>", name)
+		}
+		if !strings.Contains(html, "Continue to PiG Roam") {
+			t.Fatalf("%s link page missing PiG Roam continue CTA", name)
+		}
+		if strings.Contains(html, "Pi Roam") || strings.Contains(html, "Continue to Pi<") || strings.Contains(html, "open Pi at") {
+			t.Fatalf("%s link page contains unbranded Pi / Pi Roam copy", name)
+		}
+	}
+	for k, msg := range EnglishMessages {
+		if strings.Contains(msg, "Pi Roam") || strings.Contains(msg, "to Pi.") || strings.HasSuffix(msg, "to Pi") || strings.Contains(msg, "open Pi ") || strings.Contains(msg, "use Pi ") {
+			t.Fatalf("EnglishMessages[%q] = %q contains unbranded Pi copy; want PiG Roam", k, msg)
 		}
 	}
 }

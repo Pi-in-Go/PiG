@@ -631,7 +631,7 @@ func (s *Server) handleThingsGroups(w http.ResponseWriter, r *http.Request) {
 // handleThingsInvites serves GET/POST /api/things/invites and DELETE /api/things/invites/<id>
 // (upstream apps/p4/plugins/things/invites.ts, invite-dialog.tsx:28-150).
 // Creates a cryptographic invite token stored hashed (SHA-256) in p4.things.invites;
-// returns the invite URL with the secret in the fragment (/_p4/sign-in/invite/#<id>.<secret>).
+// returns the invite URL with the secret in the fragment (/_pig-roam/invite/#<id>.<secret>).
 // List and revoke are gated on managePeople in the invite's workspace.
 func (s *Server) handleThingsInvites(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Runtime == nil {
@@ -733,7 +733,7 @@ func (s *Server) handleThingsInvites(w http.ResponseWriter, r *http.Request) {
 			writeThingsError(w, err)
 			return
 		}
-		// InvitePath already ends with "/" (/_p4/sign-in/invite/).
+		// InvitePath already ends with "/" (/_pig-roam/invite/).
 		inviteURL, isLoopback := s.resolveInviteURL(r, signin.InvitePath+"#"+link)
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"ok":       true,

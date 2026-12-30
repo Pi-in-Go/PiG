@@ -192,6 +192,11 @@ func TestCloudflareWorkersAISystemOneUpstream(t *testing.T) {
 		if clef == nil {
 			t.Fatal("missing Cloudflare Clef Flash model")
 		}
+		if clef.InputLimits == nil {
+			copied := *clef
+			copied.InputLimits = &ModelInputLimits{Images: &ModelImageInputLimits{MaxPerRequest: 4}}
+			clef = &copied
+		}
 		calls := 0
 		request := cloudflareTestContext()
 		request.Images = []ImageContent{cloudflareImage, cloudflareImage, cloudflareImage, cloudflareImage, cloudflareImage}

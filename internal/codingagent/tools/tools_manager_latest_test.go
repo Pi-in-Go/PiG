@@ -62,7 +62,7 @@ func TestGetLatestVersionResolvesTheReleasePageRedirect(t *testing.T) {
 	}
 }
 
-// Pi adc5fa9f: getLatestVersion sends getPiUserAgent(VERSION), the detailed identity User-Agent, in place of `${APP_NAME}-coding-agent`.
+// Pi adc5fa9f: getLatestVersion sends formatUserAgent({ userAgent: "detailed", version: VERSION, client: "" }), in place of `${APP_NAME}-coding-agent`.
 func TestGetLatestVersionSendsTheDetailedIdentityUserAgent(t *testing.T) {
 	tm, requests := latestVersionManager(t, func(*http.Request) *http.Response {
 		return redirectTo("https://github.com/sharkdp/fd/releases/tag/v10.4.2")
@@ -70,7 +70,8 @@ func TestGetLatestVersionSendsTheDetailedIdentityUserAgent(t *testing.T) {
 	if _, err := tm.getLatestVersion(context.Background(), "sharkdp/fd"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := (*requests)[0].Header.Get("User-Agent"), ai.FormatUserAgent(nil); got != want || !strings.HasPrefix(got, pigidentity.UserAgentProduct+"/") {
+	want := ai.FormatUserAgent(&ai.ClientIdentity{UserAgent: new(ai.UserAgentDetailed), Version: new(ai.ProductVersion), Client: new("")})
+	if got := (*requests)[0].Header.Get("User-Agent"); got != want || !strings.HasPrefix(got, pigidentity.UserAgentProduct+"/") {
 		t.Fatalf("User-Agent = %q, want the detailed identity %q", got, want)
 	}
 }

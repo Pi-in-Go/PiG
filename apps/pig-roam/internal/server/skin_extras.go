@@ -14,7 +14,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -870,6 +869,12 @@ func (c *cappedBuffer) String() string {
 	return s
 }
 
+// formatWindowsChatShellCmdLine builds the raw Windows command line for cmd.exe
+// so Go's os/exec does not escape nested double quotes into \".
+func formatWindowsChatShellCmdLine(cmdStr string) string {
+	return `cmd.exe /D /S /C "` + cmdStr + `"`
+}
+
 // handleChatShell executes a local shell command in the confined workspace without invoking an LLM (POST /api/chat/shell).
 // Enforces loopback-only execution unless --allow-remote-terminal is set, terminal CWD jail,
 // minimal buildTerminalEnv, process-group kill on exit/timeout/disconnect, 64 KiB output cap, and concurrency cap.
@@ -925,12 +930,7 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(open, timeout)
 	defer cancel()
 
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd.exe", "/C", cmdStr)
-	} else {
-		cmd = exec.Command("/bin/sh", "-c", cmdStr)
-	}
+	cmd := newChatShellCommand(cmdStr)
 	cmd.Dir = root
 	cmd.Env = s.buildTerminalEnv()
 	configureShellProcessGroup(cmd)

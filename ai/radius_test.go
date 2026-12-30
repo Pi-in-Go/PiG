@@ -175,7 +175,9 @@ func TestRadiusProviderExposesNoModelsWhenTheOrganizationDisabledAll(t *testing.
 func TestRadiusProviderRestoresStoredCatalogOffline(t *testing.T) {
 	routeRadiusGateway(t, func(http.ResponseWriter, *http.Request) { t.Error("offline refresh contacted the gateway") })
 	store := NewInMemoryModelsStore()
-	if err := store.Write(context.Background(), "radius", *radiusStoreEntry(GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t)))); err != nil {
+	entry := radiusStoreEntry(GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t)))
+	entry.Source = radiusGatewayOrigin(DefaultRadiusGateway)
+	if err := store.Write(context.Background(), "radius", *entry); err != nil {
 		t.Fatal(err)
 	}
 	provider := NewRadiusGatewayProvider(RadiusProviderOptions{})
@@ -190,7 +192,7 @@ func TestRadiusProviderRestoresStoredCatalogOffline(t *testing.T) {
 	}
 }
 
-func TestRadiusProviderImportsLegacyCredentialCatalogOnce(t *testing.T) {
+func TestRadiusProviderDiscardsLegacyCredentialCatalogWithoutSource(t *testing.T) {
 	store := NewInMemoryModelsStore()
 	provider := NewRadiusGatewayProvider(RadiusProviderOptions{})
 	credential := &Credential{Type: CredentialOAuth, Access: "a", GatewayConfig: json.RawMessage(radiusTestConfig)}
@@ -198,11 +200,11 @@ func TestRadiusProviderImportsLegacyCredentialCatalogOnce(t *testing.T) {
 	refreshRadiusForTest(t, provider, store, credential, false)
 
 	stored, _ := store.Read(context.Background(), "radius")
-	if stored == nil || len(stored.Models) != 2 {
-		t.Fatalf("legacy catalog was not persisted: %+v", stored)
+	if stored != nil {
+		t.Fatalf("legacy catalog should not be persisted: %+v", stored)
 	}
-	if model, _ := findPiMessagesModel(provider.GetModels(), "organization-only"); model.ProviderMeta.BaseURL != "https://radius.example/v1" {
-		t.Fatalf("legacy model = %+v", model)
+	if _, ok := findPiMessagesModel(provider.GetModels(), "organization-only"); ok {
+		t.Fatal("legacy credential catalog should not be imported")
 	}
 }
 
@@ -242,7 +244,9 @@ func TestRadiusModelsProviderIsTheListedRadiusProvider(t *testing.T) {
 	routeRadiusGateway(t, func(http.ResponseWriter, *http.Request) { t.Error("offline refresh contacted the gateway") })
 	ctx := context.Background()
 	store := NewInMemoryModelsStore()
-	if err := store.Write(ctx, "radius", *radiusStoreEntry(GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t)))); err != nil {
+	entry := radiusStoreEntry(GetRadiusModelsFromConfig("radius", radiusTestGatewayConfig(t)))
+	entry.Source = radiusGatewayOrigin(DefaultRadiusGateway)
+	if err := store.Write(ctx, "radius", *entry); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := store.Read(ctx, "radius")

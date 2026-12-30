@@ -40,6 +40,9 @@ func TestLoadExtensionThemeMatchesPiInitTheme(t *testing.T) {
 	tui.SetThemeRegistry(tui.NewThemeRegistry())
 	for _, c := range file.Cases {
 		mode, _ := c.Args[1].(string)
+		if c.Result.Palette != nil && c.Result.Palette.Mode != "" {
+			mode = c.Result.Palette.Mode
+		}
 		tui.SetCapabilities(tui.TerminalCapabilities{TrueColor: mode == "truecolor"})
 		var name *string
 		if s, ok := c.Args[0].(string); ok {

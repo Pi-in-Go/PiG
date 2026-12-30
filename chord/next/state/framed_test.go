@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -268,8 +269,136 @@ func TestFramedSourceFailingAndRecoveringInOneBatch(t *testing.T) {
 		})
 		f.requireCalls(t)
 		f.requireNoErrors(t)
-		if !f.source.Detached() {
-			t.Fatal("not detached")
+		if !f.source.Ended() {
+			t.Fatal("not ended")
+		}
+	})
+}
+
+type customReadError struct {
+	detail string
+}
+
+func (e *customReadError) Error() string { return e.detail }
+
+func TestFramedSourceKeepsEveryFailureOfAnEpisodeAsAnInertCopy(t *testing.T) {
+	f := newFed(t, num(1))
+	first := &customReadError{detail: "first"}
+	second := &customReadError{detail: "second"}
+	f.commit(t, func() { f.source.FailWith(first) })
+	f.commit(t, func() { f.source.FailWith(second) })
+	// Reported once (the episode's first); the second is only kept as an inert copy.
+	if got := len(f.owner.reported()); got != 1 {
+		t.Fatalf("reports = %d, want 1", got)
+	}
+	// Mutating the original error after FailWith must not affect the inert copy kept by Start().
+	second.detail = "mutated"
+	start := f.source.Start()
+	if start.Kind != state.StartFailed || start.Error == nil || start.Error.Error() != "second" {
+		t.Fatalf("Start() = %+v, want failed with inert message %q", start, "second")
+	}
+}
+
+func TestFramedSourceAvailabilityWaitsThroughFirstFailure(t *testing.T) {
+	t.Run("has a watch waiting for its first value wait through its first failure and open at the value after it", func(t *testing.T) {
+		f := newFed(t, nil)
+		type watchResult struct {
+			watch chord.WatchHandle[delta.JsonValue]
+			err   error
+		}
+		done := make(chan watchResult, 1)
+		go func() {
+			w, err := f.source.Watch(background)
+			done <- watchResult{watch: w, err: err}
+		}()
+
+		// Wait until the watch is following the source.
+		deadline := time.Now().Add(2 * time.Second)
+		for f.source.Followers() != 1 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if f.source.Followers() != 1 {
+			t.Fatalf("followers = %d, want 1", f.source.Followers())
+		}
+
+		f.commit(t, func() { f.source.FailWith(errors.New("first run failed")) })
+		// Its follower waits (ERNDL-1797): the failure is no start for a watch.
+		select {
+		case res := <-done:
+			t.Fatalf("watch opened prematurely on first failure: %+v", res)
+		case <-time.After(20 * time.Millisecond):
+		}
+		if f.source.Followers() != 1 {
+			t.Fatalf("followers after failure = %d, want 1", f.source.Followers())
+		}
+
+		f.commit(t, func() { f.source.Set(num(1)) })
+		res := <-done
+		if res.err != nil {
+			t.Fatalf("watch err = %v", res.err)
+		}
+		if !reflect.DeepEqual(res.watch.Value(), any(num(1))) || f.source.Followers() != 1 {
+			t.Fatalf("watch.Value() = %v, followers = %d; want {n:1}, 1", res.watch.Value(), f.source.Followers())
+		}
+		if _, err := res.watch.Stop(); err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+		if f.source.Followers() != 0 {
+			t.Fatalf("followers after stop = %d, want 0", f.source.Followers())
+		}
+	})
+
+	t.Run("opens a watch waiting through a failure when a value and a failure in one batch give it a last value", func(t *testing.T) {
+		f := newFed(t, nil)
+		f.subscribe()
+		f.commit(t, func() { f.source.FailWith(errors.New("first run failed")) })
+
+		type watchResult struct {
+			watch chord.WatchHandle[delta.JsonValue]
+			err   error
+		}
+		done := make(chan watchResult, 1)
+		go func() {
+			w, err := f.source.Watch(background)
+			done <- watchResult{watch: w, err: err}
+		}()
+
+		deadline := time.Now().Add(2 * time.Second)
+		for f.source.Followers() < 2 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		select {
+		case res := <-done:
+			t.Fatalf("watch opened prematurely while failed with no last value: %+v", res)
+		case <-time.After(20 * time.Millisecond):
+		}
+
+		f.commit(t, func() {
+			f.source.Set(num(2))
+			f.source.FailWith(errors.New("failed again"))
+		})
+		res := <-done
+		if res.err != nil {
+			t.Fatalf("watch err = %v", res.err)
+		}
+		if !reflect.DeepEqual(res.watch.Value(), any(num(2))) {
+			t.Fatalf("watch.Value() = %v, want {n:2}", res.watch.Value())
+		}
+		// A watch asked for now also opens at the last value.
+		w2, err := f.source.Watch(background)
+		if err != nil {
+			t.Fatalf("second Watch: %v", err)
+		}
+		if !reflect.DeepEqual(w2.Value(), any(num(2))) {
+			t.Fatalf("w2.Value() = %v, want {n:2}", w2.Value())
+		}
+		_, _ = w2.Stop()
+		// The subscriber told the first failure gets no second failure call.
+		if len(f.sub.calls) != 1 || f.sub.calls[0].Kind != chord.WatchCallFailed {
+			t.Fatalf("subscriber calls = %+v, want one failed call", f.sub.calls)
+		}
+		if _, err := res.watch.Stop(); err != nil {
+			t.Fatalf("Stop: %v", err)
 		}
 	})
 }

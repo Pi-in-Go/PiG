@@ -10,7 +10,7 @@
 
 [pin]
 reference = "earendil-works/pi"
-commit = "85d8aa1104042064da11f68c1f77cbd931dbb769"
+commit = "8af3093bee633776a233e26de5fb3bfd3311e3e6"
 release = "1.0.4"
 
 [[scenario]]
@@ -604,6 +604,19 @@ status = "pending"
 reason = "pending durable/core v1.6.0 signals/parks/fit-images port: fit-images extension (76c79d8b)"
 
 [[scenario]]
+id = "E48"
+family = "example"
+runner = "example"
+source = "packages/durable/test/examples/48-run-ends.ts"
+sha256 = "f056044dfe93767fc06229a6241a6bfb17f2a8a03385932090849f3a872a0afd"
+owner = "dcore-session"
+about = "onRunEnd observe-only hooks for every run's end"
+levels = ["store", "commit", "context", "output", "order"]
+normalisers = []
+status = "pending"
+reason = "pending durable/core v1.12.0 onRunEnd port: observe-only onRunEnd hooks (afdb967e)"
+
+[[scenario]]
 id = "U-codemode-checkpoints"
 family = "upstream-test"
 runner = "vitest"
@@ -644,11 +657,55 @@ levels = ["tests"]
 status = "ready"
 
 [[scenario]]
+id = "U-codemode-park-deadline"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/codemode-park-deadline.test.ts"
+sha256 = "7c3e5e43d363124767523b3500bed8d100cce201102f09b89db83d71d9905f7a"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "pending"
+reason = "pending durable/core v1.12.0 codemode parks port: parked script deadlines"
+
+[[scenario]]
+id = "U-codemode-park-kill"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/codemode-park-kill.test.ts"
+sha256 = "838060b32f9ed4b8a10328d5a39af672323b428b7811d170aa978af7e7a4798e"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "pending"
+reason = "pending durable/core v1.12.0 codemode parks port: parked script survival across SIGKILL"
+
+[[scenario]]
+id = "U-codemode-park-restart"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/codemode-park-restart.test.ts"
+sha256 = "2895bf1cf9a7b0c8dadd8f8c0664db5035e4e8a6c3c423402f56d0c0ed6a7709"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "pending"
+reason = "pending durable/core v1.12.0 codemode parks port: parked script crash recovery"
+
+[[scenario]]
+id = "U-codemode-park"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/codemode-park.test.ts"
+sha256 = "72271b69be13a2170357ac8f4a941df711647d6e3ecc8bd0d85ff9afe98951c2"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "pending"
+reason = "pending durable/core v1.12.0 codemode parks port: parked codemode scripts and nested calls"
+
+[[scenario]]
 id = "U-codemode"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/codemode.test.ts"
-sha256 = "aa71188ffcd351289e013f67b3d5f7121595bf6195f5da9bc08073b6c12c2333"
+sha256 = "6d957b35bb65ca52ac126f68bd9bc7fe1f541bc85fe1a626e95aa55f26fe7957"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -664,7 +721,7 @@ id = "U-conversation-transcript"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/conversation-transcript.test.ts"
-sha256 = "775ef73de2f397ffc2fea610e24afbdb18572982d3c549893f05dddd7826b621"
+sha256 = "4082514e7d314545a61d55b4f223bc3b0869b1d717c1a4a7b69d7c6e0173c5e8"
 owner = "dcore-session"
 levels = ["tests"]
 status = "ready"
@@ -715,7 +772,7 @@ id = "U-env-node"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/env-node.test.ts"
-sha256 = "8bdabe56d1058f27b1e8867aedd7cd96fe550fc7decb6717f1c6158382997804"
+sha256 = "b678a04633b195b0d265e867994a963ea8e61ad191001cffeda4104b45392fdb"
 owner = "dcore-host"
 levels = ["tests"]
 status = "ready"
@@ -735,7 +792,7 @@ id = "U-harness-after-run"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-after-run.test.ts"
-sha256 = "6f93887a1568db233b5647e0db399548b2e689e4a7ec1afca712ba9664c8fcc0"
+sha256 = "3ca82a61c300d963e7da575a4b4982a93b55495f63a60a581a7226b64a598ded"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -755,7 +812,7 @@ id = "U-harness-callers"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-callers.test.ts"
-sha256 = "9e4cea225cac010778395935df0975adb0a8cf8573d213dc5c505f61302ba4e3"
+sha256 = "882d705e0f7d9f7652af3161f531d75e67913131f2d9aa0155ba9b861ed9a5c8"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -775,7 +832,7 @@ id = "U-harness-compaction"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-compaction.test.ts"
-sha256 = "99e5087c9416cbaf934377db2d2c9aeb6d7e59b503e8f5a04a5a2ae2ce389ae1"
+sha256 = "9b701cf02afe7f00ab9e8b459bbc2b931a2468b4da5f353a82f00b55b2e2ea94"
 owner = "dcore-store"
 levels = ["tests"]
 status = "ready"
@@ -845,7 +902,7 @@ id = "U-harness-generation-recovery"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-generation-recovery.test.ts"
-sha256 = "62f02aa55c7c6ba1f4da588c2c393b5b7c4e755019a6b6096ceb8136abca95d2"
+sha256 = "b8a51163975ff3d16147fecd3b488b3fdbf62b876e1c364e96564743e9ff1f7c"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -855,7 +912,7 @@ id = "U-harness-generation"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-generation.test.ts"
-sha256 = "f30df0dc101da156dc366ff08961ac9d346d549b2fc158461e9a5df4030d54d6"
+sha256 = "676595b40f96d75202dc9c77d2a4e58d38778ef96ccb1e352743b47511402306"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -932,7 +989,7 @@ id = "U-harness-input-entries"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-input-entries.test.ts"
-sha256 = "af024cc9ad167b65a7b8e511d1ca2ff0b931b11049e0cf288db5a508ccb45b05"
+sha256 = "b42fb6f62484dc765ca5bbd338966f977840c67799ce11ac2a27fcd4a3ad985b"
 owner = "dcore-session"
 levels = ["tests"]
 status = "ready"
@@ -976,6 +1033,17 @@ sha256 = "a67f5358369eda4ed1fe888e07a37b7376db23bab4bb37f06bfb4bf72b73bd62"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
+
+[[scenario]]
+id = "U-harness-nested-subject"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/harness-nested-subject.test.ts"
+sha256 = "9ab2b987f9639d1774dfee77ab80ee3278a6e8d80df45ff7f33e58fc5653dbbb"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "pending"
+reason = "pending durable/core v1.12.0 nested subject port: ToolRegistration.subject() and NestedToolExecutionResult.subject"
 
 [[scenario]]
 id = "U-harness-nested-tools-restart"
@@ -1058,7 +1126,7 @@ id = "U-harness-read-only"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-read-only.test.ts"
-sha256 = "0bd9fb1ed6b56f2ccfb6158d158a0abd74d988adea103ddd045eadc7d2a1464d"
+sha256 = "f85030be84a31494027c146f550943b7b2d9ec3e770fdd174ff56e2172a704c9"
 owner = "dcore-session"
 levels = ["tests"]
 status = "ready"
@@ -1079,7 +1147,7 @@ id = "U-harness-registry"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-registry.test.ts"
-sha256 = "0f296e245fd68761f02539f0d8a2651df2deaeeec2bac64698776bf0dde2de2f"
+sha256 = "b312c2c5cfd617e4006b52e096f9f6cd343d6276980b35bae30bfae4ba2ca88d"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -1103,6 +1171,17 @@ sha256 = "44127a6fde81dfba82f63f221f39c81854a15885f8dd456be23d2fe1ca85205b"
 owner = "dcore-session"
 levels = ["tests"]
 status = "ready"
+
+[[scenario]]
+id = "U-harness-run-end"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/harness-run-end.test.ts"
+sha256 = "90e2fbb5672d2c56b069fc6f5ccd0033a56fd91d0050ec5d6448b13debb8bb7d"
+owner = "dcore-session"
+levels = ["tests"]
+status = "pending"
+reason = "pending durable/core v1.12.0 onRunEnd port: observe-only onRunEnd hooks (afdb967e)"
 
 [[scenario]]
 id = "U-harness-run-failure"
@@ -1182,7 +1261,7 @@ id = "U-harness-structured-output"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-structured-output.test.ts"
-sha256 = "71123331205e591a6a8fe2a7b9e77e40aef0be85311cb9082e0a3de0e995a7ab"
+sha256 = "f0ccea6f8e2a87a00c1d5e7b1b422012f896989c64a7de80af326fdc8db3a077"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -1391,7 +1470,7 @@ id = "U-images-thread"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/images-thread.test.ts"
-sha256 = "ba21b811157340c4997516185f4008b9caf1d861d9388a448241fd2cbb29cbda"
+sha256 = "42f7a21fefeb438f5de7906e0cbd39573d1585b01b438942d82271251850a1cc"
 owner = "dcore-host"
 levels = ["tests"]
 status = "ready"
@@ -1601,11 +1680,22 @@ levels = ["tests"]
 status = "ready"
 
 [[scenario]]
+id = "U-sqlite-commit-reference"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/sqlite-commit-reference.test.ts"
+sha256 = "846f018bf29671c19fe7c6b8383332b4591ae0ce8fb6e36040ef5280b4460faf"
+owner = "dcore-store"
+levels = ["tests"]
+status = "skipped"
+reason = "tests SqliteStorage.commit() over its own batch path against the memory reference (seeds 2, 4, 6), which the core replaces with its encoder and the host's SQL; Durable's Go twin is durable/storage/sqlite/sqlite_commit_test.go"
+
+[[scenario]]
 id = "U-sqlite-commit"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/sqlite-commit.test.ts"
-sha256 = "9f2a12109f5f446a5de4d0a8ee1b0a95aaa5b862302e05c3ae7e6261ecd3d967"
+sha256 = "cfc493002f80159a4ae8e53c05b328cdc2f1c9b8dbfcca70b58969a118eea73f"
 owner = "dcore-store"
 levels = ["tests"]
 status = "skipped"
@@ -1707,11 +1797,31 @@ levels = ["tests"]
 status = "ready"
 
 [[scenario]]
+id = "U-tools-images-processors"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/tools-images-processors.test.ts"
+sha256 = "0d3a6eac6b93c67dd004a96fa0d8e2c01c0703ca38e55880a8cee3196c69fed5"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "ready"
+
+[[scenario]]
 id = "U-tools-images"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/tools-images.test.ts"
-sha256 = "49ec3166fafad62bf9e6cf498c36bdfdcb19000d6979d8123a5b73efadbf2e39"
+sha256 = "8cc7cef2ec97b44f52d8b91d1a94d90673032064aa4c2c8591fb56a86d964bf4"
+owner = "dcore-loop"
+levels = ["tests"]
+status = "ready"
+
+[[scenario]]
+id = "U-tools-path-utils"
+family = "upstream-test"
+runner = "vitest"
+source = "packages/durable/test/tools-path-utils.test.ts"
+sha256 = "fca6c6c312a2d540333d51b028bcc760f0c0b5a14ca6df43918463b98a9951ab"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -1721,7 +1831,7 @@ id = "U-tools-read-differential"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/tools-read-differential.test.ts"
-sha256 = "68971a7e7b566ff6e64989f00f92e68d80d8b19b1f4beaf0dcb1d6217cabb5a2"
+sha256 = "cb8a11c989ce6270a4714a319483c12f25adeb0c2cb4dfe314c54c3e59ae1def"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -1731,7 +1841,7 @@ id = "U-tools"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/tools.test.ts"
-sha256 = "8d664a5856ac3d9a3c34b0c4e8f973ae4d0d320c63aeadf89629f4b977242eb1"
+sha256 = "064616bd41b7e95a6d6dc9dd8eabfcbebbd80ed6e51282dddf18c760dce9dbb0"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"

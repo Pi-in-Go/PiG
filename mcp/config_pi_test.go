@@ -140,7 +140,7 @@ func TestValidateMcpServerConfigAllowsCimdOnlyWithTheApplicationsCheckOfTheCallb
 	}
 }
 
-// An application's own fields, like p2's `shared` and `runOn`, checked on the result.
+// An application's own fields, `shared` and `runOn`, checked on the result.
 func validateAppConfig(name, raw string) string {
 	result := mcp.ValidateMcpServerConfig(name, json.RawMessage(raw), mcp.McpServerConfigOptions{})
 	if result.Kind == mcp.McpServerConfigInvalid {

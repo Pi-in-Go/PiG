@@ -26,7 +26,7 @@ func TestThePagesLanguageFollowsAPickStoredBeforeThePageOpens(t *testing.T) {
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), map[string]map[string]string{"arabic": arabic}, nil)
 	// Stored before the page opens.
 	chooseLocale(t, s, "ar")
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	browser.Wait(`document.documentElement.dir === "rtl"`)
 	if got := browser.String(`document.documentElement.lang`); got != "ar" {
 		t.Fatalf("lang = %q, want ar", got)
@@ -50,7 +50,7 @@ func TestAPageAppliesAThemeStoredBeforeItOpens(t *testing.T) {
 	browser.Emulate("prefers-color-scheme", "light")
 	// Stored before the page opens.
 	chooseTheme(t, s, "second")
-	signIn(browser, s.app.OwnerLink())
+	signIn(t, browser, s.app.OwnerLink())
 	accent := func(color string) string {
 		return `getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "` + color + `"`
 	}

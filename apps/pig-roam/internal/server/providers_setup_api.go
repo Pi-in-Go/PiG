@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/loginimport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/providers"
@@ -69,7 +71,8 @@ func (s *Server) vaultKeys() map[string]bool {
 // agentKeys are the providers' keys the vault holds, as the environment of the agent, which reads each from its
 // variable. The vault's other secrets are not given to it.
 func (s *Server) agentKeys() []string {
-	if s.cfg.Runtime == nil || s.agentDir() == "" {
+	dir := strings.TrimSpace(s.agentDir())
+	if s.cfg.Runtime == nil || dir == "" {
 		return nil
 	}
 	wanted := map[string]bool{}
@@ -83,7 +86,10 @@ func (s *Server) agentKeys() []string {
 			wanted[providers.KeyVariable(setup.ID)] = true
 		}
 	}
-	var env []string
+	env := []string{
+		"PIG_CODING_AGENT_DIR=" + dir,
+		"PI_CODING_AGENT_DIR=" + dir,
+	}
 	for name := range s.vaultKeys() {
 		if !wanted[name] {
 			continue
@@ -97,7 +103,116 @@ func (s *Server) agentKeys() []string {
 }
 
 func (s *Server) discoverModels() []fleet.ModelOption {
+	if models := s.discoverInProcessModels(); len(models) > 0 {
+		return models
+	}
 	return fleet.DiscoverModelsWith(s.agentKeys(), s.cfg.BinDirs...)
+}
+
+// discoverInProcessModels lists available models directly from PiG's built-in ai catalog
+// and configured models.json entries using only the encrypted vault and environment variables.
+func (s *Server) discoverInProcessModels() []fleet.ModelOption {
+	authProviders := make(map[string]bool)
+
+	held := s.vaultKeys()
+	for _, p := range providers.BuiltInProviders {
+		if held[oauthCredVaultKey(p.ProviderType)] {
+			authProviders[p.ProviderType] = true
+			continue
+		}
+		for _, envKey := range loginimport.APIKeyVariables(p.ProviderType) {
+			if held[envKey] || strings.TrimSpace(os.Getenv(envKey)) != "" {
+				authProviders[p.ProviderType] = true
+				break
+			}
+		}
+	}
+
+	models := make([]fleet.ModelOption, 0)
+	seen := make(map[string]bool)
+	addModel := func(opt fleet.ModelOption) {
+		if opt.ID == "" || seen[opt.ID] {
+			return
+		}
+		seen[opt.ID] = true
+		models = append(models, opt)
+	}
+
+	for providerID := range authProviders {
+		for _, m := range ai.ListModels(providerID) {
+			if m.ID == "" {
+				continue
+			}
+			addModel(fleet.ModelOption{
+				ID:            providerID + "/" + m.ID,
+				Provider:      providerID,
+				Model:         m.ID,
+				Context:       formatModelTokenCount(m.ContextWindow),
+				ContextWindow: m.ContextWindow,
+				MaxOut:        formatModelTokenCount(m.MaxOutputTokens),
+				Thinking:      m.Reasoning,
+				Images:        slices.Contains(m.Capabilities, "image"),
+			})
+		}
+	}
+
+	if s.cfg.Runtime != nil && strings.TrimSpace(s.agentDir()) != "" {
+		if setups, err := s.providerSetup().List(); err == nil {
+			for _, setup := range setups {
+				if setup.Revision == "none" || len(setup.Models) == 0 {
+					continue
+				}
+				hasKey := setup.Key.Kind != "none" || held[providers.KeyVariable(setup.ID)]
+				if !hasKey {
+					continue
+				}
+				for _, m := range setup.Models {
+					if m.ID == "" {
+						continue
+					}
+					cw := int(m.ContextWindow)
+					maxOut := int(m.MaxTokens)
+					addModel(fleet.ModelOption{
+						ID:            setup.ID + "/" + m.ID,
+						Provider:      setup.ID,
+						Model:         m.ID,
+						Context:       formatModelTokenCount(cw),
+						ContextWindow: cw,
+						MaxOut:        formatModelTokenCount(maxOut),
+						Thinking:      m.Reasoning,
+						Images:        slices.Contains(m.Input, "image"),
+					})
+				}
+			}
+		}
+	}
+
+	slices.SortFunc(models, func(a, b fleet.ModelOption) int {
+		if c := strings.Compare(a.Provider, b.Provider); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Model, b.Model)
+	})
+	return models
+}
+
+func formatModelTokenCount(count int) string {
+	switch {
+	case count >= 1_000_000:
+		if count%1_000_000 == 0 {
+			return fmt.Sprintf("%dM", count/1_000_000)
+		}
+		return fmt.Sprintf("%.1fM", float64(count)/1_000_000)
+	case count >= 1_000:
+		if count%1_000 == 0 {
+			return fmt.Sprintf("%dK", count/1_000)
+		}
+		return fmt.Sprintf("%.1fK", float64(count)/1_000)
+	case count > 0:
+		return fmt.Sprintf("%d", count)
+	default:
+		return ""
+	}
 }
 
 // modelWait is how long a new session waits for the agent's list of models. Without one it starts with the agent's own.
@@ -164,7 +279,8 @@ func (s *Server) providerViews() ([]providerView, error) {
 			}
 		}
 		oauth := held[oauthCredVaultKey(p.ProviderType)]
-		stored, from := oauth, []string(nil)
+		inAuthFile := s.hasProviderInAuthFile(p.ProviderType)
+		stored, from := oauth || inAuthFile, []string(nil)
 		for _, name := range loginimport.APIKeyVariables(p.ProviderType) {
 			switch {
 			case held[name]:
@@ -390,16 +506,71 @@ func (s *Server) changeProvider(_ context.Context, store *providers.SetupStore, 
 	return id, errNoSetupChange
 }
 
+func providerFallbackAPIKeyVar(providerID string) string {
+	upper := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(providerID), "-", "_"))
+	if upper == "" {
+		return ""
+	}
+	return upper + "_API_KEY"
+}
+
+func providerVaultCandidateKeys(id string) []string {
+	raw := append([]string(nil), loginimport.APIKeyVariables(id)...)
+	if fallback := providerFallbackAPIKeyVar(id); fallback != "" {
+		raw = append(raw, fallback)
+	}
+	raw = append(raw, oauthCredVaultKey(id), providers.KeyVariable(id))
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, name := range raw {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+func providerActiveEnvVars(id string) []string {
+	candidates := append([]string(nil), loginimport.APIKeyVariables(id)...)
+	if fallback := providerFallbackAPIKeyVar(id); fallback != "" {
+		candidates = append(candidates, fallback)
+	}
+	seen := make(map[string]bool, len(candidates))
+	var active []string
+	for _, name := range candidates {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			active = append(active, name)
+		}
+	}
+	return active
+}
+
 // disconnectProvider takes out the provider's configuration and the keys the vault holds for it. A configuration that a
-// file of the agent's sets stays: only a key of it is taken out, and without one it is refused.
+// file of the agent's sets stays: only a key of it is taken out, and without one it is refused. A provider whose key
+// comes only from the process environment is refused with an actionable message naming the variable(s).
 func (s *Server) disconnectProvider(store *providers.SetupStore, id string) error {
 	setup, err := store.Of(id)
 	if err != nil {
 		return err
 	}
-	held, names := s.vaultKeys(), append(loginimport.APIKeyVariables(id), oauthCredVaultKey(id), providers.KeyVariable(id))
-	names = slices.DeleteFunc(names, func(name string) bool { return !held[name] })
-	if !setup.Kept || len(names) == 0 {
+	held := s.vaultKeys()
+	names := slices.DeleteFunc(providerVaultCandidateKeys(id), func(name string) bool { return !held[name] })
+	inAuthFile := s.hasProviderInAuthFile(id)
+	if len(names) == 0 && !inAuthFile && setup.Revision == "none" {
+		if envVars := providerActiveEnvVars(id); len(envVars) > 0 {
+			joined := strings.Join(envVars, ", ")
+			return &providers.SetupError{
+				Text: fmt.Sprintf("This provider is configured by the environment (%s). Unset %s in your shell or service environment to remove it.", joined, joined),
+			}
+		}
+	}
+	if !setup.Kept || (len(names) == 0 && !inAuthFile) {
 		if err := store.Remove(id); err != nil {
 			return err
 		}
@@ -407,6 +578,11 @@ func (s *Server) disconnectProvider(store *providers.SetupStore, id string) erro
 	for _, name := range names {
 		if err := s.cfg.Runtime.DeleteSecret(name); err != nil {
 			return err
+		}
+	}
+	if inAuthFile {
+		if err := s.removeProviderFromAuthFile(id); err != nil {
+			s.recordLog("error", "server", "failed to remove credential from auth.json for "+id+": "+err.Error())
 		}
 	}
 	return nil

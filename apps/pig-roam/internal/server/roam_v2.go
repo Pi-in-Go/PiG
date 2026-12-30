@@ -82,7 +82,9 @@ func (s *Server) initV2Transport(cfg Config) error {
 
 	bridge := cfg.TransportBridge
 	if bridge == nil {
-		bridge, err = transport.NewLoopbackBridge(s.mux)
+		bridge, err = transport.NewLoopbackBridge(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.Handler().ServeHTTP(w, r)
+		}))
 		if err != nil {
 			return fmt.Errorf("init loopback bridge: %w", err)
 		}

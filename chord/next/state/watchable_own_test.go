@@ -260,14 +260,22 @@ func TestSourceFailedStart(t *testing.T) {
 		requireCalls(t, "watch", calls, failedCall(errThrew))
 	})
 
-	t.Run("with no value to start at, the watch is refused with the failure", func(t *testing.T) {
+	t.Run("with no value to start at, OpenWatch is refused with the failure and Watch waits until aborted", func(t *testing.T) {
 		h := newHarness(t, nil)
 		source := newFlaky(h.batch, state.WatchStart{Kind: state.StartFailed, Error: errThrew})
-		if _, err := source.Watch(background); !errors.Is(err, errThrew) {
-			t.Fatalf("Watch error = %v, want %v", err, errThrew)
+		if _, err := source.OpenWatch(background); !errors.Is(err, errThrew) {
+			t.Fatalf("OpenWatch error = %v, want %v", err, errThrew)
 		}
 		if source.Watched() {
 			t.Fatal("a refused watch counts as watching")
+		}
+		ctx, cancel := chordctx.WithCancel(background)
+		cancel(errors.New("cancelled"))
+		if _, err := source.Watch(ctx); err == nil || err.Error() != "cancelled" {
+			t.Fatalf("Watch on aborted ctx = %v, want cancelled", err)
+		}
+		if source.Watched() {
+			t.Fatal("an aborted waiting watch left a subscriber behind")
 		}
 	})
 }

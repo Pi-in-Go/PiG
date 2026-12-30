@@ -30,7 +30,7 @@ UninstPage instfiles
     StrCpy $3 0
     ${Do}
       ClearErrors
-      Rename "$INSTDIR\${name}" "$0.old"
+      Rename "$INSTDIR\${name}" "$0.${name}.old"
       ${IfNot} ${Errors}
         ${ExitDo}
       ${EndIf}
@@ -45,7 +45,7 @@ UninstPage instfiles
       ${EndIf}
       Sleep 250
     ${Loop}
-    StrCpy ${outVar} "$0.old"
+    StrCpy ${outVar} "$0.${name}.old"
   ${EndIf}
 !macroend
 

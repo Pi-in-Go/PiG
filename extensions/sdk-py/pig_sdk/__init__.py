@@ -487,6 +487,8 @@ class ToolLoadout:
 
 
 ToolPrepareLoadoutHandler: TypeAlias = Callable[[ToolLoadout], "ToolLoadoutChanges | None"]
+# Upstream ``directCallError``: error text when the model directly calls a tool the turn does not have while this tool is active, or ``None``.
+ToolDirectCallErrorHandler: TypeAlias = Callable[[str, ToolLoadout], "str | None"]
 # Upstream ``reachesTools``: which tools a call with ``input`` may reach, ``"all"`` or the words of the input that may name them.
 ToolReachesToolsHandler: TypeAlias = Callable[[dict[str, Any]], "Literal['all'] | Sequence[str]"]
 
@@ -628,6 +630,7 @@ class ToolDefinition:
     annotations: ToolAnnotations | None = None
     default_active: bool | None = None
     prepare_loadout: ToolPrepareLoadoutHandler | None = None
+    direct_call_error: ToolDirectCallErrorHandler | None = None
     reaches_tools: ToolReachesToolsHandler | None = None
 
 
@@ -5226,6 +5229,7 @@ class Extension:
         self._virtual_model_unregistrations: list[dict[str, str]] = []
         self._virtual_model_routes: dict[tuple[str, str], VirtualModelRouteHandler] = {}
         self._tool_loadout_handlers: dict[str, ToolPrepareLoadoutHandler] = {}
+        self._tool_direct_call_error_handlers: dict[str, ToolDirectCallErrorHandler] = {}
         self._tool_reach_handlers: dict[str, ToolReachesToolsHandler] = {}
         # State the host replicates (StatePayload.settings, mcpServers), guarded by _state_lock. ctx.tools asks the host when it is read.
         self._settings: dict[str, Any] | None = None
@@ -5259,7 +5263,7 @@ class Extension:
             td["source"] = source
         self._register_tool(td, handler, prepare_arguments)
 
-    def _register_tool(self, declaration, handler, prepare=None, render_call=None, render_result=None, prepare_loadout=None, call_view=None, result_view=None, reaches_tools=None):
+    def _register_tool(self, declaration, handler, prepare=None, render_call=None, render_result=None, prepare_loadout=None, call_view=None, result_view=None, reaches_tools=None, direct_call_error=None):
         name = declaration["name"]
         # agent-loop.ts:707-716: the host validates, so it asks the extension for the prepared arguments (tool_prepare_arguments).
         declaration = {key: value for key, value in declaration.items() if key != "prepares_arguments"}
@@ -5273,7 +5277,7 @@ class Extension:
                 else:
                     self._tools[index] = declaration
                 self._tool_handlers[name] = handler
-                for handlers, callback in ((self._tool_prepare_handlers, prepare), (self._tool_call_renderers, render_call), (self._tool_result_renderers, render_result), (self._tool_loadout_handlers, prepare_loadout), (self._tool_reach_handlers, reaches_tools), (self._tool_call_view_renderers, call_view), (self._tool_result_view_renderers, result_view)):
+                for handlers, callback in ((self._tool_prepare_handlers, prepare), (self._tool_call_renderers, render_call), (self._tool_result_renderers, render_result), (self._tool_loadout_handlers, prepare_loadout), (self._tool_direct_call_error_handlers, direct_call_error), (self._tool_reach_handlers, reaches_tools), (self._tool_call_view_renderers, call_view), (self._tool_result_view_renderers, result_view)):
                     if callback is None:
                         handlers.pop(name, None)
                     else:
@@ -5286,7 +5290,7 @@ class Extension:
     def register_tool(self, definition: ToolDefinition) -> None:
         """Replace a tool in place and refresh a running Session before returning."""
         declaration = self._tool_declaration(definition, "tool definition")
-        self._register_tool(declaration, definition.execute, definition.prepare_arguments, definition.render_call, definition.render_result, definition.prepare_loadout, definition.call_view, definition.result_view, definition.reaches_tools)
+        self._register_tool(declaration, definition.execute, definition.prepare_arguments, definition.render_call, definition.render_result, definition.prepare_loadout, definition.call_view, definition.result_view, definition.reaches_tools, definition.direct_call_error)
 
     def _tool_handler(self, req: dict[str, Any], name: str) -> ToolHandler:
         """The execute of a tool_call: a registered tool, or a custom tool of the child session the request names."""
@@ -5323,6 +5327,8 @@ class Extension:
             raise ValueError("exposure must be one of " + ", ".join(repr(e) for e in _TOOL_EXPOSURES))
         if definition.prepare_loadout is not None and not callable(definition.prepare_loadout):
             raise TypeError("prepare_loadout must be callable")
+        if definition.direct_call_error is not None and not callable(definition.direct_call_error):
+            raise TypeError("direct_call_error must be callable")
         if definition.reaches_tools is not None and not callable(definition.reaches_tools):
             raise TypeError("reaches_tools must be callable")
         declaration = {
@@ -5335,6 +5341,7 @@ class Extension:
             "output_schema": definition.output_schema, "exposure": definition.exposure, "namespace": definition.namespace,
             "annotations": definition.annotations, "default_active": definition.default_active,
             "prepares_loadout": True if definition.prepare_loadout is not None else None,
+            "direct_call_error": True if definition.direct_call_error is not None else None,
             "reaches_tools": True if definition.reaches_tools is not None else None,
         }
         declaration = {key: value for key, value in declaration.items() if value is not None}
@@ -5744,6 +5751,12 @@ class Extension:
             if not callable(refresh):
                 raise TypeError("refreshModels must be callable")
             operations["refreshModels"] = refresh
+        # ProviderConfig.getDefaultModelId (types.ts:2078): a callable the host runs with provider_operation kind "getDefaultModelId".
+        get_default_model_id = config.pop("getDefaultModelId", None)
+        if get_default_model_id is not None:
+            if not callable(get_default_model_id):
+                raise TypeError("getDefaultModelId must be callable")
+            operations["getDefaultModelId"] = get_default_model_id
         _ensure_jsonable(config, f"provider config for {name}")
         if callback is not None:
             self._provider_streams[name] = callback
@@ -5759,6 +5772,8 @@ class Extension:
             declaration["stream_simple"] = True
         if refresh is not None:
             declaration["refresh_models"] = True
+        if get_default_model_id is not None:
+            declaration["get_default_model_id"] = True
         if operations.get("images"):
             declaration["image_apis"] = sorted(operations["images"])
         if operations.get("classifiers"):
@@ -5860,11 +5875,12 @@ class Extension:
                 handler = self._tool_handlers[name]
                 prepare = self._tool_prepare_handlers.get(name)
                 prepare_loadout = self._tool_loadout_handlers.get(name)
+                direct_call_error = self._tool_direct_call_error_handlers.get(name)
                 reaches_tools = self._tool_reach_handlers.get(name)
             declaration["render_shell"] = render_shell
             declaration["renders_call"] = render_call is not None or call_view is not None
             declaration["renders_result"] = render_result is not None or result_view is not None
-            self._register_tool(declaration, handler, prepare, render_call, render_result, prepare_loadout, call_view, result_view, reaches_tools)
+            self._register_tool(declaration, handler, prepare, render_call, render_result, prepare_loadout, call_view, result_view, reaches_tools, direct_call_error)
 
     def _render_tool(self, ctx: "Context", name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         """Run the tool's renderer for the request's phase: its lines, or its view when the renderer is a view form
@@ -6210,7 +6226,8 @@ class Extension:
             self._session_mirror.apply_update(initial_session)
         self._run_loaded()
         if isinstance(self._sock, _cell.Member):
-            self._sock.serving = True
+            self._sock.start_serving()
+        self._flush_finalizer_frames()
         while True:
             try:
                 env = self._read()
@@ -6868,6 +6885,24 @@ class Extension:
                 if changes is not None and not isinstance(changes, dict):
                     raise TypeError("prepare_loadout must return a mapping or None")
                 self._respond(req_id, changes, None)
+            elif method == "tool_direct_call_error":
+                name = req.get("tool", "")
+                with self._tool_registration_lock:
+                    hook = self._tool_direct_call_error_handlers.get(name)
+                if hook is None:
+                    raise RuntimeError(f"tool {name!r} has no direct_call_error")
+                args = req.get("args") or {}
+                payload = args.get("loadout") or {}
+                loadout = ToolLoadout(
+                    declared=list(payload.get("declared") or []), callable=list(payload.get("callable") or []),
+                    registered=list(payload.get("registered") or []), exposures=dict(payload.get("exposures") or {}),
+                    namespaces=dict(payload.get("namespaces") or {}),
+                    prompt_guidelines={tool: list(items) for tool, items in (payload.get("promptGuidelines") or {}).items()},
+                )
+                msg = hook(str(args.get("toolName") or ""), loadout)
+                if msg is not None and not isinstance(msg, str):
+                    raise TypeError("direct_call_error must return a string or None")
+                self._respond(req_id, msg, None)
             elif method == "builtin_tool_callback":
                 self._respond(req_id, _dispatch_builtin_callback(req.get("args") or {}), None)
             elif method == "builtin_tool_exec_data":

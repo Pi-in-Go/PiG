@@ -1,0 +1,227 @@
+package subprocess
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
+)
+
+func newBenchUIBridge() *UIBridge {
+	b := NewUIBridge(func() {})
+	settings := json.RawMessage(`{"defaultProvider":"anthropic","defaultModel":"claude-sonnet","quietStartup":true,"theme":"dark"}`)
+	commands := []CommandInfo{{Name: "help", Description: "Show help"}, {Name: "compact", Description: "Compact context"}}
+	modelInfo := json.RawMessage(`{"provider":"anthropic","id":"claude-sonnet","name":"Claude Sonnet"}`)
+	statuses := map[string]string{"tokens": "1.2k/s", "branch": "main"}
+	sessionInfo := json.RawMessage(`{"id":"sess-bench","cwd":"/work"}`)
+	b.SetHostAction("getSettingsJSON", func() json.RawMessage { return settings })
+	b.SetHostAction("getCommands", func() []CommandInfo { return commands })
+	b.SetHostAction("getCommandsVersion", func() uint64 { return 1 })
+	b.SetHostAction("getThinkingLevel", func() string { return "medium" })
+	b.SetHostAction("getModelInfo", func() json.RawMessage { return modelInfo })
+	b.SetHostAction("getModelKey", func() any { return "anthropic/claude-sonnet" })
+	b.SetHostAction("getSessionID", func() string { return "sess-bench" })
+	b.SetHostAction("getSessionName", func() string { return "bench-session" })
+	b.SetHostAction("getSessionFile", func() string { return "" })
+	b.SetHostAction("getLeafID", func() string { return "leaf-1" })
+	b.SetHostAction("sessionRead", func(op string, _ json.RawMessage) (any, error) {
+		if op == "info" {
+			return sessionInfo, nil
+		}
+		return nil, nil
+	})
+	b.SetHostAction("isIdle", func() bool { return false })
+	b.SetHostAction("isProjectTrusted", func() bool { return true })
+	b.SetHostAction("getGitBranch", func() string { return "main" })
+	b.SetHostAction("getExtensionStatuses", func() map[string]string { return statuses })
+	b.SetHostAction("getAvailableProviderCount", func() int { return 3 })
+	return b
+}
+
+func newBenchMessageUpdateHost(b *testing.B, subscribers int) (*Host, []*managedExt, []extension.HandlerFn) {
+	b.Helper()
+	host := NewHost(b.TempDir())
+	host.SetUIBridge(newBenchUIBridge())
+	b.Cleanup(func() { host.Shutdown("bench done") })
+
+	managed := make([]*managedExt, subscribers)
+	handlers := make([]extension.HandlerFn, subscribers)
+	for i := range subscribers {
+		name := fmt.Sprintf("sub-%d", i)
+		hostEnd, peerEnd := loopbackPair(b)
+		echoPeer(b, peerEnd)
+		conn := NewConn(name, hostEnd)
+		conn.Start(b.Context())
+		b.Cleanup(func() { _ = conn.Close("bench done") })
+		me := &managedExt{
+			config: ExtConfig{Name: name, Enabled: true},
+			host:   host,
+		}
+		me.conn.Store(conn)
+		me.registered.Store(&registeredState{})
+		host.mu.Lock()
+		host.exts[name] = me
+		host.mu.Unlock()
+		managed[i] = me
+		handlers[i] = me.makeEventHandler("message_update", 0)
+	}
+	return host, managed, handlers
+}
+
+func nextBenchMessageUpdate(buf *strings.Builder, chunk string) extension.MessageUpdateEvent {
+	// Reset periodically so the benchmark measures steady-state streamed deltas rather than unbounded memory growth.
+	if buf.Len() >= 8192 {
+		buf.Reset()
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+	}
+	buf.WriteString(chunk)
+	text := buf.String()
+	partial := &ai.AssistantMessage{
+		API:        "anthropic-messages",
+		Provider:   "anthropic",
+		Model:      "claude-sonnet",
+		Content:    []ai.AssistantContentBlock{ai.TextContent{Text: text}},
+		StopReason: ai.StopReasonStop,
+		Timestamp:  1700000000000,
+	}
+	msg := &agent.AssistantMessage{
+		Role:       "assistant",
+		API:        partial.API,
+		Provider:   partial.Provider,
+		Content:    partial.Content,
+		StopReason: partial.StopReason,
+		Timestamp:  partial.Timestamp,
+	}
+	return extension.MessageUpdateEvent{
+		Type:                  "message_update",
+		Message:               agent.AgentMessage{Assistant: msg},
+		AssistantMessageEvent: ai.TextDeltaEvent{ContentIndex: 0, Delta: chunk, Partial: partial},
+	}
+}
+
+// BenchmarkMessageUpdateDispatch measures the host-side dispatch cost of a
+// streamed message_update event (state sync, delta preparation, envelope
+// encoding, and socket round-trip against a zero-allocation echo peer).
+func BenchmarkMessageUpdateDispatch(b *testing.B) {
+	const chunk = "dolor sit "
+
+	b.Run("OneSubscriber", func(b *testing.B) {
+		_, _, handlers := newBenchMessageUpdateHost(b, 1)
+		ctx := context.Background()
+		var buf strings.Builder
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+		// Warm up initial state push and keyframe.
+		for range 2 {
+			if _, err := handlers[0](nextBenchMessageUpdate(&buf, chunk), ctx); err != nil {
+				b.Fatal(err)
+			}
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			if _, err := handlers[0](nextBenchMessageUpdate(&buf, chunk), ctx); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("FourSubscribers", func(b *testing.B) {
+		_, _, handlers := newBenchMessageUpdateHost(b, 4)
+		ctx := context.Background()
+		var buf strings.Builder
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+		for range 2 {
+			ev := nextBenchMessageUpdate(&buf, chunk)
+			for _, h := range handlers {
+				if _, err := h(ev, ctx); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			ev := nextBenchMessageUpdate(&buf, chunk)
+			for _, h := range handlers {
+				if _, err := h(ev, ctx); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	})
+
+	b.Run("PushStateUnchanged", func(b *testing.B) {
+		host, managed, _ := newBenchMessageUpdateHost(b, 1)
+		ctx := context.Background()
+		me := managed[0]
+		conn := me.connection()
+		if err := host.pushStateTo(ctx, me, conn); err != nil {
+			b.Fatal(err)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			if err := host.pushStateTo(ctx, me, conn); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("DeltaPrepare1", func(b *testing.B) {
+		stream := &messageUpdateStream{}
+		conn := &Conn{}
+		var buf strings.Builder
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+		for range 2 {
+			prepared, ok, err := stream.prepare(conn, nextBenchMessageUpdate(&buf, chunk))
+			if err != nil || !ok {
+				b.Fatalf("warmup failed: ok=%v err=%v", ok, err)
+			}
+			stream.sent(conn, prepared, nil)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			prepared, ok, err := stream.prepare(conn, nextBenchMessageUpdate(&buf, chunk))
+			if err != nil || !ok {
+				b.Fatalf("prepare failed: ok=%v err=%v", ok, err)
+			}
+			stream.sent(conn, prepared, nil)
+		}
+	})
+
+	b.Run("DeltaPrepare4", func(b *testing.B) {
+		share := &messageUpdateShare{}
+		streams := []*messageUpdateStream{{}, {}, {}, {}}
+		conns := []*Conn{{}, {}, {}, {}}
+		var buf strings.Builder
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+		for range 2 {
+			ev := nextBenchMessageUpdate(&buf, chunk)
+			for i := range streams {
+				prepared, ok, err := streams[i].prepareShared(share, conns[i], ev)
+				if err != nil || !ok {
+					b.Fatalf("warmup failed: ok=%v err=%v", ok, err)
+				}
+				streams[i].sent(conns[i], prepared, nil)
+			}
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			ev := nextBenchMessageUpdate(&buf, chunk)
+			for i := range streams {
+				prepared, ok, err := streams[i].prepareShared(share, conns[i], ev)
+				if err != nil || !ok {
+					b.Fatalf("prepare failed: ok=%v err=%v", ok, err)
+				}
+				streams[i].sent(conns[i], prepared, nil)
+			}
+		}
+	})
+}

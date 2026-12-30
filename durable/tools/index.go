@@ -7,11 +7,18 @@ package tools
 import "github.com/Pi-in-Go/PiG/durable"
 
 // CreateCodingTools is the coding-tools extension: read, write, edit, and bash; nothing installs it automatically.
-// CreatePowerShellTool adds powershell. options.Images prepares the images read returns (see ReadToolOptions).
+// CreatePowerShellTool adds powershell. options.Images prepares the images read returns (see ReadToolOptions);
+// options.MaxLines and options.MaxBytes bound what read returns and what the model sees of bash (the defaults without them).
 func CreateCodingTools(options *ReadToolOptions) *durable.Extension {
+	var bashOptions *BashToolOptions
+	if options != nil && (options.MaxLines != nil || options.MaxBytes != nil) {
+		bashOptions = &BashToolOptions{
+			MaxLines: options.MaxLines, MaxBytes: options.MaxBytes,
+		}
+	}
 	return &durable.Extension{
 		Name:  "coding-tools",
-		Tools: []*durable.ToolRegistration{CreateReadTool(options), CreateWriteTool(), CreateEditTool(), CreateBashTool(nil)},
+		Tools: []*durable.ToolRegistration{CreateReadTool(options), CreateWriteTool(), CreateEditTool(), CreateBashTool(bashOptions)},
 	}
 }
 

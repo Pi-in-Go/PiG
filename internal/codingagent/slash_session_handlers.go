@@ -684,6 +684,7 @@ func settingsConfig(sc *SlashContext) (SettingsConfig, error) {
 		AvailableThemes:            tui.ActiveThemeRegistry().Names(),
 		HideThinkingBlock:          sm.GetHideThinkingBlock(),
 		MermaidRenderingMode:       sm.GetMermaidRenderingMode(),
+		ShowLinkUrls:               sm.GetShowLinkUrls(),
 		CollapseChangelog:          sm.GetCollapseChangelog(),
 		DoubleEscapeAction:         sm.GetDoubleEscapeAction(),
 		TreeFilterMode:             sm.GetTreeFilterMode(),
@@ -814,6 +815,9 @@ func settingsHandlerTUI(sc *SlashContext, config SettingsConfig) error {
 			},
 			OnMermaidRenderingModeChange: func(mode MermaidRenderingMode) {
 				applied("mermaid-rendering", string(mode), sm.SetMermaidRenderingMode(mode))
+			},
+			OnShowLinkUrlsChange: func(show bool) {
+				applied("show-link-urls", boolSettingValue(show), sm.SetShowLinkUrls(show))
 			},
 			OnCollapseChangelogChange: func(collapsed bool) {
 				applied("collapse-changelog", boolSettingValue(collapsed), sm.SetCollapseChangelog(collapsed))
@@ -1201,10 +1205,10 @@ const modelThinkingClearOverrideValue = "__clear__"
 // thinkingDescriptions labels each level in the /settings submenu and /thinking.
 var thinkingDescriptions = map[string]string{
 	"off":     "No reasoning",
-	"minimal": "Very brief reasoning (~1k tokens)",
-	"low":     "Light reasoning (~2k tokens)",
-	"medium":  "Moderate reasoning (~8k tokens)",
-	"high":    "Deep reasoning (~16k tokens)",
-	"xhigh":   "Extra-high reasoning (~32k tokens)",
+	"minimal": "Very brief reasoning",
+	"low":     "Light reasoning",
+	"medium":  "Moderate reasoning",
+	"high":    "Deep reasoning",
+	"xhigh":   "Extra-high reasoning",
 	"max":     "Maximum reasoning",
 }

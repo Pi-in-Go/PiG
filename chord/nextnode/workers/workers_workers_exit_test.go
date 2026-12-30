@@ -289,3 +289,54 @@ func TestAWorkersExitAFailedStartRejectsOnceTheExitWasPublishedAfterTheCommitsQu
 		t.Fatalf("journal = %q", lines)
 	}
 }
+
+func TestRunningWorkerExitZeroIsLostLinkAndSecondWithinMinuteFailsEvenAfterHolderLeft(t *testing.T) {
+	f := newFleet(t, fleetOptions{})
+	notes := f.get(fixtureNotes, "S1")
+	until(t, func() bool { return f.stateOf("S1") != nil && f.stateOf("S1").Status == WorkerRunning })
+
+	// Simulate an unasked exit 0 of the running child directly on the Workers component.
+	zero := 0
+	var first *child
+	f.workers.loop.Run(func() {
+		record := f.workers.addresses["session|S1"]
+		first = record.child
+		f.workers.exited(record, first, Exit{Code: &zero})
+	})
+	first.process.Kill()
+	until(t, func() bool {
+		for _, each := range f.errors.all() {
+			if lost, ok := each.(WorkerLinkLostError); ok && lost.Address == "session|S1" {
+				return true
+			}
+		}
+		return false
+	}, 5_000)
+	// Release the holder: the worker stops/leaves, but the recovery record stays for recoveryWindow.
+	notes.Release()
+	until(t, func() bool {
+		var keepSet bool
+		f.workers.loop.Run(func() {
+			if rec := f.workers.addresses["session|S1"]; rec != nil {
+				keepSet = rec.keep != nil && rec.recovered != nil
+			}
+		})
+		return keepSet
+	}, 5_000)
+
+	// A new holder starts a second worker; losing its link within the minute fails the address.
+	notes2 := f.get(fixtureNotes, "S1")
+	defer notes2.Release()
+	until(t, func() bool { return f.stateOf("S1") != nil && f.stateOf("S1").Status == WorkerRunning })
+	var second *child
+	f.workers.loop.Run(func() {
+		record := f.workers.addresses["session|S1"]
+		second = record.child
+		f.workers.exited(record, second, Exit{Code: &zero})
+	})
+	second.process.Kill()
+	until(t, func() bool { return f.stateOf("S1") != nil && f.stateOf("S1").Status == WorkerFailed }, 5_000)
+	if message := f.stateOf("S1").Error.Message; message != "worker lost its link" {
+		t.Fatalf("message = %q, want %q", message, "worker lost its link")
+	}
+}

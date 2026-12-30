@@ -125,8 +125,8 @@ func (v *CacheView) Get(key map[string]any) (CachedRow, error) {
 }
 
 // Index returns a read handle for named index through the overlay.
-func (v *CacheView) Index(name string) (*CacheViewIndex, error) {
-	idx, err := v.cache.Index(name)
+func (v *CacheView) Index(name string) (CachedIndex, error) {
+	idx, err := v.cache.index(name)
 	if err != nil {
 		return nil, err
 	}
@@ -134,8 +134,8 @@ func (v *CacheView) Index(name string) (*CacheViewIndex, error) {
 }
 
 // Ordered returns a read handle for named ordered index through the overlay.
-func (v *CacheView) Ordered(name string) (*CacheViewOrdered, error) {
-	ord, err := v.cache.Ordered(name)
+func (v *CacheView) Ordered(name string) (CachedOrdered, error) {
+	ord, err := v.cache.orderedIndex(name)
 	if err != nil {
 		return nil, err
 	}

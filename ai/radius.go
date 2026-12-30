@@ -18,6 +18,8 @@ type RadiusProviderOptions struct {
 	ID      string
 	Name    string
 	Gateway string
+	// Product names the app signing in, as Radius names its products (RadiusOAuthOptions.Product).
+	Product string
 }
 
 // RadiusProvider is the Go handle of a Radius provider: the Pi provider object radiusProvider returns, with the gateway and the OAuth flow the object's auth was built from.
@@ -53,7 +55,8 @@ func newRadiusParts(options RadiusProviderOptions) *RadiusProvider {
 		gateway = DefaultRadiusGateway
 	}
 	gateway = NormalizeRadiusGatewayURL(gateway)
-	oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: id, Name: name, Gateway: gateway})
+	origin := radiusGatewayOrigin(gateway)
+	oauth := CreateRadiusOAuth(RadiusOAuthOptions{ID: id, Name: name, Gateway: gateway, Product: options.Product})
 	// The published catalog is bound to id on the first GetModels/GetAllModels, not at registration: startup registers the provider without listing its models.
 	var baseline []AnyModel
 	var baselineOnce sync.Once
@@ -76,16 +79,7 @@ func newRadiusParts(options RadiusProviderOptions) *RadiusProvider {
 	var mu sync.RWMutex
 	// dynamic is the account's catalog; nil until one is known, and empty when the organization disabled every model.
 	var dynamic []AnyModel
-	setDynamic := func(models []AnyModel) func() {
-		if models == nil {
-			models = []AnyModel{} // an empty catalog is still a known one
-		}
-		return func() {
-			mu.Lock()
-			dynamic = models
-			mu.Unlock()
-		}
-	}
+	var defaultModelID string
 	getAllModels := func() ([]AnyModel, error) {
 		mu.RLock()
 		defer mu.RUnlock()
@@ -116,10 +110,15 @@ func newRadiusParts(options RadiusProviderOptions) *RadiusProvider {
 				Name:    name,
 				Login:   oauthNativeLogin(oauth),
 				Refresh: oauthRefresh(oauth),
-				ToAuth:  oauthToAuth(id, oauth),
+				ToAuth:  oauth.ToAuth,
 			},
 		},
 		GetAllModels: getAllModels,
+		GetDefaultModelID: func() string {
+			mu.RLock()
+			defer mu.RUnlock()
+			return defaultModelID
+		},
 		GetModels: func() ([]*Model, error) {
 			all, err := getAllModels()
 			if err != nil {
@@ -133,9 +132,12 @@ func newRadiusParts(options RadiusProviderOptions) *RadiusProvider {
 			}
 			return models, nil
 		},
+		ChatAPIs:       []API{APIPiMessages},
 		Stream:         streams.Stream,
 		StreamSimple:   streams.StreamSimple,
+		ClassifierAPIs: []ClassifierAPI{ClassifierAPIPiDecision},
 		Classify:       PiDecisionAPI().Classify,
+		ImageAPIs:      []ImageAPI{APIImagesPiImage},
 		GenerateImages: PiImageAPI().GenerateImages,
 	}
 	provider.RefreshModels = func(refresh RefreshModelsContext) error {
@@ -143,29 +145,53 @@ func newRadiusParts(options RadiusProviderOptions) *RadiusProvider {
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		if refresh.Stored != nil {
-			if ok, err := refresh.Publish(ModelsPublication{Update: setDynamic(storedRadiusAllModels(id, *refresh.Stored))}); !ok || err != nil {
-				return err
-			}
+		var restored []AnyModel
+		if refresh.Stored != nil && refresh.Stored.Source == origin {
+			restored = storedRadiusAllModels(id, *refresh.Stored)
 		}
-		// Import catalogs cached by the pre-ModelsStore Radius implementation.
-		if refresh.Stored == nil && refresh.Credential != nil && refresh.Credential.Type == CredentialOAuth {
-			if legacy := GetRadiusModels(id, refresh.Credential); len(legacy) > 0 {
-				legacyAny := AnyModels(legacy)
-				if ok, err := refresh.Publish(ModelsPublication{Persist: radiusAllStoreEntry(legacyAny), Update: setDynamic(legacyAny)}); !ok || err != nil {
-					return err
+		// The disk catalog can belong to a previous account. Only a successful authenticated
+		// refresh may recommend a default; never restore one offline or after a failed refresh.
+		published, err := refresh.Publish(ModelsPublication{
+			Update: func() {
+				mu.Lock()
+				if restored != nil {
+					dynamic = restored
 				}
+				defaultModelID = ""
+				mu.Unlock()
+			},
+		})
+		if !published || err != nil || !refresh.AllowNetwork || ctx.Err() != nil {
+			return err
+		}
+		if refresh.Credential != nil && refresh.Credential.Type == CredentialOAuth {
+			if err := AssertRadiusCredentialGateway(*refresh.Credential, gateway); err != nil {
+				return NewModelsError(ModelsErrorOAuth, "Model refresh failed for "+id, err)
 			}
 		}
-		if !refresh.AllowNetwork || ctx.Err() != nil {
+		apiKey := radiusCredentialKey(refresh.Credential)
+		if apiKey == "" {
 			return nil
 		}
-		config, err := LoadRadiusGatewayConfig(ctx, gateway, radiusCredentialKey(refresh.Credential))
+		config, err := LoadRadiusGatewayConfig(ctx, gateway, apiKey)
 		if err != nil || ctx.Err() != nil {
 			return err
 		}
 		refreshed := GetRadiusAllModelsFromConfig(id, config)
-		_, err = refresh.Publish(ModelsPublication{Persist: radiusAllStoreEntry(refreshed), Update: setDynamic(refreshed)})
+		if refreshed == nil {
+			refreshed = []AnyModel{}
+		}
+		entry := radiusAllStoreEntry(refreshed)
+		entry.Source = origin
+		_, err = refresh.Publish(ModelsPublication{
+			Persist: entry,
+			Update: func() {
+				mu.Lock()
+				dynamic = refreshed
+				defaultModelID = config.DefaultModel
+				mu.Unlock()
+			},
+		})
 		return err
 	}
 	return &RadiusProvider{provider: provider, gateway: gateway, oauth: oauth}

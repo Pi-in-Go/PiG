@@ -153,6 +153,13 @@
       (when refresh
         (let ((table (make-hash-table :test 'equal)))
           (setf (gethash "" table) refresh (gethash "refreshModels" operations) table))))
+    ;; ProviderConfig.getDefaultModelId (types.ts:2078) is held as the one entry of the "getDefaultModelId" kind, under the empty API.
+    (let ((get-default (gethash "getDefaultModelId" config)))
+      (remhash "getDefaultModelId" config)
+      (when (and get-default (not (functionp get-default))) (error "getDefaultModelId must be callable"))
+      (when get-default
+        (let ((table (make-hash-table :test 'equal)))
+          (setf (gethash "" table) get-default (gethash "getDefaultModelId" operations) table))))
     (ensure-jsonable config (format nil "provider config for ~A" name))
     (when callback (setf (gethash name (ps-streams ps)) callback))
     ;; A re-registration replaces only the kinds it defines, as registerProvider merges defined values.
@@ -163,6 +170,7 @@
     (let ((decl (obj "name" name "config" config)))
       (when callback (setf (gethash "stream_simple" decl) t))
       (when (gethash "refreshModels" operations) (setf (gethash "refresh_models" decl) t))
+      (when (gethash "getDefaultModelId" operations) (setf (gethash "get_default_model_id" decl) t))
       (flet ((apis (kind) (sort (loop for api being the hash-keys of (or (gethash kind operations) (obj)) collect api) #'string<)))
         (when (plusp (length (apis "images"))) (setf (gethash "image_apis" decl) (prov-vec (apis "images"))))
         (when (plusp (length (apis "classifiers"))) (setf (gethash "classifier_apis" decl) (prov-vec (apis "classifiers")))))
@@ -410,6 +418,11 @@ extension drops the functions it held for it."
          (api (jget args "api")))
     (cond
       ((equal kind "refreshModels") (prov-refresh-config ps ctx provider args))
+      ((equal kind "getDefaultModelId")
+       (let ((fn (with-prov (ps) (let ((kinds (gethash provider (ps-operations ps))))
+                                   (and kinds (gethash "" (or (gethash "getDefaultModelId" kinds) (obj))))))))
+         (unless fn (error "Provider ~A has no getDefaultModelId" provider))
+         (or (funcall fn) :null)))
       ((not (member kind '("images" "classifiers") :test #'equal)) (error "Unknown provider operation ~S" kind))
       (t
        (let ((implementation (with-prov (ps) (let ((kinds (gethash provider (ps-operations ps))))

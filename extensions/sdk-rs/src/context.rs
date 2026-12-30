@@ -891,6 +891,13 @@ pub(crate) fn tool_declaration(
                 .then_some(serde_json::Value::Bool(true)),
         ),
         (
+            "direct_call_error",
+            definition
+                .direct_call_error
+                .is_some()
+                .then_some(serde_json::Value::Bool(true)),
+        ),
+        (
             "reaches_tools",
             definition
                 .reaches_tools
@@ -2916,8 +2923,8 @@ impl Context {
         args: Option<A>,
     ) -> io::Result<crate::protocol::CallResultMsg<R>> {
         // An RPC UI effect is no suspension of the handler, as the Node runtime sends it.
-        let reports = !self.request_id.is_empty()
-            && !(self.mode == "rpc" && RPC_SYNCHRONOUS_UI_EFFECTS.contains(&method));
+        let reports = !(self.request_id.is_empty()
+            || (self.mode == "rpc" && RPC_SYNCHRONOUS_UI_EFFECTS.contains(&method)));
         if reports
             && !matches!(
                 method,

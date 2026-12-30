@@ -32,6 +32,8 @@ type hostLinkOptions struct {
 	role linkRole
 	// principal is the peer, as this host stamps it.
 	principal data.Principal
+	// admittedOrigin is the web origin an entry point admitted a child link from (LinkOptions.AdmittedOrigin).
+	admittedOrigin string
 	// trusted skips the message schema check (framing and the owners' checks still run).
 	trusted bool
 	codec   link.Codec
@@ -55,6 +57,8 @@ type hostLink struct {
 	host      *chordHost
 	role      linkRole
 	principal data.Principal
+	// admittedOrigin is the web origin an entry point admitted it from; its calls read it as ctx.AdmittedOrigin().
+	admittedOrigin string
 	// trusted is whether the link is trusted: activation chains on holds arriving on it are honoured (Q5).
 	trusted bool
 	// limits are the limits per part of what arrives on this link (Q2).
@@ -82,8 +86,8 @@ var _ link.ChannelHandler = (*hostLink)(nil)
 // newHostLink makes the link of made on host. A link closed already calls Closed at once.
 func newHostLink(host *chordHost, made link.Link, options hostLinkOptions, ctx context.Context) *hostLink {
 	l := &hostLink{
-		host: host, role: options.role, principal: options.principal, trusted: options.trusted, limits: options.limits,
-		context: ctx, opened: options.opened,
+		host: host, role: options.role, principal: options.principal, admittedOrigin: options.admittedOrigin,
+		trusted: options.trusted, limits: options.limits, context: ctx, opened: options.opened,
 	}
 	if !options.trusted {
 		l.calls = host.callWindow
@@ -110,6 +114,14 @@ func newHostLink(host *chordHost, made link.Link, options hostLinkOptions, ctx c
 	// Last: a link closed already calls `Closed` at once.
 	channel.Start()
 	return l
+}
+
+// actAs: the peer of this child or route link is principal from now on (Host.UpdatePrincipal): its holds act for it.
+func (l *hostLink) actAs(principal data.Principal) {
+	l.principal = principal
+	for _, provider := range l.providers.values() {
+		provider.actAs(principal)
+	}
 }
 
 // peer is the peer's incarnation, from its `hello`.
@@ -264,6 +276,20 @@ func (l *hostLink) dispatch(message link.Message) (*link.Handling, error) {
 		if l.role == linkRoleParent {
 			return nil, l.host.Revoke(m.Revocation, l.context)
 		}
+	case *link.PrincipalMessage:
+		// Only the parent says whom its holds act for; from a child or a route it is ignored, as the fields of a `hold` are.
+		origin := link.OriginOf(message)
+		if l.role != linkRoleParent {
+			return nil, nil
+		}
+		provider, ok := l.providers.get(origin.Value)
+		if !ok {
+			return nil, nil
+		}
+		if _, err := provider.message(m); err != nil {
+			return nil, err
+		}
+		l.host.callersReplaced(l.context)
 	}
 	// `hello`, `ping` and `pong` are the channel's.
 	return nil, nil

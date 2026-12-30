@@ -1177,6 +1177,10 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				chosen = h
 			}
 		}
+		if !s.startRun() {
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		runID := s.runner.NextRunID()
 		cwd := s.resolveRequestCWD(task.CWD)
 		now := time.Now().UTC().Format(time.RFC3339)
@@ -1196,9 +1200,8 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 		_ = writeJSONFileAtomic(schedPath, list)
 		b.schedulesMu.Unlock()
 
-		runCtx, cancelRun := context.WithCancel(context.Background())
+		runCtx, cancelRun := context.WithCancel(s.life)
 		s.registerRunCancel(runID, "", cancelRun)
-		s.bgRunsWg.Add(1)
 		go func() {
 			defer s.bgRunsWg.Done()
 			defer s.unregisterRunCancel(runID)

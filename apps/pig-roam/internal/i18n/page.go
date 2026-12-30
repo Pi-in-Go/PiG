@@ -123,7 +123,7 @@ func translationOf(locale string, entries []pageText) (string, bool) {
 	return words, true
 }
 
-// pluginNamespaces are the catalogs of the upstream plugins whose page parts a directory of p4gui holds, the closest
+// pluginNamespaces are the catalogs of the upstream plugins whose page parts a directory of roamgui holds, the closest
 // first. A text the catalogs translate two ways is the one of its own plugin.
 var pluginNamespaces = map[string][]string{
 	"agent_to_agent":       {"pi.agent-to-agent"},
@@ -256,7 +256,7 @@ var namesToTheCode = map[string]bool{
 }
 
 // MarkWords makes a plugin's words that the catalogs know go through roamWord, or roamWordOf with the entry it means,
-// which the page defines before its plugins load. The plugin is its directory in p4gui. Words that are compared, are types, or name something to the code stay as they are.
+// which the page defines before its plugins load. The plugin is its directory in roamgui. Words that are compared, are types, or name something to the code stay as they are.
 func MarkWords(plugin, source string) string {
 	texts := englishTexts()
 	known := texts.words

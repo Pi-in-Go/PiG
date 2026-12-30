@@ -76,6 +76,8 @@ export class TxProxy {
   scanEntries(query: unknown, limit: number, cursor?: unknown) { return this.forward("scanEntries", { query, limit, cursor }) }
   latestHeadMarker(conversationId: number) { return this.forward("latestHeadMarker", { conversationId }) }
   latestEntryId(conversationId: number) { return this.forward("latestEntryId", { conversationId }) }
+  tail(conversationId: number) { return this.forward("latestEntryId", { conversationId }) }
+  note(_value: unknown): void {}
   scanTasks(query: unknown, limit: number, cursor?: unknown) { return this.forward("scanTasks", { query, limit, cursor }) }
   submission(id: number) { return this.forward("submission", { id }) }
   submissionByRequest(conversationId: number, requestId: string) { return this.tableWrite(() => { checkIdentity("Request ID", requestId); return this.forward("submissionByRequest", { conversationId, requestId }) }) }

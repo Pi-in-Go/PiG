@@ -115,6 +115,12 @@ func runPigRadiusResponse(t *testing.T, probe radiusResponseProbe) radiusRespons
 		if c.Scope != "" {
 			value["scope"] = c.Scope
 		}
+		if raw, ok := c.Extra["gateway"]; ok {
+			var gw string
+			if json.Unmarshal(raw, &gw) == nil {
+				value["gateway"] = strings.ReplaceAll(gw, server.URL, "https://gw.example")
+			}
+		}
 		return value
 	}
 	var value any
@@ -137,6 +143,9 @@ func runPigRadiusResponse(t *testing.T, probe radiusResponseProbe) radiusRespons
 			return fail(err)
 		}
 		answer := map[string]any{"device_code": device.DeviceCode, "user_code": device.UserCode, "verification_uri": device.VerificationURI, "expires_in": device.ExpiresIn}
+		if device.VerificationURIComplete != "" {
+			answer["verification_uri_complete"] = device.VerificationURIComplete
+		}
 		if device.Interval != nil {
 			answer["interval"] = *device.Interval
 		}

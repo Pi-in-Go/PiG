@@ -48,19 +48,47 @@ func modelsConfigurationSections() []referenceSection {
 			heading: "Providers",
 			intro:   "Each key under `providers` is a provider ID. A built-in provider ID changes that provider. Any other ID adds a provider, which needs `baseUrl` and an `api` at provider or model level.",
 			schema:  providerConfigSchema(parts),
-			links:   map[string]string{"models": "#models", "modelOverrides": "#model-overrides", "compat": "#compatibility"},
+			links:   map[string]string{"models": "#models", "modelOverrides": "#model-overrides", "imageModelOverrides": "#image-model-overrides", "classifierModelOverrides": "#classifier-model-overrides", "compat": "#compatibility"},
 		},
 		{
 			heading: "Models",
-			intro:   "Each `models` entry adds a model to the provider. An entry whose `id` matches an existing model replaces it.",
-			schema:  modelDefinitionSchema(parts),
+			intro: strings.Join([]string{
+				"Each `models` entry adds a model to the provider. `type` says what the model is for: `\"chat\"` (the default) for conversations, `\"image\"` for image generation, `\"classifier\"` for decision models. An entry whose `type` and `id` match an existing model replaces it; a chat model and a decision model may share an `id`.",
+				"The provider `api` applies to chat models. Image and decision models set `api` themselves, unless they replace the provider's model of the same type and `id`, whose `api` they keep. A built-in API of another model type is rejected.",
+			}, "\n\n"),
+		},
+		{
+			heading: "### Chat models",
+			schema:  chatModelDefinitionSchema(parts),
 			links:   map[string]string{"inputLimits": "#input-limits", "compat": "#compatibility"},
 		},
 		{
+			heading: "### Image models",
+			schema:  imageModelDefinitionSchema(parts),
+			links:   map[string]string{"inputLimits": "#input-limits"},
+		},
+		{
+			heading: "### Classifier models",
+			schema:  classifierModelDefinitionSchema(parts),
+			links:   map[string]string{"inputLimits": "#input-limits", "compat": "#typesafe-system-one"},
+		},
+		{
 			heading: "Model overrides",
-			intro:   "Each `modelOverrides` key is the ID of a built-in or extension model. Unknown IDs are ignored. Object fields, such as `cost`, merge with the model's value field by field; other fields replace it.",
+			intro:   "Each `modelOverrides` key is the ID of a built-in or extension chat model. Unknown IDs are ignored. Object fields, such as `cost`, merge with the model's value field by field; other fields replace it. `imageModelOverrides` and `classifierModelOverrides` do the same for image and decision models, so a chat model and an image model with the same ID can each be changed.",
 			schema:  modelOverrideSchema(parts),
 			links:   map[string]string{"inputLimits": "#input-limits", "compat": "#compatibility"},
+		},
+		{
+			heading: "### Image model overrides",
+			intro:   "Each `imageModelOverrides` key is the ID of an image model.",
+			schema:  imageModelOverrideSchema(parts),
+			links:   map[string]string{"inputLimits": "#input-limits"},
+		},
+		{
+			heading: "### Classifier model overrides",
+			intro:   "Each `classifierModelOverrides` key is the ID of a decision model.",
+			schema:  classifierModelOverrideSchema(parts),
+			links:   map[string]string{"inputLimits": "#input-limits", "compat": "#typesafe-system-one"},
 		},
 		{
 			heading: "Input limits",

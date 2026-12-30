@@ -19,8 +19,8 @@ export const identityPatches = {
   "pi-ai/utils/identity.js": [
     ['export const PI_ATTRIBUTION = { name: "pi", url: "https://pi.dev", categories: ["cli-agent"] };',
       `export const PI_ATTRIBUTION = { name: "${identity.attributionName}", url: "${identity.attributionUrl}", categories: ["${identity.attributionCategory}"] };`],
-    ['    if (mode === "short")\n        return "pi";\n    const product = `pi/${getClientVersion(identity)}`;\n    const runtime = runtimeDescription();\n    return runtime ? `${product} (${process.platform}; ${runtime}; ${process.arch})` : `${product} (browser)`;',
-      `${note}    if (mode === "short")\n        return "${identity.userAgentProduct}";\n    return pigUserAgent("${identity.userAgentProduct}", identity?.version);`],
+    ['    if (mode === "short")\n        return `pi${suffix}`;\n    const product = `pi/${getClientVersion(identity)}`;\n    const runtime = runtimeDescription();\n    const base = runtime ? `${product} (${process.platform}; ${runtime}; ${process.arch})` : `${product} (browser)`;\n    return `${base}${suffix}`;',
+      `${note}    if (mode === "short")\n        return \`${identity.userAgentProduct}\${suffix}\`;\n    return \`\${pigUserAgent("${identity.userAgentProduct}", identity?.version)}\${suffix}\`;`],
     ['import { PI_AI_VERSION } from "./version.js";', 'import { PI_AI_VERSION } from "./version.js";\nimport { pigUserAgent } from "../../../pig-identity.mjs";'],
   ],
   "pi-coding-agent/core/client-identity.js": [
@@ -29,7 +29,7 @@ export const identityPatches = {
     ["        version: VERSION,", `${note}        version: process.env.PIG_PRODUCT_VERSION ?? VERSION,`],
   ],
   "pi-coding-agent/utils/pi-user-agent.js": [
-    ['    return formatUserAgent({ userAgent: "detailed", version });', `${note}    return formatUserAgent({ userAgent: "detailed" });`],
+    ['    return formatUserAgent({ userAgent: "detailed", version, client: "pi-coding-agent" });', `${note}    return formatUserAgent({ userAgent: "detailed", client: "pi-coding-agent" });`],
   ],
   "pi-ai/auth/oauth/openai-codex.js": [
     ['async function createAuthorizationFlow(originator = "pi") {', `async function createAuthorizationFlow(originator = "${identity.codexOriginator}") {`],

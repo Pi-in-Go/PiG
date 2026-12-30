@@ -10,6 +10,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
+	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
 
 // Ports packages/chord/src/state/derive.ts (Derive, DeriveSource, DeriveInput, mapShared). Derives (§12): values
@@ -37,6 +38,9 @@ const (
 	framedNone framedKind = iota
 	framedNoValue
 	framedTold
+	// framedToldNoLast: a failure its watches were told with no last good value (nothing a watch could start at), as
+	// framedTold; a last value the batch gave it is a start a watch waiting to open is told of (ERNDL-1797).
+	framedToldNoLast
 	framedValue
 )
 
@@ -91,6 +95,9 @@ func (d *Derive) Value() (delta.JsonValue, error) {
 	}
 }
 
+// Ended reports whether its object ended (detached): reads return the object's error, and its watches ended.
+func (d *Derive) Ended() bool { return d.kind == deriveDetached }
+
 // Start is its value; while failed its failure and last good value; StartNone while a source has none; detached, its
 // object's error with nothing to start at.
 func (d *Derive) Start() WatchStart {
@@ -101,10 +108,13 @@ func (d *Derive) Start() WatchStart {
 	if d.kind == deriveNone {
 		return NoneStart
 	}
-	if d.kind != deriveFailed {
-		return WatchStart{Kind: StartFailed, Error: err}
+	// Its stored failure (an inert copy), never the error the read returned: whoever starts from it keeps it.
+	kept := d.err
+	if d.kind != deriveFailed && d.kind != deriveDetached {
+		kept = data.KeptError(err)
 	}
-	return WatchStart{Kind: StartFailed, Error: err, HasLast: d.hasGood, Last: d.good}
+	hasLast := d.kind == deriveFailed && d.hasGood
+	return WatchStart{Kind: StartFailed, Error: kept, HasLast: hasLast, Last: d.good}
 }
 
 // Sources returns the sources this derive reads, once attached (the list rule walks them, ERNDL-1242).
@@ -169,7 +179,7 @@ func (d *Derive) Detach(err error) {
 	}
 	d.sources = nil
 	d.declared = nil
-	d.kind, d.err = deriveDetached, err
+	d.kind, d.err = deriveDetached, data.KeptError(err)
 	d.value = nil
 	d.framed, d.framedVal = framedNone, nil
 	d.EndWatches()
@@ -190,7 +200,11 @@ func (d *Derive) Invalidate() {
 		case deriveClean:
 			d.framed, d.framedVal = framedValue, d.value
 		case deriveFailed:
-			d.framed, d.framedVal = framedTold, nil
+			if !d.hasGood {
+				d.framed, d.framedVal = framedToldNoLast, nil
+			} else {
+				d.framed, d.framedVal = framedTold, nil
+			}
 		default:
 			d.framed, d.framedVal = framedNoValue, nil
 		}
@@ -229,9 +243,19 @@ func (d *Derive) Deliver(ctx context.Context) error {
 	d.framed, d.framedVal = framedNone, nil
 	after, err := d.Value()
 	if err != nil {
-		// A failure its watches were not told yet, also a first one of a derive that never had a value; none: nothing to tell.
-		if beforeKind != framedTold && d.kind == deriveFailed {
-			d.FailWatches(err, ctx)
+		// A failure its watches were not told yet, also a first one of a derive that never had a value; none: nothing to
+		// tell. Told one with no last value, a last good value it gained in the batch tells a watch waiting to open that
+		// it can (ERNDL-1797).
+		if d.kind != deriveFailed {
+			return nil
+		}
+		if beforeKind == framedToldNoLast {
+			if d.hasGood {
+				d.TellRecheck()
+			}
+		} else if beforeKind != framedTold {
+			// Its watches are told its stored failure (an inert copy), never the error the read returned.
+			d.FailWatches(d.err, ctx)
 		}
 		return nil
 	}
@@ -263,10 +287,12 @@ func (d *Derive) recompute() (delta.JsonValue, error) {
 		for i, source := range d.sources {
 			read, err := source.DeriveValue()
 			if err != nil {
+				// Kept as its state: an inert copy (the reader gets the error itself, now).
+				kept := data.KeptError(err)
 				if d.sourceless() {
-					d.kind, d.err = deriveNone, err
+					d.kind, d.err = deriveNone, kept
 				} else {
-					d.kind, d.err = deriveFailed, err
+					d.kind, d.err = deriveFailed, kept
 				}
 				return err
 			}
@@ -275,10 +301,11 @@ func (d *Derive) recompute() (delta.JsonValue, error) {
 		computed, err := d.compute(values)
 		if err != nil {
 			if !d.failing && d.report != nil {
-				d.report(HandedOut(err))
+				d.report(data.HandedOut(err))
 			}
 			d.failing = true
-			d.kind, d.err = deriveFailed, err
+			// Kept as its state, every failure of the episode: an inert copy (its compute is plugin code).
+			d.kind, d.err = deriveFailed, data.KeptError(err)
 			return err
 		}
 		d.failing = false

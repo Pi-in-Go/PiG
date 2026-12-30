@@ -34,6 +34,9 @@ type OAuthCallbackServerOptions[T any] struct {
 	// Complete finishes the sign-in with the received code before the browser page is sent, so the page can show
 	// exchange failures. Its context is the one passed to StartOAuthCallbackServer.
 	Complete func(ctx context.Context, code string) (T, error)
+	// CompleteWithRedirect is Complete with the server's RedirectURI passed as the third argument.
+	// When non-nil, it takes precedence over Complete.
+	CompleteWithRedirect func(ctx context.Context, code, redirectURI string) (T, error)
 	// Timeout ends the wait with an error. Zero means no timeout.
 	Timeout time.Duration
 }
@@ -43,14 +46,15 @@ type OAuthCallbackServerOptions[T any] struct {
 const oauthCallbackHeaderTimeout = 10 * time.Second
 
 type oauthCallbackServerCoreOptions struct {
-	providerName string
-	host         string
-	port         int
-	path         string
-	redirectHost string
-	state        *string
-	complete     func(ctx context.Context, code string) (any, error)
-	timeout      time.Duration
+	providerName         string
+	host                 string
+	port                 int
+	path                 string
+	redirectHost         string
+	state                *string
+	complete             func(ctx context.Context, code string) (any, error)
+	completeWithRedirect func(ctx context.Context, code, redirectURI string) (any, error)
+	timeout              time.Duration
 }
 
 type oauthCallbackServerCore struct {
@@ -59,6 +63,7 @@ type oauthCallbackServerCore struct {
 	ctx         context.Context
 	server      *http.Server
 	served      chan struct{}
+	cancelStop  context.CancelFunc
 	done        chan struct{}
 	stopCtx     func() bool
 	timer       *time.Timer
@@ -127,15 +132,21 @@ func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackS
 		fn := options.Complete
 		complete = func(ctx context.Context, code string) (any, error) { return fn(ctx, code) }
 	}
+	var completeWithRedirect func(context.Context, string, string) (any, error)
+	if options.CompleteWithRedirect != nil {
+		fn := options.CompleteWithRedirect
+		completeWithRedirect = func(ctx context.Context, code, redirectURI string) (any, error) { return fn(ctx, code, redirectURI) }
+	}
 	core, err := startOAuthCallbackServerCore(ctx, oauthCallbackServerCoreOptions{
-		providerName: options.ProviderName,
-		host:         options.Host,
-		port:         options.Port,
-		path:         options.Path,
-		redirectHost: options.RedirectHost,
-		state:        options.State,
-		complete:     complete,
-		timeout:      options.Timeout,
+		providerName:         options.ProviderName,
+		host:                 options.Host,
+		port:                 options.Port,
+		path:                 options.Path,
+		redirectHost:         options.RedirectHost,
+		state:                options.State,
+		complete:             complete,
+		completeWithRedirect: completeWithRedirect,
+		timeout:              options.Timeout,
 	})
 	if err != nil {
 		return nil, err
@@ -238,7 +249,13 @@ func (s *oauthCallbackServerCore) handle(w http.ResponseWriter, r *http.Request)
 	}
 	s.claimed = true
 	s.mu.Unlock()
-	value, err := s.options.complete(s.ctx, code)
+	var value any
+	var err error
+	if s.options.completeWithRedirect != nil {
+		value, err = s.options.completeWithRedirect(s.ctx, code, s.redirectURI)
+	} else {
+		value, err = s.options.complete(s.ctx, code)
+	}
 	if err != nil {
 		s.sendPage(w, http.StatusBadGateway, OAuthErrorHTML(providerName+" sign-in failed.", err.Error()))
 		s.finish(nil, false, err)
@@ -265,9 +282,121 @@ func (s *oauthCallbackServerCore) cancel() {
 }
 
 func (s *oauthCallbackServerCore) close() {
+	if s.cancelStop != nil {
+		s.cancelStop()
+		s.finish(nil, false, errors.New("OAuth redirect closed"))
+		return
+	}
 	s.finish(nil, false, errors.New("OAuth callback server closed"))
-	_ = s.server.Close()
-	<-s.served
+	if s.server != nil {
+		_ = s.server.Close()
+	}
+	if s.served != nil {
+		<-s.served
+	}
+}
+
+// AppOAuthRedirectOptions configures CatchOAuthRedirectInApp.
+type AppOAuthRedirectOptions[T any] struct {
+	// ProviderName is used in error messages, for example "Radius".
+	ProviderName string
+	Accepts      AuthRedirectAccepts
+	// State is the expected state parameter. Nil skips the check when the provider sends none.
+	State *string
+	// Complete finishes the sign-in with the received code and the app's redirect URI.
+	Complete func(ctx context.Context, code, redirectURI string) (T, error)
+}
+
+// CatchOAuthRedirectInApp asks the app to catch the browser's redirect (AuthInteraction.CatchRedirect).
+// Returns (nil, nil) when the app has no catcher or cannot catch this request; the flow then starts its own
+// callback server. The result behaves as an OAuthCallbackServer so WaitForCallbackOrManualInput races it
+// against the pasted redirect URL.
+func CatchOAuthRedirectInApp[T any](
+	ctx context.Context,
+	catchRedirect func(ctx context.Context, request AuthRedirectRequest) (*AuthRedirect, error),
+	options AppOAuthRedirectOptions[T],
+) (*OAuthCallbackServer[T], error) {
+	if catchRedirect == nil {
+		return nil, nil
+	}
+	stopCtx, cancelStop := context.WithCancel(ctx)
+	redirect, err := catchRedirect(stopCtx, AuthRedirectRequest{Accepts: options.Accepts, State: options.State})
+	if err != nil {
+		cancelStop()
+		return nil, err
+	}
+	if redirect == nil {
+		cancelStop()
+		return nil, nil
+	}
+	core := &oauthCallbackServerCore{
+		redirectURI: redirect.URI,
+		ctx:         ctx,
+		cancelStop:  cancelStop,
+		done:        make(chan struct{}),
+	}
+	core.mu.Lock()
+	core.stopCtx = context.AfterFunc(stopCtx, func() {
+		if ctx.Err() != nil {
+			core.finish(nil, false, errors.New("Login cancelled"))
+		} else {
+			core.finish(nil, false, errors.New("OAuth redirect closed"))
+		}
+	})
+	core.mu.Unlock()
+	go func() {
+		defer cancelStop()
+		address, err := redirect.Wait(stopCtx)
+		if err != nil {
+			core.finish(nil, false, err)
+			return
+		}
+		core.mu.Lock()
+		if core.settled {
+			core.mu.Unlock()
+			return
+		}
+		core.claimed = true
+		core.mu.Unlock()
+		code, err := AuthorizationCodeFromRedirect(address, options.ProviderName, options.State)
+		if err != nil {
+			core.finish(nil, false, err)
+			return
+		}
+		value, err := options.Complete(ctx, code, redirect.URI)
+		if err != nil {
+			core.finish(nil, false, err)
+			return
+		}
+		core.finish(value, true, nil)
+	}()
+	return &OAuthCallbackServer[T]{RedirectURI: redirect.URI, core: core}, nil
+}
+
+// AuthorizationCodeFromRedirect extracts the authorization code from the address the browser was sent back to,
+// caught by the app or pasted by the user. Fails when the address is not a valid URL, carries a different state
+// than expected (when non-nil), carries a provider error, or has no code.
+func AuthorizationCodeFromRedirect(address, providerName string, state *string) (string, error) {
+	parsed, err := nodeurl.ParseURL(strings.TrimSpace(address))
+	if err != nil {
+		return "", errors.New("Expected the full address from the browser's address bar")
+	}
+	query := nodeurl.SearchParams(parsed.Query)
+	if state != nil && query.Get("state") != *state {
+		return "", errors.New("State mismatch")
+	}
+	if authErr := query.Get("error"); authErr != "" {
+		description := authErr
+		if values, present := query["error_description"]; present {
+			description = values[0]
+		}
+		return "", fmt.Errorf("%s authorization failed: %s", providerName, description)
+	}
+	code := query.Get("code")
+	if code == "" {
+		return "", errors.New("Missing authorization code")
+	}
+	return code, nil
 }
 
 // Wait returns the result of Complete, or ok=false after Cancel. It fails when the provider redirects with an error,
