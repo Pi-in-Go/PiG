@@ -102,7 +102,8 @@ type World struct {
 	expiries  *Expiries[string, ViewCandidate]
 
 	// Background job callbacks / queue.
-	pendingJobs []JobRecord
+	pendingJobs             []JobRecord
+	pendingWorkspaceChanges []WorkspaceChange
 }
 
 // JobRecord represents a durable background job enqueued by a commit (the 6 upstream jobs).

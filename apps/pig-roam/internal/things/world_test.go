@@ -288,14 +288,14 @@ func TestWorldEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// RemoveWorkspace cuts line and enqueues p4.things.remove job.
+	// RemoveWorkspace cuts line and enqueues p4.things.remove + workspace-change jobs.
 	w.DrainJobs()
 	if err := w.RemoveWorkspace(owner, other, sub); err != nil {
 		t.Fatal(err)
 	}
 	jobs := w.DrainJobs()
-	if len(jobs) != 1 || jobs[0].Kind != JobRemove {
-		t.Fatalf("expected JobRemove, got %+v", jobs)
+	if len(jobs) != 2 || jobs[0].Kind != JobRemove || jobs[1].Kind != JobWorkspaceChanges {
+		t.Fatalf("expected [JobRemove JobWorkspaceChanges], got %+v", jobs)
 	}
 }
 

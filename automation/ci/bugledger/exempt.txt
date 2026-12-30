@@ -81,3 +81,4 @@ bcf88bb277 Follow-up to unreleased work: CI/perf cleanup on PR #726 (bandit B101
 745820d69a Follow-up to unreleased work: final test-fast and Windows native-4 cleanup on unmerged Pi 1.12.0+8af3093b pin-bump branch (no shipped release behavior changes)
 e21096f6c6 Follow-up to unreleased work: minimatch gofmt and ModelsConfigErrors schema error formatting on unmerged Pi 1.12.0+8af3093b pin-bump branch (no shipped release behavior changes)
 dd5aa1f391 Follow-up to unreleased work: CI harness-discovery and stub model fallback adjustment on unmerged PiG Roam in-process runtime branch (no shipped release behavior changes)
+8d28060f2c lint: formatting-only commit on unmerged #755 branch
