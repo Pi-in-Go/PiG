@@ -54,8 +54,10 @@ func TestPersonalizeOpenRouterCatalogKeepsOnlyTheKeysChatModelsWithTheKeysLimits
 	if path != "/api/v1/models/user" || authorization != "Bearer sk-or-test" {
 		t.Fatalf("request path %q authorization %q", path, authorization)
 	}
+	// Issue #566: top_provider.context_length (262144) is smaller than model-level context_length (1000000),
+	// so PersonalizeOpenRouterCatalog keeps the 1M model context and does not shrink catalog MaxOutputTokens (50000) to 32768.
 	listed := result[0].(*Model).Capabilities
-	if listed.ContextWindow != 262_144 || listed.MaxOutputTokens != 32_768 || listed.InputCostPer1M != 3 || listed.OutputCostPer1M != 15 || listed.CacheReadCostPer1M != 0 || listed.CacheWriteCostPer1M != 0 {
+	if listed.ContextWindow != 1_000_000 || listed.MaxOutputTokens != 50_000 || listed.InputCostPer1M != 3 || listed.OutputCostPer1M != 15 || listed.CacheReadCostPer1M != 0 || listed.CacheWriteCostPer1M != 0 {
 		t.Fatalf("listed capabilities = %+v", listed)
 	}
 	// A missing limit keeps the catalog value, and a model the key lists without prices keeps its catalog cost, so generator fixes for missing OpenRouter data survive.
@@ -136,5 +138,110 @@ func TestPersonalizeOpenRouterCatalogRejectsOtherFailuresAndSkipsTheRequestWitho
 	status, body = http.StatusOK, `{"data":[]}`
 	if result, err := PersonalizeOpenRouterCatalog(catalog, refresh); err != nil || len(result) != 0 {
 		t.Fatalf("an empty list leaves no chat model: result %v err %v", result, err)
+	}
+}
+
+// Regression test for issue #566: OpenRouter's top_provider reflects a single (often cheapest)
+// endpoint whose context_length and max_completion_tokens can be far smaller than the model-level
+// context_length served by other endpoints (e.g. xiaomi/mimo-v2.6-flash: Darkbloom 32K/29K vs 1M/128K).
+func TestPersonalizeOpenRouterCatalogLimits(t *testing.T) {
+	cases := []struct {
+		name           string
+		catalogContext int
+		catalogMaxOut  int
+		entryJSON      string
+		wantContext    int
+		wantMaxOut     int
+	}{
+		{
+			name:           "issue 566 cheapest top_provider does not shrink model context or catalog max output",
+			catalogContext: 1_048_576,
+			catalogMaxOut:  131_072,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":1048576,"top_provider":{"context_length":32768,"max_completion_tokens":29491},"pricing":{"prompt":"0.0000001","completion":"0.00000028"}}`,
+			wantContext:    1_048_576,
+			wantMaxOut:     131_072,
+		},
+		{
+			name:           "shrunken top_provider still upgrades smaller catalog max output",
+			catalogContext: 1_048_576,
+			catalogMaxOut:  4_096,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":1048576,"top_provider":{"context_length":32768,"max_completion_tokens":29491}}`,
+			wantContext:    1_048_576,
+			wantMaxOut:     29_491,
+		},
+		{
+			name:           "matching top_provider and model context applies both limits",
+			catalogContext: 200_000,
+			catalogMaxOut:  50_000,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":1048576,"top_provider":{"context_length":1048576,"max_completion_tokens":131072}}`,
+			wantContext:    1_048_576,
+			wantMaxOut:     131_072,
+		},
+		{
+			name:           "key guardrail reducing both model and top_provider context is respected",
+			catalogContext: 200_000,
+			catalogMaxOut:  50_000,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":65536,"top_provider":{"context_length":65536,"max_completion_tokens":16384}}`,
+			wantContext:    65_536,
+			wantMaxOut:     16_384,
+		},
+		{
+			name:           "top_provider larger than model context uses larger context and top_provider max output",
+			catalogContext: 4_096,
+			catalogMaxOut:  4_096,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":100,"top_provider":{"context_length":200000,"max_completion_tokens":8000}}`,
+			wantContext:    200_000,
+			wantMaxOut:     8_000,
+		},
+		{
+			name:           "only top_provider reported uses top_provider limits",
+			catalogContext: 128_000,
+			catalogMaxOut:  16_384,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","top_provider":{"context_length":4321,"max_completion_tokens":123}}`,
+			wantContext:    4_321,
+			wantMaxOut:     123,
+		},
+		{
+			name:           "only model context reported keeps catalog max output",
+			catalogContext: 200_000,
+			catalogMaxOut:  50_000,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":524288,"top_provider":{"context_length":0,"max_completion_tokens":null}}`,
+			wantContext:    524_288,
+			wantMaxOut:     50_000,
+		},
+		{
+			name:           "missing limits keep catalog fallback",
+			catalogContext: 200_000,
+			catalogMaxOut:  50_000,
+			entryJSON:      `{"id":"xiaomi/mimo-v2.6-flash","context_length":0,"top_provider":{"context_length":null,"max_completion_tokens":null}}`,
+			wantContext:    200_000,
+			wantMaxOut:     50_000,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"data":[` + tc.entryJSON + `]}`))
+			}))
+			defer server.Close()
+
+			model := openRouterUserTestChat("xiaomi/mimo-v2.6-flash")
+			model.Capabilities.ContextWindow = tc.catalogContext
+			model.Capabilities.MaxOutputTokens = tc.catalogMaxOut
+
+			result, err := PersonalizeOpenRouterCatalog([]AnyModel{model}, openRouterUserTestRefresh(server))
+			if err != nil {
+				t.Fatalf("PersonalizeOpenRouterCatalog() error = %v", err)
+			}
+			if len(result) != 1 {
+				t.Fatalf("len(result) = %d, want 1", len(result))
+			}
+			got := result[0].(*Model).Capabilities
+			if got.ContextWindow != tc.wantContext || got.MaxOutputTokens != tc.wantMaxOut {
+				t.Fatalf("capabilities = (context=%d, maxOut=%d), want (context=%d, maxOut=%d)",
+					got.ContextWindow, got.MaxOutputTokens, tc.wantContext, tc.wantMaxOut)
+			}
+		})
 	}
 }

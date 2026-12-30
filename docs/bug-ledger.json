@@ -50275,6 +50275,29 @@
       ]
     },
     {
+      "id": "BF-acae549",
+      "title": "OpenRouter key personalization now keeps the larger of model-level `context_length` and…",
+      "symptom": "OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
+      "rootCause": "PersonalizeOpenRouterCatalog preferred top_provider limits unconditionally over model-level context_length",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "acae549e56",
+          "date": "2026-12-30",
+          "pr": "566"
+        }
+      ],
+      "tests": [
+        "ai/openrouter_user_models_test.go::TestPersonalizeOpenRouterCatalogLimits"
+      ]
+    },
+    {
       "id": "BF-acc1492",
       "title": "chord: a client whose link dropped while it was away (a laptop or phone woken, a network changed) reconnects…",
       "symptom": "chord: a client whose link dropped while it was away (a laptop or phone woken, a network changed) reconnects at once instead of first waiting for its `CanRetry` check: with a check that takes 3 s, the next attempt went 3 250 ms after the wake and now goes at 0 ms.",
@@ -75606,7 +75629,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 64,
+    "Follow-up to unreleased work": 65,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "lint": 1,
