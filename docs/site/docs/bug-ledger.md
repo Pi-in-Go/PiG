@@ -1428,7 +1428,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-87a6ac5](#bf-87a6ac5) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-87ea4f9](#bf-87ea4f9) | A session whose model has no known context window (a model an extension registers without a `contextWindow`… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-87faba8](#bf-87faba8) | Loading several source-based extensions (Go, Rust, Lisp or Node directories) hashes their sources together… | PiG's own defect | All platforms | 0.8.0 |
-| [BF-8880e6c](#bf-8880e6c) | Stabilized main CI flakes and Windows file-share/invite races: guarded… | PiG's own defect | Windows | Unreleased |
 | [BF-8894a13](#bf-8894a13) | A double-quoted YAML string in a skill, prompt template or `parseFrontmatter` header now reads a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8894a13-2](#bf-8894a13-2) | The liveness conformance harness answers the host-parser helper calls a factory makes before the register… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8897a1b](#bf-8897a1b) | Interactive startup lists skill diagnostics under `[Skill warnings]` instead of `[Skill conflicts]`; most of… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
@@ -2401,6 +2400,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e24487e](#bf-e24487e) | fix(cli): PIG_VERSION_FORMAT=pi prints the pinned Pi package version | PiG's own defect | All platforms | Unreleased |
 | [BF-e249b5c](#bf-e249b5c) | fix(coding): default the openai provider to gpt-6.1-sol (Pi) | PiG's own defect | All platforms | Unreleased |
 | [BF-e25a09f](#bf-e25a09f) | A tool argument or event payload with a number outside the double range (`1e400`), at any nesting depth, no… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-e289b8f](#bf-e289b8f) | Stabilized main CI flakes and Windows file-share/invite races: guarded… | PiG's own defect | Windows | Unreleased |
 | [BF-e2bbcc5](#bf-e2bbcc5) | A lone UTF-16 surrogate now keeps its unit through the coding paths that still went through `encoding/json`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e2db931](#bf-e2db931) | On Windows, refreshing an MCP server's OAuth token no longer fails with `EPERM` when another `pig` process is… | PiG's own defect | Windows | 0.5.0 |
 | [BF-e2e5706](#bf-e2e5706) | fix(tools): type the D252 and D253 call-site markers | PiG's own defect | All platforms | Unreleased |
@@ -22195,20 +22195,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/extension/host/subprocess/content_hash_together_test.go::TestFillContentHashesHashesTheExtensionsTogether`
 - **Release note:** Loading several source-based extensions (Go, Rust, Lisp or Node directories) hashes their sources together instead of one after another, so each Go extension no longer waits for the previous one to re-read the SDK it replaces: 16 Go extensions hash in 45 ms instead of 170 ms. Load and registration order are unchanged.
 
-### BF-8880e6c
-
-**Stabilized main CI flakes and Windows file-share/invite races: guarded…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.
-- **Root cause:** Windows os.Open lacked FILE_SHARE_DELETE during concurrent plugin base-input hashing, invite routes fell through to 404 before InviteProvider registered, and several CI tests had races or tiny-allocator/stripped-build assumptions.
-- **User impact:** Behavior differed from Pi
-- **Platform:** Windows
-- **Fixed in:** Unreleased
-- **Fix commits:** `8880e6c921` (2026-12-30)
-- **Tests:** `ai/v112_hotpath_test.go::TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20`, `apps/pig-roam/internal/environments/keeper_test.go::TestKeeperDroppedConnections`, `apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation`, `chord/next/state/framed_test.go::TestFramedSourceAvailabilityWaitsThroughFirstFailure`, `chord/nextnode/plugins/plugins_watcher_base_test.go::TestTheBaseMarkIgnoresASwapFileMarksANewSourceFileAndClearsOnceItIsRemoved`, `durable/harness/harness_compaction_test.go::TestBlockingThresholdCompaction`
-- **Release note:** Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.
-
 ### BF-8894a13
 
 **A double-quoted YAML string in a skill, prompt template or `parseFrontmatter` header now reads a…**
@@ -35707,6 +35693,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `6a6fffa638` (2026-10-10), `6229289c22` (2026-10-11), `78ceab7584` (2026-10-11), `a4e5b071cb` (2026-10-11), `e25a09f2ac` (2026-10-11)
 - **Tests:** `agent/message_json_number_spelling_test.go::TestAgentMessageDecodeKeepsANonNumberWhereAnIntegerIsExpected`, `agent/message_json_test.go::TestAgentMessageJSONRejectsInvalidUnion`, `agent/message_type_mismatch_test.go::TestDecodedMessageKeepsMembersOfAnyType`, `agent/provider_content_block_decode_test.go::TestUnknownContentBlockCostsOnlyThatBlock`, `extensions/sdk-py/tests/test_compaction_estimate.py`, `extensions/sdk/compaction_estimate_test.go::TestEstimateTokensCountsUTF16UnitsAndJSONStringifyLength`, `extensions/sdk/compaction_estimate_test.go::TestJSNumberStringMatchesNumberToString`, `extensions/sdk/json/decode_numbers_test.go::TestUnmarshalReadsANumberOutOfRangeAsInfinity` and 8 more in docs/bug-ledger.json
 - **Release note:** A tool argument or event payload with a number outside the double range (`1e400`), at any nesting depth, no longer fails the call in the Go SDK or ends a Rust extension; it reads as Infinity (Go) or `null` (Rust), as `JSON.parse` and `JSON.stringify` do.
+
+### BF-e289b8f
+
+**Stabilized main CI flakes and Windows file-share/invite races: guarded…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.
+- **Root cause:** Windows os.Open lacked FILE_SHARE_DELETE during concurrent plugin base-input hashing, invite routes fell through to 404 before InviteProvider registered, and several CI tests had races or tiny-allocator/stripped-build assumptions.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `e289b8f9b7` (2026-12-30)
+- **Tests:** `ai/v112_hotpath_test.go::TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20`, `apps/pig-roam/internal/environments/keeper_test.go::TestKeeperDroppedConnections`, `apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation`, `chord/next/state/framed_test.go::TestFramedSourceAvailabilityWaitsThroughFirstFailure`, `chord/nextnode/plugins/plugins_watcher_base_test.go::TestTheBaseMarkIgnoresASwapFileMarksANewSourceFileAndClearsOnceItIsRemoved`, `durable/harness/harness_compaction_test.go::TestBlockingThresholdCompaction`
+- **Release note:** Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.
 
 ### BF-e2bbcc5
 
