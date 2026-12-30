@@ -36,17 +36,20 @@ Implement `main`:
 namespace my_ext
 
 pub fn main() fails { pig_sdk.SdkError } {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let ext = pig_sdk.Extension.new("my-ext", "0.1.0")
         ext.tool("hello", "Say hello", pig_sdk.empty_schema())
         let _ = ext.on("session_start")
 
-        ext.run({ (mut ctx: pig_sdk.Context, req: pig_sdk.RequestPayload) -> pig_sdk.ResponsePayload =>
-            if req.method == pig_sdk.METHOD_TOOL_CALL && req.tool == "hello" {
-                ctx.ui_notify("hello called", "info")?
-                return pig_sdk.ResponsePayload.tool_result(pig_sdk.ToolResult.text("Hello from Blood!"))
+        ext.run({ (mut ctx: pig_sdk.Context, req: pig_sdk.RequestPayload) -> std.Result<pig_sdk.ResponsePayload, pig_sdk.SdkError> =>
+            try {
+                if req.method == pig_sdk.METHOD_TOOL_CALL && req.tool == "hello" {
+                    ctx.ui_notify("hello called", "info")?
+                    pig_sdk.ResponsePayload.tool_result(pig_sdk.ToolResult.text("Hello from Blood!"))
+                } else {
+                    pig_sdk.ResponsePayload.empty()
+                }
             }
-            pig_sdk.ResponsePayload.empty()
         })?
     }
 }

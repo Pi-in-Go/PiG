@@ -499,6 +499,29 @@ func TestBuilder_DetectBuildType(t *testing.T) {
 		t.Errorf("type = %q, want rust", typ)
 	}
 
+	// Blood package directory.
+	bloodDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(bloodDir, "package.blood"), []byte("Package { name: \"demo\" version: \"0.1.0\" entry: \"demo.main\" }\n"), 0o644)
+	typ, err = detectBuildType(bloodDir)
+	if err != nil {
+		t.Fatalf("detect blood: %v", err)
+	}
+	if typ != "blood" {
+		t.Errorf("type = %q, want blood", typ)
+	}
+
+	// Blood manifest takes precedence over Node source files (matching source.Resolve).
+	bloodWithNodeDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(bloodWithNodeDir, "package.blood"), []byte("Package { name: \"demo\" version: \"0.1.0\" entry: \"demo.main\" }\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(bloodWithNodeDir, "index.js"), []byte("export default 1\n"), 0o644)
+	typ, err = detectBuildType(bloodWithNodeDir)
+	if err != nil {
+		t.Fatalf("detect blood over node: %v", err)
+	}
+	if typ != "blood" {
+		t.Errorf("type = %q, want blood", typ)
+	}
+
 	// Direct TypeScript file.
 	tsFile := filepath.Join(t.TempDir(), "fixture.ts")
 	_ = os.WriteFile(tsFile, []byte("export default 1\n"), 0o644)

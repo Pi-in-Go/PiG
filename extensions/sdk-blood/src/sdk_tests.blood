@@ -173,3 +173,289 @@ test "compaction branch pager lazy token parsing and inline fallback (#726)" {
     }
     assert entries.len() == 2
 }
+
+test "queued request during Context.call is drained in run_on_fd" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let (host_fd, ext_fd) = std.sys.Unix.pair()?
+        defer close_test_fd(move host_fd)
+        let ext_raw = std.os.into_raw(move ext_fd)
+        let host_buf = FrameBuffer.new()
+
+        scope {
+            let ext_task = fork {
+                let ext = Extension.new("queued-test", "0.1.0")
+                ext.tool("first", "Calls ui.notify", empty_schema())
+                ext.tool("second", "Returns immediately", empty_schema())
+                let res = try ext.run_on_fd(std.os.from_raw(ext_raw), { (mut ctx: Context, req: RequestPayload) -> std.Result<ResponsePayload, SdkError> =>
+                    try {
+                        if req.method == METHOD_TOOL_CALL && req.tool == "first" {
+                            ctx.ui_notify("from-first", "info")?
+                            ResponsePayload.tool_result(ToolResult.text("first-done"))
+                        } else if req.method == METHOD_TOOL_CALL && req.tool == "second" {
+                            ResponsePayload.tool_result(ToolResult.text("second-done"))
+                        } else {
+                            ResponsePayload.empty()
+                        }
+                    }
+                })
+                res.is_ok()
+            }
+
+            let host_res = try {
+                // Handshake: register -> ready
+                let reg = read_envelope(host_fd, mut host_buf)?
+                assert reg.kind == MSG_REGISTER
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_READY,
+                    ready: .Some(ReadyPayload { cwd: "/tmp", mode: "rpc", width: 80, height: 24 }),
+                })?
+
+                // Send req-1 (calls ui.notify).
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_REQUEST,
+                    id: "req-1",
+                    request: .Some(RequestPayload { method: METHOD_TOOL_CALL, tool: "first", tool_call_id: "tc-1", args: "{}" }),
+                })?
+
+                // Receive ui.notify call from req-1.
+                let call_env = read_envelope(host_fd, mut host_buf)?
+                assert call_env.kind == MSG_CALL
+
+                // Interleave req-2 and a ping BEFORE answering call_result.
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_REQUEST,
+                    id: "req-2",
+                    request: .Some(RequestPayload { method: METHOD_TOOL_CALL, tool: "second", tool_call_id: "tc-2", args: "{}" }),
+                })?
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_PING,
+                    ping: .Some(PingPayload { nonce: "n-call" }),
+                })?
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_CALL_RESULT,
+                    id: call_env.id,
+                    call_result: .Some(CallResultPayload { result: "{}" }),
+                })?
+
+                let got_pong = false
+                let got_req1 = false
+                let got_req2 = false
+                for _ in 0..3 {
+                    let env = read_envelope(host_fd, mut host_buf)?
+                    if env.kind == MSG_PONG {
+                        let .Some(p) = env.pong else {
+                            fail SdkError.Protocol { message: "missing pong" }
+                        }
+                        assert p.nonce == "n-call"
+                        got_pong = true
+                    } else if env.kind == MSG_RESPONSE && env.id == "req-1" {
+                        let .Some(rp) = env.response else {
+                            fail SdkError.Protocol { message: "missing resp 1" }
+                        }
+                        assert rp.error.is_none()
+                        let tr = try {
+                            std.json.decode<ToolResult>(rp.result)?
+                        } catch {
+                            e => fail SdkError.Json { message: e.format() }
+                        }
+                        assert tr.content == "first-done"
+                        got_req1 = true
+                    } else if env.kind == MSG_RESPONSE && env.id == "req-2" {
+                        let .Some(rp) = env.response else {
+                            fail SdkError.Protocol { message: "missing resp 2" }
+                        }
+                        assert rp.error.is_none()
+                        let tr = try {
+                            std.json.decode<ToolResult>(rp.result)?
+                        } catch {
+                            e => fail SdkError.Json { message: e.format() }
+                        }
+                        assert tr.content == "second-done"
+                        got_req2 = true
+                    } else {
+                        fail SdkError.Protocol { message: "unexpected frame" }
+                    }
+                }
+                assert got_pong
+                assert got_req1
+                assert got_req2
+
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_SHUTDOWN,
+                    shutdown: .Some(ShutdownPayload { reason: "done" }),
+                })?
+            }
+            let ok = ext_task.join_ok()
+            assert host_res.is_ok()
+            assert ok
+        }
+    }
+}
+
+test "handler error returns ResponsePayload.err without crashing run_on_fd" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let (host_fd, ext_fd) = std.sys.Unix.pair()?
+        defer close_test_fd(move host_fd)
+        let ext_raw = std.os.into_raw(move ext_fd)
+        let host_buf = FrameBuffer.new()
+
+        scope {
+            let ext_task = fork {
+                let ext = Extension.new("err-test", "0.1.0")
+                ext.tool("boom", "Fails with SdkError.Json", empty_schema())
+                ext.tool("ok", "Succeeds", empty_schema())
+                let res = try ext.run_on_fd(std.os.from_raw(ext_raw), { (mut _ctx: Context, req: RequestPayload) -> std.Result<ResponsePayload, SdkError> =>
+                    try {
+                        if req.method == METHOD_TOOL_CALL && req.tool == "boom" {
+                            fail SdkError.Json { message: "bad args" }
+                        } else if req.method == METHOD_TOOL_CALL && req.tool == "ok" {
+                            ResponsePayload.tool_result(ToolResult.text("still-alive"))
+                        } else {
+                            ResponsePayload.empty()
+                        }
+                    }
+                })
+                res.is_ok()
+            }
+
+            let host_res = try {
+                let reg = read_envelope(host_fd, mut host_buf)?
+                assert reg.kind == MSG_REGISTER
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_READY,
+                    ready: .Some(ReadyPayload { cwd: "/tmp", mode: "rpc", width: 80, height: 24 }),
+                })?
+
+                // First request fails inside handler -> must return error response, not EOF.
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_REQUEST,
+                    id: "req-boom",
+                    request: .Some(RequestPayload { method: METHOD_TOOL_CALL, tool: "boom", tool_call_id: "tc-1", args: "{}" }),
+                })?
+                let boom_resp = read_envelope(host_fd, mut host_buf)?
+                assert boom_resp.kind == MSG_RESPONSE
+                assert boom_resp.id == "req-boom"
+                let .Some(brp) = boom_resp.response else {
+                    fail SdkError.Protocol { message: "missing boom response" }
+                }
+                let .Some(berr) = brp.error else {
+                    fail SdkError.Protocol { message: "missing boom error" }
+                }
+                assert berr.code == "json_error"
+                assert berr.message == "bad args"
+
+                // Second request must still succeed on the same live connection.
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_REQUEST,
+                    id: "req-ok",
+                    request: .Some(RequestPayload { method: METHOD_TOOL_CALL, tool: "ok", tool_call_id: "tc-2", args: "{}" }),
+                })?
+                let ok_resp = read_envelope(host_fd, mut host_buf)?
+                assert ok_resp.kind == MSG_RESPONSE
+                assert ok_resp.id == "req-ok"
+                let .Some(orp) = ok_resp.response else {
+                    fail SdkError.Protocol { message: "missing ok response" }
+                }
+                assert orp.error.is_none()
+                let tr = try {
+                    std.json.decode<ToolResult>(orp.result)?
+                } catch {
+                    e => fail SdkError.Json { message: e.format() }
+                }
+                assert tr.content == "still-alive"
+
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_SHUTDOWN,
+                    shutdown: .Some(ShutdownPayload { reason: "done" }),
+                })?
+            }
+            let ok = ext_task.join_ok()
+            assert host_res.is_ok()
+            assert ok
+        }
+    }
+}
+
+test "pings are answered while handler is blocked without host calls" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let (host_fd, ext_fd) = std.sys.Unix.pair()?
+        defer close_test_fd(move host_fd)
+        let ext_raw = std.os.into_raw(move ext_fd)
+        let host_buf = FrameBuffer.new()
+
+        let gate = std.sync.Channel.unbounded<u64>()
+        defer gate.release()
+        let gate_sink = gate.sink()
+        defer gate_sink.release()
+
+        scope {
+            let ext_task = fork {
+                let ext = Extension.new("ping-test", "0.1.0")
+                ext.tool("block", "Blocks on gate without host calls", empty_schema())
+                let res = try ext.run_on_fd(std.os.from_raw(ext_raw), { (mut _ctx: Context, req: RequestPayload) -> std.Result<ResponsePayload, SdkError> =>
+                    if req.method == METHOD_TOOL_CALL && req.tool == "block" {
+                        let _ = try gate.recv()
+                        .Ok { value: ResponsePayload.tool_result(ToolResult.text("unblocked")) }
+                    } else {
+                        .Ok { value: ResponsePayload.empty() }
+                    }
+                })
+                res.is_ok()
+            }
+
+            let host_res = try {
+                let reg = read_envelope(host_fd, mut host_buf)?
+                assert reg.kind == MSG_REGISTER
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_READY,
+                    ready: .Some(ReadyPayload { cwd: "/tmp", mode: "rpc", width: 80, height: 24 }),
+                })?
+
+                // Start blocking handler (makes NO host calls).
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_REQUEST,
+                    id: "req-block",
+                    request: .Some(RequestPayload { method: METHOD_TOOL_CALL, tool: "block", tool_call_id: "tc-b", args: "{}" }),
+                })?
+
+                // Ping MUST be answered immediately while handler is still blocked on gate.
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_PING,
+                    ping: .Some(PingPayload { nonce: "hb-blocked" }),
+                })?
+                let pong = read_envelope(host_fd, mut host_buf)?
+                assert pong.kind == MSG_PONG
+                let .Some(pp) = pong.pong else {
+                    fail SdkError.Protocol { message: "missing pong" }
+                }
+                assert pp.nonce == "hb-blocked"
+
+                // Unblock handler and verify response arrives.
+                let _ = gate_sink.send(1)
+
+                let resp = read_envelope(host_fd, mut host_buf)?
+                assert resp.kind == MSG_RESPONSE
+                assert resp.id == "req-block"
+                let .Some(rp) = resp.response else {
+                    fail SdkError.Protocol { message: "missing block response" }
+                }
+                assert rp.error.is_none()
+                let tr = try {
+                    std.json.decode<ToolResult>(rp.result)?
+                } catch {
+                    e => fail SdkError.Json { message: e.format() }
+                }
+                assert tr.content == "unblocked"
+
+                write_envelope(host_fd, mut host_buf, Envelope {
+                    kind: MSG_SHUTDOWN,
+                    shutdown: .Some(ShutdownPayload { reason: "done" }),
+                })?
+            }
+            let _ = gate_sink.send(1)
+            let ok = ext_task.join_ok()
+            assert host_res.is_ok()
+            assert ok
+        }
+    }
+}

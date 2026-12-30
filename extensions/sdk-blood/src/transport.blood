@@ -102,13 +102,63 @@ pub fn write_envelope(fd: std.os.Fd, mut buf: FrameBuffer, env: Envelope) needs 
 }
 
 /// Read one length-prefixed Envelope frame from `fd`, reusing `buf.rx`.
-pub fn read_envelope(fd: std.os.Fd, mut buf: FrameBuffer) -> Envelope needs { std.sys.Net } fails { SdkError } {
+/// Returns `.None` on a clean EOF at a frame boundary (`buf.rx` empty and `recv` returns 0).
+/// Fails with `SdkError.UnexpectedEof` if EOF occurs mid-header or mid-payload.
+pub fn read_envelope_opt(fd: std.os.Fd, mut buf: FrameBuffer) -> Option<Envelope> needs { std.sys.Net } fails { SdkError } {
+    if buf.rx.is_empty() {
+        let got = try {
+            std.sys.Net.recv_upto(fd, mut buf.rx, 65536)?
+        } catch {
+            std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+        }
+        if got == 0 {
+            return .None
+        }
+    }
     ensure_rx_bytes(fd, mut buf.rx, 4)?
     let n = decode_frame_length(buf.rx.view_range(0, 4))?
     let total = 4 + n
     ensure_rx_bytes(fd, mut buf.rx, total)?
     let env = decode_envelope_bytes(buf.rx.view_range(4, total))?
     buf.rx.consume(total)
+    .Some(env)
+}
+
+fn ensure_rx_bytes_exact(fd: std.os.Fd, mut rx: std.bytes.Bytes, target_len: u64) needs { std.sys.Net } fails { SdkError } {
+    loop {
+        if rx.len() >= target_len {
+            break
+        }
+        let want = target_len - rx.len()
+        let got = try {
+            std.sys.Net.recv_upto(fd, mut rx, want)?
+        } catch {
+            std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+        }
+        if got == 0 {
+            fail .UnexpectedEof
+        }
+    }
+}
+
+/// Read exactly one length-prefixed Envelope frame from `fd` without reading ahead
+/// past the end of the frame. Used during the initial handshake before handing
+/// `fd` to the dedicated reader task so no buffered bytes are left behind.
+pub fn read_envelope_exact(fd: std.os.Fd, mut buf: FrameBuffer) -> Envelope needs { std.sys.Net } fails { SdkError } {
+    ensure_rx_bytes_exact(fd, mut buf.rx, 4)?
+    let n = decode_frame_length(buf.rx.view_range(0, 4))?
+    let total = 4 + n
+    ensure_rx_bytes_exact(fd, mut buf.rx, total)?
+    let env = decode_envelope_bytes(buf.rx.view_range(4, total))?
+    buf.rx.consume(total)
+    env
+}
+
+/// Read one length-prefixed Envelope frame from `fd`, reusing `buf.rx`.
+pub fn read_envelope(fd: std.os.Fd, mut buf: FrameBuffer) -> Envelope needs { std.sys.Net } fails { SdkError } {
+    let .Some(env) = read_envelope_opt(fd, mut buf)? else {
+        fail .UnexpectedEof
+    }
     env
 }
 

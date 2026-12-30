@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 package subprocess
 
 import (
@@ -29,6 +31,8 @@ func TestBloodExtensionSubprocessRoundTrip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(sdkDir, "package.blood")); err != nil {
 		t.Fatalf("extensions/sdk-blood missing at %s: %v", sdkDir, err)
 	}
+
+	t.Setenv("BLOOD_DB", t.TempDir())
 
 	wsDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(wsDir, "workspace.blood"), []byte("Workspace { members: [\"blood-roundtrip\", \"sdk-blood\"] }\n"), 0o644); err != nil {
@@ -77,7 +81,7 @@ fn extract_str(json_text: str, key: str) -> str fails { pig_sdk.SdkError } {
 }
 
 pub fn main() fails { pig_sdk.SdkError } {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let ext = pig_sdk.Extension.new("blood-roundtrip", "0.1.0")
         ext.tool(
             "greet",
@@ -87,27 +91,28 @@ pub fn main() fails { pig_sdk.SdkError } {
         let _ = ext.on("session_start")
         let _ = ext.on("session_before_compact")
 
-        ext.run({ (mut ctx: pig_sdk.Context, req: pig_sdk.RequestPayload) -> pig_sdk.ResponsePayload =>
-            if req.method == pig_sdk.METHOD_TOOL_CALL && req.tool == "greet" {
-                let who = extract_str(req.args, "who")?
-                let st = ctx.get_state()
-                ctx.ui_notify("greeted $who", "info")?
-                let has_cmds = if st.commands().is_some() { "yes" } else { "no" }
-                return pig_sdk.ResponsePayload.tool_result(
-                    pig_sdk.ToolResult.text("hello $who thinking=${st.thinking_level()} cmds=$has_cmds"),
-                )
+        ext.run({ (mut ctx: pig_sdk.Context, req: pig_sdk.RequestPayload) -> std.Result<pig_sdk.ResponsePayload, pig_sdk.SdkError> =>
+            try {
+                if req.method == pig_sdk.METHOD_TOOL_CALL && req.tool == "greet" {
+                    let who = extract_str(req.args, "who")?
+                    let st = ctx.get_state()
+                    ctx.ui_notify("greeted $who", "info")?
+                    let has_cmds = if st.commands().is_some() { "yes" } else { "no" }
+                    pig_sdk.ResponsePayload.tool_result(
+                        pig_sdk.ToolResult.text("hello $who thinking=${st.thinking_level()} cmds=$has_cmds"),
+                    )
+                } else if req.method == pig_sdk.METHOD_EVENT && req.event == "session_start" {
+                    ctx.ui_notify("blood-session-started", "info")?
+                    pig_sdk.ResponsePayload.empty()
+                } else if req.method == pig_sdk.METHOD_EVENT && req.event == "session_before_compact" {
+                    let pager = ctx.compaction_branch_pager(req.args, 128)?
+                    let entries = pager.fetch_all(mut ctx)?
+                    ctx.ui_notify("paged=${entries.len()}", "info")?
+                    pig_sdk.ResponsePayload.empty()
+                } else {
+                    pig_sdk.ResponsePayload.empty()
+                }
             }
-            if req.method == pig_sdk.METHOD_EVENT && req.event == "session_start" {
-                ctx.ui_notify("blood-session-started", "info")?
-                return pig_sdk.ResponsePayload.empty()
-            }
-            if req.method == pig_sdk.METHOD_EVENT && req.event == "session_before_compact" {
-                let pager = ctx.compaction_branch_pager(req.args, 128)?
-                let entries = pager.fetch_all(mut ctx)?
-                ctx.ui_notify("paged=${entries.len()}", "info")?
-                return pig_sdk.ResponsePayload.empty()
-            }
-            pig_sdk.ResponsePayload.empty()
         })?
     }
 }

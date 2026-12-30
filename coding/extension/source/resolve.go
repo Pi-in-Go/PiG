@@ -610,7 +610,6 @@ func resolveBlood(root string) (Definition, error) {
 	}, nil
 }
 
-
 var rustFactory = lazyregexp.New(`(?m)^\s*pub\s+fn\s+new_extension\s*\(\s*\)\s*->\s*(?:pig_sdk::)?Extension\b`)
 
 func resolveRust(root string) (Definition, error) {

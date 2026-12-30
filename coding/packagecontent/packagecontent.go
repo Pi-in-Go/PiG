@@ -2688,7 +2688,7 @@ func discoverExtensionEntries(dir string, root extensionRoot) []string {
 
 // resolveExtensionEntries follows Pi's manifest entries, index.ts, then index.js rule. A manifest that declares only missing entries, with no index, contributes nothing.
 //
-// pig additive (D19): a Go, Rust or Python root loads as one extension for source.Resolve to classify. go.mod, Cargo.toml or pyproject.toml marks one; so, when python allows, does the new_extension factory module or executable main.py that source.Resolve accepts, as `pig install DIR --validate-only` does.
+// pig additive (D19): a Go, Rust, Blood or Python root loads as one extension for source.Resolve to classify. go.mod, Cargo.toml, package.blood or pyproject.toml marks one; so, when python allows, does the new_extension factory module or executable main.py that source.Resolve accepts, as `pig install DIR --validate-only` does.
 //
 // A directory holding go.work without go.mod is ambiguous: source.Resolve loads it as one extension that selects the modules it uses, but it is also the usual development workspace over sibling extension modules. It is one extension only when none of its children is an extension entry, so a workspace over extensions/a and extensions/b still yields both.
 func resolveExtensionEntries(dir string, python bool) []string {
@@ -2714,7 +2714,7 @@ func resolveExtensionEntries(dir string, python bool) []string {
 }
 
 // DiscoversExtensionRoot reports whether auto-discovery loads dir as an extension when it sits in an extensions directory: Pi's
-// package.json "pi.extensions", index.ts or index.js rule, or one of PiG's Go, Rust, Python or Lisp roots. A directory that holds only
+// package.json "pi.extensions", index.ts or index.js rule, or one of PiG's Go, Rust, Blood, Python or Lisp roots. A directory that holds only
 // other entry files, such as index.mjs, loads when a path names it but is not found by discovery.
 //
 // pig additive (D28): `pig install --validate-only` states what discovery would load.
@@ -2890,9 +2890,9 @@ func mustRel(baseDir, target string) string {
 	return relative
 }
 
-// hasBuildFile reports whether dir is a Go module, Rust crate, Python project or Lisp ASDF system root. A go.work-only root is decided by resolveExtensionEntries.
+// hasBuildFile reports whether dir is a Go module, Rust crate, Blood package, Python project or Lisp ASDF system root. A go.work-only root is decided by resolveExtensionEntries.
 func hasBuildFile(dir string) bool {
-	for _, name := range []string{"go.mod", "Cargo.toml", "pyproject.toml"} {
+	for _, name := range []string{"go.mod", "Cargo.toml", "pyproject.toml", "package.blood"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			return true
 		}

@@ -40,10 +40,13 @@ func TestNodeConventionalExtensionDiscovery(t *testing.T) {
 }
 
 func TestNativeBuildDirectoriesRemainExtensionEntries(t *testing.T) {
-	for _, marker := range []string{"go.mod", "go.work", "Cargo.toml", "pyproject.toml"} {
+	for _, marker := range []string{"go.mod", "go.work", "Cargo.toml", "pyproject.toml", "package.blood"} {
 		t.Run(marker, func(t *testing.T) {
 			root := t.TempDir()
 			writeTestFile(t, filepath.Join(root, marker), "")
+			if !DiscoversExtensionRoot(root) {
+				t.Fatalf("DiscoversExtensionRoot(%q) = false, want true", root)
+			}
 			if got := DiscoverAutomatic(root, Extensions); !slices.Equal(got, []string{root}) {
 				t.Fatalf("native entries=%q, want root %q", got, root)
 			}

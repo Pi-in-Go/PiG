@@ -291,11 +291,11 @@ func detectBuildType(src string) (string, error) {
 	if _, err := os.Stat(filepath.Join(src, "Cargo.toml")); err == nil {
 		return "rust", nil
 	}
+	if _, err := os.Stat(filepath.Join(src, "package.blood")); err == nil { //perf:ok cold: once per extension build when probing manifest type
+		return "blood", nil
+	}
 	if hasNodeSource(src) {
 		return "node", nil
-	}
-	if _, err := os.Stat(filepath.Join(src, "package.blood")); err == nil {
-		return "blood", nil
 	}
 	if lisp.hasSource != nil && lisp.hasSource(src) {
 		return "lisp", nil
@@ -1301,7 +1301,7 @@ func bloodLocalPathDeps(srcDir string) ([]string, error) {
 		if err != nil {
 			continue
 		}
-		info, err := os.Stat(physicalTarget)
+		info, err := os.Stat(physicalTarget) //perf:ok cold: once per Blood path dep during build cache hashing
 		if err != nil || !info.IsDir() {
 			continue
 		}
