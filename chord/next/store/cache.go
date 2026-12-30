@@ -47,6 +47,43 @@ type CacheChange struct {
 	After  CachedRow
 }
 
+// CachedChange is an alias for CacheChange matching upstream store/cache.ts CachedChange.
+type CachedChange = CacheChange
+
+// CachedIndex is an index as reads take it (upstream store/cache.ts CachedIndex).
+type CachedIndex interface {
+	Get(values ...any) (map[RowKey]CachedRow, error)
+}
+
+// CachedOrdered is an ordered index as reads take it (upstream store/cache.ts CachedOrdered).
+type CachedOrdered interface {
+	Rows(values ...any) ([]CachedRow, error)
+}
+
+// CachedRead is a cache as reads take it: synchronous, as of the last adopted commit (upstream store/cache.ts CachedRead).
+type CachedRead interface {
+	Get(key map[string]any) (CachedRow, error)
+	Index(name string) (CachedIndex, error)
+	Ordered(name string) (CachedOrdered, error)
+	Size() (int, error)
+	Rows() (iter.Seq[CachedRow], error)
+}
+
+// CachedTable is a cache as its owner holds it (`self.cache`): its reads and its change feed (upstream store/cache.ts CachedTable).
+type CachedTable interface {
+	CachedRead
+	Subscribe(listener CacheListener) (func(), error)
+}
+
+var (
+	_ CachedTable   = (*TableCache)(nil)
+	_ CachedRead    = (*CacheView)(nil)
+	_ CachedIndex   = (*CacheIndex)(nil)
+	_ CachedIndex   = (*CacheViewIndex)(nil)
+	_ CachedOrdered = (*OrderedIndex)(nil)
+	_ CachedOrdered = (*CacheViewOrdered)(nil)
+)
+
 // CacheListener receives one adopted commit's changes to a TableCache (Pi d97099ce80, ERNDL-1354).
 type CacheListener func(changes []CacheChange)
 
@@ -359,8 +396,7 @@ func (c *TableCache) Get(key map[string]any) (CachedRow, error) {
 	return c.rows[rk], nil
 }
 
-// Index returns the named CacheIndex or invalid/args.
-func (c *TableCache) Index(name string) (*CacheIndex, error) {
+func (c *TableCache) index(name string) (*CacheIndex, error) {
 	idx := c.indexes[name]
 	if idx == nil {
 		return nil, data.Invalid(data.ReasonArgs, fmt.Sprintf(`%s: no index "%s"`, c.Label, name))
@@ -368,13 +404,22 @@ func (c *TableCache) Index(name string) (*CacheIndex, error) {
 	return idx, nil
 }
 
-// Ordered returns the named OrderedIndex or invalid/args.
-func (c *TableCache) Ordered(name string) (*OrderedIndex, error) {
+// Index returns the named CachedIndex or invalid/args.
+func (c *TableCache) Index(name string) (CachedIndex, error) {
+	return c.index(name)
+}
+
+func (c *TableCache) orderedIndex(name string) (*OrderedIndex, error) {
 	ord := c.ordered[name]
 	if ord == nil {
 		return nil, data.Invalid(data.ReasonArgs, fmt.Sprintf(`%s: no ordered index "%s"`, c.Label, name))
 	}
 	return ord, nil
+}
+
+// Ordered returns the named CachedOrdered or invalid/args.
+func (c *TableCache) Ordered(name string) (CachedOrdered, error) {
+	return c.orderedIndex(name)
 }
 
 // Size returns the number of adopted rows.

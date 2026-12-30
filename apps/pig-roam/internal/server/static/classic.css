@@ -250,12 +250,28 @@
     image-rendering: pixelated;
     display: block;
   }
+  @keyframes empty-logo-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
   .empty-logo {
     width: 56px;
     height: 56px;
     image-rendering: pixelated;
     margin: 0 auto 12px;
     display: block;
+    cursor: pointer;
+    will-change: transform;
+  }
+  .empty-logo.is-spinning,
+  .brand-logo.is-spinning {
+    animation: empty-logo-spin 520ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .empty-logo.is-spinning,
+    .brand-logo.is-spinning {
+      animation: none;
+    }
   }
 
   .badge {
@@ -732,14 +748,47 @@
     transition: opacity 0.15s ease;
   }
 
+  body.is-desktop-windows,
+  :root[data-host-shell="windows"] {
+    --pi-window-controls-right: 140px;
+  }
+
   .dock-tabs {
     height: var(--header-h);
     padding: 0 10px;
+    padding-right: max(
+      10px,
+      env(safe-area-inset-right, 0px),
+      calc(100vw - var(--titlebar-area-x, env(titlebar-area-x, 0px)) - var(--titlebar-area-width, env(titlebar-area-width, 100vw))),
+      var(--pi-window-controls-right, 0px)
+    );
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
+  }
+
+  body.is-desktop-windows .workbench.dock-collapsed .topbar,
+  :root[data-host-shell="windows"] .workbench.dock-collapsed .topbar {
+    padding-right: max(
+      14px,
+      env(safe-area-inset-right, 0px),
+      calc(100vw - var(--titlebar-area-x, env(titlebar-area-x, 0px)) - var(--titlebar-area-width, env(titlebar-area-width, 100vw))),
+      var(--pi-window-controls-right, 140px)
+    );
+  }
+
+  @media (max-width: 1100px) {
+    body.is-desktop-windows .topbar,
+    :root[data-host-shell="windows"] .topbar {
+      padding-right: max(
+        14px,
+        env(safe-area-inset-right, 0px),
+        calc(100vw - var(--titlebar-area-x, env(titlebar-area-x, 0px)) - var(--titlebar-area-width, env(titlebar-area-width, 100vw))),
+        var(--pi-window-controls-right, 140px)
+      );
+    }
   }
   .dock-tab {
     border: 1px solid transparent;

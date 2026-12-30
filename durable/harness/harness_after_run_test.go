@@ -1532,7 +1532,9 @@ func TestAfterRun(t *testing.T) {
 		if stored.Generation != nil {
 			t.Fatalf("stored generation = %+v, want none", stored.Generation)
 		}
-		expectEqualJSON(t, stored.Run.AfterRun, `{}`)
+		if stored.Run.AfterRun == nil || stored.Run.AfterRun.Summary == nil || stored.Run.AfterRun.Summary.Reason != RunEndAnswer {
+			t.Fatalf("stored afterRun = %+v, want summary with reason answer", stored.Run.AfterRun)
+		}
 		if got, _ := textOf(arKindOf(allEntries(t, opened.root), "pi.assistant")[0].Model[0]); got != strings.Repeat("x", 40) {
 			t.Fatalf("stored answer = %q, want the full answer", got)
 		}
@@ -1555,11 +1557,11 @@ func TestEndRun(t *testing.T) {
 	t.Run("leaves a run it does not own alone, and ends an answered run without a failure", func(t *testing.T) {
 		live := liveDraftOf("run", delta.JsonObjectOf("taskId", float64(1), "inputs", []any{}, "turns", float64(0), "afterRun", delta.JsonObjectOf("tasks", []any{float64(5)})))
 		tx := &settleRecorder{}
-		if err := EndRun(tx, live, 2, RunEnd{Status: durable.SubmissionUnanswered, Reason: RunFaulted}); err != nil {
+		if err := EndRun(tx, live, 1, 2, RunSettlement{Status: durable.SubmissionUnanswered, Reason: RunFaulted}); err != nil {
 			t.Fatal(err)
 		}
 		expectEqualJSON(t, live.Object("run").Object("afterRun").Snapshot(), `{"tasks":[5]}`)
-		if err := EndRun(tx, live, 1, RunEnd{Status: durable.SubmissionUnanswered, Reason: RunAborted}); err != nil {
+		if err := EndRun(tx, live, 1, 1, runDone(plainAnswer(5), RunCutAborted)); err != nil {
 			t.Fatal(err)
 		}
 		if live.Has("run") {
@@ -1573,7 +1575,7 @@ func TestEndRun(t *testing.T) {
 	// #11141
 	t.Run("copies a failed run's first entry into runFailure", func(t *testing.T) {
 		live := liveDraftOf("run", delta.JsonObjectOf("taskId", float64(1), "inputs", []any{}, "turns", float64(0), "first", float64(7)))
-		if err := EndRun(&settleRecorder{}, live, 1, RunEnd{Status: durable.SubmissionUnanswered, Reason: RunModelError}); err != nil {
+		if err := EndRun(&settleRecorder{}, live, 1, 1, RunSettlement{Status: durable.SubmissionUnanswered, Reason: RunModelError}); err != nil {
 			t.Fatal(err)
 		}
 		expectMatch(t, live.Object("runFailure").Snapshot(), `{"reason":"model_error","first":7}`)

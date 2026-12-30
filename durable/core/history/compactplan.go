@@ -29,9 +29,7 @@ type SelectParams struct {
 	// Model is the agent's ModelRef JSON, ThinkingLevel its thinking level JSON string, StreamOptions the
 	// settings' stream options JSON object; they are pinned into the checkpoint as they are.
 	Model, ThinkingLevel, StreamOptions []byte
-	// ModelMaxTokens is the model's own output limit (0: none).
-	ModelMaxTokens float64
-	Policy         Policy
+	Policy                              Policy
 }
 
 // SelectPlan is the result of the select phase.
@@ -78,7 +76,6 @@ func PlanSelect(v *View, p *SelectParams) SelectPlan {
 			Model:         p.Model,
 			ThinkingLevel: p.ThinkingLevel,
 			StreamOptions: p.StreamOptions,
-			MaxTokens:     SummaryMaxTokens(p.Policy.ReserveTokens, p.ModelMaxTokens),
 			Tail:          tail,
 			FirstKept:     firstKept,
 		}},
@@ -136,10 +133,10 @@ func (v *View) SummarizedMessagesBefore(cut int) [][]byte {
 }
 
 // AppendSummaryOptions appends the stream options of the summarization request: the pinned stream options without
-// `deferred`, then cacheRetention "none", maxTokens, the provider session id and, unless thinking is off, the
-// reasoning level (src/harness/compaction.ts summarize). The abort signal is not data. An existing key keeps its
-// place and takes the new value.
-func AppendSummaryOptions(dst []byte, streamOptions []byte, maxTokens float64, sessionID []byte, thinkingLevel []byte) ([]byte, error) {
+// `deferred`, then cacheRetention "none", the provider session id and, unless thinking is off, the reasoning level
+// (src/harness/compaction.ts summarize; no maxTokens cap, #13546). The abort signal is not data. An existing key
+// keeps its place and takes the new value.
+func AppendSummaryOptions(dst []byte, streamOptions []byte, sessionID []byte, thinkingLevel []byte) ([]byte, error) {
 	type kv struct{ key, val []byte }
 	var fields []kv
 	canon, err := Canonical(nil, streamOptions)
@@ -170,11 +167,6 @@ func AppendSummaryOptions(dst []byte, streamOptions []byte, maxTokens float64, s
 		fields = append(fields, kv{[]byte(name), val})
 	}
 	set("cacheRetention", []byte(`"none"`))
-	mt, err := AppendNumber(nil, maxTokens)
-	if err != nil {
-		return dst, err
-	}
-	set("maxTokens", mt)
 	set("sessionId", appendString(nil, sessionID))
 	off := valueKind(thinkingLevel) == '"' && keyIs(thinkingLevel[1:len(thinkingLevel)-1], "off")
 	if !off {

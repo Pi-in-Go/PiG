@@ -60,6 +60,18 @@ var (
 	refLive    = &RefState{Kind: RefStateLive}
 )
 
+// keptRefState is st as a store keeps it: a failure's error an inert copy (data.KeptCause), any other state as it is.
+func keptRefState(st *RefState) *RefState {
+	if st == nil || st.Kind != RefStateFailed {
+		return st
+	}
+	cause := data.KeptCause(st.Cause)
+	if cause == st.Cause {
+		return st
+	}
+	return &RefState{Kind: RefStateFailed, Cause: cause, RetryAt: st.RetryAt}
+}
+
 // referenceState is `ref.state`, a native source: its value is the reference's state, read through `read`; each watch gets
 // every new state, in its own context (not one call per batch, as a followed source's), and ends `ended` when the
 // reference is released (the end is the notification). Derives reading it are marked in a batch of its own when it

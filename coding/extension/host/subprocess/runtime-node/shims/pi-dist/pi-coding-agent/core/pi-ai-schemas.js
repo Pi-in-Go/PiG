@@ -2,10 +2,11 @@
  * pi-ai's configuration schemas (built with pi-schema) as TypeBox schemas, for the coding agent's own TypeBox-built
  * configuration schemas (models.json, settings.json): the same JSON, typed for TypeBox's `Static`.
  */
-import { ProviderCompatSchema as ProviderCompatJsonSchema, } from "../../pi-ai/providers/compat-schema.js";
+import { ProviderCompatSchema as ProviderCompatJsonSchema, SystemOneCompatSchema as SystemOneCompatJsonSchema, } from "../../pi-ai/providers/compat-schema.js";
 import { ModelCostSchema as ModelCostJsonSchema, ModelInputLimitsSchema as ModelInputLimitsJsonSchema, ModelInputModalitySchema as ModelInputModalityJsonSchema, ModelPromptCacheSchema as ModelPromptCacheJsonSchema, ModelThinkingLevelSchema as ModelThinkingLevelJsonSchema, ThinkingLevelMapSchema as ThinkingLevelMapJsonSchema, } from "../../pi-ai/providers/model-schema.js";
 import { Type } from "../../../typebox.mjs";
 export const ProviderCompatSchema = Type.Unsafe(ProviderCompatJsonSchema);
+export const SystemOneCompatSchema = Type.Unsafe(SystemOneCompatJsonSchema);
 export const ModelCostSchema = Type.Unsafe(ModelCostJsonSchema);
 export const ModelInputLimitsSchema = Type.Unsafe(ModelInputLimitsJsonSchema);
 export const ModelInputModalitySchema = Type.Unsafe(ModelInputModalityJsonSchema);

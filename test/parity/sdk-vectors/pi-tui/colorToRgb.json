@@ -1,6 +1,6 @@
 {
- "pin": "1.10.0",
- "package": "pi-tui@1.10.0",
+ "pin": "1.12.0+8af3093b",
+ "package": "pi-tui@1.12.0",
  "module": "pi-tui",
  "export": "colorToRgb",
  "cases": [

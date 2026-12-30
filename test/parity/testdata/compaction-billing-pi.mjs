@@ -24,6 +24,7 @@ const target = {
   isInitialized: true, footer: { invalidate() {} }, defaultEditor: {},
   statusContainer: { clear() {} }, chatContainer: { clear() { order.push("clear"); } },
   sessionManager: { buildContextEntries: () => [latest, retained, tail] },
+  renderKeptEntriesBelowNotice(entries, tokensBefore) { assert.equal(tokensBefore, 123); this.renderSessionEntries(entries); },
   renderSessionEntries(entries) { order.push(...entries.map(entry => entry.id)); },
   addMessageToChat(message) { assert.equal(message.role, "compactionSummary"); assert.equal(message.tokensBefore, 123); order.push("summary"); },
   addCompactionCostNotice(notice) { assert.equal(notice.usage, usage); order.push("cost"); },

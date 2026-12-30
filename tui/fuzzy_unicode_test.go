@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-// Numeric expectations are from the published Pi 0.87.1 fuzzyMatch, which indexes UTF-16 units and tests JavaScript whitespace boundaries.
+// Numeric expectations match Pi v1.12.0 fuzzyMatch (iterates query code points and tests JavaScript whitespace boundaries).
 func TestFuzzyMatchUnicodeScores(t *testing.T) {
 	for _, tc := range []struct {
 		query, text string
 		score       float64
 	}{
 		{"é", "café", 0.30000000000000004},
-		{"😀", "x😀", -4.7},
+		{"😀", "x😀", 0.1},
 		{"ab", "a\ufeffb", -22.8},
 		{"ab", "a\u0085b", -12.8},
 		{"i\u0307", "İ", -124.9},

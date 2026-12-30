@@ -195,6 +195,9 @@ func (slot *SingletonSlot) Persisted() PersistedSlot {
 	return slot
 }
 
+// Ended reports whether its object ended: reads return `released`, and its watches ended.
+func (slot *SingletonSlot) Ended() bool { return slot.owner.Ended() }
+
 // Object is the value as the document's root: the tracker's, `initial()` while absent. It fails `released` once the
 // object ended and `not_ready` before the activation hydrated it (and, persisted, loaded it).
 func (slot *SingletonSlot) Object() (*JsonObject, error) {

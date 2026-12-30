@@ -198,12 +198,16 @@ func (h *handler) onAbort(ev *abi.Event) error {
 	case !req.Has("submissionId"):
 		// Conversation.abort(): withdraw queued inputs, mark the scope's tasks and wait until the conversation is idle.
 		background, _ := boolOf(req, "background")
-		h.sched.AbortConversation(session.ID(numOf(req, "conversationId")), background, h.bound(req, id), func(err error) {
+		h.sched.AbortConversation(session.ID(numOf(req, "conversationId")), background, h.bound(req, id), func(withdrawn []*jv.Object, err error) {
 			if err != nil {
 				h.apiError(id, err)
 				return
 			}
-			h.apiOK(id, nil)
+			list := make([]any, len(withdrawn))
+			for i, w := range withdrawn {
+				list[i] = w
+			}
+			h.apiOK(id, jobj("withdrawn", list))
 		})
 		return nil
 	}

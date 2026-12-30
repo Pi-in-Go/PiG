@@ -66,6 +66,9 @@ func (runtime *ModelRuntime) GetAuth(ctx context.Context, providerID string, ove
 	if runtime == nil || runtime.services == nil {
 		return nil, ErrNoServices
 	}
+	// Auth resolution refreshes an expiring OAuth token, so it stops with the runtime.
+	ctx, cancel := runtime.withLifetime(ctx)
+	defer cancel()
 	result, err := runtime.services.Registry().ResolveRegistryProviderAuth(ctx, providerID, overrides...)
 	if result == nil && err == nil && runtime.virtualOnlyProvider(providerID) {
 		return virtualOnlyAuth(), nil

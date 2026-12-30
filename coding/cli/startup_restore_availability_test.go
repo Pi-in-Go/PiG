@@ -92,7 +92,7 @@ func TestStartupRestoreFallbackSelectsFromThePublishedAvailability(t *testing.T)
 				if got.Model != nil {
 					t.Fatalf("selected %s/%s, want no model: the account lists no model of the catalog", got.Model.ProviderMeta.ProviderID, got.Model.ID)
 				}
-				if want := codingagent.FormatNoModelsAvailableMessage(); got.ModelFallbackMessage != want {
+				if want := "Could not restore model " + tc.savedProvider + "/zz-saved-model-gone. " + codingagent.FormatNoModelsAvailableMessage(); got.ModelFallbackMessage != want {
 					t.Fatalf("fallback message = %q (err %v), want %q", got.ModelFallbackMessage, err, want)
 				}
 				return

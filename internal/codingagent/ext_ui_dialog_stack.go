@@ -111,6 +111,8 @@ func (m *InteractiveMode) showTopExtensionDialog() {
 	if top != nil {
 		component, blocked = top.component, top.blocked
 	}
+	// A covered dialog or the editor missed invalidations while unmounted, such as a theme change.
+	component.Invalidate()
 	m.editorContainer.SetChildren(component)
 	m.tuiInst.SetFocus(component)
 	m.programStatusReporter().SetBlocked(extensionDialogStatusSource, blocked)

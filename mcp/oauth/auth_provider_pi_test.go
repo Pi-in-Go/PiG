@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/mcp"
 	"github.com/Pi-in-Go/PiG/mcp/oauth"
@@ -53,6 +55,64 @@ func TestAuthProviderRefreshesARejectedToken(t *testing.T) {
 	expectToken(t, provider, "access-2")
 	if got := server.tokens()[1].Get("client_id"); got != "client-1" {
 		t.Fatalf("client_id = %q", got)
+	}
+}
+
+type recordingFetch struct {
+	mu       sync.Mutex
+	requests []string
+}
+
+func (f *recordingFetch) Do(request *http.Request) (*http.Response, error) {
+	method := request.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	f.mu.Lock()
+	f.requests = append(f.requests, method+" "+request.URL.Path)
+	f.mu.Unlock()
+	return http.DefaultClient.Do(request) //nolint:gosec // G704: test fetch hitting hermetic httptest server
+}
+
+func (f *recordingFetch) recorded() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.requests))
+	copy(out, f.requests)
+	return out
+}
+
+func TestAuthProviderRefreshesATokenAboutToExpireThroughItsFetch(t *testing.T) {
+	server := startAuthorizationServer(t, authServerOptions{})
+	options := signInOptions(server, oauth.McpOAuthSettings{})
+	signIn(t, options)
+	state := loadState(t, options)
+	if state == nil {
+		t.Fatal("Expected a stored sign-in")
+	}
+	now := float64(time.Now().UnixMilli())
+	next := state.Clone()
+	next.TokensExpireAt = &now
+	if err := options.Store.Save(t.Context(), next); err != nil {
+		t.Fatal(err)
+	}
+	ownFetch := &recordingFetch{}
+	provider := oauth.CreateMcpAuthProvider(oauth.McpAuthProviderOptions{
+		ServerURL:   options.ServerURL,
+		Store:       options.Store,
+		ClientName:  options.ClientName,
+		RedirectURL: options.RedirectURL,
+		Settings:    func() (oauth.McpOAuthSettings, error) { return oauth.McpOAuthSettings{}, nil },
+		OnChallenge: func(oauth.OAuthChallenge) {},
+		Fetch:       ownFetch,
+	})
+
+	expectToken(t, provider, "access-2")
+	if got := server.tokens()[1].Get("grant_type"); got != "refresh_token" {
+		t.Fatalf("grant_type = %q, want refresh_token", got)
+	}
+	if len(ownFetch.recorded()) == 0 {
+		t.Fatal("expected refresh requests to go through provider Fetch")
 	}
 }
 

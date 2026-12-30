@@ -17,15 +17,16 @@ import {
   formatNoModelsAvailableMessage,
   getDefaultSessionDir,
   getToolListError,
+  handleBillingResponse,
   isToolModifier,
   markRuntimeStreamFunction,
   time
-} from "./chunk-VMUVSOE4.js";
+} from "./chunk-C7R3T5BF.js";
 import {
   ModelRuntime,
   getBranchSelection,
   getClientIdentity
-} from "./chunk-3WBN3MNF.js";
+} from "./chunk-PK3ZN6ML.js";
 import {
   createBashTool,
   createCodingTools,
@@ -38,20 +39,20 @@ import {
   createReadTool,
   createWriteTool,
   withFileMutationQueue
-} from "./chunk-U6GYREBA.js";
-import "./chunk-PNTN457B.js";
-import "./chunk-NU2GP45W.js";
-import "./chunk-EXJOO6OE.js";
-import "./chunk-LSKCOARN.js";
+} from "./chunk-NJPCAB2I.js";
+import "./chunk-C4CFNIZY.js";
+import "./chunk-M6RJ3OVS.js";
+import "./chunk-OZJYEDQX.js";
+import "./chunk-PDYDLWAV.js";
 import {
   createToolNameMatcher
-} from "./chunk-IIQMXZAD.js";
+} from "./chunk-ZOVCZZMX.js";
 import "./chunk-6WZRZOCA.js";
-import "./chunk-6NT6WWY6.js";
+import "./chunk-DFDVGUVL.js";
 import {
   getAgentDir,
   resolvePath
-} from "./chunk-DJMRY3QF.js";
+} from "./chunk-EGA45G2S.js";
 import {
   __name
 } from "./chunk-FIOAHQVQ.js";
@@ -85,19 +86,11 @@ async function createAgentSession(options = {}) {
   let model = options.model;
   let modelFallbackMessage;
   const sessionModel = getBranchSelection(sessionManager.getBranch(), (provider, modelId) => modelRuntime.getModel(provider, modelId));
-  if (!model && hasExistingSession && sessionModel) {
-    const restoredModel = modelRuntime.getModel(sessionModel.provider, sessionModel.modelId);
-    if (restoredModel && modelRuntime.hasConfiguredAuth(restoredModel.provider)) {
-      model = restoredModel;
-    }
-    if (!model) {
-      modelFallbackMessage = `Could not restore model ${sessionModel.provider}/${sessionModel.modelId}`;
-    }
-  }
   if (!model) {
     const result = await findInitialModel({
       scopedModels: [],
       isContinuing: hasExistingSession,
+      sessionModel: hasExistingSession ? sessionModel : void 0,
       defaultProvider: settingsManager.getDefaultProvider(),
       defaultModelId: settingsManager.getDefaultModel(),
       defaultThinkingLevel: settingsManager.getDefaultThinkingLevel(),
@@ -105,10 +98,11 @@ async function createAgentSession(options = {}) {
       modelRuntime
     });
     model = result.model;
+    modelFallbackMessage = result.fallbackMessage;
     if (!model) {
-      modelFallbackMessage = formatNoModelsAvailableMessage();
+      modelFallbackMessage = [modelFallbackMessage, formatNoModelsAvailableMessage()].filter(Boolean).join(" ");
     } else if (modelFallbackMessage) {
-      modelFallbackMessage += `. Using ${model.provider}/${model.id}`;
+      modelFallbackMessage += ` Using ${model.provider}/${model.id}`;
     }
   }
   let thinkingLevel = options.thinkingLevel;
@@ -193,8 +187,11 @@ async function createAgentSession(options = {}) {
       return payload;
     return runner.emitBeforeProviderRequest(payload);
   }, "transformProviderPayload");
-  const handleProviderResponse = /* @__PURE__ */ __name(async (response) => {
+  const handleProviderResponse = /* @__PURE__ */ __name(async (response, model2) => {
+    const billingWarning = handleBillingResponse(session, model2, response);
     const runner = extensionRunnerRef.current;
+    if (billingWarning)
+      runner?.getUIContext().notify(billingWarning, "warning");
     if (!runner?.hasHandlers("after_provider_response"))
       return;
     await runner.emit({

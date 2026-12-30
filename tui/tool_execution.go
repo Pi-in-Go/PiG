@@ -157,6 +157,8 @@ type ToolExecutionComponent struct {
 	definitionDirty           atomic.Bool
 	definitionCall            Component
 	definitionResultComponent Component
+	definitionBgOpen          string
+	definitionBgSet           bool
 	mouseChild                Component
 	mouseWidth                int
 	mouseHeight               int
@@ -267,7 +269,7 @@ func NewToolExecutionComponent(toolName, toolCallID string, args json.RawMessage
 
 // addChildren adds Pi's constructor children (tool-execution.ts:93-104): a spacer, the content box, then the image spacers and images. The card and the images are private children that render from the component's current state, so a parent Container never serves a stale frame.
 func (c *ToolExecutionComponent) addChildren() {
-	c.contentBox = NewPaddedBox(c.outputPad, 1, func(text string) string { return c.definitionBg()(text) })
+	c.contentBox = NewPaddedBox(c.outputPad, 1, nil)
 	c.selfRenderContainer = NewContainer()
 	c.legacyCard = &toolCardBox{children: []Component{toolSection(c.renderLegacyHeader), toolSection(c.renderLegacyBody)}, open: c.bgOpenSGR, pad: &c.outputPad}
 	c.Add(NewSpacer(1))
@@ -326,6 +328,15 @@ func (c *ToolExecutionComponent) Invalidate() {
 	for _, image := range c.imageComponents {
 		image.Invalidate()
 	}
+	c.invalidatable.Invalidate()
+}
+
+// invalidateBody marks the tool card dirty without discarding its cached
+// terminal image encodings, which depend only on image bytes, width, theme,
+// and terminal capability rather than the card's expand/collapse state.
+func (c *ToolExecutionComponent) invalidateBody() {
+	c.mouseDirty.Store(true)
+	c.definitionDirty.Store(true)
 	c.invalidatable.Invalidate()
 }
 
@@ -591,7 +602,7 @@ func (c *ToolExecutionComponent) Aborted() bool { return c.aborted }
 func (c *ToolExecutionComponent) SetExpanded(expanded bool) {
 	c.Collapsed = !expanded
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // Toggle flips the collapsed state and records that the user touched it
@@ -599,21 +610,21 @@ func (c *ToolExecutionComponent) SetExpanded(expanded bool) {
 func (c *ToolExecutionComponent) Toggle() {
 	c.Collapsed = !c.Collapsed
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // Expand forces the body open.
 func (c *ToolExecutionComponent) Expand() {
 	c.Collapsed = false
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // Collapse forces the body closed.
 func (c *ToolExecutionComponent) Collapse() {
 	c.Collapsed = true
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // SetShowImages toggles image rendering. Mirrors upstream setShowImages.

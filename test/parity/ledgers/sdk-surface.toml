@@ -1386,6 +1386,15 @@ lisp = "pig:register-provider|pig:register-provider-p"
 wire = "subprocess.ProviderDecl.refresh_models"
 
 [[row]]
+key = "provider.getDefaultModelId"
+node = "read:config.getDefaultModelId"
+go = "ProviderGetDefaultModelIDFunc"
+rust = "ProviderOperations.get_default_model_id"
+python = "Extension.register_provider"
+lisp = "pig:register-provider|pig:register-provider-p"
+wire = "subprocess.ProviderDecl.get_default_model_id"
+
+[[row]]
 key = "provider.images"
 node = "read:config.images"
 go = "ProviderImagesFunc"

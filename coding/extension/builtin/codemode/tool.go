@@ -155,6 +155,22 @@ func prepareLoadout(loadout extension.ToolLoadout, options Options) *extension.T
 	return &extension.ToolLoadoutChanges{Descriptions: descriptions}
 }
 
+// directCallError returns the error text when the model directly calls a tool that only
+// scripts reach. An active tool is left out: in a sequential batch, a call after the one
+// that activated it (tool_search) misses it, and the next turn has it.
+//
+// upstream: extensions/codemode/tool.ts (directCallError)
+func directCallError(name string, loadout extension.ToolLoadout) (string, bool) {
+	if slices.ContainsFunc(loadout.Declared, func(t extension.AgentTool) bool { return t.Name == name }) {
+		return "", false
+	}
+	if !slices.ContainsFunc(loadout.Callable, func(t extension.AgentTool) bool { return t.Name == name }) {
+		return "", false
+	}
+	return "Tool " + name + " is not available as a direct tool call: call it from a " + ToolName +
+		" script, as `await tools." + sandbox.ToCodemodeIdentifier(name) + "(args)`", true
+}
+
 // Definition is the tool definition of `codemode`, without the registration flag: Extension registers it inactive.
 //
 // Ports packages/coding-agent/src/extensions/codemode/tool.ts (createCodemodeToolDefinition).
@@ -171,6 +187,7 @@ func Definition(options Options) extension.ToolDefinition {
 		PrepareLoadout: func(loadout extension.ToolLoadout) *extension.ToolLoadoutChanges {
 			return prepareLoadout(loadout, options)
 		},
+		DirectCallError: directCallError,
 		// A script waits for the tools it calls through pending namespaces itself, so nothing has to be registered
 		// before it starts.
 		ReachesTools: func(json.RawMessage) extension.ToolReach { return extension.ToolReach{} },

@@ -2,8 +2,6 @@
 
 package history
 
-import "math"
-
 const toolResultMaxChars = 2000 // TOOL_RESULT_MAX_CHARS
 
 // jsText is a JavaScript string under construction (WTF-8).
@@ -257,16 +255,6 @@ func AppendSummaryContext(dst []byte, messages [][]byte, instructions []byte, ha
 		return dst, err
 	}
 	return append(dst, "}]}"...), nil
-}
-
-// SummaryMaxTokens is the summarization request's output budget: 80% of the reserve, capped by the model's own
-// limit when it has one.
-func SummaryMaxTokens(reserveTokens, modelMaxTokens float64) float64 {
-	limit := math.Inf(1)
-	if modelMaxTokens > 0 {
-		limit = modelMaxTokens
-	}
-	return math.Min(math.Floor(0.8*reserveTokens), limit)
 }
 
 // SummaryText returns the summary of a clean `stop` message with text and no tool call; anything else is not a

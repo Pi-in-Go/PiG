@@ -7,7 +7,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/environments"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -310,7 +310,7 @@ func resolveHookHost(opt McpServerOptions) host.Host {
 	return nil
 }
 
-func personOfCaller(caller things.Caller) (p4auth.PersonID, error) {
+func personOfCaller(caller things.Caller) (roamauth.PersonID, error) {
 	if caller.Kind != "person" || caller.Person == "" {
 		return "", invalidArgsError("mcp: only a person signs in at an MCP server")
 	}

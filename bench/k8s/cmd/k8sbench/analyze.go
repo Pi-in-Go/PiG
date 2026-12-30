@@ -898,11 +898,12 @@ func buildTrackLine(in trackInput, tv trackValues) *object {
 		}
 		var past []float64
 		for _, h := range history {
-			var hv map[string]any
-			if !h.get("values", &hv) {
+			var hv *object
+			if !h.get("values", &hv) || hv == nil {
 				continue
 			}
-			if n, ok := hv[p[1]].(float64); ok {
+			var n float64
+			if hv.get(p[1], &n) {
 				past = append(past, n)
 			}
 		}

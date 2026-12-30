@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -32,6 +33,12 @@ type PluginRoot struct {
 	// Installed marks a root shipped with the app (changed only by an upgrade that restarts): listed once,
 	// never watched, never read at an apply (D26, D210).
 	Installed bool
+	// Only selects just these plugin folders by name (e.g. "notes", "suite/polls"); a missing one is a problem.
+	// Nil means every folder; non-nil empty slice selects none.
+	Only []string
+	// Stack is the stack this root belongs to: of roots in one stack, the earlier is more specific. A plugin whose
+	// name an earlier root of its stack holds or claims is shadowed (listed in Discovery.Shadowed, not a problem).
+	Stack string
 }
 
 // PluginLayout is how a plugin is laid out on disk: "directory" (a directory with a `package.json`) or "file" (files at a
@@ -65,6 +72,26 @@ type Plugin struct {
 	Manifest string
 }
 
+// NameClaimKind tags a NameClaim: exact plugin name or a repository prefix.
+type NameClaimKind string
+
+const (
+	NameClaimExact      NameClaimKind = "exact"
+	NameClaimRepository NameClaimKind = "repository"
+)
+
+// NameClaim is what a broken folder claims in its stack: exactly its name, or a repository's name and every name below it.
+type NameClaim struct {
+	Kind NameClaimKind
+	Name string
+}
+
+// ShadowedPlugin is a plugin a more specific root of its stack shadows: not loaded, no problem; By is the path holding the name.
+type ShadowedPlugin struct {
+	Plugin Plugin
+	By     string
+}
+
 // DiscoveryProblem is a root, directory or file that is not a plugin, a plugin left out, or a required root missing, and
 // why; with the root it is in (a required root's problems make `plugins.load` reject).
 type DiscoveryProblem struct {
@@ -72,12 +99,91 @@ type DiscoveryProblem struct {
 	Error    string
 	Root     string
 	Required bool
+	// Entry is the top-level entry of that root it came from, or empty for a root-level problem.
+	Entry string
+	// Claim is what it claims in its root's stack when it is a broken folder that would have been a plugin or repository.
+	Claim *NameClaim
 }
 
-// Discovery is what discovery found: the plugins by name, and the paths it reported.
+// Discovery is what discovery found: the plugins by name, those shadowed by specificity, and the paths it reported.
 type Discovery struct {
 	Plugins  []Plugin
+	Shadowed []ShadowedPlugin
 	Problems []DiscoveryProblem
+}
+
+// PluginChoiceKind tags a PluginChoice: load or exclude.
+type PluginChoiceKind string
+
+const (
+	PluginChoiceLoad    PluginChoiceKind = "load"
+	PluginChoiceExclude PluginChoiceKind = "exclude"
+)
+
+// PluginChoice is the app's choice for a discovered plugin: it loads (required or not), or it is excluded (with Reason).
+type PluginChoice struct {
+	Kind     PluginChoiceKind
+	Required bool
+	Reason   string
+}
+
+// ExcludedPlugin is a plugin discovery found and the app excluded: absent on every host, never built.
+type ExcludedPlugin struct {
+	Plugin Plugin
+	Reason string
+}
+
+// PluginsDiscovery is the plugins component's discovery: Discovery, its plugins split by the app's choices, and the
+// Choices map the select hook returned (nil without a hook).
+type PluginsDiscovery struct {
+	Discovery
+	Excluded []ExcludedPlugin
+	Choices  map[string]PluginChoice
+}
+
+// ChooseAmong splits discovery by choices (by plugin name): an excluded plugin moves to Excluded; a loaded one takes
+// the requiredness chosen; one choices does not name loads as its root says. Both lists keep discovery's order.
+func ChooseAmong(discovery Discovery, choices map[string]PluginChoice) PluginsDiscovery {
+	plugins := make([]Plugin, 0, len(discovery.Plugins))
+	excluded := []ExcludedPlugin{}
+	for _, plugin := range discovery.Plugins {
+		choice, has := choices[plugin.Name]
+		if has && choice.Kind == PluginChoiceExclude {
+			excluded = append(excluded, ExcludedPlugin{Plugin: plugin, Reason: choice.Reason})
+			continue
+		}
+		if has && choice.Required != plugin.Required {
+			plugin.Required = choice.Required
+		}
+		plugins = append(plugins, plugin)
+	}
+	return PluginsDiscovery{
+		Plugins:  plugins,
+		Shadowed: discovery.Shadowed,
+		Problems: discovery.Problems,
+		Excluded: excluded,
+		Choices:  choices,
+	}
+}
+
+// NameHolders returns the plugins of discovery holding their names: the chosen and the excluded ones.
+func NameHolders(discovery PluginsDiscovery) []Plugin {
+	holders := make([]Plugin, 0, len(discovery.Plugins)+len(discovery.Excluded))
+	holders = append(holders, discovery.Plugins...)
+	for _, ex := range discovery.Excluded {
+		holders = append(holders, ex.Plugin)
+	}
+	return holders
+}
+
+// PackageHashOf returns the hash of what an install of a package reads: its package.json bytes (own), with its install
+// top's bytes (top) when that is another file (nil when same file).
+func PackageHashOf(own, top []byte) string {
+	ownHash := ContentHash(own)
+	if top == nil {
+		return ownHash
+	}
+	return ContentHash([]byte(ownHash + ":" + ContentHash(top)))
 }
 
 // DiscoveryOptions is what discovery takes besides the roots: the app's facet kinds (`["server", "worker", "web",
@@ -100,33 +206,55 @@ type RootContext struct {
 // like a directory plugin of its root loses to it; a required root that does not exist. A missing root that is not required
 // is empty. Plugins sorted by name. It returns the abort's reason (context.Cause) when ctx aborts (checked before each
 // package), and the error of a directory it cannot read.
+// RootDiscovery is one root's listing paired with its stack and selection.
+type RootDiscovery struct {
+	Discovery Discovery
+	Stack     string
+	Selection *Selection
+}
+
+// Selection is a root's Only list: its names, and the names grouped by repository prefix.
+type Selection struct {
+	Names        map[string]struct{}
+	ByRepository map[string][]string
+}
+
+func selectionOf(only []string) *Selection {
+	if only == nil {
+		return nil
+	}
+	names := make(map[string]struct{}, len(only))
+	byRepo := make(map[string][]string)
+	for _, name := range only {
+		names[name] = struct{}{}
+		repo := repositoryOf(name)
+		byRepo[repo] = append(byRepo[repo], name)
+	}
+	return &Selection{Names: names, ByRepository: byRepo}
+}
+
+func repositoryOf(name string) string {
+	parts := strings.Split(name, "/")
+	if strings.HasPrefix(name, "@") && len(parts) >= 2 {
+		return parts[0] + "/" + parts[1]
+	}
+	return parts[0]
+}
+
 func DiscoverPlugins(roots []PluginRoot, options DiscoveryOptions, ctx context.Context) (Discovery, error) {
-	plugins := map[string]Plugin{}
-	problems := []DiscoveryProblem{}
-	owners := newPathOwners()
+	listings := make([]RootDiscovery, 0, len(roots))
 	for _, each := range roots {
-		listed, err := listRoot(each.Path, each.Required, options.Kinds, ctx)
+		listed, err := listRoot(each.Path, each.Required, each.Only, options.Kinds, ctx)
 		if err != nil {
 			return Discovery{}, err
 		}
-		problems = append(problems, listed.problems...)
-		for i, plugin := range listed.plugins {
-			if msg := duplicatePlugin(plugin, plugins, owners); msg != "" {
-				problems = append(problems, DiscoveryProblem{
-					Path: listed.paths[i], Error: msg, Root: plugin.Root, Required: plugin.Required,
-				})
-				continue
-			}
-			plugins[plugin.Name] = plugin
-			owners.add(plugin)
-		}
+		listings = append(listings, RootDiscovery{
+			Discovery: Discovery{Plugins: listed.plugins, Problems: listed.problems},
+			Stack:     each.Stack,
+			Selection: selectionOf(each.Only),
+		})
 	}
-	sorted := make([]Plugin, 0, len(plugins))
-	for _, plugin := range plugins {
-		sorted = append(sorted, plugin)
-	}
-	slices.SortFunc(sorted, func(a, b Plugin) int { return CompareUTF16(a.Name, b.Name) })
-	return Discovery{Plugins: sorted, Problems: problems}, nil
+	return MergeStackedListings(listings), nil
 }
 
 // FacetKey is the key of plugin's facet of kind: `plugin\x00kind`, how builds and their records of a facet are keyed (ERNDL-1292/1305).
@@ -145,26 +273,19 @@ func FacetKeys(discovery Discovery) map[string]struct{} {
 	return keys
 }
 
-// duplicatePlugin reports why plugin loses to an already kept plugin (duplicate name or overlapping paths), or "".
-func duplicatePlugin(plugin Plugin, plugins map[string]Plugin, owners *pathOwners) string {
-	if other, ok := plugins[plugin.Name]; ok {
-		return `plugin "` + plugin.Name + `" is in ` + other.Dir + " already"
-	}
-	if overlapped, ok := owners.overlapping(plugin); ok {
-		return `plugin "` + plugin.Name + `" overlaps plugin "` + overlapped.Name + `" (` + pluginPathOf(overlapped) + "): plugins never lie inside one another"
-	}
-	return ""
-}
-
-// pathOwners tracks the paths of kept plugins: a directory plugin's Dir, a single-file plugin's facet files.
+// pathOwners tracks the paths of kept or shadowed plugins: a directory plugin's Dir, a single-file plugin's facet files.
+// A walk stops at a node_modules folder: nothing in one is part of the plugin around it, so a plugin installed in
+// another's dependencies lies inside no plugin.
 type pathOwners struct {
 	directories map[string]Plugin
+	files       map[string]Plugin
 	above       map[string]Plugin
 }
 
 func newPathOwners() *pathOwners {
 	return &pathOwners{
 		directories: map[string]Plugin{},
+		files:       map[string]Plugin{},
 		above:       map[string]Plugin{},
 	}
 }
@@ -175,13 +296,15 @@ func (o *pathOwners) overlapping(plugin Plugin) (Plugin, bool) {
 			if below, ok := o.above[p]; ok {
 				return below, true
 			}
+		} else if held, ok := o.files[p]; ok {
+			return held, true
 		}
 		for at := p; ; {
 			if owner, ok := o.directories[at]; ok {
 				return owner, true
 			}
 			parent := filepath.Dir(at)
-			if parent == at {
+			if parent == at || filepath.Base(at) == "node_modules" {
 				break
 			}
 			at = parent
@@ -195,13 +318,16 @@ func (o *pathOwners) add(plugin Plugin) {
 		o.directories[plugin.Dir] = plugin
 	}
 	for _, p := range pluginPathsOf(plugin) {
+		if plugin.Layout == LayoutFile {
+			o.files[p] = plugin
+		}
 		for at := filepath.Dir(p); ; {
 			if _, exists := o.above[at]; exists {
 				break
 			}
 			o.above[at] = plugin
 			parent := filepath.Dir(at)
-			if parent == at {
+			if parent == at || filepath.Base(at) == "node_modules" {
 				break
 			}
 			at = parent
@@ -272,7 +398,7 @@ func SamePlugin(before, after Plugin) bool {
 
 // ListPluginRoot discovers one root's plugins and problems (what every build lists again except installed roots, D191/D210).
 func ListPluginRoot(root PluginRoot, options DiscoveryOptions, ctx context.Context) (Discovery, error) {
-	listed, err := listRoot(root.Path, root.Required, options.Kinds, ctx)
+	listed, err := listRoot(root.Path, root.Required, root.Only, options.Kinds, ctx)
 	if err != nil {
 		return Discovery{}, err
 	}
@@ -281,36 +407,160 @@ func ListPluginRoot(root PluginRoot, options DiscoveryOptions, ctx context.Conte
 
 // MergeRootListings merges per-root discoveries in order with DiscoverPlugins' duplicate and overlap rules.
 func MergeRootListings(listings []Discovery) Discovery {
-	plugins := map[string]Plugin{}
+	stacked := make([]RootDiscovery, len(listings))
+	for i, d := range listings {
+		stacked[i] = RootDiscovery{Discovery: d}
+	}
+	return MergeStackedListings(stacked)
+}
+
+type stackClaims struct {
+	exact        map[string]string
+	repositories map[string]string
+}
+
+func newStackClaims() *stackClaims {
+	return &stackClaims{exact: map[string]string{}, repositories: map[string]string{}}
+}
+
+func (c *stackClaims) add(claim NameClaim, path string) {
+	if claim.Kind == NameClaimRepository {
+		if _, exists := c.repositories[claim.Name]; !exists {
+			c.repositories[claim.Name] = path
+		}
+		return
+	}
+	if _, exists := c.exact[claim.Name]; !exists && c.repository(claim.Name) == "" {
+		c.exact[claim.Name] = path
+	}
+}
+
+func (c *stackClaims) claiming(name string) string {
+	if by, ok := c.exact[name]; ok {
+		return by
+	}
+	return c.repository(name)
+}
+
+func (c *stackClaims) repository(name string) string {
+	if len(c.repositories) == 0 {
+		return ""
+	}
+	for start := 0; ; {
+		end := strings.IndexByte(name[start:], '/')
+		var prefix string
+		if end == -1 {
+			prefix = name
+		} else {
+			prefix = name[:start+end]
+		}
+		if by, ok := c.repositories[prefix]; ok {
+			return by
+		}
+		if end == -1 {
+			return ""
+		}
+		start += end + 1
+	}
+}
+
+func selectedClaims(claim NameClaim, selection *Selection) []NameClaim {
+	if selection == nil {
+		return []NameClaim{claim}
+	}
+	if claim.Kind == NameClaimExact {
+		if _, ok := selection.Names[claim.Name]; ok {
+			return []NameClaim{claim}
+		}
+		return nil
+	}
+	var names []string
+	if claim.Name == "" {
+		for n := range selection.Names {
+			names = append(names, n)
+		}
+		slices.SortFunc(names, CompareUTF16)
+	} else {
+		names = selection.ByRepository[claim.Name]
+	}
+	out := make([]NameClaim, 0, len(names))
+	for _, n := range names {
+		out = append(out, NameClaim{Kind: NameClaimExact, Name: n})
+	}
+	return out
+}
+
+// MergeStackedListings merges per-root discoveries in order: a plugin whose name an earlier root of its stack holds or
+// claims is shadowed, one whose name another kept plugin holds or whose paths overlap one kept or shadowed is a problem.
+func MergeStackedListings(listings []RootDiscovery) Discovery {
+	type kept struct {
+		plugin    Plugin
+		rootIndex int
+	}
+	plugins := map[string]kept{}
+	shadowed := []ShadowedPlugin{}
 	problems := []DiscoveryProblem{}
 	owners := newPathOwners()
-	for _, listed := range listings {
-		problems = append(problems, listed.Problems...)
-		for _, plugin := range listed.Plugins {
-			path := plugin.Dir
-			if plugin.Layout == LayoutFile {
-				for _, f := range plugin.Facets {
-					if path == plugin.Dir || CompareUTF16(f, path) < 0 {
-						path = f
-					}
-				}
+	claims := map[string]*stackClaims{}
+
+	for rootIndex, each := range listings {
+		problems = append(problems, each.Discovery.Problems...)
+		var claimed *stackClaims
+		if each.Stack != "" {
+			claimed = claims[each.Stack]
+		}
+		for _, plugin := range each.Discovery.Plugins {
+			held, hasHeld := plugins[plugin.Name]
+			ofStack := hasHeld && held.rootIndex < rootIndex && each.Stack != "" && listings[held.rootIndex].Stack == each.Stack
+			var errMsg string
+			if hasHeld && !ofStack {
+				errMsg = `plugin "` + plugin.Name + `" is in ` + held.plugin.Dir + " already"
+			} else if overlapped, ok := owners.overlapping(plugin); ok {
+				errMsg = `plugin "` + plugin.Name + `" overlaps plugin "` + overlapped.Name + `" (` + pluginPathOf(overlapped) + "): plugins never lie inside one another"
 			}
-			if msg := duplicatePlugin(plugin, plugins, owners); msg != "" {
+			if errMsg != "" {
 				problems = append(problems, DiscoveryProblem{
-					Path: path, Error: msg, Root: plugin.Root, Required: plugin.Required,
+					Path: pluginPathOf(plugin), Error: errMsg, Root: plugin.Root, Required: plugin.Required,
+					Entry: repositoryOf(plugin.Name),
 				})
 				continue
 			}
-			plugins[plugin.Name] = plugin
+			var by string
+			if ofStack {
+				by = pluginPathOf(held.plugin)
+			} else if claimed != nil {
+				by = claimed.claiming(plugin.Name)
+			}
 			owners.add(plugin)
+			if by != "" {
+				shadowed = append(shadowed, ShadowedPlugin{Plugin: plugin, By: by})
+			} else {
+				plugins[plugin.Name] = kept{plugin: plugin, rootIndex: rootIndex}
+			}
+		}
+		if each.Stack == "" {
+			continue
+		}
+		sc := claimed
+		if sc == nil {
+			sc = newStackClaims()
+			claims[each.Stack] = sc
+		}
+		for _, problem := range each.Discovery.Problems {
+			if problem.Claim == nil {
+				continue
+			}
+			for _, claim := range selectedClaims(*problem.Claim, each.Selection) {
+				sc.add(claim, problem.Path)
+			}
 		}
 	}
 	sorted := make([]Plugin, 0, len(plugins))
-	for _, plugin := range plugins {
-		sorted = append(sorted, plugin)
+	for _, k := range plugins {
+		sorted = append(sorted, k.plugin)
 	}
 	slices.SortFunc(sorted, func(a, b Plugin) int { return CompareUTF16(a.Name, b.Name) })
-	return Discovery{Plugins: sorted, Problems: problems}
+	return Discovery{Plugins: sorted, Shadowed: shadowed, Problems: problems}
 }
 
 // FacetExtensions are the facet files' extensions, in no order of preference: two files of one kind are reported.
@@ -325,33 +575,84 @@ type rootListing struct {
 }
 
 // listRoot is the plugins of one root, directory plugins first, and its problems.
-func listRoot(path string, required bool, kinds []string, ctx context.Context) (rootListing, error) {
+func listRoot(path string, required bool, only []string, kinds []string, ctx context.Context) (rootListing, error) {
+	selection := selectionOf(only)
 	dirs, files, exists, err := entriesOf(path)
 	if err != nil {
 		return rootListing{}, err
 	}
-	if !exists {
-		if !required {
-			return rootListing{}, nil
-		}
+	if !exists && required {
 		return rootListing{problems: []DiscoveryProblem{{Path: path, Error: "the required root does not exist", Root: path, Required: required}}}, nil
 	}
-	root, err := Realpath(path)
-	if err != nil {
-		return rootListing{}, err
-	}
-	at := RootContext{Root: root, Required: required, Kinds: kinds}
-	listed := rootListing{}
-	for _, dir := range dirs {
-		found, err := DiscoverPackage(dir, at, ctx)
+	root := path
+	if exists {
+		root, err = Realpath(path)
 		if err != nil {
 			return rootListing{}, err
 		}
-		for _, plugin := range found.Plugins {
-			listed.plugins = append(listed.plugins, plugin)
-			listed.paths = append(listed.paths, plugin.Dir)
+	}
+	at := RootContext{Root: root, Required: required, Kinds: kinds}
+	listed := rootListing{}
+	var missing map[string]struct{}
+	if selection != nil {
+		missing = maps.Clone(selection.Names)
+	}
+	if exists {
+		for _, dir := range dirs {
+			entryName := filepath.Base(dir)
+			found, err := DiscoverPackage(dir, at, ctx)
+			if err != nil {
+				return rootListing{}, err
+			}
+			for _, plugin := range found.Plugins {
+				if missing != nil {
+					if _, ok := missing[plugin.Name]; !ok {
+						continue
+					}
+					delete(missing, plugin.Name)
+				}
+				listed.plugins = append(listed.plugins, plugin)
+				listed.paths = append(listed.paths, plugin.Dir)
+			}
+			for _, prob := range found.Problems {
+				if prob.Entry == "" {
+					prob.Entry = entryName
+				}
+				if prob.Claim == nil {
+					prob.Claim = &NameClaim{Kind: NameClaimRepository, Name: entryName}
+				}
+				if missing != nil {
+					if names, ok := selection.ByRepository[entryName]; ok {
+						for _, n := range names {
+							delete(missing, n)
+						}
+					} else {
+						continue
+					}
+				}
+				listed.problems = append(listed.problems, prob)
+			}
 		}
-		listed.problems = append(listed.problems, found.Problems...)
+	}
+	if missing != nil {
+		missingNames := make([]string, 0, len(missing))
+		for name := range missing {
+			missingNames = append(missingNames, name)
+		}
+		slices.SortFunc(missingNames, CompareUTF16)
+		for _, name := range missingNames {
+			listed.problems = append(listed.problems, DiscoveryProblem{
+				Path:     root,
+				Error:    `only: "` + name + `" is not a plugin folder of this root`,
+				Root:     root,
+				Required: required,
+				Entry:    repositoryOf(name),
+			})
+		}
+		return listed, nil
+	}
+	if !exists {
+		return listed, nil
 	}
 	single := singleFilePlugins(files, at)
 	listed.problems = append(listed.problems, single.problems...)
@@ -363,7 +664,7 @@ func listRoot(path string, required bool, kinds []string, ctx context.Context) (
 			continue
 		}
 		listed.problems = append(listed.problems, DiscoveryProblem{
-			Path: single.paths[i], Error: `plugin "` + plugin.Name + `" is in ` + listed.plugins[directory].Dir + " already", Root: root, Required: required,
+			Path: single.paths[i], Error: `plugin "` + plugin.Name + `" is in ` + listed.plugins[directory].Dir + " already", Root: root, Required: required, Entry: plugin.Name,
 		})
 	}
 	return listed, nil
@@ -429,7 +730,11 @@ func Realpath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(absolute)
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fmt.Errorf("realpath %s: %w", absolute, err)
+	}
+	return resolved, nil
 }
 
 // manifest is a package's `package.json`: missing, unreadable (why), or its value (a trust boundary, checked where it is

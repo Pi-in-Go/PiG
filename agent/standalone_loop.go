@@ -49,6 +49,7 @@ type AgentLoopConfig struct {
 	// BeforeToolCall and AfterToolCall are the AgentLoopConfig properties of Pi (types.ts:123-124); the hook lists run after them.
 	BeforeToolCall      BeforeToolCallFunc
 	AfterToolCall       AfterToolCallFunc
+	MissingToolError    MissingToolErrorFunc
 	BeforeToolCallHooks []BeforeToolCallHook
 	AfterToolCallHooks  []AfterToolCallHook
 	PrepareToolResult   func(context.Context, AgentToolResult) AgentToolResult

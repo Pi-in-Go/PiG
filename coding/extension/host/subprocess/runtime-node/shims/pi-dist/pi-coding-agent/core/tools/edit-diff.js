@@ -5,7 +5,7 @@ import * as Diff from "../../../../diff/libesm/index.js";
 import { constants } from "fs";
 import { access, readFile } from "fs/promises";
 import { splitBom } from "../../utils/text.js";
-import { resolveToCwd } from "./path-utils.js";
+import { findFile, readCandidates } from "./path-utils.js";
 export function normalizeToLF(text) {
     return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
@@ -523,29 +523,29 @@ function getDiffWindows(baseContent, replacements) {
     }
     return windows;
 }
+/** An access failure as `edit` and its preview report it: its code when it has one. */
+export function accessErrorText(error) {
+    return error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
+}
 /**
  * Compute the diff for one or more edit operations without applying them.
  * Used for preview rendering in the TUI before the tool executes.
  */
 export async function computeEditsDiff(path, edits, cwd) {
-    const absolutePath = resolveToCwd(path, cwd);
     try {
-        // Check if file exists and is readable
-        try {
-            await access(absolutePath, constants.R_OK);
-        }
-        catch (error) {
-            const errorMessage = error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
-            return { error: `Could not edit file: ${path}. ${errorMessage}.` };
-        }
+        // Find the file as the edit tool does, and check it exists and is readable
+        const lookup = await findFile(readCandidates(path, cwd), (candidate) => access(candidate, constants.R_OK), "local");
+        const { spelling: shown, absolutePath } = lookup.candidate;
+        if (lookup.kind === "failed")
+            return { error: `Could not edit file: ${shown}. ${accessErrorText(lookup.error)}.` };
         // Read the file
         const rawContent = await readFile(absolutePath, "utf-8");
         // Strip BOM before matching (LLM won't include invisible BOM in oldText)
         const { text: content } = splitBom(rawContent);
         const normalizedContent = normalizeToLF(content);
-        const { baseContent, newContent, replacements } = applyEditsToNormalizedContent(normalizedContent, edits, path);
+        const { baseContent, newContent, replacements } = applyEditsToNormalizedContent(normalizedContent, edits, shown);
         // Generate the diff
-        const { diff, firstChangedLine } = generateEditDiff(path, baseContent, newContent, replacements);
+        const { diff, firstChangedLine } = generateEditDiff(shown, baseContent, newContent, replacements);
         return { diff, firstChangedLine };
     }
     catch (err) {

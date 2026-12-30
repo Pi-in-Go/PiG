@@ -134,8 +134,8 @@ type holdFence struct {
 // and `gone` when its object ends. It counts as one of the host's references from its arrival to its end, bound or not.
 type hold struct {
 	id int
-	// from is whom the hold acts for: its calls run as it, with its origin's incarnation.
-	from caller
+	// from is whom the hold acts for: its calls read the principal here as they start, so an update sets it here only.
+	from *caller
 	// limits are the limits per part of its params and its calls' arguments: its link's, the decoded one smaller when
 	// stamped (Q2).
 	limits   link.Limits
@@ -189,7 +189,7 @@ var (
 	_ holder         = (*hold)(nil)
 )
 
-func newHold(id int, provider *providerSide, from caller, limits link.Limits, follows link.FollowSet) *hold {
+func newHold(id int, provider *providerSide, from *caller, limits link.Limits, follows link.FollowSet) *hold {
 	h := &hold{
 		id: id, provider: provider, from: from, limits: limits,
 		state:   holdState{kind: holdPending},
@@ -206,7 +206,10 @@ func newHold(id int, provider *providerSide, from caller, limits link.Limits, fo
 func (*hold) dependent() *chordObject { return nil }
 
 // caller is whom the hold acts for.
-func (h *hold) caller() caller { return h.from }
+func (h *hold) caller() caller { return *h.from }
+
+// holdCaller is the mutable caller record of this hold.
+func (h *hold) holdCaller() *caller { return h.from }
 
 // listed: presence lists show every hold.
 func (h *hold) listed() bool { return true }
@@ -293,7 +296,7 @@ func (h *hold) start(request holdRequest) {
 			failure = oversize
 			return
 		}
-		placed, err := host.place(request, hl, h.from, hl.context)
+		placed, err := host.place(request, hl, *h.from, hl.context)
 		if err != nil {
 			failure = err
 			return
@@ -454,7 +457,7 @@ func (h *hold) unbind(cause *data.FailureCause, object *chordObject) {
 		if cause.Kind == data.FailureDenied {
 			refusal = revoked(object.label(), refusal)
 		}
-		h.provider.unbound(h, refusal)
+		h.provider.unboundByFailure(h, refusal)
 		h.state = holdState{kind: holdPending}
 		return
 	}
@@ -579,7 +582,7 @@ func (h *hold) call(method string, args any, ctx context.Context, parent telemet
 		result.settle(nil, data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: "hold released"}, nil))
 		return result
 	}
-	return h.object.callAs(method, args, ctx, parent, h.from, h.contract().version)
+	return h.object.callAs(method, args, ctx, parent, *h.from, h.contract().version)
 }
 
 // method is the method at index of the bound variant and whether its result carries byte segments (its schema has a
@@ -975,12 +978,25 @@ func (h *hold) drop() {
 // end: the object ended while held (revocation; a reload, slice 7b), or the hold was revoked (or its host closed) while it
 // held no object: the hold sends `gone` with err.
 func (h *hold) end(err *data.ChordError) {
+	h.gone(err, func() {
+		h.drop()
+		h.object = nil
+	})
+}
+
+// wakeFailed: its wake by a reload's publication threw (a fault in Chord), maybe after it took its object: it lets go
+// of that object (release) and sends `gone` with err, once.
+func (h *hold) wakeFailed(err *data.ChordError) {
+	h.gone(err, func() { h.release() })
+}
+
+// gone ends the hold with err (once): its calls forgotten, letGo of its object, `gone` sent.
+func (h *hold) gone(err *data.ChordError, letGo func()) {
 	if h.state.kind == holdReleased {
 		return
 	}
 	h.provider.forget(h, err)
-	h.drop()
-	h.object = nil
+	letGo()
 	h.provider.send(&link.GoneMessage{Hold: h.id, Error: wireError(err)})
 }
 
@@ -1187,10 +1203,11 @@ func (h *hold) touch() {
 // refuse refuses the hold with cause, holding nothing: it keeps request, indexed under its type while `waiting` (a
 // publication starts it again), for a `retry` otherwise.
 func (h *hold) refuse(request holdRequest, cause data.FailureCause) {
-	h.state = holdState{kind: holdRefused, request: owned(request), cause: cause}
-	h.latest = &holdDecoding{refused: cause.Error}
-	if cause.Kind == data.FailureWaiting {
-		h.provider.link.host.index(request.Type, h, &cause)
+	kept := data.KeptCause(cause)
+	h.state = holdState{kind: holdRefused, request: owned(request), cause: kept}
+	h.latest = &holdDecoding{refused: kept.Error}
+	if kept.Kind == data.FailureWaiting {
+		h.provider.link.host.index(request.Type, h, &kept)
 	}
 	h.provider.send(&link.FailedMessage{
 		Hold:  h.id,

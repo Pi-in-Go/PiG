@@ -27,6 +27,12 @@ type RegistryWaiter interface {
 	Closed(err *data.ChordError)
 }
 
+// Usable reports whether a value's start is usable: a composition, or a failure with a last good one. The one predicate
+// of whether a registry has a value (host.registry waits for it, host.usableRegistry answers it, waiters are woken by it).
+func Usable[T any](start state.NativeStart[T]) bool {
+	return start.Kind == state.StartValue || start.HasLast
+}
+
 // sameError is whether two failures say the same: the same error, or ChordErrors alike (a version mismatch is made per
 // read).
 func sameError(a, b error) bool {
@@ -38,23 +44,22 @@ func sameError(a, b error) bool {
 	return leftOK && rightOK && left.Code == right.Code && left.Reason == right.Reason && left.Message == right.Message
 }
 
-// mapping is the last good mapping for an older version, the composition it was made from, and the contributions that
-// composition was built from (kept only while all are in the table, decision 5); hasContributions is false when it was
-// not built from a good composition record.
+// mapping is the last good mapping for an older version, the composition it was made from and that composition's table;
+// dropped when an input of that table leaves (decision 5) or the provider is replaced.
 type mapping struct {
-	from any
-	// provider is the one whose adapter it was made with: a provider served apart brings another, which maps again.
-	provider         *provided
-	value            any
-	contributions    []*RegistryContribution
-	hasContributions bool
+	from     any
+	provider *provided
+	value    any
+	table    *Built
 }
 
-// mapFailure is a failed mapping of composition from by adapter, until another composition or adapter maps.
+// mapFailure is a failed mapping of composition from by adapter (its error as an inert copy), until another composition
+// or adapter maps, or an input of the composition's table leaves.
 type mapFailure struct {
 	from     any
 	provider *provided
 	err      error
+	table    *Built
 }
 
 // told is what a value's waiters were last told: usable (a value, or a failure with a last good one), or the error it
@@ -84,7 +89,14 @@ type RegistryValueSource struct {
 	waiters []*waitToken
 	told    *told
 	mapped  *mapping
+	// retold: an input left since its waiters were last told: the next start tells them its failure again though it reads
+	// the same, so none keeps an error of retired code.
+	retold  bool
 	failure *mapFailure
+	// mapFailing: a mapping failure episode is open (reported once), kept apart from failure which goes with its inputs.
+	mapFailing bool
+	// contributions of this value to registries (self.contribute(B, self.registry(A))), told of a retirement.
+	contributions []*RegistryContribution
 }
 
 var (
@@ -182,6 +194,73 @@ func (v *RegistryValueSource) Wait(waiter RegistryWaiter) (release func()) {
 // frame.
 func (v *RegistryValueSource) Recomposed() { v.Changed() }
 
+// ProviderChanged is the registry's provider coming, going or being replaced (inside a batch): the old adapter's mapping
+// and its failure go, a new episode of mapping failures starts, its waiters are told its failure again, and its
+// dependents are marked. The registries it is contributed to are walked by the record (RegistryRecord.Retire).
+func (v *RegistryValueSource) ProviderChanged() {
+	v.mapped = nil
+	v.failure = nil
+	v.mapFailing = false
+	v.retold = true
+	v.Changed()
+}
+
+// Retire is an input leaving (inside a batch): the mapping and the mapping failure made from a table that used it go,
+// its waiters are told its failure again, and the registries it is contributed to drop the entries made of it and walk
+// on. Reports whether something was dropped here.
+func (v *RegistryValueSource) Retire(retired Retired, visited map[*RegistryRecord]struct{}) bool {
+	dropped := false
+	if v.mapped != nil && retired(v.mapped.table) {
+		v.mapped = nil
+		dropped = true
+	}
+	if v.failure != nil && retired(v.failure.table) {
+		v.failure = nil
+		dropped = true
+	}
+	v.retold = true
+	// A copy: a walk may end a contributor, which stops following this value.
+	for _, contribution := range slices.Clone(v.contributions) {
+		contribution.Retire(retired, visited)
+	}
+	return dropped
+}
+
+// Composed is its value now with the table it was derived from (a registry-value contribution's entry keeps both); fails
+// while it is failed, as Current(). No table once its host closed.
+func (v *RegistryValueSource) Composed() (any, *Built, error) {
+	value, err := v.Current()
+	if err != nil {
+		return nil, nil, err
+	}
+	record := v.record
+	if record == nil {
+		return value, nil, nil
+	}
+	if servedVersion, ok := record.ProvidedVersion(); ok && servedVersion == v.Version {
+		return value, record.ComposedTable(), nil
+	}
+	if v.mapped != nil {
+		return value, v.mapped.table, nil
+	}
+	return value, nil, nil
+}
+
+// ContributedAs records that contribution (to another registry) follows this value: it is told when an input of what it
+// read leaves.
+func (v *RegistryValueSource) ContributedAs(contribution *RegistryContribution) {
+	if !slices.Contains(v.contributions, contribution) {
+		v.contributions = append(v.contributions, contribution)
+	}
+}
+
+// UncontributedAs records that contribution stopped following this value.
+func (v *RegistryValueSource) UncontributedAs(contribution *RegistryContribution) {
+	if at := slices.Index(v.contributions, contribution); at >= 0 {
+		v.contributions = slices.Concat(v.contributions[:at], v.contributions[at+1:])
+	}
+}
+
 // Relisted is the registry's table changing again while not composed since (inside a batch): its dependents are marked
 // already (none read it meanwhile, or it would be composed); its followers get the next frame. Marking stops here, so
 // a cycle of registries through their values ends.
@@ -192,6 +271,15 @@ func (v *RegistryValueSource) Close() {
 	last, err := v.start()
 	if err != nil {
 		last = state.NativeStart[any]{Kind: state.StartFailed, Error: err}
+	}
+	// Kept for as long as the app keeps this value: a failure as an inert copy.
+	if last.Kind == state.StartFailed {
+		last = state.NativeStart[any]{
+			Kind:    state.StartFailed,
+			Error:   data.KeptError(last.Error),
+			HasLast: last.HasLast,
+			Last:    last.Last,
+		}
 	}
 	// After the last start, which a waiter put on the clock again.
 	if v.record != nil {
@@ -256,22 +344,23 @@ func (v *RegistryValueSource) startInSection() (state.NativeStart[any], error) {
 	return start, nil
 }
 
-// tell wakes the waiters when start says something else than they were told (by usability, then by the error).
+// tell wakes the waiters when start says something else than they were told (by usability, then by the error), and once
+// after an input left even when its failure reads the same (retold), so no wait keeps an error of retired code.
 func (v *RegistryValueSource) tell(start state.NativeStart[any], record *RegistryRecord) {
 	previous := v.told
-	usable := start.Kind == state.StartValue || start.HasLast
-	if usable {
+	retold := v.retold
+	v.retold = false
+	if Usable(start) {
 		if previous != nil && previous.usable {
 			return
 		}
-	} else if previous != nil && !previous.usable && sameError(previous.err, start.Error) {
-		return
-	}
-	if usable {
 		v.told = &told{usable: true}
 		record.clockStop(v)
 	} else {
-		v.told = &told{err: start.Error}
+		if previous != nil && !previous.usable && !retold && sameError(previous.err, start.Error) {
+			return
+		}
+		v.told = &told{err: data.KeptError(start.Error)}
 		label := "registry " + v.Name
 		failure := data.AsChordError(start.Error, label)
 		if previous != nil && !previous.usable {
@@ -292,6 +381,7 @@ func (v *RegistryValueSource) tell(start state.NativeStart[any], record *Registr
 func (v *RegistryValueSource) dropMapping() {
 	v.mapped = nil
 	v.failure = nil
+	v.mapFailing = false
 }
 
 func (v *RegistryValueSource) startOf(record *RegistryRecord) (state.NativeStart[any], error) {
@@ -328,25 +418,26 @@ func (v *RegistryValueSource) mappedStart(record *RegistryRecord, current state.
 	if current.Kind == state.StartFailed {
 		from = current.Last
 	}
-	// `undefined` is a composition too: the records, not their fields, say whether there is one.
-	// A mapping built from a contribution that left is no last good value any more (decision 5).
-	if v.mapped != nil && v.mapped.hasContributions && !record.InTable(v.mapped.contributions) {
-		v.mapped = nil
-	}
+	// Either is the good composition, so it has a table.
+	table := record.ComposedTable()
 	mapped, failure := v.mapped, v.failure
 	if mapped != nil && state.Identical(mapped.from, from) && mapped.provider == served {
 		v.failure = nil
+		v.mapFailing = false
 	} else if failure == nil || !state.Identical(failure.from, from) || failure.provider != served {
 		value, err := record.Adapt(func() (any, error) { return mapValue(from) })
 		if err == nil {
-			contributions, ok := record.ComposedFrom()
-			v.mapped = &mapping{from: from, provider: served, value: value, contributions: contributions, hasContributions: ok}
+			v.mapped = &mapping{from: from, provider: served, value: value, table: table}
 			v.failure = nil
+			v.mapFailing = false
 		} else {
-			if failure == nil {
-				record.Failed(err)
+			// Kept as this version's failure: an inert copy; the report gets the error itself.
+			kept := data.KeptError(err)
+			if !v.mapFailing {
+				record.Failed(data.HandedOut(err))
 			}
-			v.failure = &mapFailure{from: from, provider: served, err: err}
+			v.mapFailing = true
+			v.failure = &mapFailure{from: from, provider: served, err: kept, table: table}
 		}
 	}
 	start := state.NativeStart[any]{}

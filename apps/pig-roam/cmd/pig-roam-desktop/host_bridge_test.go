@@ -489,3 +489,30 @@ func TestDynamicSignInScriptAndWorkspaceSelectionGuard(t *testing.T) {
 		t.Fatalf("missing token should not hit server: ok=%v calls=%d", ok, calls)
 	}
 }
+
+func TestHostBridgeTitlebarPreloadSeedsWindowsDefaults(t *testing.T) {
+	t.Parallel()
+	winScript := hostBridgePreloadScriptForPlatform("http://127.0.0.1:41234", "windows")
+	for _, want := range []string{
+		"const DEFAULT_RIGHT_INSET = 138;",
+		"const DEFAULT_HEIGHT = 42;",
+		"seedFromMyGoTitleBarVars",
+		"--mygo-titlebar-inset-right",
+		"Math.max(Number(tb && tb.right) || 0, Number(tb && tb.controlsRight) || 0)",
+		`document.addEventListener("DOMContentLoaded", seedFromMyGoTitleBarVars, { once: true });`,
+	} {
+		if !strings.Contains(winScript, want) {
+			t.Fatalf("windows preload script missing %q", want)
+		}
+	}
+
+	darwinScript := hostBridgePreloadScriptForPlatform("http://127.0.0.1:41234", "darwin")
+	if !strings.Contains(darwinScript, "const DEFAULT_RIGHT_INSET = 0;") {
+		t.Fatalf("darwin preload script should default right inset to 0")
+	}
+
+	linuxScript := hostBridgePreloadScriptForPlatform("http://127.0.0.1:41234", "linux")
+	if !strings.Contains(linuxScript, "const DEFAULT_RIGHT_INSET = 0;") {
+		t.Fatalf("linux preload script should default right inset to 0")
+	}
+}

@@ -31,10 +31,10 @@ func TestEmptyMessagesUpstream(t *testing.T) {
 	t.Cleanup(server.Close)
 	type modelCase struct{ provider, model string }
 	models := []modelCase{
-		{"google", "gemini-2.5-flash"}, {"openai", "gpt-4o-mini"}, {"openai", "gpt-5-mini"}, {"azure", "gpt-4o-mini"},
+		{"google", "gemini-2.5-flash"}, {"openai", "gpt-4o-mini"}, {"openai", "gpt-5.4-mini"}, {"azure", "gpt-4o-mini"},
 		{"anthropic", "claude-haiku-4-5"}, {"xai", "grok-4.3"}, {"groq", "openai/gpt-oss-20b"}, {"cerebras", "gpt-oss-120b"},
 		{"cloudflare-workers-ai", "@cf/zai-org/glm-5.3"}, {"cloudflare-ai-gateway", "workers-ai/@cf/zai-org/glm-5.3"},
-		{"huggingface", "moonshotai/Kimi-K2.5"}, {"together", "moonshotai/Kimi-K3"}, {"baseten", "zai-org/GLM-5.2"}, {"zai", "glm-5.2"},
+		{"huggingface", "moonshotai/Kimi-K2.5"}, {"together", "moonshotai/Kimi-K3"}, {"baseten", "zai-org/GLM-5.2"}, {"zai", "glm-5.4"},
 		{"mistral", "mistral-medium-latest"}, {"minimax", "MiniMax-M2.7"}, {"xiaomi", "mimo-v2.6-pro"}, {"xiaomi-token-plan-cn", "mimo-v2.6-pro"},
 		{"xiaomi-token-plan-ams", "mimo-v2.6-pro"}, {"xiaomi-token-plan-sgp", "mimo-v2.6-pro"}, {"qwen-token-plan", "qwen3.7-max"},
 		{"qwen-token-plan-individual", "qwen3.8-max"}, {"qwen-token-plan-individual-cn", "qwen3.8-max"}, {"qwen-token-plan-cn", "qwen3.7-max"}, {"kimi-coding", "kimi-for-coding"},

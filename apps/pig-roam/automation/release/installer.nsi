@@ -25,16 +25,26 @@ UninstPage instfiles
   ${If} ${FileExists} "$INSTDIR\${name}"
     GetTempFileName $0 "$INSTDIR"
     Delete "$0"
-    ClearErrors
-    Rename "$INSTDIR\${name}" "$0.${name}.old"
-    ${If} ${Errors}
-      ${If} $1 != ""
-        Delete "$INSTDIR\pig-roam-cli.exe"
-        Rename "$1" "$INSTDIR\pig-roam-cli.exe"
+    ; Windows Defender / SmartScreen can briefly hold a newly-written or freshly-started
+    ; executable without FILE_SHARE_DELETE. Retry up to 10 times (2.5s) before failing.
+    StrCpy $3 0
+    ${Do}
+      ClearErrors
+      Rename "$INSTDIR\${name}" "$0.${name}.old"
+      ${IfNot} ${Errors}
+        ${ExitDo}
       ${EndIf}
-      SetErrorLevel 3
-      Abort "Could not back up ${name}"
-    ${EndIf}
+      IntOp $3 $3 + 1
+      ${If} $3 >= 10
+        ${If} $1 != ""
+          Delete "$INSTDIR\pig-roam-cli.exe"
+          Rename "$1" "$INSTDIR\pig-roam-cli.exe"
+        ${EndIf}
+        SetErrorLevel 3
+        Abort "Could not back up ${name}"
+      ${EndIf}
+      Sleep 250
+    ${Loop}
     StrCpy ${outVar} "$0.${name}.old"
   ${EndIf}
 !macroend

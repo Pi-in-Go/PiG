@@ -125,7 +125,7 @@ var builtinAPIs = []struct {
 	api     API
 	streams func() *ProviderStreams
 }{
-	{APIAnthropicMessages, AnthropicMessagesAPI},
+	{APIAnthropicMessages, func() *ProviderStreams { return AnthropicMessagesAPI() }},
 	{APIOpenAICompletions, OpenAICompletionsAPI},
 	{APIOpenAIResponses, OpenAIResponsesAPI},
 	{APIOpenAICodexResponses, OpenAICodexResponsesAPI},

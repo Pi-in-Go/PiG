@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -206,7 +207,18 @@ func TestPluginsThatEndTheProcessAreLeftOutOneByOne(t *testing.T) {
 	if fails := l.rt.ControlPluginsSnapshot().Failures; len(fails) != 0 {
 		t.Fatalf("mended, on the Plugins page: %+v", fails)
 	}
-	if link, err := os.Readlink(filepath.Join(l.rt.chordDir, "plugins")); err != nil || link != l.rt.userPluginsDir {
+	chordPlugins := filepath.Join(l.rt.chordDir, "plugins")
+	if runtime.GOOS == "windows" {
+		info, err := os.Lstat(chordPlugins)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			t.Fatalf("the plugins folder on Windows should be a real mirrored dir, got %v (%v)", info, err)
+		}
+		for _, name := range []string{"good", "later", "atonce"} {
+			if _, err := os.Stat(filepath.Join(chordPlugins, name, "package.json")); err != nil {
+				t.Fatalf("mirrored plugin %q missing on Windows: %v", name, err)
+			}
+		}
+	} else if link, err := os.Readlink(chordPlugins); err != nil || link != l.rt.userPluginsDir {
 		t.Fatalf("the plugins folder is %q (%v)", link, err)
 	}
 }

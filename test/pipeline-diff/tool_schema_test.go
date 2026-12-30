@@ -26,12 +26,12 @@ const wireParameters = `{"type":"object","required":["b","a","2"],"properties":{
 // toolSchemaTargets are the API kinds that carry a tool's JSON Schema in their request, with the catalog model each is sent for.
 var toolSchemaTargets = []struct{ name, provider, model, member string }{
 	{"anthropic", "anthropic", "claude-sonnet-4-6", "tools"},
-	{"openai-responses", "openai", "gpt-5", "tools"},
+	{"openai-responses", "openai", "gpt-5.4", "tools"},
 	{"azure-responses", "azure", "gpt-4.1", "tools"},
 	{"completions-groq", "groq", "openai/gpt-oss-120b", "tools"},
 	{"google", "google", "gemini-2.5-flash", "tools"},
 	{"mistral", "mistral", "mistral-medium-latest", "tools"},
-	{"bedrock", "amazon-bedrock", "anthropic.claude-sonnet-4-5-20250929-v1:0", "toolConfig"},
+	{"bedrock", "amazon-bedrock", "anthropic.claude-sonnet-4-6", "toolConfig"},
 }
 
 // piToolBodies runs pi-tools.mjs: Pi's request body for every target and case.

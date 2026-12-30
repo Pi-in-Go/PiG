@@ -26,7 +26,7 @@ func TestRequestAuthRuntimeComposesRadiusGateways(t *testing.T) {
 	gatewayConfig, _ := ai.GetRadiusCredentialConfig(&ai.Credential{GatewayConfig: json.RawMessage(`{"baseUrl":"https://gateway.example/v1","models":[{"id":"dev-model","name":"Dev Model","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":0,"maxTokens":0}]}`)})
 	stored := ai.GetRadiusModelsFromConfig("radius-dev", gatewayConfig)[0]
 	store := ai.NewInMemoryModelsStore()
-	if err := store.Write(context.Background(), "radius-dev", ai.ModelsStoreEntry{Models: []ai.AnyModel{stored}}); err != nil {
+	if err := store.Write(context.Background(), "radius-dev", ai.ModelsStoreEntry{Models: []ai.AnyModel{stored}, Source: "https://gateway.example"}); err != nil {
 		t.Fatal(err)
 	}
 	credentials := ai.NewInMemoryAuthStorage(map[string]ai.Credential{

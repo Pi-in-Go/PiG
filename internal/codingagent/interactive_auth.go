@@ -876,9 +876,24 @@ func (m *InteractiveMode) footerUsingSubscription(model *ai.Model) bool {
 
 // newFooter builds the footer bound to the session's stored usage totals and
 // to the active model's subscription marker.
+type billingLabelHandle interface {
+	BillingLabel(model *ai.Model) string
+}
+
+func (m *InteractiveMode) footerBillingLabel(model *ai.Model) string {
+	if h, ok := m.opts.SessionHandle.(billingLabelHandle); ok {
+		return h.BillingLabel(model)
+	}
+	if m.footerUsingSubscription(model) {
+		return "(sub)"
+	}
+	return ""
+}
+
 func (m *InteractiveMode) newFooter() *FooterComponent {
 	footer := NewFooterComponentForSession(m, NewFooterDataProvider())
 	footer.SetSubscriptionResolver(m.footerUsingSubscription)
+	footer.SetBillingLabelResolver(m.footerBillingLabel)
 	footer.SetModel(m.opts.Model)
 	footer.SetThinkingLevel(m.sessionThinkingLevel())
 	return footer

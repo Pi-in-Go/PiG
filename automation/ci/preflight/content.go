@@ -155,7 +155,7 @@ type contentRules struct {
 
 const versionsPath = "automation/variables/versions.yaml"
 
-var versionRefRE = regexp.MustCompile(`\{\{\s*versions\.([A-Za-z0-9_.-]+)\s*(?:\|\s*(minor|url)\s*)?\}\}`)
+var versionRefRE = regexp.MustCompile(`\{\{\s*versions\.([A-Za-z0-9_.-]+)\s*(?:\|\s*(minor|url|tag)\s*)?\}\}`)
 
 func loadContentRules(forbidden, mandatory []byte) (contentRules, error) {
 	var r contentRules
@@ -447,6 +447,8 @@ func expandVersions(pattern string, versions map[string]string) (string, error) 
 			v = strings.Join(parts[:min(len(parts), 2)], ".")
 		case "url":
 			v = strings.ReplaceAll(v, "+", "%2B")
+		case "tag":
+			v = strings.ReplaceAll(v, "+", ".")
 		}
 		return regexp.QuoteMeta(v)
 	})

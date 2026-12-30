@@ -22,6 +22,15 @@ type unboundRequest interface {
 	wake()
 	// end: it is revoked, or its host closes: it ends with err (a hold sends `gone`), leaving the index.
 	end(err *data.ChordError)
+	// wakeFailed: its wake by a reload's publication threw (a fault in Chord), maybe after it took an object: out of
+	// the index, it would wait for no one, so it lets go of that object and ends with err (a hold sends `gone` once).
+	wakeFailed(err *data.ChordError)
+}
+
+// takenRequest is a request a reload's publication took out of the index, with the name it waited for.
+type takenRequest struct {
+	name    string
+	request unboundRequest
 }
 
 // unboundSet is Pi's `Set<T>`: insertion order, deletion in constant time, and an item deleted and added again goes last.
@@ -152,10 +161,11 @@ func (i *unboundIndex) wakeAll() {
 	}
 }
 
-// wake is a reload's publication: the requests indexed under names (the types and registries it serves) run their check
-// again, out of the index first; the others stay (carry-over "Publications wake per name").
-func (i *unboundIndex) wake(names []string) {
-	var woken []unboundRequest
+// take is a reload's publication: the requests indexed under names (the types and registries it serves) leave the index,
+// each with the name it waited for; the others stay (carry-over "Publications wake per name"). The reload wakes each
+// (wakeTaken), one by one, so a throw in one leaves the others woken.
+func (i *unboundIndex) take(names []string) []takenRequest {
+	var taken []takenRequest
 	for _, name := range names {
 		requests := i.byName[name]
 		if requests == nil {
@@ -163,14 +173,25 @@ func (i *unboundIndex) wake(names []string) {
 		}
 		delete(i.byName, name)
 		i.names.delete(name)
-		woken = append(woken, requests.items()...)
+		for _, request := range requests.items() {
+			taken = append(taken, takenRequest{name: name, request: request})
+		}
 	}
-	for _, request := range woken {
-		i.clock.Stop(request)
-	}
-	for _, request := range woken {
-		request.wake()
-	}
+	return taken
+}
+
+// wakeTaken wakes request, which take took out: its wait leaves the clock first (so it never stops a wait the request's
+// check indexes again), then it runs its check again.
+func (i *unboundIndex) wakeTaken(request unboundRequest) {
+	i.clock.Stop(request)
+	request.wake()
+}
+
+// endTaken ends request, which take took out and whose wake threw, with err (wakeFailed). Its wait leaves the clock
+// whatever happened before.
+func (i *unboundIndex) endTaken(request unboundRequest, err *data.ChordError) {
+	defer i.clock.Stop(request)
+	request.wakeFailed(err)
 }
 
 // revoke ends, with err, every indexed request acting for a principal `revoked` names.

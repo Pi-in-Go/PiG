@@ -16,7 +16,7 @@ type target struct {
 
 var targets = []target{
 	{"anthropic", "anthropic", "claude-sonnet-4-6", "anthropic-messages"},
-	{"openai-responses", "openai", "gpt-5", "openai-responses"},
+	{"openai-responses", "openai", "gpt-5.4", "openai-responses"},
 	{"azure-responses", "azure", "gpt-4.1", "azure-openai-responses"},
 	{"completions-groq", "groq", "openai/gpt-oss-120b", "openai-completions"},
 	{"completions-kimi", "moonshotai", "kimi-k2.6", "openai-completions"},
@@ -39,7 +39,7 @@ type testCase struct {
 
 // foreignModels are assistant identities other than the target, so replay crosses a provider or model boundary.
 var foreignModels = [][3]string{
-	{"openai-responses", "openai", "gpt-5"},
+	{"openai-responses", "openai", "gpt-5.4"},
 	{"google-generative-ai", "google", "gemini-2.5-flash"},
 	{"anthropic-messages", "anthropic", "claude-opus-4-5"},
 	{"openai-completions", "groq", "openai/gpt-oss-120b"},

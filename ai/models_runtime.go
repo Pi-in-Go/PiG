@@ -33,10 +33,19 @@ type ModelsProvider struct {
 	FilterModels      func([]*Model, *Credential) []*Model
 	// GetAllModels lists models of every type. Providers with only chat models may leave it nil.
 	GetAllModels func() ([]AnyModel, error)
+	// GetDefaultModelID returns the recommended chat model for the current account, if known.
+	// Read synchronously from memory, without I/O. Dynamic providers update it in RefreshModels.
+	GetDefaultModelID func() string
 	// FilterAllModels is the credential-specific availability policy across every model type.
 	FilterAllModels func([]AnyModel, *Credential) []AnyModel
+	// ChatAPIs lists chat APIs Stream and StreamSimple implement, even before the provider lists a model on them.
+	ChatAPIs []API
+	// ImageAPIs lists image APIs GenerateImages implements, even before the provider lists a model on them.
+	ImageAPIs []ImageAPI
 	// GenerateImages is present when the provider supports image models.
 	GenerateImages func(context.Context, *ImageModel, ImagesContext, ImagesOptions) (AssistantImages, error)
+	// ClassifierAPIs lists classifier APIs Classify implements, even before the provider lists a model on them.
+	ClassifierAPIs []ClassifierAPI
 	// Classify is present when the provider supports classifier models.
 	Classify       func(context.Context, *ClassifierModel, ClassifierContext, ClassifierOptions) (ClassifierResult, error)
 	Stream         ModelsStreamFunction

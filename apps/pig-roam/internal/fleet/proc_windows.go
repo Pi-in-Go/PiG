@@ -20,15 +20,25 @@ func configureFleetProcessGroup(cmd *exec.Cmd, grace time.Duration) func() {
 		grace = defaultFleetKillGrace
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP,
+		HideWindow:    true,
+		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW,
 	}
 	cmd.WaitDelay = grace + 250*time.Millisecond
+
+	killTree := func(pid int) {
+		kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
+		kill.SysProcAttr = &syscall.SysProcAttr{
+			HideWindow:    true,
+			CreationFlags: windows.CREATE_NO_WINDOW,
+		}
+		_ = kill.Run()
+	}
 
 	var cancelled atomic.Bool
 	cmd.Cancel = func() error {
 		cancelled.Store(true)
 		if cmd.Process != nil && cmd.Process.Pid > 0 {
-			_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+			killTree(cmd.Process.Pid)
 			return cmd.Process.Kill()
 		}
 		return nil
@@ -39,7 +49,7 @@ func configureFleetProcessGroup(cmd *exec.Cmd, grace time.Duration) func() {
 			return
 		}
 		if cmd.Process != nil && cmd.Process.Pid > 0 {
-			_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+			killTree(cmd.Process.Pid)
 		}
 	}
 }

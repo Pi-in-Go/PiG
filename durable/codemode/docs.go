@@ -137,6 +137,9 @@ type NestedCall struct {
 	DurationMs *int64 `json:"durationMs,omitempty"`
 	// Error is the error text, cut for display.
 	Error string `json:"error,omitempty"`
+	// Subject is what the call acted on (NestedToolExecutionResult.Subject, from ToolRegistration.Subject()), kept whole
+	// where Args is cut; absent when its result has none and for a call without a result (cancelled).
+	Subject durable.JsonObject `json:"subject,omitempty"`
 }
 
 // ToolDetails are the code mode call's details, in its result: its tool calls in the order it made them, with their

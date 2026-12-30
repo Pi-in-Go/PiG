@@ -48,8 +48,10 @@ type qqReading struct {
 	count atomic.Int64
 }
 
-func (f *qqReading) Ready() bool    { return true }
-func (f *qqReading) Failure() error { return nil }
+func (f *qqReading) Ready() bool                                { return true }
+func (f *qqReading) Failure() error                             { return nil }
+func (f *qqReading) Ended() bool                                { return f.detached.Load() != nil }
+func (f *qqReading) NotifyFirstFailure(func(), context.Context) {}
 
 func (f *qqReading) Open(target any, _ context.Context) func() {
 	f.opens.Add(1)
@@ -226,11 +228,13 @@ type qqSourced struct {
 	followers atomic.Int64
 }
 
-func (s *qqSourced) DependentSet() *state.DependentSet { return &s.deps }
-func (s *qqSourced) Watched() bool                     { return false }
-func (s *qqSourced) Followers() int                    { return int(s.followers.Load()) }
-func (s *qqSourced) Follow()                           { s.followers.Add(1) }
-func (s *qqSourced) Unfollow()                         { s.followers.Add(-1) }
+func (s *qqSourced) DependentSet() *state.DependentSet          { return &s.deps }
+func (s *qqSourced) Watched() bool                              { return false }
+func (s *qqSourced) Followers() int                             { return int(s.followers.Load()) }
+func (s *qqSourced) Follow()                                    { s.followers.Add(1) }
+func (s *qqSourced) Unfollow()                                  { s.followers.Add(-1) }
+func (s *qqSourced) Ended() bool                                { return false }
+func (s *qqSourced) NotifyFirstFailure(func(), context.Context) {}
 func (s *qqSourced) Watch(context.Context) (chord.WatchHandle[delta.JsonValue], error) {
 	return nil, nil
 }

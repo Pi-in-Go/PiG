@@ -253,6 +253,21 @@ func TestThemeControllerNativeUpstream(t *testing.T) {
 		}
 	})
 
+	// theme-controller.test.ts:171 (v1.12.0+8af3093b)
+	t.Run("invalidates after previewing a theme that fails to load", func(t *testing.T) {
+		f := themeControllerNew(t, "dark", nil)
+		f.renderer.invalidations.Store(0)
+		f.renderer.renders.Store(0)
+
+		f.m.previewTheme("no-such-theme")
+		if got := f.renderer.invalidations.Load(); got != 1 {
+			t.Errorf("invalidations after failed preview = %d, want 1", got)
+		}
+		if got := f.renderer.renders.Load(); got < 1 {
+			t.Errorf("renders after failed preview = %d, want >= 1", got)
+		}
+	})
+
 	// theme-controller.test.ts:171
 	t.Run("lets an explicit selection replace the initial theme", func(t *testing.T) {
 		f := themeControllerNew(t, "dark", new("light"))

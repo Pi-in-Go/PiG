@@ -75,7 +75,7 @@ func NewTuiSurface(options TuiSurfaceOptions, ctx context.Context) *TuiSurface {
 	}
 	building := newSurfaceBuild(PlatformSandbox, TuiPrefix, surfaceBuildOptions{kind: kind, entry: options.Entry, resolution: BaseResolution{Conditions: options.Conditions, Tsconfig: options.Tsconfig}, plugins: options.Plugins}, ctx)
 	serve := func(request http.HttpRequest, ctx host.Ctx) (http.HttpResponse, error) {
-		return building.file(request.Path(), ctx)
+		return building.file(request.Path(), request.Headers().Get("accept-encoding"), ctx)
 	}
 	noStore := []http.ResponseHeader{http.HeaderOf("Cache-Control", "no-store")}
 	facet := host.DefineFacet(func(_ host.FacetHost, self host.FacetSelf) error {

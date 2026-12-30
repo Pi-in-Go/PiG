@@ -16,12 +16,12 @@ import { forgetSnapshots, forgetTrackers, substitutePublished, substituteWrite }
 import { createEffectHandlers, type EffectRuntime, type ModelsLike } from "../effects.ts"
 import { FatalError, HostSession, RejectedError, type CoreHandle, type Renewal } from "../host.ts"
 import { HostRegistry, type HostRegistrySource } from "../registry.ts"
-import type { PublishedNotice } from "../protocol.ts"
+import type { PublishedNotice, RunEndNote } from "../protocol.ts"
 import { Waiters } from "./waiters.ts"
 import type { Store } from "../store.ts"
 import { CorePool, type Lease } from "../pool.ts"
 import { CoreTrap } from "../wasm.ts"
-import { AgentDoc, agentJSON, applyChange, configure, persistWithinWire, resolveAgent, resolveSettings, type AgentState } from "./agent.ts"
+import { AgentDoc, agentJSON, applyChange, configure, persistWithinWire, resolveAgent, resolveSettings, selectExtensions, type AgentState } from "./agent.ts"
 import { SentSettings } from "./settings-watch.ts"
 import { bindContext, documentReader, invocationApi, invocationCommit, invocationOf, type InvocationBinding } from "./hostapi.ts"
 import { resolveAddress, wireAddress, type AnyDocToken } from "./documents.ts"
@@ -53,8 +53,8 @@ const STORED = Symbol.for("pi-durable.stored")
 const storedHook = () => (globalThis as Record<symbol, ((writes: readonly unknown[]) => void) | undefined>)[STORED]
 /** The wire form of the refusal a Storage.commit returned (`CommitResult.refused`); the host keeps the value itself for the Session's failure. */
 
-/** Request identity of a Harness's model requests: pi-ai's defaults with provider attribution to pi (harness.ts DEFAULT_HARNESS_IDENTITY). */
-export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: PI_ATTRIBUTION }
+/** Request identity of a Harness's model requests: pi-ai's defaults with `client: "pi-durable"` and provider attribution to pi (harness.ts DEFAULT_HARNESS_IDENTITY). */
+export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: PI_ATTRIBUTION, client: "pi-durable" }
 
 /** The request methods pi-ai's withClientIdentity gives the identity to (identity.ts); each takes its options last. */
 const IDENTITY_METHODS = new Set<PropertyKey>(["stream", "complete", "streamSimple", "completeSimple", "streamDeferred", "fetchDeferred", "cancelDeferred", "generateImages", "classify"])
@@ -641,10 +641,78 @@ export class Harness {
         else void SETTLED.then(() => this.failedByListener(failure.error))
       }
     }
+    if (body.notes !== undefined && body.notes.length > 0) {
+      const notes = body.notes
+      void SETTLED.then(() => this.deliverRunEnds(notes))
+    }
     for (const w of [...this.waiters]) if (w.match(body)) { this.waiters.delete(w); w.resolve() }
     // submissions.ts #observe: a settled submission resolves the waits registered for it.
     for (const s of body.submissions ?? []) if (s.id !== undefined && s.status !== "queued" && s.status !== "placed") { const record = this.submissionRecord(s.id); if (record !== undefined) this.submissionWaiters.resolve(s.id, record) }
     if (body.seq !== undefined) this.settlePendingFailure(body.seq)
+  }
+
+  /** run-ends.ts deliver: call onRunEnd hooks of extensions each conversation selected, one microtask after publish. */
+  private deliverRunEnds(notes: readonly RunEndNote[]) {
+    const harness = this
+    let settings: ReturnType<typeof resolveSettings>
+    try {
+      settings = this.settings
+    } catch (error) {
+      this.report(error, { kind: "host_error", callback: "settings" })
+      return
+    }
+    const calls: { note: RunEndNote; extension: string; observe: Function; handlers: object; api: Record<string, unknown> }[] = []
+    try {
+      const snapshot = this.options.registry.snapshot()
+      for (const note of notes) {
+        const extensions = selectExtensions(note.extensions as AgentState["extensions"], snapshot, settings)
+        let api: Record<string, unknown> | undefined
+        for (const ext of extensions) {
+          for (const h of ext.hooks ?? []) {
+            if (h.task !== "pi.generation") continue
+            const observe = (h.handlers as Record<string, unknown>)?.onRunEnd
+            if (typeof observe !== "function") continue
+            api ??= {
+              conversationId: note.conversationId,
+              get models() { return typeof harness.options.models === "function" ? harness.options.models() : harness.options.models },
+              now: () => harness.now(),
+              snapshot: harness.snapshot,
+              snapshotAsOf: harness.snapshotAsOf,
+              entries: (query: Record<string, unknown>, limit: number, cursor: unknown, context: Context) =>
+                new Conversation(harness, note.conversationId).entries(query, limit, cursor, context),
+            }
+            calls.push({ note, extension: ext.name, observe, handlers: h.handlers as object, api })
+          }
+        }
+      }
+    } catch (error) {
+      this.report(error, { kind: "host_error", callback: "registry" })
+      return
+    }
+    const closing = new AbortController()
+    const hookContext = withoutAbortSignal(BACKGROUND_CONTEXT)
+    const unsub = this.subscribeClose(() => closing.abort())
+    for (const { note, extension, observe, handlers, api } of calls) {
+      const end: Record<string, unknown> = {
+        kind: note.kind,
+        taskId: note.taskId,
+        ...(note.first === undefined ? {} : { first: note.first }),
+        ...(note.last === undefined ? {} : { last: note.last }),
+        ...(note.kind === "answered"
+          ? { answer: note.answer }
+          : { reason: note.reason, ...(note.detail === undefined ? {} : { detail: note.detail }) }),
+      }
+      const report = (error: unknown) => this.report(error, { kind: "extension_error", extension, conversationId: note.conversationId as never })
+      try {
+        const pending = observe.call(handlers, end, api, { ...hookContext, abortSignal: closing.signal })
+        void Promise.resolve(pending).catch((error: unknown) => {
+          if (!closing.signal.aborted) report(error)
+        })
+      } catch (error) {
+        report(error)
+      }
+    }
+    void unsub
   }
 
   /**
@@ -1255,8 +1323,9 @@ export class Conversation {
   }
   async abort(context: Context, options?: { background?: boolean }) {
     this.harness.resume()
-    await this.harness.client.abort({ conversationId: this.id, ...(options?.background ? { background: true } : {}), ...(invocationOf(context) === undefined ? {} : { invocation: invocationOf(context) }) }, undefined, context.abortSignal)
+    const result = await this.harness.client.abort({ conversationId: this.id, ...(options?.background ? { background: true } : {}), ...(invocationOf(context) === undefined ? {} : { invocation: invocationOf(context) }) }, undefined, context.abortSignal) as { withdrawn?: unknown[] } | null
     await this.harness.idle(this.id, context)
+    return { withdrawn: result?.withdrawn ?? [] }
   }
   waitForIdle(context: Context) { return this.harness.waitIdle(this.id, context) }
   watch(context: Context, window?: ConversationWindow) { return this.harness.watchConversation(this.id, context, window) }

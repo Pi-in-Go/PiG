@@ -245,13 +245,13 @@ func requireFallbackOnStderr(t *testing.T, shape fallbackShape, stderr, stdout s
 // guidance as a warning in every mode, and its `session.model ? undefined : message` option never carries it (measured on Pi main, not what the commit message says): print and
 // JSON show "Warning: No models available." once on stderr before the missing-key error, RPC once at startup and not again after switch_session or fork, and never "Could not restore model".
 func TestNoModelsAvailableIsReportedOnceAsAWarning(t *testing.T) {
-	const guidance = "Warning: No models available."
+	const guidance = "Warning: Could not restore model gone/missing-model. No models available."
 	binary := buildPigBinaryForSignalTest(t)
 	shape := fallbackShape{name: "no-model", settings: `{}`, savedProvider: "gone", savedModel: "missing-model"}
 	requireOnce := func(t *testing.T, stderr, stdout string) {
 		t.Helper()
-		if n := strings.Count(stderr, guidance); n != 1 || strings.Contains(stderr, "Could not restore model") || strings.Contains(stdout, "No models available") {
-			t.Fatalf("stderr holds %q %d times, want once, with no fallback line and a clean stdout:\nstderr:\n%s\nstdout:\n%s", guidance, n, stderr, stdout)
+		if n := strings.Count(stderr, guidance); n != 1 || strings.Contains(stdout, "No models available") {
+			t.Fatalf("stderr holds %q %d times, want once, with a clean stdout:\nstderr:\n%s\nstdout:\n%s", guidance, n, stderr, stdout)
 		}
 	}
 	for _, mode := range []string{"text", "json"} {

@@ -304,7 +304,7 @@ func TestWithdrawQueuedKeepsWrites(t *testing.T) {
 	a := r.must(input("a", ""), oneAtATime)
 	w := r.must(write(nil), oneAtATime)
 	b := r.must(input("b", "steer"), oneAtATime)
-	r.commit(func(tx *session.Tx) error { return inbox.WithdrawAborted(tx, r.conv) })
+	r.commit(func(tx *session.Tx) error { return inbox.WithdrawAborted(tx, r.conv, nil) })
 	if got := r.items(); got != `[{"id":`+itoa(w)+`,"mode":"write","entry":{"kind":"note","model":[{"role":"user","content":"w","timestamp":0}]}}]` {
 		t.Fatal(got)
 	}
@@ -361,7 +361,7 @@ func TestWithdrawQueuedKeepsInputsSubmittedWithOnAbortKeep(t *testing.T) {
 	if got := failed.submission(fk); !contains(got, `"status":"unanswered","id":`+itoa(fk)+`,"reason":"run_failed"`) {
 		t.Fatal(got)
 	}
-	r.commit(func(tx *session.Tx) error { return inbox.WithdrawAborted(tx, r.conv) })
+	r.commit(func(tx *session.Tx) error { return inbox.WithdrawAborted(tx, r.conv, nil) })
 	if got, want := r.items(), "["+strings.Join([]string{item(k, "followUp", "k", keep), writeItem, item(s, "steer", "s", keep)}, ",")+"]"; got != want {
 		t.Fatalf("after abort %s, want %s", got, want)
 	}

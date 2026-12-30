@@ -224,7 +224,7 @@ function configureRadiusMcpServer(provider, options) {
         return;
     try {
         const replaced = addMcpServerConfig(plan.mcpPath, plan.name, plan.config);
-        terminal.write(`${replaced ? "Updated" : "Added"} MCP server "${plan.name}" in ${plan.mcpPath} to use the ${provider.name} login.`);
+        terminal.write(`${replaced ? "Updated" : "Added"} MCP server "${plan.name}" in ${plan.mcpPath} using the ${provider.name} login.`);
     }
     catch (error) {
         terminal.error(`Could not update ${plan.mcpPath}: ${error instanceof Error ? error.message : String(error)}`);

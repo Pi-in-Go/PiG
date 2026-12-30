@@ -15,11 +15,18 @@ func TestGrepOperationsIsDirectoryErrorIsPathNotFound(t *testing.T) {
 	}
 	dir := t.TempDir()
 	tool := &GrepTool{CWD: dir, Operations: &GrepOperations{
-		IsDirectory: func(string) (bool, error) { return false, errors.New("boom") },
+		IsDirectory: func(string) (bool, error) { return false, os.ErrNotExist },
 	}}
 	result := runFileTool(t, tool, t.Context(), map[string]any{"pattern": "x", "path": "missing"})
 	if !result.IsError || !strings.HasPrefix(result.Text(), "Path not found: "+filepath.Join(dir, "missing")) {
 		t.Fatalf("result = %+v", result)
+	}
+	nonAbsenceTool := &GrepTool{CWD: dir, Operations: &GrepOperations{
+		IsDirectory: func(string) (bool, error) { return false, errors.New("boom") },
+	}}
+	nonAbsence := runFileTool(t, nonAbsenceTool, t.Context(), map[string]any{"pattern": "x", "path": "missing"})
+	if !nonAbsence.IsError || !strings.Contains(nonAbsence.Text(), "Could not check "+filepath.Join(dir, "missing")+": boom") {
+		t.Fatalf("nonAbsence = %+v", nonAbsence)
 	}
 }
 

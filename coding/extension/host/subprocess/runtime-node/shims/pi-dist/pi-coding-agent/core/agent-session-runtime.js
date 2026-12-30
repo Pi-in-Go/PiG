@@ -41,6 +41,8 @@ export class AgentSessionRuntime {
     _modelFallbackMessage;
     /** `type\0message` of every diagnostic takeUnreportedDiagnostics() returned so far. */
     reportedDiagnosticKeys = new Set();
+    /** Credential writes still in progress on model runtimes that a session replacement retired. */
+    retiredCredentialWrites = new Set();
     constructor(_session, _services, createRuntime, _diagnostics = [], _modelFallbackMessage) {
         this._session = _session;
         this._services = _services;
@@ -131,10 +133,17 @@ export class AgentSessionRuntime {
         this.session.dispose();
     }
     apply(result) {
+        const previousModelRuntime = this._services.modelRuntime;
         this._session = result.session;
         this._services = result.services;
         this._diagnostics = result.diagnostics;
         this._modelFallbackMessage = result.modelFallbackMessage;
+        // A factory may give every session the same model runtime; only a replaced one is retired.
+        if (result.services.modelRuntime !== previousModelRuntime) {
+            const settling = previousModelRuntime.dispose();
+            this.retiredCredentialWrites.add(settling);
+            void settling.finally(() => this.retiredCredentialWrites.delete(settling));
+        }
     }
     async finishSessionReplacement(withSession) {
         if (this.rebindSession) {
@@ -322,9 +331,10 @@ export class AgentSessionRuntime {
         return { cancelled: false };
     }
     /**
-     * Dispose the session for process exit. Also waits for credential writes in progress: an OAuth
-     * refresh may already have spent the old single-use refresh token, so exiting before the new one
-     * is saved would lose the login (#11692).
+     * Dispose the session for process exit. Also waits for credential writes in progress, including
+     * those of model runtimes retired by earlier session replacements: an OAuth refresh may already
+     * have spent the old single-use refresh token, so exiting before the new one is saved would lose
+     * the login (#11692).
      */
     async dispose() {
         await this.session.abort();
@@ -334,7 +344,7 @@ export class AgentSessionRuntime {
         });
         this.beforeSessionInvalidate?.();
         this.session.dispose();
-        await this.services.modelRuntime.settleCredentialWrites();
+        await Promise.all([this.services.modelRuntime.settleCredentialWrites(), ...this.retiredCredentialWrites]);
     }
 }
 /**

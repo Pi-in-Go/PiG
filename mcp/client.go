@@ -1307,7 +1307,7 @@ func (c *Client) requestInternalWithSend(ctx context.Context, method string, par
 		} else {
 			place()
 			if hs, ok := transport.(HeaderSender); ok && len(headers) > 0 {
-				err = hs.SendWithHeaders(sendSignal, message, headers)
+				err = SendWithOptions(sendSignal, hs, message, McpTransportSendOptions{Headers: headers})
 			} else {
 				err = transport.Send(sendSignal, message)
 			}

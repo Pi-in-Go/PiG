@@ -103,7 +103,7 @@ func TestStrippedBinaryReportsStrippedAPIs(t *testing.T) {
 		api             ai.API
 		env             map[string]string
 	}{
-		{"amazon-bedrock/amazon.nova-2-lite-v1:0", "amazon-bedrock", ai.APIBedrockConverseStream, map[string]string{"AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "y", "AWS_REGION": "us-east-1"}},
+		{"amazon-bedrock/global.amazon.nova-2-lite-v1:0", "amazon-bedrock", ai.APIBedrockConverseStream, map[string]string{"AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "y", "AWS_REGION": "us-east-1"}},
 		{"google-vertex/gemini-2.5-flash", "google-vertex", ai.APIGoogleVertex, map[string]string{"GOOGLE_CLOUD_API_KEY": "x"}},
 		{"mistral/codestral-latest", "mistral", ai.APIMistralConversations, map[string]string{"MISTRAL_API_KEY": "x"}},
 	} {

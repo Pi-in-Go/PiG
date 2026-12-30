@@ -6,7 +6,7 @@ import {normalizeContext} from '../../../extensions/sdk-ts/node_modules/@earendi
 for (const key of ['AWS_PROFILE','AWS_DEFAULT_PROFILE','AWS_CONFIG_FILE','AWS_SHARED_CREDENTIALS_FILE','AWS_BEARER_TOKEN_BEDROCK','AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','AWS_SESSION_TOKEN']) delete process.env[key];
 if (process.env.BEDROCK_PROBE_HOME) process.env.HOME = process.env.BEDROCK_PROBE_HOME;
 const cases = JSON.parse(readFileSync(new URL('./bedrock-whitespace-cases.json', import.meta.url), 'utf8'));
-for (const id of ['anthropic.claude-sonnet-4-5-20250929-v1:0', 'amazon.nova-lite-v1:0']) {
+for (const id of ['us.anthropic.claude-sonnet-4-5-20250929-v1:0', 'amazon.nova-lite-v1:0']) {
   for (const row of cases) {
     let messages;
     const server = createServer(async (request, response) => {

@@ -119,7 +119,18 @@ for (const file of jsFiles(join(runtimeDir, "shims", "pi-dist")).sort()) {
 const { LAYOUT_NODE } = await import(pathToFileURL(join(runtimeDir, "shims/pi-dist/pi-tui/layout-node.js")).href);
 const { VIEWPORT_TUI } = await import(pathToFileURL(join(runtimeDir, "shims/pi-dist/pi-tui/tui.js")).href);
 
-function memberKey(name, ns) {
+function findPrototypeSymbol(cls, symbolName) {
+  if (typeof cls !== "function" || !cls.prototype) return undefined;
+  const norm = symbolName.replace(/_/g, "").toLowerCase();
+  for (let p = cls.prototype; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+    for (const sym of Object.getOwnPropertySymbols(p)) {
+      if (sym.description && sym.description.replace(/_/g, "").toLowerCase() === norm) return sym;
+    }
+  }
+  return undefined;
+}
+
+function memberKey(name, ns, cls) {
   const m = /^\[Symbol\.(\w+)\]$/.exec(name);
   if (!m) return name;
   if (m[1] === "LAYOUT_NODE") return LAYOUT_NODE;
@@ -127,7 +138,7 @@ function memberKey(name, ns) {
   if (typeof Symbol[m[1]] === "symbol") return Symbol[m[1]];
   if (typeof ns?.[m[1]] === "symbol") return ns[m[1]];
   for (const value of Object.values(ns ?? {})) if (typeof value === "symbol" && value.description === m[1]) return value;
-  return name;
+  return findPrototypeSymbol(cls, m[1]) ?? name;
 }
 
 function findMember(cls, name) {
@@ -202,7 +213,7 @@ for (const pkg of request.packages) {
       }
     }
     for (const m of exp.members) {
-      const key = memberKey(m, ns);
+      const key = memberKey(m, ns, value);
       const member = findMember(value, key);
       if (typeof member === "function") {
         const status = await origin(member);

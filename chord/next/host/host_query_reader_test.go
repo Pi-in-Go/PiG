@@ -17,15 +17,19 @@ package host
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"weak"
 
 	"github.com/Pi-in-Go/PiG/chord"
+	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
+	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/documents"
 	"github.com/Pi-in-Go/PiG/chord/next/internal/nexttest"
 	"github.com/Pi-in-Go/PiG/chord/next/store"
@@ -905,3 +909,155 @@ type qrNoopWrite struct{}
 func (qrNoopWrite) StageOrder() store.WriteOrder { return store.OrderWrite }
 
 func (qrNoopWrite) Apply(*store.Step) ([]store.StoreWrite, error) { return nil, nil }
+
+func TestQueryReaderWatchWaitsThroughFirstRunFailure(t *testing.T) {
+	t.Parallel()
+
+	counting := func(t *testing.T, buildArgs func(board string) *delta.JsonObject) (Host, *Reference, *hostErrors) {
+		t.Helper()
+		chordStore := memoryStore(t)
+		errs := &hostErrors{}
+		host := newHost(t, HostOptions{Store: chordStore, OnError: errs.push})
+		counter := mustContract(contracts.Local("qr.counter.erndl1797", contracts.LocalDeclaration{
+			Version: 1, Params: contracts.Params{},
+			Members: []contracts.LocalEntry{
+				contracts.Mem("n", contracts.WhileFollowed(contracts.Unknown())),
+				contracts.Mem("change", contracts.NewMethod(contracts.Str(), contracts.Unknown())),
+			},
+		}))
+		facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+			if err := qrServeStore(h, &qrProbe{}); err != nil {
+				return err
+			}
+			return h.Serve(counter, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+				board := self.Writable("a")
+				args := self.Derive([]any{board}, func(values []any) (delta.JsonValue, error) {
+					return buildArgs(values[0].(string)), nil
+				})
+				ofBoard := self.Get(qrNoteStore, jsonObject()).Queries("notes")["ofBoard"]
+				q := self.LiveQuery(ofBoard, args, 5)
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{
+						"n": self.Derive([]any{q}, func(values []any) (delta.JsonValue, error) {
+							rows := values[0].(*delta.JsonObject).Value("rows").([]any)
+							return float64(len(rows)), nil
+						}),
+					},
+					Methods: map[string]contracts.MethodFunction{
+						"change": func(arg delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
+							return nil, board.Set(arg.(string))
+						},
+					},
+				}, nil
+			}, ServeOptions{})
+		})
+		_, err := host.Load([]HostFacet{{Name: "@test/qr1797", Facet: facet}}, background)
+		must(t, err)
+		mustGet(t, host, qrNoteStore, jsonObject())
+		ref := mustGet(t, host, counter, jsonObject())
+		return host, ref, errs
+	}
+
+	t.Run("has a watch waiting for its first value wait through its first run's failure (ERNDL-1797)", func(t *testing.T) {
+		host, counter, errs := counting(t, func(string) *delta.JsonObject { return jsonObject("board", float64(99)) })
+		defer closeHosts(t, host)
+		defer counter.Release()
+
+		watchCtx, cancel := chordctx.WithCancel(background)
+		outcome := make(chan error, 1)
+		go func() {
+			w, err := counter.Member("n").Watch(watchCtx)
+			if err != nil {
+				outcome <- err
+				return
+			}
+			_, _ = w.Stop()
+			outcome <- nil
+		}()
+
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := counter.Member("n").Value(); err != nil {
+				if _, ok := data.IsChordErrorCode(err, data.CodeInvalid); ok {
+					break
+				}
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		if _, err := counter.Member("n").Value(); err == nil {
+			t.Fatal("n.Value() succeeded, want invalid error")
+		} else if _, ok := data.IsChordErrorCode(err, data.CodeInvalid); !ok {
+			t.Fatalf("n.Value() err = %v, want invalid", err)
+		}
+		select {
+		case err := <-outcome:
+			t.Fatalf("watch settled prematurely: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
+		foundQueryFailed := false
+		for _, e := range errs.All() {
+			if e.Kind == ErrQueryFailed {
+				foundQueryFailed = true
+				break
+			}
+		}
+		if !foundQueryFailed {
+			t.Fatalf("expected query_failed host error, got %+v", errs.All())
+		}
+
+		cancel(errors.New("cancelled"))
+		if err := <-outcome; !errors.Is(err, context.Canceled) {
+			t.Fatalf("watch outcome = %v, want context.Canceled", err)
+		}
+	})
+
+	t.Run("opens a watch waiting through a failed first run once its arguments build again (ERNDL-1797)", func(t *testing.T) {
+		host, counter, _ := counting(t, func(board string) *delta.JsonObject {
+			if board == "a" {
+				return jsonObject("board", float64(9))
+			}
+			return jsonObject("board", board)
+		})
+		defer closeHosts(t, host)
+		defer counter.Release()
+
+		type watchResult struct {
+			val delta.JsonValue
+			err error
+		}
+		done := make(chan watchResult, 1)
+		go func() {
+			w, err := counter.Member("n").Watch(background)
+			if err != nil {
+				done <- watchResult{err: err}
+				return
+			}
+			v := w.Value()
+			_, _ = w.Stop()
+			done <- watchResult{val: v}
+		}()
+
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := counter.Member("n").Value(); err != nil {
+				if _, ok := data.IsChordErrorCode(err, data.CodeInvalid); ok {
+					break
+				}
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		select {
+		case res := <-done:
+			t.Fatalf("watch settled prematurely: %+v", res)
+		case <-time.After(20 * time.Millisecond):
+		}
+
+		if _, err := counter.Call("change", "b", background); err != nil {
+			t.Fatalf("change: %v", err)
+		}
+		res := <-done
+		if res.err != nil || res.val != float64(0) {
+			t.Fatalf("watch result = (%v, %v), want (0, nil)", res.val, res.err)
+		}
+	})
+}

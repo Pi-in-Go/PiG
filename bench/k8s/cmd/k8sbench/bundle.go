@@ -144,6 +144,14 @@ var sourceAgentPins = map[string]agentPins{
 		},
 		tree: "7afb85c6edd364028f66ba0d332445f140df8b687d89a8d7839141936c8c0fb9",
 	},
+	"8af3093bee633776a233e26de5fb3bfd3311e3e6": {
+		files: map[string]string{
+			"pi-agent/package.json":      "9a1b785c33a2b67e988ab091694a6c67324462d6ce84e80ae2d7af582169838e",
+			"pi-agent/package-lock.json": "7e358f7255c2d36323641ba306275ad5f27befd80458082d8df32b26ed62f67f",
+			piAgentCLI:                   "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774",
+		},
+		tree: "5f5937ae6571ff89e7bef57f459fb8daee317f384493ce4b42551c1997b69e74",
+	},
 	"e17e2e10556cea6b674bb627726bef8ceed90065": {
 		files: map[string]string{
 			"pi-agent/package.json":      "49bcc92772c7bb1fbb6597e3a3d5671b586f34627bd76c964b25b291af9a3d5e",

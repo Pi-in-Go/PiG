@@ -3,7 +3,7 @@
  * Supports the app.editor.external keybinding for an external editor.
  */
 import { Container, Editor, getKeybindings, Spacer, Text, } from "../../../../../pi-tui.mjs";
-import { editInExternalEditor } from "../external-editor.js";
+import { editInExternalEditor, stopForExternalEditor } from "../external-editor.js";
 import { getEditorTheme, theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 import { keyHint } from "./keybinding-hints.js";
@@ -87,8 +87,8 @@ export class ExtensionEditorComponent extends Container {
     }
     async handleOpenExternalEditor() {
         const content = this.editor.getText();
-        this.tui.stop();
         try {
+            stopForExternalEditor(this.tui);
             const result = await editInExternalEditor({
                 command: this.externalEditorCommand,
                 content,

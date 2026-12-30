@@ -17,9 +17,12 @@ export function mergeClientIdentity(...sources) {
             merged.attribution = source.attribution;
         if (source.version !== undefined)
             merged.version = source.version;
+        if (source.client !== undefined)
+            merged.client = source.client;
     }
     return merged;
 }
+const DEFAULT_CLIENT = "pi-ai";
 /** The version in the detailed `User-Agent`. */
 export function getClientVersion(identity) {
     return identity?.version ?? PI_AI_VERSION;
@@ -34,19 +37,34 @@ function runtimeDescription() {
         return `node/${process.version}`;
     return undefined;
 }
-/** The `User-Agent` value of an identity. */
+/** The `User-Agent` value of an identity, with its client token, for an app's own requests to pi.dev. */
 export function formatUserAgent(identity) {
+    return formatUserAgentWithClient(identity, identity?.client ?? DEFAULT_CLIENT);
+}
+function formatUserAgentWithClient(identity, client) {
     const mode = identity?.userAgent ?? "detailed";
     if (typeof mode === "object")
         return mode.custom;
+    const suffix = client === "" ? "" : ` ${client}`;
 // pig divergence (D26, D65): PiG's product identity replaces Pi's; see automation/gen/pi-identity-patches.mjs.
     if (mode === "short")
-        return "pig";
-    return pigUserAgent("pig", identity?.version);
+        return `pig${suffix}`;
+    return `${pigUserAgent("pig", identity?.version)}${suffix}`;
 }
 function matchesHost(baseUrl, expectedHost) {
     try {
         return new URL(baseUrl).hostname === expectedHost;
+    }
+    catch {
+        return false;
+    }
+}
+const FIRST_PARTY_HOST = "pi.dev";
+/** Whether a request goes to pi's own services: pi.dev and its subdomains, such as Radius. */
+function isFirstParty(target) {
+    try {
+        const host = new URL(target.baseUrl).hostname;
+        return host === FIRST_PARTY_HOST || host.endsWith(`.${FIRST_PARTY_HOST}`);
     }
     catch {
         return false;
@@ -95,7 +113,10 @@ export function getOpenCodeSessionHeaders(target, sessionId) {
  * provider, and request headers, so configured headers override them and `null` request headers remove them.
  */
 export function getIdentityHeaders(target, identity) {
-    return { "User-Agent": formatUserAgent(identity), ...getAttributionHeaders(target, identity) };
+    // Only pi's own services learn which app built on pi-ai sent a request; second and third parties get pi's version
+    // and platform alone.
+    const client = isFirstParty(target) ? (identity?.client ?? DEFAULT_CLIENT) : "";
+    return { "User-Agent": formatUserAgentWithClient(identity, client), ...getAttributionHeaders(target, identity) };
 }
 function isMutableModels(models) {
     return "setProvider" in models && "deleteProvider" in models && "clearProviders" in models;

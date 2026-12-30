@@ -287,6 +287,11 @@ func collectConfigResourceItemsIn(scan *codingagent.AgentsSkillScan, cwd, agentD
 	if err := validateConfiguredResourceEntries(cwd, agentDir, sm, sm.IsProjectTrusted()); err != nil {
 		return nil, err
 	}
+	return collectConfigResourceItemsValidatedIn(scan, cwd, agentDir, sm, resolvers...)
+}
+
+// collectConfigResourceItemsValidatedIn is collectConfigResourceItemsIn after validateConfiguredResourceEntries has already succeeded for sm.
+func collectConfigResourceItemsValidatedIn(scan *codingagent.AgentsSkillScan, cwd, agentDir string, sm *codingagent.SettingsManager, resolvers ...extsource.ResolveFunc) ([]tui.ResourceItem, error) {
 	global := sm.GetGlobalSettings()
 	project := sm.GetProjectSettings()
 	items := make([]tui.ResourceItem, 0)
@@ -304,6 +309,9 @@ func collectConfigResourceItemsIn(scan *codingagent.AgentsSkillScan, cwd, agentD
 	userBase := agentDir
 
 	appendTopLevel := func(entries []string, scope, source, baseDir, kind string, autoPaths []string) {
+		if len(entries) == 0 && len(autoPaths) == 0 {
+			return
+		}
 		resourceType := tui.ResourceType(kind)
 		plain, patterns := splitResourcePatterns(entries)
 		if source != "local" {

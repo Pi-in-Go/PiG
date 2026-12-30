@@ -64,6 +64,7 @@ const E = {
 	"45-review-on-yield": ["loop", "an onYield hook task that reviews an answer while input stays open"],
 	"46-after-tools-terminate": ["loop", "an afterTools hook task that parks and steers or terminates a run"],
 	"47-fit-images": ["loop", "fitting images to model limits before storing them in the transcript"],
+	"48-run-ends": ["session", "onRunEnd observe-only hooks for every run's end"],
 }
 const U = {
 	"codemode-checkpoints": "loop", "harness-blocked": "session", "harness-deferred-progress": "session", "harness-failed-run-inbox": "session", "harness-host-inputs": "session",
@@ -88,6 +89,9 @@ const U = {
 	"env-node-list-race": "host", "harness-hook-tasks": "loop", "harness-park-children": "loop", "harness-signals": "session",
 	"harness-tool-gates": "loop", "harness-tool-parks": "loop", "images-fit": "loop",
 	"images-encode": "host", "images-pi-images": "host", "images-thread": "host",
+	"codemode-park": "loop", "codemode-park-deadline": "loop", "codemode-park-kill": "loop", "codemode-park-restart": "loop",
+	"harness-nested-subject": "loop", "harness-run-end": "session", "sqlite-commit-reference": "store",
+	"tools-images-processors": "loop", "tools-path-utils": "loop",
 }
 // Sources that gained, after Pi 5f312dac, what the follow's Durable port on Chord's store and the registry covers (14b4c56e,
 // 6eb99ad6). The row is pending until that port lands: the candidates cannot pass it, and a row that
@@ -121,6 +125,13 @@ const LATER = {
 	"harness-tool-gates": "pending durable/core v1.6.0 signals/parks/fit-images port: beforeTool gates (473515f9)",
 	"harness-tool-parks": "pending durable/core v1.6.0 signals/parks/fit-images port: parked tools and cancel (473515f9)",
 	"images-fit": "pending durable/core v1.6.0 signals/parks/fit-images port: fitImage/fitImages and fit-images extension (76c79d8b)",
+	"48-run-ends": "pending durable/core v1.12.0 onRunEnd port: observe-only onRunEnd hooks (afdb967e)",
+	"harness-run-end": "pending durable/core v1.12.0 onRunEnd port: observe-only onRunEnd hooks (afdb967e)",
+	"harness-nested-subject": "pending durable/core v1.12.0 nested subject port: ToolRegistration.subject() and NestedToolExecutionResult.subject",
+	"codemode-park": "pending durable/core v1.12.0 codemode parks port: parked codemode scripts and nested calls",
+	"codemode-park-deadline": "pending durable/core v1.12.0 codemode parks port: parked script deadlines",
+	"codemode-park-kill": "pending durable/core v1.12.0 codemode parks port: parked script survival across SIGKILL",
+	"codemode-park-restart": "pending durable/core v1.12.0 codemode parks port: parked script crash recovery",
 }
 const out = []
 const emit = (...lines) => out.push(...lines, "")
@@ -135,7 +146,7 @@ emit(
 	"# status: ready (a runner exists and the reference capture is deterministic), pending (no candidate can run it yet, with the",
 	"# reason and the owner; `--strict` fails on it), skipped (nobody can run it here, with the reason).",
 	"",
-	"[pin]", `reference = ${q("earendil-works/pi")}`, `commit = ${q("85d8aa1104042064da11f68c1f77cbd931dbb769")}`, `release = ${q("1.0.4")}`,
+	"[pin]", `reference = ${q("earendil-works/pi")}`, `commit = ${q("8af3093bee633776a233e26de5fb3bfd3311e3e6")}`, `release = ${q("1.0.4")}`,
 )
 for (const f of readdirSync(join(pi, "packages/durable/test/examples")).filter(f => /^\d\d-.*\.ts$/.test(f)).sort()) {
 	const name = f.replace(/\.ts$/, "")
@@ -155,7 +166,7 @@ for (const f of readdirSync(join(pi, "packages/durable/test/examples")).filter(f
 // host's SQL, so no candidate can run it without handing the reference's class back.
 const REFERENCE_STORAGE = "the upstream storage conformance suite this file registers runs against the core as row SC (CONTRACT 3.10); the rest tests this Storage class's own internals, which no candidate can run without handing the reference's own class back"
 const NOT_THE_CORE = {
-	"memory-storage": REFERENCE_STORAGE, "jsonl-storage": REFERENCE_STORAGE, "sqlite-facade": REFERENCE_STORAGE, "sqlite-storage": REFERENCE_STORAGE, "sqlite-commit": "tests SqliteStorage.commit() over its own batch path (statement counts and tables of the reference class), which the core replaces with its encoder and the host's SQL; Durable's Go twin is durable/storage/sqlite/sqlite_commit_test.go", "sqlite-migrations": REFERENCE_STORAGE,
+	"memory-storage": REFERENCE_STORAGE, "jsonl-storage": REFERENCE_STORAGE, "sqlite-facade": REFERENCE_STORAGE, "sqlite-storage": REFERENCE_STORAGE, "sqlite-commit": "tests SqliteStorage.commit() over its own batch path (statement counts and tables of the reference class), which the core replaces with its encoder and the host's SQL; Durable's Go twin is durable/storage/sqlite/sqlite_commit_test.go", "sqlite-commit-reference": "tests SqliteStorage.commit() over its own batch path against the memory reference (seeds 2, 4, 6), which the core replaces with its encoder and the host's SQL; Durable's Go twin is durable/storage/sqlite/sqlite_commit_test.go", "sqlite-migrations": REFERENCE_STORAGE,
 	"indexeddb-storage": REFERENCE_STORAGE,
 }
 // A row's real-time tests, with the measurement that shows the window binds the reference as well (gate.mjs reads real_time_tests).

@@ -60,8 +60,9 @@ func (s *Server) isStaticPerfEligibleRequest(r *http.Request) bool {
 	}
 	// Never compress or rewrite dynamic API, auth, or interactive proxy/WebSocket routes.
 	if urlPath == "/api" || strings.HasPrefix(urlPath, "/api/") ||
-		strings.HasPrefix(urlPath, "/_p4/") ||
+		strings.HasPrefix(urlPath, "/_pig-roam/") ||
 		strings.HasPrefix(urlPath, "/_pi-roam/") ||
+		strings.HasPrefix(urlPath, "/_p4/") ||
 		urlPath == "/chord" ||
 		(strings.HasPrefix(urlPath, "/_chord/") && !strings.HasPrefix(urlPath, "/_chord/web/")) {
 		return false

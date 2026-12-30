@@ -42,7 +42,7 @@ exit_code = 0
 json_output_ordered_equal = true
 stderr_equal = true
 runs = 3
-both_contain = ['"toolName":"read"', '"role":"toolResult"', '"text":"Read image file [image/png]"', '"details":{"imageUnsupportedByModel":"faux-1"}', '"type":"image"']
+both_contain = ['"toolName":"read"', '"role":"toolResult"', '"text":"Read image file parity-read-target.txt [image/png]"', '"details":{"imageUnsupportedByModel":"faux-1"}', '"type":"image"']
 both_not_contain = ["Current model does not support images"]
 [[assert.json_aliases]]
 paths = ["/**/sections/cwd"]

@@ -25,7 +25,7 @@ func (e *Editor) requestNativeAutocomplete(force, explicit bool) {
 		e.asyncCancel = nil
 	}
 	triggers := e.nativeTriggerCharacters()
-	if debouncedAutocomplete(e.lines, e.cursor, triggers, force, explicit) {
+	if debouncedAutocompleteBefore(e.completionTextBeforeCursor(), triggers, force, explicit) {
 		// Pi starts a debounced request from setTimeout (editor.ts:2305-2312), a later task than any terminal read.
 		e.nativeAutocomplete = nil
 		e.requestAutocompleteProvider(&AsyncAutocompleteProvider{TriggerCharacters: triggers, GetSuggestions: e.ownerPreparedSuggestions(e.autocomplete)}, force, explicit)
@@ -163,7 +163,11 @@ func prepareNativeAutocomplete(provider AutocompleteProvider, lines []string, ro
 
 // debouncedAutocomplete is editor.ts getAutocompleteDebounceMs > 0: a natural request at a symbol-completion token.
 func debouncedAutocomplete(lines []string, cursor [2]int, triggers []string, force, explicit bool) bool {
-	return !explicit && !force && autocompleteTriggered(jsstring.Slice(lines[cursor[0]], 0, cursor[1]), triggers)
+	return debouncedAutocompleteBefore(jsstring.Slice(lines[cursor[0]], 0, cursor[1]), triggers, force, explicit)
+}
+
+func debouncedAutocompleteBefore(before string, triggers []string, force, explicit bool) bool {
+	return !explicit && !force && autocompleteTriggered(before, triggers)
 }
 
 func bestAutocompleteMatchIndex(items []AutocompleteItem, prefix string) int {

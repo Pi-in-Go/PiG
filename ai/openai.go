@@ -113,6 +113,10 @@ type OpenAICompat struct {
 	CacheControlFormat         string `json:"cacheControlFormat,omitempty"`
 	SendSessionAffinityHeaders *bool  `json:"sendSessionAffinityHeaders,omitempty"`
 	SupportsStrictMode         *bool  `json:"supportsStrictMode,omitempty"`
+	// ThinkingConfig controls how Google models take their thinking setting: "level" (thinkingLevel) or "budget" (thinkingBudget).
+	ThinkingConfig string `json:"thinkingConfig,omitempty"`
+	// RequiresToolCallID controls whether Google function calls and responses must carry the tool call ID.
+	RequiresToolCallID *bool `json:"requiresToolCallId,omitempty"`
 	// SupportsReasoningReplay reports whether Bedrock Converse accepts reasoning blocks from earlier assistant messages (default true).
 	SupportsReasoningReplay *bool `json:"supportsReasoningReplay,omitempty"`
 	// OpenRouterRouting contains OpenRouter-specific routing config.

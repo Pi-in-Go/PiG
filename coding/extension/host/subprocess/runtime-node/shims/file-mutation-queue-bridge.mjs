@@ -6,7 +6,7 @@
 // worker an extension starts) has no connection to the host and keeps Pi's own per-process queue, which the vendored copy of Pi's module still provides.
 import { resolve } from "node:path";
 import { currentRuntime } from "../state.mjs";
-import { withFileMutationQueue as processQueue } from "./pi-dist/pi-coding-agent/core/tools/file-mutation-queue.js";
+import { withFileMutationQueue as processQueue, withFileMutationQueues as processQueues } from "./pi-dist/pi-coding-agent/core/tools/file-mutation-queue.js";
 
 /**
  * Serialize file mutation operations targeting the same file.
@@ -15,11 +15,30 @@ import { withFileMutationQueue as processQueue } from "./pi-dist/pi-coding-agent
 export async function withFileMutationQueue(filePath, fn) {
   const runtime = currentRuntime();
   if (!runtime) return processQueue(filePath, fn);
-  const entered = await runtime.fileMutation("fileMutation.enter", { path: resolve(filePath) });
+  return withFileMutationQueues([filePath], fn);
+}
+
+/**
+ * Serialize file mutation operations targeting any of the given files.
+ * Operations whose files share none of these still run in parallel.
+ */
+export async function withFileMutationQueues(filePaths, fn) {
+  const runtime = currentRuntime();
+  if (!runtime) return processQueues(filePaths, fn);
+  const resolved = [...new Set(filePaths.map((p) => resolve(p)))];
+  if (resolved.length === 0) return await fn();
+  if (resolved.length > 1) resolved.sort();
+  const tickets = [];
   try {
+    for (const path of resolved) {
+      const entered = await runtime.fileMutation("fileMutation.enter", { path });
+      tickets.push(entered.ticket);
+    }
     return await fn();
   } finally {
     // The host also releases the turn when the connection closes, so a failed exit leaves nothing held.
-    await runtime.fileMutation("fileMutation.exit", { ticket: entered.ticket }).catch(() => {});
+    for (let i = tickets.length - 1; i >= 0; i--) {
+      await runtime.fileMutation("fileMutation.exit", { ticket: tickets[i] }).catch(() => {});
+    }
   }
 }

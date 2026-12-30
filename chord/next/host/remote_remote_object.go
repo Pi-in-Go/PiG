@@ -61,9 +61,13 @@ type remoteHold struct {
 // last (decision "References share one wire hold").
 type remoteObject struct {
 	// name is the object in errors: its type, and its params key when it has params.
-	name     string
-	contract *contracts.Contract
-	host     *chordHost
+	name string
+	// typeName is its type's name.
+	typeName string
+	// version is its contract's current version as data (members, grants, fingerprint): what its holds ask for and its
+	// bindings decode by. Equal for every reference sharing it; it keeps no consumer's contract.
+	version *contracts.VersionData
+	host    *chordHost
 	// request is what its holds ask for: the params as a part (checked by L1 when the reference was made), the address.
 	request holdRequest
 	// caller is whom its reference acts for: named on route links (actingFor).
@@ -142,16 +146,20 @@ func newRemoteObject(host *chordHost, contract *contracts.Contract, checked chec
 	if checked.key != "" {
 		name = fmt.Sprintf("%s(%s)", contract.Name, checked.key)
 	}
+	version, err := contracts.CurrentVersion(contract)
+	if err != nil {
+		panic(err)
+	}
 	params, err := link.JsonPart(checked.params)
 	if err != nil {
 		// Checked by L1 when the reference was made: JSON already.
 		panic(err)
 	}
 	r := &remoteObject{
-		name: name, contract: contract, host: host, caller: from, checked: checked, path: p, dependent: dependent,
-		refState: refLoading, unindex: unindex,
+		name: name, typeName: contract.Name, version: version, host: host, caller: from, checked: checked, path: p,
+		dependent: dependent, refState: refLoading, unindex: unindex,
 		request: holdRequest{
-			Type: contract.Name, Version: contract.Version, Fingerprint: contract.Fingerprint, Params: params, Address: address,
+			Type: contract.Name, Version: version.Version, Fingerprint: version.Fingerprint, Params: params, Address: address,
 		},
 	}
 	// Its hold is shared work (decision "Shared work"): a root on the host's adapter whatever its first getter's context,
@@ -169,7 +177,7 @@ func newRemoteObject(host *chordHost, contract *contracts.Contract, checked chec
 func (r *remoteObject) holdAttributes() telemetry.SpanAttributes {
 	return telemetry.SpanAttributes{
 		telemetry.Attr("chord.host", r.host.spanHost),
-		telemetry.Attr("type", r.contract.Name),
+		telemetry.Attr("type", r.typeName),
 		telemetry.Attr("object", chordtelemetry.Capped(r.name)),
 		telemetry.Attr("address.kind", r.request.Address.Kind),
 	}
@@ -362,11 +370,7 @@ func (r *remoteObject) followsNow(follows *consumerFollows) []int {
 	if len(follows.counts) == 0 {
 		return []int{}
 	}
-	cur, err := contracts.CurrentVersion(r.contract)
-	if err != nil {
-		return []int{}
-	}
-	names := contracts.SortedState(cur)
+	names := contracts.SortedState(r.version)
 	var indexes []int
 	for idx, name := range names {
 		if follows.counts[name] > 0 {
@@ -384,11 +388,7 @@ func (r *remoteObject) tellFollows(follows *consumerFollows, now []int) {
 	follows.n++
 	n := follows.n
 	follows.told = now
-	cur, err := contracts.CurrentVersion(r.contract)
-	if err != nil {
-		return
-	}
-	names := contracts.SortedState(cur)
+	names := contracts.SortedState(r.version)
 	var gone []int
 	at := 0
 	for _, idx := range now {
@@ -453,13 +453,8 @@ func (r *remoteObject) startsAt(member string, n int) bool {
 // one): its own history starts there.
 func (r *remoteObject) unseen(bound *boundVariant) []unseenMember {
 	live := r.refState.Kind == RefStateLive
-	members, err := contracts.CurrentMembers(r.contract)
-	if err != nil {
-		// A served or got contract was checked when it was made.
-		return nil
-	}
 	var unseen []unseenMember
-	for _, member := range contracts.MemberOrder(members).State {
+	for _, member := range contracts.MemberOrder(r.version.Members).State {
 		replica := bound.replicas.byName[member]
 		good := live && slices.Contains(bound.names.State, member) && replica != nil && replica.Start().Kind == state.StartValue
 		if good {
@@ -524,10 +519,9 @@ func (r *remoteObject) attach(l *hostLink) {
 // unreachable: its path's address cannot be reached for now (a route's `resolve` failed, a suspension): `failed { waiting }`
 // with err, still on the path, bound by its next link.
 func (r *remoteObject) unreachable(err *data.ChordError) {
-	r.failure = err
-	r.endHold("failed", err)
+	kept := r.keepFailure(err)
 	if r.refState.Kind != RefStateEnded {
-		r.move(&RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureWaiting, Error: err}})
+		r.move(&RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureWaiting, Error: kept}})
 	}
 }
 
@@ -545,13 +539,12 @@ func (r *remoteObject) withheld(cause data.FailureCause) {
 		}
 		held.side.release(held.id, rejected)
 	}
-	r.failure = err
-	r.endHold("failed", err)
+	kept := r.keepFailure(err)
 	if cause.Kind == data.FailureDenied && r.firsts != nil {
 		r.firsts.End()
 	}
 	if r.refState.Kind != RefStateEnded {
-		r.move(&RefState{Kind: RefStateFailed, Cause: cause})
+		r.move(&RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: cause.Kind, Error: kept}})
 	}
 }
 
@@ -571,7 +564,7 @@ func (r *remoteObject) call(method string, args any, b *binding, ctx context.Con
 	bound, held := r.bound, r.held
 	methodData, ok := bound.methods.Get(method)
 	if !ok {
-		result.settle(nil, lacking(r.name, r.contract, method, "method", nil))
+		result.settle(nil, lacking(r.name, r.version, method, "method"))
 		return result
 	}
 	// Arguments are checked by the provider.
@@ -582,7 +575,7 @@ func (r *remoteObject) call(method string, args any, b *binding, ctx context.Con
 	}
 	attributes := telemetry.SpanAttributes{
 		telemetry.Attr("chord.host", r.host.spanHost),
-		telemetry.Attr("type", r.contract.Name),
+		telemetry.Attr("type", r.typeName),
 		telemetry.Attr("member", method),
 		telemetry.Attr("object", chordtelemetry.Capped(r.name)),
 		telemetry.Attr("address.kind", r.request.Address.Kind),
@@ -615,7 +608,7 @@ func (r *remoteObject) followed(member string, _ int) followed {
 		if replica != nil {
 			return followed{kind: followedLive, source: replica, instance: bound}
 		}
-		return followed{kind: followedLacking, err: lacking(r.name, r.contract, member, "state member", nil)}
+		return followed{kind: followedLacking, err: lacking(r.name, r.version, member, "state member")}
 	case RefStateFailed:
 		// A denial too: its references keep their last values, their calls reject.
 		return followed{kind: followedFailed, err: r.refState.Cause.Error, last: last, instance: bound}
@@ -771,13 +764,29 @@ func (r *remoteObject) retry(walk *retryWalk, b *binding) {
 	}
 }
 
-// retryAlone moves b to a private object (never shared) that keeps what this one had for it (its variant, copies of its
-// replicas with their counts: its last values and seen members stay its own) and places it anew; the others stay here,
-// failed, until they retry. The binding leaves first, so this object ending with its last binding never ends it. A
-// placement that fails fails only the private object broken (`hostAddress`, a route that refuses).
+// retryAlone moves b to a private object (never shared) that keeps what this one had for it (its grant, copies of its
+// replicas with their counts: its last values and seen members stay its own), placed anew with b's own contract (its
+// own `hostAddress`: never another reference's); the others stay here, failed, until they retry. Placed first, so the
+// private hold's span starts with the kind of the host it goes to. If app code released or moved b while the placement
+// ran, nothing more happens here and a path the placement made is told unused.
 func (r *remoteObject) retryAlone(b *binding) {
+	contract := b.consumer
+	placed, placeErr := r.host.placementOf(contract, r.checked.params, r.caller.principal)
+	at := slices.Index(r.bindings, b)
+	if at < 0 {
+		if placeErr == nil {
+			placed.path.unused()
+		}
+		return
+	}
 	host := r.host
-	own := newRemoteObject(host, r.contract, r.checked, r.request.Address, r.caller, host.unplaced, r.dependent, chordctx.Telemetry(chordctx.Background()), nil)
+	targetPath := host.unplaced
+	address := r.request.Address
+	if placeErr == nil {
+		targetPath = placed.path
+		address = placed.address
+	}
+	own := newRemoteObject(host, contract, r.checked, address, r.caller, targetPath, r.dependent, chordctx.Telemetry(chordctx.Background()), nil)
 	if bound := r.bound; bound != nil {
 		replicas := newReplicaSet()
 		for _, member := range bound.replicas.names {
@@ -788,28 +797,16 @@ func (r *remoteObject) retryAlone(b *binding) {
 		forked.nodes = eventNodes(bound.names.Events)
 		own.bound = &forked
 	}
-	host.unplaced.attach(own)
-	if at := slices.Index(r.bindings, b); at >= 0 {
-		r.bindings = slices.Delete(r.bindings, at, at+1)
-		r.countFollows(b, false)
-	}
+	r.bindings = slices.Delete(r.bindings, at, at+1)
+	r.countFollows(b, false)
 	b.transfer(own)
 	if len(r.bindings) == 0 {
-		r.endWith(data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: r.name + ": released"}, nil))
+		r.endWith(data.Stackless(data.ChordErrorInit{Code: data.CodeReleased, Message: r.name + ": released"}, nil))
 	}
-	own.place()
-}
-
-// place places a private object anew, on its path now (a failing `hostAddress` or route fails it broken).
-func (r *remoteObject) place() {
-	placed, err := r.host.pathOf(r.contract, r.checked.params, r.caller.principal)
-	if err != nil {
-		r.fail(data.AsChordError(err, r.contract.Name))
-		return
+	targetPath.attach(own)
+	if placeErr != nil {
+		own.fail(data.AsChordError(placeErr, r.typeName))
 	}
-	r.path.detach(r)
-	r.path = placed
-	placed.attach(r)
 }
 
 // tooLarge: a part of its snapshot or of a state change was past the link's limits (`too_large/part`): the hold is
@@ -829,11 +826,19 @@ func (r *remoteObject) tooLarge(err *data.ChordError) {
 	r.fail(err)
 }
 
+// keepFailure keeps err as its last failure, an inert copy (data.KeptChordError), which it returns for its state's
+// cause. Its hold's span ends failed with it.
+func (r *remoteObject) keepFailure(err *data.ChordError) *data.ChordError {
+	kept := data.KeptChordError(err)
+	r.failure = kept
+	r.endHold("failed", kept)
+	return kept
+}
+
 // fail fails broken with err: no automatic retry.
 func (r *remoteObject) fail(err *data.ChordError) {
-	r.failure = err
-	r.endHold("failed", err)
-	r.move(&RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureBroken, Error: err}})
+	kept := r.keepFailure(err)
+	r.move(&RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureBroken, Error: kept}})
 }
 
 // prepareBound prepares one entry of a `bound` message (a first binding, a re-hold; a live hold is bound again): the
@@ -843,10 +848,7 @@ func (r *remoteObject) fail(err *data.ChordError) {
 // snapshot that does not fit (a protocol error), and `too_large/part` for a value past the link's limits, before anything
 // changed. wentLive follows the batch.
 func (r *remoteObject) prepareBound(entry link.BoundEntry, hl *hostLink) (func(), error) {
-	curVer, err := contracts.CurrentVersion(r.contract)
-	if err != nil {
-		return nil, err
-	}
+	curVer := r.version
 	granted := contracts.NoGrants
 	if len(entry.Granted) > 0 {
 		granted = make(map[string]bool, len(entry.Granted))
@@ -966,7 +968,7 @@ func (r *remoteObject) prepareBound(entry link.BoundEntry, hl *hostLink) (func()
 					continue
 				}
 				gone := previous.byName[member]
-				gone.vanish(lacking(r.name, r.contract, member, "state member", nil))
+				gone.vanish(lacking(r.name, r.version, member, "state member"))
 				replicas.set(member, gone)
 			}
 		}
@@ -993,12 +995,11 @@ func (r *remoteObject) failed(message *link.FailedMessage) error {
 		return err
 	}
 	failure := data.AsChordError(received, r.name)
-	r.failure = failure
-	r.endHold("failed", failure)
+	kept := r.keepFailure(failure)
 	if data.FailureKind(message.Cause.Kind) == data.FailureDenied && r.firsts != nil {
 		r.firsts.End()
 	}
-	next := &RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureKind(message.Cause.Kind), Error: failure}}
+	next := &RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureKind(message.Cause.Kind), Error: kept}}
 	if message.RetryIn.Ok {
 		at := r.host.loop().Now() + int64(message.RetryIn.Value)
 		next.RetryAt = &at
@@ -1017,18 +1018,14 @@ func (r *remoteObject) takesSnapshot(member string, valid bool, follows int) boo
 	if !valid {
 		return true
 	}
-	cur, err := contracts.CurrentVersion(r.contract)
-	if err != nil || !cur.Followed[member] {
+	if !r.version.Followed[member] {
 		return true
 	}
 	return r.startsAt(member, follows)
 }
 
 func (r *remoteObject) boundNames(entry link.BoundEntry) []string {
-	cur, err := contracts.CurrentVersion(r.contract)
-	if err != nil {
-		return nil
-	}
+	cur := r.version
 	granted := contracts.NoGrants
 	if len(entry.Granted) > 0 {
 		granted = make(map[string]bool, len(entry.Granted))
@@ -1216,7 +1213,7 @@ func (r *remoteObject) endWith(err *data.ChordError) {
 func (r *remoteObject) markEnded(err *data.ChordError) {
 	r.unpublish()
 	r.endHold("ended", nil)
-	r.refState = &RefState{Kind: RefStateEnded, Error: err}
+	r.refState = &RefState{Kind: RefStateEnded, Error: data.KeptChordError(err)}
 	r.bindings = nil
 	r.dependent = nil
 	r.held = nil

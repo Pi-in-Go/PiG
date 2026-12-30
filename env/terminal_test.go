@@ -23,8 +23,6 @@ import (
 	"time"
 )
 
-const terminalTestTimeout = 20 * time.Second
-
 func terminalConnection(t *testing.T) (*Connection, string) {
 	t.Helper()
 	connection := NewConnection(ConnectionOptions{Command: []string{terminalDaemon}})
@@ -141,13 +139,6 @@ func waitExit(t *testing.T, terminal *RemoteTerminal) (int, error) {
 	}
 }
 
-func remoteCode(err error) string {
-	if remote, ok := errors.AsType[*RemoteError](err); ok {
-		return remote.Code
-	}
-	return fmt.Sprint(err)
-}
-
 // Pi 1.2.0 packages/env/test/terminal.test.ts:51 "runs a program in a terminal with input, resizing and its exit code"
 // Pi source: packages/env/src/terminal.ts:94 (openTerminal), packages/env/src/terminal.ts:31 (pid),
 // packages/env/src/terminal.ts:33 (exited), packages/env/src/terminal.ts:56 (write), packages/env/src/terminal.ts:64 (resize) and the options at
@@ -187,18 +178,6 @@ func TestOpenTerminalRunsAProgramInATerminalWithInputResizingAndItsExitCode(t *t
 	})
 }
 
-// eventually polls what only the system can tell, with no event to wait for.
-func eventually(t *testing.T, what string, check func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(terminalTestTimeout)
-	for !check() {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s did not happen", what)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
 // Pi 1.2.0 packages/env/test/terminal.test.ts:74 "reports the job in the foreground, not the shell at its prompt"
 // Pi source: packages/env/src/terminal.ts:77 (foreground), packages/env/src/terminal.ts:22 (TerminalForeground.pid)
 // and packages/env/src/terminal.ts:23 (TerminalForeground.name).
@@ -217,18 +196,18 @@ func TestOpenTerminalReportsTheJobInTheForegroundNotTheShellAtItsPrompt(t *testi
 		}
 		terminal.Write("echo READY\n")
 		output.waitFor(t, "READY")
-		if foreground, err := terminal.Foreground(background); err != nil || foreground != nil {
+		if foreground, err := terminal.Foreground(background); err != nil || foreground.Kind != TerminalForegroundProgram {
 			t.Fatalf("foreground at the prompt = %+v, %v", foreground, err)
 		}
 		terminal.Write("sleep 100\n")
-		var foreground *TerminalForeground
+		var foreground TerminalForeground
 		eventually(t, "the job coming to the foreground", func() bool {
 			var err error
 			foreground, err = terminal.Foreground(background)
 			if err != nil {
 				t.Fatal(err)
 			}
-			return foreground != nil
+			return foreground.Kind == TerminalForegroundJob
 		})
 		if foreground.Pid <= 0 || foreground.Pid == terminal.Pid {
 			t.Fatalf("foreground = %+v, terminal pid %d", foreground, terminal.Pid)
@@ -246,7 +225,7 @@ func TestOpenTerminalReportsTheJobInTheForegroundNotTheShellAtItsPrompt(t *testi
 				if err != nil {
 					t.Fatal(err)
 				}
-				if foreground == nil || foreground.Pid != job.Pid {
+				if foreground.Kind != TerminalForegroundJob || foreground.Pid != job.Pid {
 					t.Fatalf("foreground changed from %+v to %+v", job, foreground)
 				}
 				return foreground.Name == "sleep"
@@ -387,7 +366,7 @@ func TestPtyRequestsAreValidated(t *testing.T) {
 		if remoteCode(err) != "EINVAL" {
 			t.Errorf("resize to zero columns: error = %v", err)
 		}
-		if foreground, err := terminal.Foreground(background); err != nil || foreground != nil {
+		if foreground, err := terminal.Foreground(background); err != nil || foreground.Kind != TerminalForegroundProgram {
 			t.Errorf("terminal after the bad resize: %+v, %v", foreground, err)
 		}
 	})

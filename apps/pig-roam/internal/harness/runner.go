@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -190,6 +192,48 @@ type RunRequest struct {
 	PromptArgs  []string // PiG flags for what the agent is told: context files, skills, templates
 	ToolsOff    []string // tool names the agent must not have; MCPTools stands for every MCP server
 	Interactive bool     // when true, keep stdin open for interactive_response and steer lines (omit --no-stdin)
+	// AllowUserCLIExtensions permits external PiG CLI harnesses to load personal extensions from
+	// ~/.pig/agent/extensions/. Defaults to false (--no-extensions) to match upstream apps/roam isolation.
+	AllowUserCLIExtensions bool
+}
+
+// CLIExtensionDiagnostics describes the active user CLI extension isolation state
+// for external PiG CLI harness runs.
+type CLIExtensionDiagnostics struct {
+	AllowUserCLIExtensions bool     `json:"allowUserCliExtensions"`
+	Isolated               bool     `json:"isolated"`
+	ExtensionsDir          string   `json:"extensionsDir,omitempty"`
+	ActiveExtensions       []string `json:"activeExtensions"`
+}
+
+// InspectUserCLIExtensions reports whether external PiG CLI harnesses isolate user extensions
+// and lists active entries from <agentDir>/extensions when explicitly opted in.
+func InspectUserCLIExtensions(agentDir string, allow bool) CLIExtensionDiagnostics {
+	diag := CLIExtensionDiagnostics{
+		AllowUserCLIExtensions: allow,
+		Isolated:               !allow,
+		ActiveExtensions:       []string{},
+	}
+	dir := strings.TrimSpace(agentDir)
+	if dir != "" {
+		diag.ExtensionsDir = filepath.Join(dir, "extensions")
+	}
+	if !allow || diag.ExtensionsDir == "" {
+		return diag
+	}
+	entries, err := os.ReadDir(diag.ExtensionsDir)
+	if err != nil {
+		return diag
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "" || strings.HasPrefix(name, ".") {
+			continue
+		}
+		diag.ActiveExtensions = append(diag.ActiveExtensions, name)
+	}
+	sort.Strings(diag.ActiveExtensions)
+	return diag
 }
 
 // RunInfo describes an active, backgrounded, or recently completed harness run.
@@ -585,6 +629,9 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 		args = append(args, "--thinking", lvl)
 	}
 	if SupportsFileArgs(req.HarnessID, req.BinaryPath) {
+		if !req.AllowUserCLIExtensions && !slices.Contains(args, "--no-extensions") {
+			args = append(args, "--no-extensions")
+		}
 		args = append(args, req.PromptArgs...)
 		var tools []string
 		for _, name := range req.ToolsOff {

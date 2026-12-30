@@ -38,7 +38,7 @@ const powerShellWindowsExitSuffix = "\n;\nif ($?) { exit 0 }\nif (($LASTEXITCODE
 // powershell.exe the exit-code suffix. A final backtick would continue the user's last line into the suffix, so such a command is left unchanged.
 func powerShellCommand(command string, shell ShellConfig) string {
 	suffix := ""
-	if strings.ToLower(nodepath.Win32Basename(shell.Path)) == "powershell.exe" && !strings.HasSuffix(command, "`") {
+	if strings.ToLower(nodepath.Win32Basename(shell.Shell)) == "powershell.exe" && !strings.HasSuffix(command, "`") {
 		suffix = powerShellWindowsExitSuffix
 	}
 	return powerShellUTF8OutputPrefix + command + suffix
@@ -94,7 +94,7 @@ func powerShellConfigFor(goos string, lookPath func(string) (string, error), get
 	if shell == "" {
 		return ShellConfig{}, errors.New("No PowerShell executable found. Install PowerShell or add powershell.exe/pwsh.exe to PATH.")
 	}
-	return ShellConfig{Path: shell, Args: append([]string(nil), PowerShellArgs...)}, nil
+	return ShellConfig{Shell: shell, Args: append([]string(nil), PowerShellArgs...)}, nil
 }
 
 // PowerShellTool executes PowerShell commands. It mirrors upstream
@@ -112,9 +112,24 @@ type PowerShellOperations = BashOperations
 func NewLocalPowerShellOperations() *LocalShellOperations {
 	return &LocalShellOperations{
 		ShellName:    "PowerShell",
-		ResolveShell: GetPowerShellConfig,
+		ResolveShell: CacheShellConfig(GetPowerShellConfig),
 		WrapCommand:  powerShellCommand,
+		WrapEnv:      withPowerShellTelemetryOptOut,
 	}
+}
+
+// withPowerShellTelemetryOptOut sets POWERSHELL_TELEMETRY_OPTOUT=1 unless already present in env.
+// pwsh spends ~25 ms of every start on telemetry, and this starts one per command.
+func withPowerShellTelemetryOptOut(env []string) []string {
+	for _, entry := range env {
+		if k, _, ok := strings.Cut(entry, "="); ok && strings.EqualFold(k, "POWERSHELL_TELEMETRY_OPTOUT") {
+			return env
+		}
+	}
+	out := make([]string, len(env)+1)
+	copy(out, env)
+	out[len(env)] = "POWERSHELL_TELEMETRY_OPTOUT=1"
+	return out
 }
 
 type PowerShellTool struct {
