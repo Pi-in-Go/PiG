@@ -34,19 +34,10 @@ type sharing struct {
 
 func newSharing(t *testing.T) *sharing {
 	t.Helper()
-	var (
-		ts  *httptest.Server
-		srv *Server
-	)
-	for attempt := range 2 {
-		ts, srv, _, _ = setupSkinExtrasTestServer(t, false)
-		if _, ok := srv.cfg.Runtime.SignInProviders().Get(signin.InviteProvider); ok {
-			break
-		}
-		if srv.cfg.Runtime.NeedsNode() || attempt == 1 {
-			live := srv.cfg.Runtime.Liveness()
-			t.Fatalf("invite sign-in provider not registered (chordActive=%v chordError=%q needsNode=%v)", live.ChordActive, live.ChordError, srv.cfg.Runtime.NeedsNode())
-		}
+	ts, srv, _, _ := setupSkinExtrasTestServer(t, false)
+	if _, ok := srv.cfg.Runtime.SignInProviders().Get(signin.InviteProvider); !ok {
+		live := srv.cfg.Runtime.Liveness()
+		t.Fatalf("invite sign-in provider not registered (chordActive=%v chordError=%q needsNode=%v)", live.ChordActive, live.ChordError, srv.cfg.Runtime.NeedsNode())
 	}
 	s := &sharing{t: t, ts: ts, srv: srv, rt: srv.cfg.Runtime}
 	s.sharedDir, s.secretDir = s.folder("shared"), s.folder("secret")
