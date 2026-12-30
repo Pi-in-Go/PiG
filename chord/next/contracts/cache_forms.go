@@ -30,6 +30,7 @@ type PrefixOptions struct {
 
 // IndexForm is an index declaration: *ByEqForm or *ByPrefixForm.
 type IndexForm interface {
+	Kind() string
 	indexForm()
 }
 
@@ -39,7 +40,9 @@ type ByEqForm struct {
 	Where   IndexWhere
 }
 
-func (*ByEqForm) indexForm() {}
+// Kind returns "eq" (Pi's ByEq.kind).
+func (*ByEqForm) Kind() string { return "eq" }
+func (*ByEqForm) indexForm()   {}
 
 // ByPrefixForm is an index of the rows under each `/`-ending prefix of Column (its own value included)
 // within equal values of Eq columns.
@@ -49,7 +52,9 @@ type ByPrefixForm struct {
 	Where  IndexWhere
 }
 
-func (*ByPrefixForm) indexForm() {}
+// Kind returns "prefix" (Pi's ByPrefix.kind).
+func (*ByPrefixForm) Kind() string { return "prefix" }
+func (*ByPrefixForm) indexForm()   {}
 
 // OrderedForm is an ordered index's declaration: the entries' ByEq, the order's columns and its one direction.
 type OrderedForm struct {

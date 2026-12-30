@@ -42,6 +42,9 @@ func identityAllowances() []*identityAllowance {
 	return []*identityAllowance{
 		allow(`^pi-ai/(sdk-bundle/chunk-[A-Z0-9]+\.js|providers/data/radius\.json)$`, `^radius\.pi\.dev/v1$`, sameAsGo),
 		allow(`^pi-ai/providers/radius-config\.js$`, `^radius\.pi\.dev$`, sameAsGo),
+		allow(`^pi-ai/(utils/identity\.js|sdk-bundle/chunk-[A-Z0-9]+\.js)$`, `^pi\.dev\.?$`, "FIRST_PARTY_HOST and its doc comments classify requests to pi.dev and subdomains such as Radius for User-Agent client-token gating; the Go host uses the same firstPartyHost (ai/identity.go) and nothing is requested."),
+		allow(`^pi-coding-agent/utils/pi-user-agent\.js$`, `^pi\.dev,$`, docLink),
+		allow(`^pi-coding-agent/utils/tools-manager\.js$`, `^pi\.dev$`, docLink),
 		allow(`^pi-ai/auth/oauth/radius\.js$`, `^"pi-gateway"$`, "the OAuth client id Radius registered for its gateway; the Go host sends the same one (ai/oauth_radius.go)."),
 		allow(`^pi-ai/api/(openai-responses-shared|openai-codex-responses\.impl)\.js$`, `^earendil-works/pi`, docLink),
 		allow(`^pi-tui/components/markdown\.js$`, `^earendil-works/pi`, docLink),

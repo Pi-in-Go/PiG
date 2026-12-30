@@ -971,6 +971,9 @@ func newKeySource(slot *KeyedSlot, key string, initial *JsonObject, ready bool) 
 // Pins is how many pins hold the key (the slot forgets it at 0): the count a host's tests read where Pi's reach `pins`.
 func (source *KeySource) Pins() int { return source.pins }
 
+// Ended reports whether its object ended: reads return `released`, and its watches end with its slot.
+func (source *KeySource) Ended() bool { return source.slot.owner.Ended() }
+
 // Value is the document's value, `initial()` while it is absent.
 func (source *KeySource) Value() (delta.JsonValue, error) {
 	if err := source.slot.owner.AssertLive(); err != nil {

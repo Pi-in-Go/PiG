@@ -100,7 +100,7 @@ func TestFooterProviderCountIncludesRadiusAndHonorsScope(t *testing.T) {
 		"radius-dev": {Type: ai.CredentialAPIKey, Key: "fake"},
 	})
 	entry := json.RawMessage(`{"id":"local","name":"Local","provider":"radius-dev","api":"pi-messages","baseUrl":"https://local.invalid/v1","input":["text"],"contextWindow":1000,"maxTokens":50}`)
-	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{entry})}); err != nil {
+	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{entry}), Source: "https://local.invalid"}); err != nil {
 		t.Fatal(err)
 	}
 	registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})
@@ -264,7 +264,7 @@ func TestModelPickerRefreshUpdatesSnapshotAndPreservesScope(t *testing.T) {
 	for _, query := range []string{"", "new"} {
 		t.Run("query="+query, func(t *testing.T) {
 			registry, _, store := radiusTestRegistry(t, "", map[string]ai.Credential{"radius": {Type: ai.CredentialAPIKey, Key: "fake"}})
-			if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{storedPickerModel("old", "Old snapshot")})}); err != nil {
+			if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Source: ai.DefaultRadiusGateway, Models: mustStoredModels([]json.RawMessage{storedPickerModel("old", "Old snapshot")})}); err != nil {
 				t.Fatal(err)
 			}
 			registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})
@@ -285,7 +285,7 @@ func TestModelPickerRefreshUpdatesSnapshotAndPreservesScope(t *testing.T) {
 					input <- []byte("\t") // switch to all before the refresh arrives
 					input <- []byte(query)
 				}
-				if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{storedPickerModel("old", "Refreshed current"), storedPickerModel("new", "New arrival")})}); err != nil {
+				if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Source: ai.DefaultRadiusGateway, Models: mustStoredModels([]json.RawMessage{storedPickerModel("old", "Refreshed current"), storedPickerModel("new", "New arrival")})}); err != nil {
 					t.Fatal(err)
 				}
 				close(blocked.release)

@@ -4,7 +4,7 @@
 
 /** What the host needs of a tool, section, hook or task definition: structural, so the pi-durable types and plain objects fit. */
 export type HostToolNamespace = { readonly name: string; readonly description: string; readonly instructions?: string; readonly pending?: boolean }
-export type HostTool = { name: string; description?: string; parameters?: unknown; constrainedSampling?: unknown; replay?: "safe" | "unsafe"; executionMode?: string; outputLimits?: unknown; callers?: readonly ("model" | "tools")[]; deferred?: true; structuredOutputSchema?: unknown; prepareArguments?: (args: unknown) => unknown; namespace?: HostToolNamespace; execute: (...args: any[]) => unknown }
+export type HostTool = { name: string; description?: string; parameters?: unknown; constrainedSampling?: unknown; replay?: "safe" | "unsafe"; executionMode?: string; outputLimits?: unknown; callers?: readonly ("model" | "tools")[]; deferred?: true; structuredOutputSchema?: unknown; prepareArguments?: (args: unknown) => unknown; subject?: (args: any, outcome?: { structuredOutput?: unknown; details?: unknown }) => unknown; namespace?: HostToolNamespace; execute: (...args: any[]) => unknown }
 export type HostSection = { key: string; tag?: boolean; render: (...args: any[]) => unknown }
 export type HostHook = { task: string; handlers: Record<string, ((...args: any[]) => unknown) | undefined> }
 export type HostWrap = { kind: "tool"; tool: string; wrap: (tool: any) => any } | { kind: "section"; section: string; wrap: (section: any) => any }

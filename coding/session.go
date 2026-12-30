@@ -257,6 +257,7 @@ type Session struct {
 	// equivalent Session through NewSession.
 	callerHooks callerHooks
 	warming     sessionCacheWarming
+	radiusPool  radiusCreditPoolState
 }
 
 type callerHooks struct {

@@ -231,6 +231,9 @@ pub struct ToolDef {
     /// The tool defines prepareLoadout; the host asks with `tool_prepare_loadout`.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub prepares_loadout: bool,
+    /// The tool defines directCallError; the host asks with `tool_direct_call_error`.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub direct_call_error: bool,
     /// The tool defines reachesTools; the host asks with `tool_reaches_tools`.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub reaches_tools: bool,
@@ -314,6 +317,9 @@ pub struct ProviderDef {
     /// The config's `refreshModels` callback runs in the extension (types.ts:1930).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refresh_models: bool,
+    /// The config's `getDefaultModelId` callback runs in the extension (types.ts:2078).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub get_default_model_id: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

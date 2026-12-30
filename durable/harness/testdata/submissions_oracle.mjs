@@ -64,7 +64,9 @@ async function runProgram(program) {
 						return await applyBoundary(tx, boundary, step.at, step.now);
 					}, ctx);
 				case "withdraw":
-					return await session.commitWith((tx) => withdrawAbortedInputs(tx, conv), ctx);
+					return await session.commitWith(async (tx) => {
+						await withdrawAbortedInputs(tx, conv);
+					}, ctx);
 				default:
 					throw new Error(`unknown op ${step.op}`);
 			}

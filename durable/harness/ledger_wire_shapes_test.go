@@ -49,13 +49,13 @@ func TestCompactionCheckpointPhasesCarryTheSummaryRequest(t *testing.T) {
 	if got := mustJSON(t, CompactionCheckpoint{Phase: "select"}); got != `{"phase":"select"}` {
 		t.Fatalf("select = %s", got)
 	}
-	request := &SummaryRequest{Attempt: 2, Model: durable.ModelRef{Provider: "p", ModelId: "m"}, ThinkingLevel: "high", MaxTokens: 512, Tail: 5, FirstKept: 3}
+	request := &SummaryRequest{Attempt: 2, Model: durable.ModelRef{Provider: "p", ModelId: "m"}, ThinkingLevel: "high", Tail: 5, FirstKept: 3}
 	summarize := mustJSON(t, CompactionCheckpoint{Phase: "summarize", SummaryRequest: request})
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(summarize), &members); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "maxTokens", "tail", "firstKept"} {
+	for _, key := range []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "tail", "firstKept"} {
 		if _, ok := members[key]; !ok {
 			t.Errorf("summarize lacks %q: %s", key, summarize)
 		}

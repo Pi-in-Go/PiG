@@ -128,6 +128,14 @@ const (
 	ExecutionErrorUnknown          ExecutionErrorCode = "unknown"
 )
 
+// ExecutionExited records that a timed-out command's own process had exited before the deadline: the call was only
+// still waiting for output from processes it left running, which kept writing to its stdout or stderr.
+type ExecutionExited struct {
+	ExitCode int
+	// AfterMs counts milliseconds from when the command's process started.
+	AfterMs float64
+}
+
 // ExecutionError is the expected failure of a Shell command.
 type ExecutionError struct {
 	Code    ExecutionErrorCode
@@ -135,7 +143,10 @@ type ExecutionError struct {
 	// SpillPath is the spill file of a command that timed out or was aborted after its output crossed the spill
 	// thresholds; empty otherwise.
 	SpillPath string
-	Cause     error
+	// Exited is set on a timeout when the command's own process had exited before the deadline: the call was only still
+	// waiting for output from processes it left running, which kept writing to its stdout or stderr.
+	Exited *ExecutionExited
+	Cause  error
 }
 
 // NewExecutionError returns an ExecutionError; cause may be nil.

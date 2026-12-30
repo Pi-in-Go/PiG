@@ -7,7 +7,7 @@
  * NOTE: This module uses node:http through the callback server. It is only reachable through the lazily
  * loaded OAuth flow modules, never from browser-facing entry points.
  */
-import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "./callback-server.js";
+import { authorizationCodeFromRedirect, startOAuthCallbackServer, waitForCallbackOrManualInput, } from "./callback-server.js";
 import { generatePKCE } from "./pkce.js";
 const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -16,7 +16,7 @@ const SCOPES = `openid email profile ${QUOTA_SCOPE}`;
 const CALLBACK_PATH = "/oauth2callback";
 // Long enough to finish a plan upgrade checkout in the browser.
 const CALLBACK_TIMEOUT_MS = 10 * 60 * 1000;
-const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.";
+const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Please sign in again.";
 const UNPAID_SERVICES_TERMS_URL = "https://ai.google.dev/gemini-api/terms#unpaid-services";
 const encoder = new TextEncoder();
 function base64url(bytes) {
@@ -133,18 +133,7 @@ async function login(client, interaction) {
             return result.value;
         // The URL the browser was sent to after consent (Google's remote-host "Option B"); a matching `state` proves
         // it belongs to this sign-in.
-        const url = new URL(result.input.trim());
-        if (url.searchParams.get("state") !== state)
-            throw new Error("Sign-in state mismatch");
-        const error = url.searchParams.get("error");
-        if (error === "access_denied")
-            throw new Error("Sign-in was canceled");
-        if (error)
-            throw new Error(`Google sign-in failed: ${error}`);
-        const code = url.searchParams.get("code");
-        if (!code)
-            throw new Error("Missing authorization code");
-        return await finish(code);
+        return await finish(authorizationCodeFromRedirect(result.input, "Google AI Ultra plan", state));
     }
     finally {
         callback.close();

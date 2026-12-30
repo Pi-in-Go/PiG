@@ -144,7 +144,7 @@
     "package": "./durable/tools",
     "tests": [
       "TestReadFindsTheMacOSVariantOfAMissingName",
-      "TestToolPathsDropALeadingAtSignAndNormalizeUnicodeSpaces"
+      "TestWritePathsKeepGivenSpellingAndReadFallsBackToPlainSpaces"
     ],
     "upstream_reference": "packages/durable/src/tools/path-utils.ts:16 (resolveReadToolPath)",
     "mutation": "durable/tools/path_utils.go:54 `if err != nil {` -> `if err == nil {` (TestReadFindsTheMacOSVariantOfAMissingName FAIL); durable/tools/path_utils.go:36 `if err != nil {` -> `if err == nil {` (TestReadFindsTheMacOSVariantOfAMissingName FAIL); durable/tools/path_utils.go:23 `return strings.TrimPrefix(normalized, \"@\")` -> `return normalized` (TestToolPathsDropALeadingAtSignAndNormalizeUnicodeSpaces FAIL); durable/tools/path_utils.go:22 `unicodeSpaces.ReplaceAllString(path, \" \")` -> `path` (TestToolPathsDropALeadingAtSignAndNormalizeUnicodeSpaces FAIL); durable/tools/path_utils.go:17 `(?i) (AM|PM)\\.` -> ` (AM|PM)\\.` (TestReadFindsTheMacOSVariantOfAMissingName FAIL, lowercase am case); compiled test FAIL (go test -overlay without -cover), baseline PASS"

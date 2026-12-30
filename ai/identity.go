@@ -110,6 +110,11 @@ type ClientIdentity struct {
 	AttributionNull bool `json:"-"`
 	// Version is the version in the detailed `User-Agent`. Nil is ProductVersion.
 	Version *string `json:"version,omitempty"`
+	// Client is the trailing product token of "detailed" and "short" User-Agent values in first-party requests
+	// (pi.dev and its subdomains, such as Radius) and of FormatUserAgent(): one token without spaces, optionally
+	// with a version ("my-app", "my-app/1.2"). Second- and third-party requests never carry it.
+	// An empty string appends none. Nil defaults to "pi-ai".
+	Client *string `json:"client,omitempty"`
 }
 
 // MarshalJSON writes an explicit null attribution as `"attribution": null`.
@@ -153,8 +158,10 @@ type ClientIdentityTarget struct {
 }
 
 const (
-	nvidiaNIMHost = "integrate.api.nvidia.com"
-	openCodeHost  = "opencode.ai"
+	defaultClient  = "pi-ai"
+	firstPartyHost = "pi.dev"
+	nvidiaNIMHost  = "integrate.api.nvidia.com"
+	openCodeHost   = "opencode.ai"
 )
 
 // MergeClientIdentity merges identities field by field; later sources win and omitted fields are skipped. It returns nil when every source is nil.
@@ -177,6 +184,9 @@ func MergeClientIdentity(sources ...*ClientIdentity) *ClientIdentity {
 		if source.Version != nil {
 			next.Version = source.Version
 		}
+		if source.Client != nil {
+			next.Client = source.Client
+		}
 		merged = &next
 	}
 	return merged
@@ -190,31 +200,46 @@ func GetClientVersion(identity *ClientIdentity) string {
 	return ProductVersion
 }
 
-// FormatUserAgent is the `User-Agent` value of an identity.
+// FormatUserAgent is the `User-Agent` value of an identity, with its client token, for an app's own requests to pi.dev.
 //
 // pig divergence (D65): see UserAgentMode.
 func FormatUserAgent(identity *ClientIdentity) string {
+	return formatUserAgentWithClient(identity, clientToken(identity))
+}
+
+func clientToken(identity *ClientIdentity) string {
+	if identity != nil && identity.Client != nil {
+		return *identity.Client
+	}
+	return defaultClient
+}
+
+func formatUserAgentWithClient(identity *ClientIdentity, client string) string {
 	mode := UserAgentDetailed
 	if identity != nil && identity.UserAgent != nil {
 		mode = *identity.UserAgent
 	}
-	switch mode.kind {
-	case userAgentKindCustom:
+	if mode.kind == userAgentKindCustom {
 		return mode.custom
-	case userAgentKindShort:
-		return pigidentity.UserAgentProduct
 	}
-	return pigidentity.UserAgentProduct + "/" + GetClientVersion(identity) + " (" + piUserAgentPlatform(runtime.GOOS) + " " + userAgentRelease.get() + "; " + piUserAgentArch(runtime.GOARCH) + ")"
+	suffix := ""
+	if client != "" {
+		suffix = " " + client
+	}
+	if mode.kind == userAgentKindShort {
+		return pigidentity.UserAgentProduct + suffix
+	}
+	return pigidentity.UserAgentProduct + "/" + GetClientVersion(identity) + " (" + piUserAgentPlatform(runtime.GOOS) + " " + userAgentRelease.get() + "; " + piUserAgentArch(runtime.GOARCH) + ")" + suffix
 }
 
-// matchesHost is `new URL(baseUrl).hostname === expectedHost`; a URL the WHATWG parser rejects never matches.
-func matchesHost(baseURL, expectedHost string) bool {
+// identityURLHostname returns `new URL(baseUrl).hostname`, or ("", false) when the WHATWG parser rejects it.
+func identityURLHostname(baseURL string) (string, bool) {
 	input := nodeurl.PrepareInput(baseURL)
 	scheme, rest, ok := strings.Cut(input, ":")
 	if !ok {
-		return false
+		return "", false
 	}
-	switch strings.ToLower(scheme) {
+	switch jsstring.ToLower(scheme) {
 	case "http", "https":
 	case "ws", "wss", "ftp":
 		// The other special schemes with a network host parse their host as http does.
@@ -222,10 +247,65 @@ func matchesHost(baseURL, expectedHost string) bool {
 	default:
 		// A non-special scheme keeps its opaque host as written, letter case included.
 		parsed, err := url.Parse(input)
-		return err == nil && parsed.Hostname() == expectedHost
+		if err != nil {
+			return "", false
+		}
+		return parsed.Hostname(), true
 	}
 	parsed, err := nodeurl.ParseHTTPURL(input)
-	return err == nil && parsed.Hostname == expectedHost
+	if err != nil {
+		return "", false
+	}
+	return parsed.Hostname, true
+}
+
+// mayContainHost reports whether raw could parse to host (or a subdomain of host) without allocating.
+// Any percent-escape or non-ASCII byte falls through to the full WHATWG URL parser.
+func mayContainHost(raw, host string) bool {
+	if len(raw) < len(host) {
+		return false
+	}
+	for i := range len(raw) {
+		if raw[i] == '%' || raw[i] < 0x20 || raw[i] >= 0x80 {
+			return true
+		}
+	}
+	n := len(host)
+	for i := range len(raw) - n + 1 {
+		match := true
+		for j := range n {
+			c := raw[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != host[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+// matchesHost is `new URL(baseUrl).hostname === expectedHost`; a URL the WHATWG parser rejects never matches.
+func matchesHost(baseURL, expectedHost string) bool {
+	if !mayContainHost(baseURL, expectedHost) {
+		return false
+	}
+	host, ok := identityURLHostname(baseURL)
+	return ok && host == expectedHost
+}
+
+// isFirstParty reports whether a request goes to pi's own services: pi.dev and its subdomains, such as Radius.
+func isFirstParty(target ClientIdentityTarget) bool {
+	if !mayContainHost(target.BaseURL, firstPartyHost) {
+		return false
+	}
+	host, ok := identityURLHostname(target.BaseURL)
+	return ok && (host == firstPartyHost || strings.HasSuffix(host, "."+firstPartyHost))
 }
 
 // isOpenRouter matches the base URL by substring, not host.
@@ -283,14 +363,24 @@ func GetOpenCodeSessionHeaders(target ClientIdentityTarget, sessionID string) Pr
 
 // GetIdentityHeaders are the default headers an identity adds to a request: `User-Agent` and provider attribution. APIs apply them below model, provider, and request headers, so configured headers override them and null request headers remove them.
 func GetIdentityHeaders(target ClientIdentityTarget, identity *ClientIdentity) map[string]string {
+	// Only pi's own services learn which app built on pi-ai sent a request; second and third parties get pi's version
+	// and platform alone.
+	client := ""
+	if isFirstParty(target) {
+		client = clientToken(identity)
+	}
 	headers := GetAttributionHeaders(target, identity)
-	headers["User-Agent"] = FormatUserAgent(identity)
+	headers["User-Agent"] = formatUserAgentWithClient(identity, client)
 	return headers
 }
 
 // identityHeaderPairs are the GetIdentityHeaders members in upstream's order: `User-Agent`, then the attribution headers.
 func identityHeaderPairs(target ClientIdentityTarget, identity *ClientIdentity) [][2]string {
-	return append([][2]string{{"User-Agent", FormatUserAgent(identity)}}, attributionPairs(target, identity)...)
+	client := ""
+	if isFirstParty(target) {
+		client = clientToken(identity)
+	}
+	return append([][2]string{{"User-Agent", formatUserAgentWithClient(identity, client)}}, attributionPairs(target, identity)...)
 }
 
 // applyIdentityHeaders sets the identity's default headers of a request to target before model, provider and request headers.

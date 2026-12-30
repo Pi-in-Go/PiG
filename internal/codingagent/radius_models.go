@@ -462,24 +462,29 @@ func (r *ModelRegistry) RefreshCatalogs(ctx context.Context, options CatalogRefr
 			}
 		})
 	}
-	wg.Go(func() {
-		native := r.refreshNativeModels(ctx, ai.ModelsRefreshOptions{AllowNetwork: new(options.AllowNetwork), Providers: options.Providers, Force: options.Force})
+	r.nativeMu.Lock()
+	hasNative := r.nativeModels != nil
+	r.nativeMu.Unlock()
+	if hasNative {
+		wg.Go(func() {
+			native := r.refreshNativeModels(ctx, ai.ModelsRefreshOptions{AllowNetwork: new(options.AllowNetwork), Providers: options.Providers, Force: options.Force})
+			mu.Lock()
+			defer mu.Unlock()
+			for _, id := range native.ErrorOrder {
+				result.Errors[id] = native.Errors[id]
+				result.errorOrder = append(result.errorOrder, id)
+			}
+		})
+	}
+	remote := r.refreshRemoteCatalogs(builtinCtx, ai.ModelsRefreshOptions{AllowNetwork: new(options.AllowNetwork), Providers: options.Providers, Force: options.Force})
+	if len(remote.ErrorOrder) > 0 {
 		mu.Lock()
-		defer mu.Unlock()
-		for _, id := range native.ErrorOrder {
-			result.Errors[id] = native.Errors[id]
-			result.errorOrder = append(result.errorOrder, id)
-		}
-	})
-	wg.Go(func() {
-		remote := r.refreshRemoteCatalogs(builtinCtx, ai.ModelsRefreshOptions{AllowNetwork: new(options.AllowNetwork), Providers: options.Providers, Force: options.Force})
-		mu.Lock()
-		defer mu.Unlock()
 		for _, id := range remote.ErrorOrder {
 			result.Errors[id] = remote.Errors[id]
 			result.errorOrder = append(result.errorOrder, id)
 		}
-	})
+		mu.Unlock()
+	}
 	wg.Wait()
 	maps.Copy(result.Errors, r.refreshNativeProviders(ctx, options.Providers, options.AllowNetwork, options.Force))
 	availability := r.reconcileAvailability(ctx, options.Providers, ai.ModelsRefreshResult{Aborted: ctx.Err() != nil, Errors: result.Errors, ErrorOrder: result.errorOrder})
@@ -549,11 +554,11 @@ func (r *ModelRegistry) readStoredCredential(ctx context.Context, providerID str
 	}
 	var credential *ai.Credential
 	// upstream: packages/ai/src/models.ts:refresh races credential reads against the operation signal while retaining the underlying work.
-	err := r.AwaitModelTasks(ctx, func(ctx context.Context) error {
+	err := r.awaitProviderTasks(ctx, []func(context.Context) error{func(ctx context.Context) error {
 		var err error
 		credential, err = storage.Read(ctx, providerID)
 		return err
-	})
+	}})
 	if err != nil {
 		return nil, ai.NewModelsError(ai.ModelsErrorAuth, "Credential store read failed for "+providerID, err)
 	}

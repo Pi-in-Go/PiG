@@ -35,6 +35,9 @@ type HttpRequest interface {
 	Origin() string
 	// Provenance is where it came from (decision "The HTTP component's security baseline" (1), "Relays").
 	Provenance() Provenance
+	// Framer is the origin allowed to frame its page, as admission took it (a relay's shell); empty without one. A route
+	// answering with a CSP of its own names it in `frame-ancestors`, as the default headers do.
+	Framer() string
 	// Nonce is the server's script nonce: a page's inline scripts carry it (`<script nonce="…">`), the CSP allows them.
 	Nonce() string
 	// RemoteAddress is the peer address of the connection the request arrived on; empty when it is unknown (Pi's `undefined`).
@@ -68,6 +71,7 @@ type webRequest struct {
 	params     map[string]string
 	origin     string
 	provenance Provenance
+	framer     string
 	nonce      string
 	incoming   Incoming
 	// remoteAddress is the connection's peer address; empty when the listener does not know it.
@@ -87,7 +91,7 @@ func newWebRequest(incoming Incoming, admitted *Admitted, nonce string, remoteAd
 	path, search := splitURL(incoming.URL())
 	return &webRequest{
 		method: incoming.Method(), path: path, search: search, origin: admitted.Origin,
-		provenance: admitted.Provenance, nonce: nonce, incoming: incoming, params: map[string]string{}, remoteAddress: remoteAddress,
+		provenance: admitted.Provenance, framer: admitted.Framer, nonce: nonce, incoming: incoming, params: map[string]string{}, remoteAddress: remoteAddress,
 	}
 }
 
@@ -96,6 +100,7 @@ func (r *webRequest) Path() string              { return r.path }
 func (r *webRequest) Params() map[string]string { return r.params }
 func (r *webRequest) Origin() string            { return r.origin }
 func (r *webRequest) Provenance() Provenance    { return r.provenance }
+func (r *webRequest) Framer() string            { return r.framer }
 func (r *webRequest) Nonce() string             { return r.nonce }
 func (r *webRequest) RemoteAddress() string     { return r.remoteAddress }
 

@@ -50,7 +50,7 @@ func TestEndRunSettlesAndRemovesTheRunOnlyForItsOwner(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			live, tx := busyLive(), &settleRecorder{}
-			if err := EndRun(tx, live, tc.taskId, runUnanswered(RunFaulted, nil)); err != nil {
+			if err := EndRun(tx, live, 1, tc.taskId, runUnanswered(RunFaulted, nil)); err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(tx.settled, tc.wantSettled) || (len(tx.settled) > 0 && tx.settlement != settlement) {

@@ -3,6 +3,8 @@ package tui
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,11 +12,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/chord/nextnode/app"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
@@ -131,7 +133,7 @@ func pair(ctx context.Context, credentials TerminalCredentials, base *url.URL, s
 			continue
 		}
 		if credentials.Save != "" {
-			if _, err := app.WriteSecret(credentials.Save, *approval.Token, app.SecretCreate); err != nil {
+			if err := saveToken(credentials.Save, *approval.Token); err != nil {
 				return "", err
 			}
 		}
@@ -163,4 +165,40 @@ func post(ctx context.Context, client *http.Client, target *url.URL, body any) (
 	defer func() { _ = response.Body.Close() }()
 	read, err := io.ReadAll(io.LimitReader(response.Body, maxBundle+1))
 	return reply{status: response.StatusCode, body: read}, err
+}
+
+// saveToken writes token to path with mode 0600 in one step, unless path exists: a temporary file of the same
+// directory (made exclusively, 0600) linked into place, so no other OS user and no half-written file is ever read.
+func saveToken(path, token string) error {
+	var raw [9]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	temporary := filepath.Join(dir, "."+base64.RawURLEncoding.EncodeToString(raw[:])+".tmp")
+	handle, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	writeErr := func() error {
+		defer func() { _ = handle.Close() }()
+		if _, err := handle.WriteString(token + "\n"); err != nil {
+			return err
+		}
+		return handle.Sync()
+	}()
+	if writeErr != nil {
+		_ = os.Remove(temporary)
+		return writeErr
+	}
+	err = os.Link(temporary, path)
+	_ = os.Remove(temporary)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil
+		}
+		return err
+	}
+	// The new name reaches the disk only when the directory is flushed.
+	return flushDir(dir)
 }

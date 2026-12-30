@@ -14,7 +14,7 @@ func TestBuildModelReportsStrippedAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ spec, provider, api string }{
-		{"amazon-bedrock/amazon.nova-2-lite-v1:0", "amazon-bedrock", "bedrock-converse-stream"},
+		{"amazon-bedrock/global.amazon.nova-2-lite-v1:0", "amazon-bedrock", "bedrock-converse-stream"},
 		{"google-vertex/gemini-3-flash-preview", "google-vertex", "google-vertex"},
 		{"mistral/codestral-latest", "mistral", "mistral-conversations"},
 	} {

@@ -396,7 +396,7 @@ func TestReferenceSourceAWatchOpenedOnAFailedMemberStartsAtItsLastGoodValueAndGe
 	broken := h.member(never)
 	h.loop.Run(broken.hold)
 	var err error
-	h.loop.Run(func() { _, err = broken.Watch(memberBackground) })
+	h.loop.Run(func() { _, err = broken.OpenWatch(memberBackground) })
 	if err == nil || err.Error() != "count broke" {
 		t.Fatalf("watch = %v, want count broke", err)
 	}

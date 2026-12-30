@@ -66,7 +66,7 @@ func TestWaitForIdleIgnoresWorkBelowABackgroundTask(t *testing.T) {
 		t.Fatalf("running tasks = %d, want the background task, its child and %d", running, below)
 	}
 	idle := false
-	sched.AbortConversation(root, false, nil, func(err error) {
+	sched.AbortConversation(root, false, nil, func(_ []*jv.Object, err error) {
 		if err != nil {
 			t.Error(err)
 		}

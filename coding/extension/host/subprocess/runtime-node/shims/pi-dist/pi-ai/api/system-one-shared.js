@@ -61,14 +61,14 @@ function parseAnswers(label, value, context) {
 }
 const ASSET_FORMATS = { "image/png": "png", "image/jpeg": "jpeg" };
 const DATA_URL_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-/** Clef accepts at most this many images per request. */
-const MAX_DATA_URL_IMAGES = 4;
 /** Adds the context images to `request` in the service's form. */
 function addImages(label, model, input, images, request) {
+    // Checked before sending: an image count the service rejects would still upload every image.
+    const maxImages = model.inputLimits?.images?.maxPerRequest;
+    if (maxImages !== undefined && images.length > maxImages) {
+        throw new Error(`${label} accepts at most ${maxImages} images for ${model.id}, got ${images.length}`);
+    }
     if (input === "images") {
-        if (images.length > MAX_DATA_URL_IMAGES) {
-            throw new Error(`${label} accepts at most ${MAX_DATA_URL_IMAGES} images for ${model.id}, got ${images.length}`);
-        }
         request.images = images.map((image) => {
             if (!DATA_URL_TYPES.has(image.mimeType)) {
                 throw new Error(`${label} accepts PNG, JPEG, and WebP images for ${model.id}, got ${image.mimeType}`);

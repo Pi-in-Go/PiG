@@ -384,7 +384,7 @@ func TestConformance_BuiltinToolDelegationAcrossSDKs(t *testing.T) {
 	// Pi 4be4cb4f5e9c: the text of an image read under a model without image input says nothing of the model, and the details name it.
 	imageRead := reference[len(reference)-3]
 	imageResult, _ := imageRead["result"].(map[string]any)
-	if got, _ := json.Marshal(imageResult["content"]); string(got) != `[{"text":"Read image file [image/png]","type":"text"},{"mimeType":"image/png","type":"image"}]` {
+	if got, _ := json.Marshal(imageResult["content"]); string(got) != `[{"text":"Read image file pixel.png [image/png]","type":"text"},{"mimeType":"image/png","type":"image"}]` {
 		t.Fatalf("Pi's own read of an image under a model without image input reported the content %s", got)
 	}
 	if details, _ := imageResult["detailsJSON"].(string); details != `{"imageUnsupportedByModel":"current"}` {

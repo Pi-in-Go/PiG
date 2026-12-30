@@ -3,12 +3,15 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +30,10 @@ func RegisterBuiltInImagesAPIProviders() {
 	RegisterImagesAPIProvider(ImagesAPIProvider{
 		API:            APIImagesOpenRouter,
 		GenerateImages: GenerateImagesOpenRouter,
+	})
+	RegisterImagesAPIProvider(ImagesAPIProvider{
+		API:            APIImagesPiImage,
+		GenerateImages: GenerateImagesPiImage,
 	})
 }
 
@@ -76,9 +83,7 @@ func dispatchOpenRouterImages(ctx context.Context, model ImageModel, imagesCtx I
 	// fallback). Matching that keeps the error path identical to upstream.
 	apiKey := options.APIKey
 	if apiKey == "" {
-		out.StopReason = ImagesStopReasonError
-		out.ErrorMessage = fmt.Sprintf("No API key for provider: %s", model.Provider)
-		return out
+		return FailImageResult(out, fmt.Sprintf("No API key for provider: %s", model.Provider))
 	}
 
 	return generateOpenRouterImages(ctx, model, imagesCtx, options, out, apiKey, dedicated)
@@ -285,6 +290,97 @@ func buildOpenRouterImagesPayload(model ImageModel, imagesCtx ImagesContext, opt
 
 func slicesContainsString(values []string, target string) bool {
 	return slices.Contains(values, target)
+}
+
+// FailImageResult marks output as an error image result with message and returns it.
+//
+// Ports packages/ai/src/api/openrouter-images-shared.ts (failImageResult).
+func FailImageResult(output AssistantImages, message string) AssistantImages {
+	output.StopReason = ImagesStopReasonError
+	output.ErrorMessage = message
+	return output
+}
+
+// FiniteNonNegative returns value as a float64 if it is a finite non-negative number, otherwise 0.
+//
+// Ports packages/ai/src/api/openrouter-images-shared.ts (finiteNonNegative).
+func FiniteNonNegative(value any) float64 {
+	var f float64
+	switch v := value.(type) {
+	case float64:
+		f = v
+	case float32:
+		f = float64(v)
+	case int:
+		f = float64(v)
+	case int64:
+		f = float64(v)
+	case int32:
+		f = float64(v)
+	case uint:
+		f = float64(v)
+	case uint64:
+		f = float64(v)
+	case uint32:
+		f = float64(v)
+	case json.Number:
+		parsed, err := v.Float64()
+		if err != nil {
+			return 0
+		}
+		f = parsed
+	default:
+		return 0
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+		return 0
+	}
+	return f
+}
+
+// ParseOpenRouterError extracts a human-readable error message from an OpenRouter error payload object.
+//
+// Ports packages/ai/src/api/openrouter-images-shared.ts (parseOpenRouterError).
+func ParseOpenRouterError(value any) (string, bool) {
+	record, ok := value.(map[string]any)
+	if !ok || record == nil {
+		return "", false
+	}
+	if msg, ok := record["message"].(string); ok {
+		if trimmed := strings.TrimSpace(msg); trimmed != "" {
+			return trimmed, true
+		}
+	}
+	switch code := record["code"].(type) {
+	case string:
+		if trimmed := strings.TrimSpace(code); trimmed != "" {
+			return fmt.Sprintf("Provider error (%s)", trimmed), true
+		}
+	case float64:
+		if !math.IsNaN(code) && !math.IsInf(code, 0) {
+			return fmt.Sprintf("Provider error (%s)", strconv.FormatFloat(code, 'f', -1, 64)), true
+		}
+	case int:
+		return fmt.Sprintf("Provider error (%d)", code), true
+	case int64:
+		return fmt.Sprintf("Provider error (%d)", code), true
+	case json.Number:
+		if trimmed := strings.TrimSpace(code.String()); trimmed != "" {
+			return fmt.Sprintf("Provider error (%s)", trimmed), true
+		}
+	}
+	return "", false
+}
+
+// ParseDataURL parses a base64 data URL (`data:<mime>;base64,<data>`) into an ImageContent block.
+//
+// Ports packages/ai/src/api/openrouter-images-shared.ts (parseDataUrl).
+func ParseDataURL(value string) (*ImageContent, bool) {
+	mediaType, data, ok := parseDataImageURL(value)
+	if !ok {
+		return nil, false
+	}
+	return &ImageContent{MimeType: mediaType, Data: data}, true
 }
 
 // parseDataImageURL is imageUrl.match(/^data:([^;]+);base64,(.+)$/) (openrouter-images.ts:101): a non-empty media type without ';' directly

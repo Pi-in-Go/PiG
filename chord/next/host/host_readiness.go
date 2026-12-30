@@ -101,7 +101,7 @@ func (r *readiness) start() {
 		if err != nil {
 			// Refused for good (an authority, a host address): the successor's factory meets the same refusal.
 			if r.refused == nil {
-				r.refused = &data.FailureCause{Kind: data.FailureBroken, Error: data.AsChordError(err, each.contract.Name)}
+				r.refused = &data.FailureCause{Kind: data.FailureBroken, Error: data.KeptChordError(data.AsChordError(err, each.contract.Name))}
 			}
 			continue
 		}
@@ -130,11 +130,13 @@ func (r *readiness) ready(due int64) *keyedPromise[struct{}] {
 	return result
 }
 
-// release: the successor's own requests bound: its bindings are let go (a dependency held only by them never ends).
+// release: the successor's own requests bound, or its object ended: its bindings are let go (a dependency held only by
+// them never ends), and ready waits for nothing more (one released before it started, by an end that came first, too).
 func (r *readiness) release() {
 	if r.abort != nil {
 		r.abort(nil)
 	}
+	r.started.resolve(struct{}{})
 	bindings := r.bindings
 	r.bindings = nil
 	for _, each := range bindings {
@@ -151,7 +153,7 @@ func (r *readiness) changed() {
 			r.failed = nil
 		}
 	} else if r.failed == nil || r.failed.from != *found {
-		r.failed = &readinessFailure{from: *found, waiting: data.WaitingFor(label, found.Error)}
+		r.failed = &readinessFailure{from: *found, waiting: data.KeptCause(data.WaitingFor(label, found.Error))}
 	}
 	if after := r.cause(); after != before && (after == nil || before == nil || *after != *before) {
 		r.shows(after)

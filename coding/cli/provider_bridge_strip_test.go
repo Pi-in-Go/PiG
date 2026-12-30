@@ -20,7 +20,7 @@ import (
 func TestProviderBridgeWithAnAPIStrippedAtRunTime(t *testing.T) {
 	const stripEnv = "PIG_TEST_BRIDGE_STRIPPED_API"
 	cases := map[string]struct{ provider, model string }{
-		"bedrock-converse-stream": {"amazon-bedrock", "amazon.nova-2-lite-v1:0"},
+		"bedrock-converse-stream": {"amazon-bedrock", "global.amazon.nova-2-lite-v1:0"},
 		"google-vertex":           {"google-vertex", "gemini-2.5-flash"},
 		"mistral-conversations":   {"mistral", "codestral-latest"},
 	}

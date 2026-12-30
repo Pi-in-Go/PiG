@@ -117,7 +117,8 @@ func appendCodemodeBoundaryProbes(probes []toolCardProbe, names []string) ([]too
 // Pi's getTextOutput names an image without a MIME type "image/unknown" (`img.mimeType ?? "image/unknown"`); a Go ImageContent cannot tell an
 // absent type from an empty one, so the oracle probes never use it.
 func TestCodemodeTextOutputNamesAnImageWithoutMimeType(t *testing.T) {
-	got := codemodeTextOutput([]ai.ToolResultMessageContent{ai.ImageContent{}}, true)
+	// Pass showImages=false so the fallback text is emitted regardless of the host terminal's image capabilities.
+	got := codemodeTextOutput([]ai.ToolResultMessageContent{ai.ImageContent{}}, false)
 	if want := "[Image: [image/unknown]]"; got != want {
 		t.Fatalf("codemodeTextOutput = %q, want %q", got, want)
 	}

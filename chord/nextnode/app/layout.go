@@ -54,7 +54,7 @@ func OpenDataDir(path string) (string, error) {
 	}
 	dataDir, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("eval symlinks %s: %w", path, err)
 	}
 	home, _ := os.UserHomeDir()
 	if realHome, err := filepath.EvalSymlinks(home); err == nil {

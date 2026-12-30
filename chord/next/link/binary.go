@@ -40,6 +40,7 @@ const (
 	kindRevoke
 	kindEvent
 	kindFollow
+	kindPrincipal
 	kindCount
 )
 
@@ -201,6 +202,8 @@ func kindOf(message Message) int {
 		return kindEvent
 	case *FollowMessage:
 		return kindFollow
+	case *PrincipalMessage:
+		return kindPrincipal
 	}
 	fail("binary: an unknown message type %T", message)
 	return 0
@@ -295,6 +298,8 @@ func setOrigin(message Message, origin int) bool {
 	case *ErrorMessage:
 		typed.Origin = Some(origin)
 	case *GoneMessage:
+		typed.Origin = Some(origin)
+	case *PrincipalMessage:
 		typed.Origin = Some(origin)
 	default:
 		return false
@@ -417,6 +422,9 @@ func encodeFields(message Message, writer *writer) {
 		writer.json(typed.Error)
 	case *RevokeMessage:
 		writer.json(typed.Revocation)
+	case *PrincipalMessage:
+		writer.indexes(typed.Holds)
+		writer.json(typed.Principal)
 	case *EventMessage:
 		writer.varint(len(typed.Events))
 		for _, entry := range typed.Events {
@@ -606,6 +614,10 @@ func decodeFields(kind int, reader *reader) Message {
 		return message
 	case kindRevoke:
 		return &RevokeMessage{Revocation: reader.json()}
+	case kindPrincipal:
+		holds := reader.indexes()
+		principal := reader.object("a principal")
+		return &PrincipalMessage{Holds: holds, Principal: principal}
 	case kindAck:
 		return &AckMessage{}
 	case kindPing:

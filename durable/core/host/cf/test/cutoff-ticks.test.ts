@@ -130,8 +130,8 @@ async function crashWhileStreaming(): Promise<Crash> {
 test("a generation whose request the host died during ends the run interrupted in Pi's passes", async () => {
   const crash = await crashWhileStreaming()
   const result = await counts("interrupted", crash, (_api, setup) => { setup.settings.retry = { enabled: false } })
-  // The core's run end and Harness.open spend Pi's passes (209 and 82).
-  assertPassesEqualPi(result, 209)
+  // The core's run end and Harness.open spend Pi's passes (230 and 82).
+  assertPassesEqualPi(result, 230)
 })
 
 // A generation cut off restartLimit times before its request (generation.ts endCutOff): the run ends restart_limit.
@@ -151,8 +151,8 @@ test("a generation cut off restartLimit times ends the run restart_limit in Pi's
     next.settings.restartLimit = 1
     install(api, next, "section:preamble", { sections: [api.section("preamble", async (_input: unknown, ctx: any) => aborted(ctx.abortSignal))] })
   })
-  // The core's run end and Harness.open spend Pi's passes (179 and 82).
-  assertPassesEqualPi(result, 179)
+  // The core's run end and Harness.open spend Pi's passes (208 and 82).
+  assertPassesEqualPi(result, 208)
 })
 
 // A crash during a deferred response's poll, with no retry left: the poll is cut off and the run ends interrupted (generation.ts poll).
@@ -173,8 +173,8 @@ test("a generation whose poll the host died during ends the run interrupted in P
   const taskId = (await live(opened.harness)).run.taskId
   opened.kill()
   const result = await counts("poll", { path: copyStore(path, path + ".crash"), taskId, setup: () => setupOf(piApi) }, (api, next) => { next.settings.retry = { enabled: false }; next.settings.stream = { deferred: true } })
-  // The core's run end and Harness.open spend Pi's passes (184 and 82).
-  assertPassesEqualPi(result, 184)
+  // The core's run end and Harness.open spend Pi's passes (213 and 82).
+  assertPassesEqualPi(result, 213)
 })
 
 // A tool call cut off restartLimit times is not run again (tool.ts endCutOff).

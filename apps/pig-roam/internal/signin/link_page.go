@@ -96,7 +96,9 @@ form.addEventListener('submit', async (event) => {
   let link;
   try { link = new URL(input.value.trim()); } catch {}
   input.value = '';
-  if (!link || !['http:', 'https:'].includes(link.protocol) || link.pathname !== location.pathname ||
+  const ownerPaths = ['/_pig-roam/sign-in/owner/', '/_pi-roam/sign-in/owner/', '/_p4/sign-in/owner/'];
+  if (!link || !['http:', 'https:'].includes(link.protocol) ||
+      (link.pathname !== location.pathname && !ownerPaths.includes(link.pathname)) ||
       link.username || link.password || link.search || !/^#[A-Za-z0-9_-]{43}$/.test(link.hash)) {
     say('Paste the complete owner link for ' + location.origin);
     return;

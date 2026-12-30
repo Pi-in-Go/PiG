@@ -228,6 +228,26 @@ type OwnThinkingRunsPayload struct {
 // CallRegisterDeclaration carries a RegisterPayload holding only commands, shortcuts, flags, message renderers and entry renderers registered after the initial registration. The host applies each to the live extension, replacing an earlier one with the same key, and replies with an empty result.
 const CallRegisterDeclaration = "registerDeclaration"
 
+// CallCompactionBranchPage (ext→host) pages branchEntries for an active
+// session_before_compact dispatch identified by token so large branches never
+// exceed MaxFrameSize and handlers that ignore branchEntries transfer zero pages.
+// pig additive (D112)
+const CallCompactionBranchPage = "compaction.branchPage"
+
+// CompactionBranchPageArgs is the CallCompactionBranchPage argument.
+type CompactionBranchPageArgs struct {
+	Token    string `json:"token"`
+	Cursor   int    `json:"cursor"`
+	MaxBytes int    `json:"maxBytes,omitempty"`
+}
+
+// CompactionBranchPageResult is the CallCompactionBranchPage reply.
+type CompactionBranchPageResult struct {
+	Entries    []json.RawMessage `json:"entries"`
+	NextCursor int               `json:"nextCursor"`
+	HasMore    bool              `json:"hasMore"`
+}
+
 // ToolDecl declares a tool the extension provides.
 type ToolDecl struct {
 	Name                string                     `json:"name"`
@@ -249,6 +269,8 @@ type ToolDecl struct {
 	DefaultActive *bool `json:"default_active,omitempty"`
 	// PreparesLoadout reports that the tool defines prepareLoadout. The host asks with RequestPrepareLoadout.
 	PreparesLoadout bool `json:"prepares_loadout,omitempty"`
+	// DirectCallError reports that the tool defines directCallError (upstream ToolDefinition.directCallError). The host asks with RequestDirectCallError.
+	DirectCallError bool `json:"direct_call_error,omitempty"`
 	// ReachesTools reports that the tool defines reachesTools (upstream ToolDefinition.reachesTools). The host asks with RequestReachesTools.
 	ReachesTools bool `json:"reaches_tools,omitempty"`
 	// PreparesArguments reports that the tool defines prepareArguments. The host asks with RequestPrepareArguments before it validates the arguments.
@@ -319,6 +341,8 @@ type ProviderDecl struct {
 	ClassifierAPIs []string `json:"classifier_apis,omitempty"`
 	// RefreshModels says the config's refreshModels callback runs in the extension (types.ts:1930); the host then runs it with provider_operation kind "refreshModels".
 	RefreshModels bool `json:"refresh_models,omitempty"`
+	// GetDefaultModelID says the config's getDefaultModelId callback runs in the extension (types.ts:2078); the host then runs it with provider_operation kind "getDefaultModelId".
+	GetDefaultModelID bool `json:"get_default_model_id,omitempty"`
 }
 
 // NativeProviderDeclaration describes callback ownership, never executable code. Key identifies the owner's callback object; Handle identifies its host-owned reference lifetime. Methods lists the callable public members. Provider calls carry caller callbacks as request-scoped handles, and stream creation is acknowledged before ordered events.

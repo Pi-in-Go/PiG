@@ -290,6 +290,10 @@ function collectTokenArrays(token, into) {
             break;
     }
 }
+/** Keeps hrefs a terminal can open; relative paths and placeholders need a resolver that knows the base. */
+function defaultLinkUrl(href) {
+    return /^(https?|mailto|file):/i.test(href) ? href : undefined;
+}
 export class Markdown {
     text;
     paddingX; // Left/right padding
@@ -747,25 +751,21 @@ export class Markdown {
                     break;
                 case "link": {
                     const linkText = this.renderInlineTokens(token.tokens || [], resolvedStyleContext);
+                    const url = this.theme.resolveLink ? this.theme.resolveLink(token.href) : defaultLinkUrl(token.href);
+                    const clickable = url !== undefined && getCapabilities().hyperlinks;
+                    // Print the target unless the link is clickable or the text already shows it
+                    // (autolinked emails use text "foo@bar.com" with href "mailto:foo@bar.com").
+                    const showTarget = (!clickable || this.theme.showLinkUrls) &&
+                        token.text !== token.href &&
+                        `mailto:${token.text}` !== token.href;
+                    const target = showTarget ? this.theme.linkUrl(` (${token.href})`) : "";
+                    if (url === undefined) {
+                        // Link styling would promise a click that leads nowhere.
+                        result += linkText + target + stylePrefix;
+                        break;
+                    }
                     const styledLink = this.theme.link(this.theme.underline(linkText));
-                    if (getCapabilities().hyperlinks) {
-                        // OSC 8: render as a clickable hyperlink. The URL is not printed inline,
-                        // so we always show only the link text regardless of whether it matches href.
-                        result += hyperlink(styledLink, token.href) + stylePrefix;
-                    }
-                    else {
-                        // Fallback: print URL in parentheses when text differs from href.
-                        // Compare raw token.text (not styled) against href for the equality check.
-                        // For mailto: links strip the prefix (autolinked emails use text="foo@bar.com"
-                        // but href="mailto:foo@bar.com").
-                        const hrefForComparison = token.href.startsWith("mailto:") ? token.href.slice(7) : token.href;
-                        if (token.text === token.href || token.text === hrefForComparison) {
-                            result += styledLink + stylePrefix;
-                        }
-                        else {
-                            result += styledLink + this.theme.linkUrl(` (${token.href})`) + stylePrefix;
-                        }
-                    }
+                    result += (clickable ? hyperlink(styledLink, url) : styledLink) + target + stylePrefix;
                     break;
                 }
                 case "br":

@@ -105,7 +105,7 @@ func TestCreateAgentSessionFromServicesRestoreFallbackSelectsFromThePublishedAva
 				if model != nil && (model.ProviderMeta.ProviderID != "unknown" || model.ID != "unknown") {
 					t.Fatalf("selected %s/%s, want no model: the account lists no model of the catalog", model.ProviderMeta.ProviderID, model.ID)
 				}
-				if want := icodingagent.FormatNoModelsAvailableMessage(); result.ModelFallbackMessage != want {
+				if want := "Could not restore model " + tc.savedProvider + "/zz-saved-model-gone. " + icodingagent.FormatNoModelsAvailableMessage(); result.ModelFallbackMessage != want {
 					t.Fatalf("fallback message = %q, want %q", result.ModelFallbackMessage, want)
 				}
 				return

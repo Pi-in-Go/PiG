@@ -17,6 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
 
@@ -630,7 +631,7 @@ func (s *Server) handleThingsGroups(w http.ResponseWriter, r *http.Request) {
 // handleThingsInvites serves GET/POST /api/things/invites and DELETE /api/things/invites/<id>
 // (upstream apps/p4/plugins/things/invites.ts, invite-dialog.tsx:28-150).
 // Creates a cryptographic invite token stored hashed (SHA-256) in p4.things.invites;
-// returns the invite URL with the secret in the fragment (/_p4/sign-in/invite/#<id>.<secret>).
+// returns the invite URL with the secret in the fragment (/_pig-roam/invite/#<id>.<secret>).
 // List and revoke are gated on managePeople in the invite's workspace.
 func (s *Server) handleThingsInvites(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Runtime == nil {
@@ -732,7 +733,7 @@ func (s *Server) handleThingsInvites(w http.ResponseWriter, r *http.Request) {
 			writeThingsError(w, err)
 			return
 		}
-		// InvitePath already ends with "/" (/_p4/sign-in/invite/).
+		// InvitePath already ends with "/" (/_pig-roam/invite/).
 		inviteURL, isLoopback := s.resolveInviteURL(r, signin.InvitePath+"#"+link)
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"ok":       true,
@@ -789,7 +790,9 @@ func parsePublicBaseURL(raw string) (base string, loopback bool, ok bool) {
 
 // resolveInviteURL turns a relative invite path into a reachable URL when a
 // validated public base URL is configured (Config.PublicURL or
-// PIG_ROAM_PUBLIC_URL). Spoofable forwarded headers are intentionally ignored.
+// PIG_ROAM_PUBLIC_URL), when an online transport backend advertises a public
+// origin, or when the server is bound to a wildcard (0.0.0.0 / ::) or
+// non-loopback host. Spoofable forwarded headers are intentionally ignored.
 func (s *Server) resolveInviteURL(r *http.Request, relative string) (string, bool) {
 	configured := ""
 	if s != nil {
@@ -800,6 +803,31 @@ func (s *Server) resolveInviteURL(r *http.Request, relative string) (string, boo
 	}
 	if base, loopback, ok := parsePublicBaseURL(configured); ok {
 		return base + relative, loopback
+	}
+	if s != nil {
+		port := s.currentListenPort()
+		if port <= 0 && r != nil {
+			if _, pStr, err := net.SplitHostPort(strings.TrimSpace(r.Host)); err == nil {
+				if p, perr := strconv.Atoi(pStr); perr == nil && p > 0 {
+					port = p
+				}
+			}
+		}
+		if pub := s.collectPublicAddresses(port); len(pub) > 0 {
+			if resolved := transport.ResolvePublicAddresses(pub); resolved.Base != "" {
+				if base, loopback, ok := parsePublicBaseURL(resolved.Base); ok {
+					return base + relative, loopback
+				}
+			}
+		}
+		host := strings.TrimSpace(s.cfg.Host)
+		if host != "" && !isLoopbackHost(host) {
+			if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil {
+				if base, loopback, ok := parsePublicBaseURL(origin); ok {
+					return base + relative, loopback
+				}
+			}
+		}
 	}
 	return relative, isLoopbackHostname(r.Host)
 }

@@ -9,6 +9,11 @@ type MarkdownTheme struct {
 	Bold, Italic, Strikethrough, Underline                   func(string) string
 	HighlightCode                                            func(code, lang string) []string
 	CodeBlockIndent                                          *string
+	// ResolveLink returns a URL a terminal can open for a link href, or ("", false) when the link
+	// points nowhere and renders as plain text (default: keeps http, https, mailto and file URLs).
+	ResolveLink func(href string) (string, bool)
+	// ShowLinkUrls prints link targets after the link text also when the terminal makes links clickable.
+	ShowLinkUrls bool
 }
 
 // DefaultTextStyle decorates ordinary Markdown text; background is applied after layout and padding.

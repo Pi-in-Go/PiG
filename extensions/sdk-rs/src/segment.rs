@@ -193,7 +193,7 @@ impl Reply {
     fn invoke(
         &mut self,
         ctx: &Context,
-        handler: Option<Arc<super::EventHandler>>,
+        handler: Option<(Arc<super::EventHandler>, bool)>,
         event: &str,
         handler_id: u32,
         master: &mut Value,
@@ -206,7 +206,56 @@ impl Reply {
         let _binding = crate::host_helpers::bind(&ctx.conn);
         let result = match handler {
             None => Err(format!("unknown event handler {handler_id} for {event}")),
-            Some(handler) => super::call_event_handler(&handler, ctx, &mut data),
+            Some((handler, lazy_branch)) if event == "session_before_compact" => {
+                if lazy_branch {
+                    let state = if let Some(token) = data
+                        .get("_pigBranchEntriesToken")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                    {
+                        crate::context::CompactionBranchState::from_token(token)
+                    } else {
+                        let inline = data
+                            .get("branchEntries")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default();
+                        crate::context::CompactionBranchState::from_inline(inline)
+                    };
+                    let mut ctx = ctx.clone();
+                    ctx.compaction_branch = Some(Arc::new(state));
+                    super::call_event_handler(&handler, &ctx, &mut data)
+                } else if let Some(token) = data
+                    .get("_pigBranchEntriesToken")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                {
+                    match ctx.load_compaction_branch_entries(&token) {
+                        Ok(entries) => {
+                            if let Value::Object(obj) = std::mem::take(&mut data) {
+                                let mut entries = Some(entries);
+                                let mut rebuilt = serde_json::Map::with_capacity(obj.len());
+                                for (k, v) in obj {
+                                    if k == "_pigBranchEntriesToken" {
+                                        rebuilt.insert(
+                                            "branchEntries".to_string(),
+                                            Value::Array(entries.take().unwrap_or_default()),
+                                        );
+                                    } else {
+                                        rebuilt.insert(k, v);
+                                    }
+                                }
+                                data = Value::Object(rebuilt);
+                            }
+                            super::call_event_handler(&handler, ctx, &mut data)
+                        }
+                        Err(err) => Err(err.to_string()),
+                    }
+                } else {
+                    super::call_event_handler(&handler, ctx, &mut data)
+                }
+            }
+            Some((handler, _)) => super::call_event_handler(&handler, ctx, &mut data),
         };
         let mut result = result.unwrap_or_else(|message| {
             self.error = Some(failure(message));

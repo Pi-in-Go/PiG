@@ -45,20 +45,22 @@ func coerceResult[T any](handlerResult any) (T, bool) {
 	if typed, ok := handlerResult.(T); ok {
 		return typed, true
 	}
-	if raw, ok := handlerResult.(json.RawMessage); ok {
-		var out T
-		if err := jsstring.UnmarshalKeepingSurrogates(raw, &out); err == nil {
-			return out, true
-		}
-	}
-	if rawPtr, ok := handlerResult.(*json.RawMessage); ok && rawPtr != nil {
-		var out T
-		if err := json.Unmarshal(*rawPtr, &out); err == nil {
-			return out, true
-		}
+	var out T
+	if coerceRawResult(handlerResult, &out) {
+		return out, true
 	}
 	var zero T
 	return zero, false
+}
+
+func coerceRawResult(handlerResult, dst any) bool {
+	if raw, ok := handlerResult.(json.RawMessage); ok {
+		return jsstring.UnmarshalKeepingSurrogatesAny(raw, dst) == nil
+	}
+	if rawPtr, ok := handlerResult.(*json.RawMessage); ok && rawPtr != nil {
+		return json.Unmarshal(*rawPtr, dst) == nil
+	}
+	return false
 }
 
 // coerceInputEventResult handles the InputEventResult sealed interface,
@@ -2996,29 +2998,32 @@ func withToolResultFields(event extension.ToolResultEvent, content []any, detail
 // typedDetails converts details to *T and reports whether that is lossless:
 // the typed value encodes to the same JSON value as details.
 func typedDetails[T any](details any) (*T, bool) {
-	switch value := details.(type) {
-	case nil:
+	if details == nil {
 		return nil, true
-	case *T:
+	}
+	if value, ok := details.(*T); ok {
 		return value, true
 	}
-	raw, err := json.Marshal(details)
-	if err != nil {
-		return nil, false
-	}
 	out := new(T)
-	if json.Unmarshal(raw, out) != nil {
-		return nil, false
-	}
-	back, err := json.Marshal(out)
-	if err != nil {
-		return nil, false
-	}
-	var want, got any
-	if json.Unmarshal(raw, &want) != nil || json.Unmarshal(back, &got) != nil || !reflect.DeepEqual(want, got) {
+	if !losslessDecode(details, out) {
 		return nil, false
 	}
 	return out, true
+}
+
+func losslessDecode(details, dst any) bool {
+	raw, err := json.Marshal(details)
+	//perf:ok cold: once per dynamic extension detail coercion
+	if err != nil || json.Unmarshal(raw, dst) != nil { //portlint:allow jsonclone checks lossless conversion of dynamic extension details into a typed struct
+		return false
+	}
+	back, err := json.Marshal(dst)
+	if err != nil {
+		return false
+	}
+	var want, got any
+	//perf:ok cold: once per dynamic extension detail coercion
+	return json.Unmarshal(raw, &want) == nil && json.Unmarshal(back, &got) == nil && reflect.DeepEqual(want, got) //portlint:allow jsonclone verifies round-trip JSON equivalence of dynamic extension details
 }
 
 // Emit dispatches a generic ExtensionEvent to every handler registered
@@ -3076,8 +3081,10 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		return nil, nil
 	}
 	isSessionBefore := isSessionBeforeEvent(event)
+	if compactionBranch := eventwire.CompactionBranchFromContext(ctx); compactionBranch != nil {
+		return r.emitWithCompactionBranch(ctx, dispatchCtx, event, eventType, isSessionBefore, compactionBranch)
+	}
 	var result any
-
 	for _, snapshot := range snapshotEventHandlers(r.extensions, eventType) {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
@@ -3104,6 +3111,60 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		}
 	}
 	return result, nil
+}
+
+func (r *Runner) emitWithCompactionBranch(ctx, dispatchCtx context.Context, event extension.ExtensionEvent, eventType string, isSessionBefore bool, compactionBranch eventwire.CompactionBranch) (any, error) {
+	var compactEntries []extension.SessionEntry
+	var compactHydrated bool
+	var result any
+	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, eventType) {
+		ext, handlers := snapshot.ext, snapshot.handlers
+		if len(handlers) == 0 {
+			continue
+		}
+		for i, handler := range handlers {
+			dispatchEvent := event
+			if !snapshot.jsonOnly[i] {
+				if !compactHydrated {
+					entries, branchErr := compactionBranch.FullEntries()
+					if branchErr != nil {
+						return nil, branchErr
+					}
+					compactEntries = entries
+					compactHydrated = true
+				}
+				dispatchEvent = withCompactionBranchEntries(event, compactEntries)
+			}
+			handlerResult, err := callHandler(handler, dispatchEvent, dispatchCtx)
+			if err != nil {
+				r.recordHandlerError(ctx, ext.Path, eventType, err)
+				invocation.Acknowledge(dispatchCtx)
+				continue
+			}
+			// Upstream runner.ts:emit suspends at await handler even when the handler returns synchronously.
+			invocation.Acknowledge(dispatchCtx)
+			if handlerResult == nil {
+				continue
+			}
+			if isSessionBefore {
+				result = handlerResult
+				if sessionBeforeIsCancel(handlerResult) {
+					return handlerResult, nil
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+//go:noinline
+func withCompactionBranchEntries(event extension.ExtensionEvent, entries []extension.SessionEntry) extension.ExtensionEvent {
+	ev, ok := event.(extension.SessionBeforeCompactEvent)
+	if !ok || ev.BranchEntries != nil {
+		return event
+	}
+	ev.BranchEntries = append([]extension.SessionEntry(nil), entries...)
+	return ev
 }
 
 // callHandler invokes an extension event handler, converting a panic into an

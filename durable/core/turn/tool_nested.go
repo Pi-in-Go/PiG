@@ -125,6 +125,9 @@ func nestedResultOf(taskID ID, result *jv.Object, durationMs *float64, structure
 	if durationMs != nil {
 		out.Set("durationMs", *durationMs)
 	}
+	if subject, ok := result.Get("subject"); ok {
+		out.Set("subject", jv.Clone(subject))
+	}
 	return out
 }
 

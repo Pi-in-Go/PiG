@@ -31,15 +31,32 @@ func TestParityFixtureProgramsCompile(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(sources) > 0 {
-			programs = append(programs, "./test/parity/testdata/"+entry.Name())
+			programs = append(programs, "./"+entry.Name())
 		}
 	}
 	if len(programs) == 0 {
 		t.Fatal("no Go programs found under test/parity/testdata; the guard no longer sees the fixtures")
 	}
+	repoRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testdataAbs, err := filepath.Abs(testdata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// test/parity/testdata has its own go.mod to keep fixtures out of the root module zip;
+	// a temporary workspace binds it to the local root module for type-checking.
+	workDir := t.TempDir()
+	initCmd := exec.Command("go", "work", "init", repoRoot, testdataAbs)
+	initCmd.Dir = workDir
+	if out, err := initCmd.CombinedOutput(); err != nil {
+		t.Fatalf("go work init: %v\n%s", err, out)
+	}
 	args := append([]string{"vet"}, programs...)
 	cmd := exec.Command("go", args...)
-	cmd.Dir = filepath.Join("..", "..", "..")
+	cmd.Dir = testdataAbs
+	cmd.Env = append(os.Environ(), "GOWORK="+filepath.Join(workDir, "go.work"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go %v: %v\n%s", args, err, out)
 	}

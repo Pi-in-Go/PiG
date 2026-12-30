@@ -125,7 +125,7 @@ func TestOneSharedBuildBuildsOnceForEveryWaiterTheScriptsObjectShowsAnEmptySetBe
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	response, err := f.building.file(WebPrefix+"base."+first.Base+".js", context.Background())
+	response, err := f.building.file(WebPrefix+"base."+first.Base+".js", "", context.Background())
 	if err != nil || response.Kind == http.KindError {
 		t.Fatalf("file = %+v, %v", response, err)
 	}
@@ -133,7 +133,7 @@ func TestOneSharedBuildBuildsOnceForEveryWaiterTheScriptsObjectShowsAnEmptySetBe
 
 func TestAFailedBuildAnswers503ForTheSurfacesFilesAndFailsItsStepsHost(t *testing.T) {
 	f := newBuildFixture(t, entryIn(t, "export const broken = ;\n"))
-	response, err := f.building.file(WebPrefix+"base.0.js", context.Background())
+	response, err := f.building.file(WebPrefix+"base.0.js", "", context.Background())
 	if err != nil || response.Kind != http.KindError || response.Status != 503 {
 		t.Fatalf("file = %+v, %v, want 503", response, err)
 	}
@@ -166,7 +166,7 @@ func TestAFailedBuildStaysFailedEveryLaterRequestAnswers503AndNothingRebuilds(t 
 		t.Fatal(err)
 	}
 	for range 3 {
-		response, err := f.building.file(WebPrefix+"base.0.js", context.Background())
+		response, err := f.building.file(WebPrefix+"base.0.js", "", context.Background())
 		if err != nil || response.Kind != http.KindError || response.Status != 503 {
 			t.Fatalf("file = %+v, %v, want 503", response, err)
 		}
@@ -194,7 +194,7 @@ func TestASurfaceClosedBeforeItsBuildStartedNeverStartsOneItsWaitersAnswer503(t 
 	if outcome.Kind != SurfaceBuiltKindFailed || !errors.Is(outcome.Error, errClosed) {
 		t.Fatalf("build = %+v, want the closed surface's failure", outcome)
 	}
-	response, err := f.building.file(WebPrefix+"base.0.js", context.Background())
+	response, err := f.building.file(WebPrefix+"base.0.js", "", context.Background())
 	if err != nil || response.Kind != http.KindError || response.Status != 503 {
 		t.Fatalf("file = %+v, %v, want 503", response, err)
 	}

@@ -212,6 +212,9 @@ type SessionImpl struct {
 	// internalOrder is the Session's own listeners, such as its scheduler's: they keep memory in step with storage, so a
 	// failure in one fails the Session. They run before the host's.
 	internalOrder []*internalListener
+	// noteOrder are the Harness's note listeners (FollowNotes): called at publication before telemetry, host dispatch, and
+	// internal/host commit observers.
+	noteOrder []*noteListener
 	// holds are the documents with held changes (durable.CommitPersistence), by incarnation (record ID), each pinned in the
 	// cache until they are stored; holdOrder is the same in the order they were first held. holdTimer is the armed store.
 	holds      map[durable.DocumentId]*heldDocument
@@ -1524,6 +1527,7 @@ func (session *SessionImpl) beginClose(ctx context.Context) <-chan struct{} {
 				observers := session.commitOrder
 				session.commitOrder = nil
 				session.internalOrder = nil
+				session.noteOrder = nil
 				clear(session.documents)
 				session.cache.clearIdle()
 				clear(session.cache.attached)
@@ -1651,6 +1655,41 @@ func (session *SessionImpl) followCommits(listener func(ctx context.Context, com
 		for index, candidate := range session.internalOrder {
 			if candidate == entry {
 				session.internalOrder = slices.Delete(session.internalOrder, index, index+1)
+				return
+			}
+		}
+	}, nil
+}
+
+type noteListener struct {
+	listener func(ctx context.Context, notes []any)
+}
+
+// FollowNotes is internal: follow what stored commits noted (Transaction.Note), for the Harness. A listener is called
+// at the commit's publication, once memory adopted it and before its telemetry events, host dispatch, and own observers.
+// It runs no host code itself.
+func (session *SessionImpl) FollowNotes(listener func(ctx context.Context, notes []any)) func() {
+	unsubscribe, err := session.followNotes(listener)
+	if err != nil {
+		panic(err)
+	}
+	return unsubscribe
+}
+
+func (session *SessionImpl) followNotes(listener func(ctx context.Context, notes []any)) (func(), error) {
+	if err := session.assertUsable(); err != nil {
+		return nil, err
+	}
+	entry := &noteListener{listener: listener}
+	session.mu.Lock()
+	session.noteOrder = append(session.noteOrder, entry)
+	session.mu.Unlock()
+	return func() {
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		for index, candidate := range session.noteOrder {
+			if candidate == entry {
+				session.noteOrder = slices.Delete(session.noteOrder, index, index+1)
 				return
 			}
 		}
@@ -1851,6 +1890,14 @@ func (session *SessionImpl) adopt(tx *Transaction, writes []durable.StorageWrite
 		return &PublishFailure{Kind: PublishAdoption, Err: err}
 	}
 	session.indexTaskDocuments(tx, writes, documents, seq)
+	if notes := tx.Notes(); len(notes) > 0 {
+		session.mu.Lock()
+		listeners := append([]*noteListener(nil), session.noteOrder...)
+		session.mu.Unlock()
+		for _, entry := range listeners {
+			entry.listener(ctx, notes)
+		}
+	}
 	failure := session.publish(ctx, seq, writes, documents)
 	session.forget(taken)
 	// The documents it changed are used, while its keys are still unpublished: no sweep runs between the keys' removal and this.

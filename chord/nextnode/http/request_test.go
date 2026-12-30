@@ -169,3 +169,48 @@ func TestBodiesDrainASmallBodyNobodyReadAndKeepTheConnectionALargeOneClosesIt(t 
 		t.Fatalf("large = %+v, want Connection: close", large)
 	}
 }
+
+func TestRequestFramerReportsRelayFramerAndEmptyOnLoopback(t *testing.T) {
+	framer := "https://shell.relay.example"
+	var saw []string
+	server := serving(t, []plugin{
+		{"@app/a", contributing(HttpContribution{
+			Routes: []HttpRouteEntry{
+				publicRoute("GET /framer", func(request HttpRequest, _ host.Ctx) (HttpResponse, error) {
+					saw = append(saw, request.Framer())
+					return jsonOf(request.Framer()), nil
+				}),
+			},
+			Relays: []*HttpRelay{{
+				Name: "radius",
+				Verify: func(request *nethttp.Request) (*RelayVerified, error) {
+					switch request.Header.Get("x-relay") {
+					case "framed":
+						return &RelayVerified{Origin: "https://me.relay.example", Framer: &framer}, nil
+					case "plain":
+						return &RelayVerified{Origin: "https://me.relay.example"}, nil
+					default:
+						return nil, nil
+					}
+				},
+			}},
+		})},
+	}, servedOptions{})
+	defer server.close()
+
+	direct := mustSend(t, server.port, "GET", "/framer", sendOptions{})
+	if direct.status != 200 || direct.text() != `""` {
+		t.Fatalf("direct = %d %s, want 200 %s", direct.status, direct.text(), `""`)
+	}
+	framed := mustSend(t, server.port, "GET", "/framer", sendOptions{headers: map[string]string{"x-forwarded-for": "203.0.113.9", "x-relay": "framed"}})
+	if framed.status != 200 || framed.text() != strconv.Quote(framer) {
+		t.Fatalf("framed = %d %s, want 200 %s", framed.status, framed.text(), strconv.Quote(framer))
+	}
+	plain := mustSend(t, server.port, "GET", "/framer", sendOptions{headers: map[string]string{"x-forwarded-for": "203.0.113.9", "x-relay": "plain"}})
+	if plain.status != 200 || plain.text() != `""` {
+		t.Fatalf("plain = %d %s, want 200 %s", plain.status, plain.text(), `""`)
+	}
+	if len(saw) != 3 || saw[0] != "" || saw[1] != framer || saw[2] != "" {
+		t.Fatalf("saw = %#v", saw)
+	}
+}

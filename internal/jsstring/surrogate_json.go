@@ -36,6 +36,11 @@ func MarshalKeepingSurrogates(value any) ([]byte, error) {
 // makes one copy of a generic function for each shape of T, and every struct type is a shape of its own, so a body written
 // over T was linked once per decoded struct (about 300 bytes each, 3,744 bytes in the stock binary).
 func UnmarshalKeepingSurrogates[T any](data []byte, value *T) error {
+	return UnmarshalKeepingSurrogatesAny(data, value)
+}
+
+// UnmarshalKeepingSurrogatesAny is the non-generic form of UnmarshalKeepingSurrogates for callers that already hold a pointer as any.
+func UnmarshalKeepingSurrogatesAny(data []byte, value any) error {
 	return unmarshalKeepingSurrogates(data, value)
 }
 

@@ -209,9 +209,18 @@ func (s *Session) planToolLoadout(names []string) toolLoadoutPlan {
 	if len(plan.hooks) == 0 {
 		return plan
 	}
-	active := make(map[string]struct{}, len(plan.tools))
-	declared := make([]extension.AgentTool, 0, len(plan.tools))
-	for _, tool := range plan.tools {
+	plan.loadout = s.toolLoadoutLocked(plan.tools)
+	return plan
+}
+
+// toolLoadoutLocked builds the snapshot view of the session's tools as prepareLoadout and
+// directCallError see them, with declared as the active tools. The caller holds toolRegistryMu.
+//
+// upstream: agent-session.ts (_toolLoadout)
+func (s *Session) toolLoadoutLocked(declaredTools []agent.AgentTool) extension.ToolLoadout {
+	active := make(map[string]struct{}, len(declaredTools))
+	declared := make([]extension.AgentTool, 0, len(declaredTools))
+	for _, tool := range declaredTools {
 		active[tool.Name()] = struct{}{}
 		if definition, ok := s.toolDefinitionLocked(tool.Name()); ok {
 			declared = append(declared, toolView(definition))
@@ -233,7 +242,7 @@ func (s *Session) planToolLoadout(names []string) toolLoadoutPlan {
 			guidelines[definition.Name] = normalizePromptGuidelines(definition.PromptGuidelines)
 		}
 	}
-	plan.loadout = extension.ToolLoadout{
+	return extension.ToolLoadout{
 		Declared: declared, Callable: callable, Registered: registered,
 		GetExposure: func(name string) extension.ToolExposure {
 			if exposure, ok := exposures[name]; ok {
@@ -245,7 +254,67 @@ func (s *Session) planToolLoadout(names []string) toolLoadoutPlan {
 		// upstream: agent-session.ts getPromptGuidelines: (name) => this._toolPromptGuidelines.get(name) ?? []
 		GetPromptGuidelines: func(name string) []string { return guidelines[name] },
 	}
-	return plan
+}
+
+type directCallErrorHook struct {
+	fn         extension.ToolDirectCallErrorFunc
+	sourcePath string
+}
+
+// directCallError returns the error text of the model's call of name, a tool the turn does not
+// have: the first answer of the active tools' DirectCallError, with the loadout as it is now.
+// Returns ("", false) to fall back to the loop's `Tool <name> not found`.
+//
+// upstream: agent-session.ts (_directCallError)
+func (s *Session) directCallError(name string) (string, bool) {
+	activeNames := s.ActiveToolNames()
+	s.toolRegistryMu.Lock()
+	registry := make(map[string]agent.AgentTool, len(s.tools))
+	for _, tool := range s.tools {
+		registry[tool.Name()] = tool
+	}
+	tools := make([]agent.AgentTool, 0, len(activeNames))
+	var hooks []directCallErrorHook
+	for _, active := range activeNames {
+		tool := registry[active]
+		if tool == nil {
+			continue
+		}
+		tools = append(tools, tool)
+		if entry, ok := s.toolRegistry.entry(tool.Name()); ok && entry.registration.Definition.DirectCallError != nil {
+			hooks = append(hooks, directCallErrorHook{entry.registration.Definition.DirectCallError, entry.registration.SourceInfo.Path})
+		}
+	}
+	if len(hooks) == 0 {
+		s.toolRegistryMu.Unlock()
+		return "", false
+	}
+	loadout := s.toolLoadoutLocked(tools)
+	s.toolRegistryMu.Unlock()
+
+	for _, h := range hooks {
+		msg, ok, err := runDirectCallError(h.fn, name, loadout)
+		if err != nil {
+			if runner := s.currentRunner(); runner != nil {
+				runner.EmitError(&extension.ExtensionError{ExtensionPath: h.sourcePath, Event: "direct_call_error", Error: err.Error(), Stack: err.Error() + "\n" + string(debug.Stack())})
+			}
+			continue
+		}
+		if ok {
+			return msg, true
+		}
+	}
+	return "", false
+}
+
+func runDirectCallError(fn extension.ToolDirectCallErrorFunc, name string, loadout extension.ToolLoadout) (msg string, ok bool, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("%v", recovered)
+		}
+	}()
+	msg, ok = fn(name, loadout)
+	return msg, ok, nil
 }
 
 // runLoadoutHooks runs the hooks of a plan in order and merges their changes: later descriptions win, hidden declarations add up, listed in the order they were first hidden. A failing hook is reported and changes nothing. The caller does not hold toolRegistryMu.

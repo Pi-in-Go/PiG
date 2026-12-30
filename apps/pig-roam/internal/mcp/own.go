@@ -3,7 +3,7 @@ package mcp
 import (
 	"slices"
 
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 )
 
 // StatusProblem returns the problem carried by status, or nil when connected
@@ -49,7 +49,7 @@ func SameTransport(a, b McpTransport) bool {
 
 // MCPFlow is the MCP server sign-in flow name (`pi.mcp.server`).
 // Upstream: apps/p4/plugins/mcp/own.ts:39.
-var MCPFlow = p4auth.FlowOf(McpServerKind.Name)
+var MCPFlow = roamauth.FlowOf(McpServerKind.Name)
 
 // Sign-in routes on Pi's own HTTPS origin.
 // Upstream: apps/p4/plugins/mcp/own.ts:42-43.

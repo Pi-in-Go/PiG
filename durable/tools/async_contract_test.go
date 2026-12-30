@@ -90,13 +90,13 @@ func TestResolveReadToolPathAsksTheVariantsInOrderAndStopsAtTheFirstRejection(t 
 
 	both := &recordingEnv{exists: func(context.Context, string) (bool, error) { return true, nil }}
 	got, err := resolveReadToolPath(ctx, both, name)
-	if err != nil || got != first || len(both.asked) != 1 {
-		t.Fatalf("with every variant present: %q, %v after %q", got, err, both.asked)
+	if err != nil || got.AbsolutePath != first || len(both.asked) != 1 {
+		t.Fatalf("with every variant present: %+v, %v after %q", got, err, both.asked)
 	}
 
 	onlySecond := &recordingEnv{exists: func(_ context.Context, path string) (bool, error) { return path == second, nil }}
-	if got, err = resolveReadToolPath(ctx, onlySecond, name); err != nil || got != second || !slices.Equal(onlySecond.asked, []string{first, second}) {
-		t.Fatalf("second variant only: %q, %v after %q", got, err, onlySecond.asked)
+	if got, err = resolveReadToolPath(ctx, onlySecond, name); err != nil || got.AbsolutePath != second || !slices.Equal(onlySecond.asked, []string{first, second}) {
+		t.Fatalf("second variant only: %+v, %v after %q", got, err, onlySecond.asked)
 	}
 
 	failure := errors.New("exists failed")

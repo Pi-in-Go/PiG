@@ -129,6 +129,7 @@ var marshalerCensus = map[string]censusRow{
 	"ai.AuthDeviceCodeEvent": {other: censusAuthPrompt}, "ai.AuthInfoEvent": {other: censusAuthPrompt}, "ai.AuthManualCodePrompt": {other: censusAuthPrompt},
 	"ai.AuthProgressEvent": {other: censusAuthPrompt}, "ai.AuthSecretPrompt": {other: censusAuthPrompt}, "ai.AuthSelectPrompt": {other: censusAuthPrompt},
 	"ai.AuthTextPrompt": {other: censusAuthPrompt}, "ai.AuthURLEvent": {other: censusAuthPrompt},
+	"ai.AuthRedirectAny": {other: censusAuthPrompt}, "ai.AuthRedirectExact": {other: censusAuthPrompt}, "ai.AuthRedirectLoopback": {other: censusAuthPrompt},
 
 	"ai.ClassifierAnswers": {other: censusClassifier}, "ai.ClassifierBoolAnswer": {other: censusClassifier}, "ai.ClassifierBoolQuestion": {other: censusClassifier},
 	"ai.ClassifierChoiceAnswer": {other: censusClassifier}, "ai.ClassifierChoiceQuestion": {other: censusClassifier}, "ai.ClassifierContext": {other: censusClassifier},

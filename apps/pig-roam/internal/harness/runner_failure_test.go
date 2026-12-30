@@ -84,3 +84,107 @@ func TestRunLeavesOutToolsThatAreOff(t *testing.T) {
 		}
 	}
 }
+
+func TestRunIsolatesUserCLIExtensionsByDefault(t *testing.T) {
+	const argsScript = `printf '{"type":"text_delta","delta":"%s"}\n' "$*"`
+
+	t.Run("default omits user CLI extensions via --no-extensions", func(t *testing.T) {
+		events, err := runScript(t, argsScript, RunRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		for _, ev := range events {
+			got += ev.Text
+		}
+		if !strings.Contains(got, "--no-extensions") {
+			t.Fatalf("default pig harness args %q missing --no-extensions", got)
+		}
+		if strings.Count(got, "--no-extensions") != 1 {
+			t.Fatalf("default pig harness args %q duplicated --no-extensions", got)
+		}
+	})
+
+	t.Run("explicit opt-in omits --no-extensions", func(t *testing.T) {
+		events, err := runScript(t, argsScript, RunRequest{AllowUserCLIExtensions: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		for _, ev := range events {
+			got += ev.Text
+		}
+		if strings.Contains(got, "--no-extensions") {
+			t.Fatalf("opt-in pig harness args %q unexpectedly contained --no-extensions", got)
+		}
+	})
+
+	t.Run("does not duplicate --no-extensions already in ExtraArgs", func(t *testing.T) {
+		events, err := runScript(t, argsScript, RunRequest{ExtraArgs: []string{"--no-extensions"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		for _, ev := range events {
+			got += ev.Text
+		}
+		if strings.Count(got, "--no-extensions") != 1 {
+			t.Fatalf("pig harness args %q should contain --no-extensions once", got)
+		}
+	})
+
+	t.Run("non-PiG harness binary does not receive --no-extensions", func(t *testing.T) {
+		if goruntime.GOOS == "windows" {
+			t.Skip("the fake agent is a shell script")
+		}
+		bin := filepath.Join(t.TempDir(), "custom-agent")
+		if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+argsScript+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		err := NewRunner().Run(context.Background(), RunRequest{
+			HarnessID:  "custom-agent",
+			BinaryPath: bin,
+			Prompt:     "hello",
+		}, func(ev StreamEvent) { got += ev.Text })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(got, "--no-extensions") {
+			t.Fatalf("non-PiG harness args %q unexpectedly contained --no-extensions", got)
+		}
+	})
+}
+
+func TestInspectUserCLIExtensions(t *testing.T) {
+	agentDir := t.TempDir()
+	extDir := filepath.Join(agentDir, "extensions")
+	if err := os.MkdirAll(extDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pig-fold.ts", "alpha-ext", ".hidden"} {
+		p := filepath.Join(extDir, name)
+		if err := os.WriteFile(p, []byte("// ext\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	isolated := InspectUserCLIExtensions(agentDir, false)
+	if isolated.AllowUserCLIExtensions || !isolated.Isolated {
+		t.Fatalf("default diagnostics = %+v, want isolated=true allow=false", isolated)
+	}
+	if len(isolated.ActiveExtensions) != 0 {
+		t.Fatalf("isolated diagnostics should not report active extensions, got %+v", isolated.ActiveExtensions)
+	}
+
+	optedIn := InspectUserCLIExtensions(agentDir, true)
+	if !optedIn.AllowUserCLIExtensions || optedIn.Isolated {
+		t.Fatalf("opt-in diagnostics = %+v, want isolated=false allow=true", optedIn)
+	}
+	if optedIn.ExtensionsDir != extDir {
+		t.Fatalf("extensionsDir = %q, want %q", optedIn.ExtensionsDir, extDir)
+	}
+	if len(optedIn.ActiveExtensions) != 2 || optedIn.ActiveExtensions[0] != "alpha-ext" || optedIn.ActiveExtensions[1] != "pig-fold.ts" {
+		t.Fatalf("activeExtensions = %+v, want [alpha-ext pig-fold.ts]", optedIn.ActiveExtensions)
+	}
+}

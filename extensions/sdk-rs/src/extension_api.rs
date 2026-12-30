@@ -238,6 +238,9 @@ pub type ToolReachesTools = Box<dyn Fn(&Value) -> ToolReach + Send + Sync>;
 
 pub type ToolPrepareLoadout = Box<dyn Fn(&ToolLoadout) -> Option<ToolLoadoutChanges> + Send + Sync>;
 
+/// Upstream `ToolDefinition.directCallError` (`types.ts:693`). `None` means `undefined` (fall through to default error).
+pub type ToolDirectCallError = Box<dyn Fn(&str, &ToolLoadout) -> Option<String> + Send + Sync>;
+
 /// Upstream `AgentToolCall`: the tool call block a nested call ran for. `id` is `<calling id>/<n>`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AgentToolCall {
@@ -461,7 +464,7 @@ pub(crate) struct ExecuteToolArgs {
 }
 
 /// The `tool_prepare_loadout` request argument (`ToolLoadoutPayload`).
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub(crate) struct ToolLoadoutPayload {
     #[serde(default)]
     declared: Vec<AgentTool>,
@@ -488,6 +491,15 @@ impl From<ToolLoadoutPayload> for ToolLoadout {
             payload.prompt_guidelines,
         )
     }
+}
+
+/// The `tool_direct_call_error` request argument (`DirectCallErrorArgs`).
+#[derive(Deserialize)]
+pub(crate) struct DirectCallErrorArgs {
+    #[serde(default, rename = "toolName")]
+    pub(crate) tool_name: String,
+    #[serde(default)]
+    pub(crate) loadout: ToolLoadoutPayload,
 }
 
 /// The `virtual_model_route` request argument (`VirtualModelRouteArgs`).

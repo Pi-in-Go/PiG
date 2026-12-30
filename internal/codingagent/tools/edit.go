@@ -101,11 +101,15 @@ func (t *EditTool) ReserveMutationOrder(rawParams json.RawMessage) (*agent.Mutat
 	if err := json.Unmarshal(prepareEditArgumentsRaw(rawParams), &p); err != nil || len(p.Edits) == 0 {
 		return nil, false
 	}
-	path, err := resolvePath(t.CWD, p.Path)
+	candidates, err := readCandidates(p.Path, t.CWD)
 	if err != nil {
 		return nil, false
 	}
-	ticket, err := t.Queue.Reserve(path)
+	paths := make([]string, len(candidates))
+	for i, c := range candidates {
+		paths[i] = c.AbsolutePath
+	}
+	ticket, err := t.Queue.ReserveMultiple(paths)
 	if err != nil {
 		return nil, false
 	}
@@ -265,14 +269,20 @@ func (t *EditTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
-	absPath, err := resolvePath(cwd, p.Path)
+	candidates, err := readCandidates(p.Path, cwd)
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
+	candidatePaths := make([]string, len(candidates))
+	for i, c := range candidates {
+		candidatePaths[i] = c.AbsolutePath
+	}
 
+	// Queued on every place the path may name, in request order: the lookup runs inside, so an edit and a
+	// later write of one file never swap, and other files' mutations don't wait for it.
 	var result agent.AgentToolResult
-	err = runQueued(ctx, t.Queue, absPath, func() error {
-		result = t.editLocked(ctx, absPath, p)
+	err = runQueuedMultiple(ctx, t.Queue, candidatePaths, func() error {
+		result = t.editLocked(ctx, candidates, p)
 		return nil
 	})
 	if err != nil {
@@ -285,24 +295,20 @@ func editError(message string) agent.AgentToolResult {
 	return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: message}}, Details: map[string]any{}, IsError: true, Thrown: true}
 }
 
-func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams) agent.AgentToolResult {
+func (t *EditTool) editLocked(ctx context.Context, candidates []PathCandidate, p editParams) agent.AgentToolResult {
 	aborted := func() bool { return ctx.Err() != nil }
 	if aborted() {
 		return editError("Operation aborted")
 	}
 	ops := t.operations()
-	if err := ops.Access(absPath); err != nil {
-		if aborted() {
-			return editError("Operation aborted")
-		}
-		detail := "Error: " + err.Error()
-		if code := nodeErrorCode(err); code != "" {
-			detail = "Error code: " + code
-		}
-		return editError(fmt.Sprintf("Could not edit file: %s. %s.", p.Path, detail))
-	}
-	if aborted() {
+	// Find the file and check it exists and is writable. Messages and the patch name the spelling found.
+	lookup, err := findFile(ctx, candidates, ops.Access, t.Operations != nil)
+	if err != nil || aborted() {
 		return editError("Operation aborted")
+	}
+	shown, absPath := lookup.Candidate.Spelling, lookup.Candidate.AbsolutePath
+	if !lookup.OK {
+		return editError(fmt.Sprintf("Could not edit file: %s. %s.", shown, accessErrorText(lookup.Err)))
 	}
 	data, err := ops.ReadFile(absPath)
 	if err != nil {
@@ -314,12 +320,12 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 	var decoder utf8stream.Decoder
 	bom, content := text.SplitBom(decoder.Decode(data, false))
 	normalized := normalizeToLF(content)
-	applied, err := applyEditsToNormalizedContent(normalized, p.Edits, p.Path)
+	applied, err := applyEditsToNormalizedContent(normalized, p.Edits, shown)
 	if err != nil {
 		return editError(err.Error())
 	}
 	// Diff before writing, so diff computation cannot fail after the write.
-	editDiff := computeEditDiff(p.Path, applied.baseContent, applied.newContent, applied.replacements, 4)
+	editDiff := computeEditDiff(shown, applied.baseContent, applied.newContent, applied.replacements, 4)
 	if aborted() {
 		return editError("Operation aborted")
 	}
@@ -336,7 +342,7 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 		return editError("Operation aborted")
 	}
 	return agent.AgentToolResult{
-		Content: []ai.ToolResultMessageContent{ai.TextContent{Text: fmt.Sprintf("Successfully replaced %d block(s) in %s.", len(p.Edits), p.Path)}},
+		Content: []ai.ToolResultMessageContent{ai.TextContent{Text: fmt.Sprintf("Successfully replaced %d block(s) in %s.", len(p.Edits), shown)}},
 		Details: &EditToolDetails{Diff: editDiff.diff, Patch: editDiff.patch, FirstChangedLine: editDiff.firstChangedLine},
 	}
 }

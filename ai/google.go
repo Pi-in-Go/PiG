@@ -468,13 +468,31 @@ func isGemini3Pro(modelID string) bool   { return gemini3ProRe.MatchString(model
 func isGemini3Flash(modelID string) bool { return gemini3FlashRe.MatchString(modelID) }
 func isGemma4(modelID string) bool       { return gemma4Re.MatchString(modelID) }
 
-// UsesGoogleThinkingLevel reports whether the model takes Gemini's discrete thinkingLevel control instead of the token-based thinkingBudget control. The levels a model supports come from its thinking-level map; this only selects the Google wire format.
-// Mirrors upstream usesGoogleThinkingLevel (google-shared.ts), which lowercases the id before every comparison.
-// upstream: packages/ai/src/api/google-shared.ts:usesGoogleThinkingLevel (Pi fe8a6f5dc, #12371)
-func UsesGoogleThinkingLevel(model *Model) bool {
-	id := jsstring.ToLower(model.ID)
+// usesThinkingLevelByID reports whether the model ID names a model that takes thinkingLevel: Gemini 3 Pro or Flash, Gemini 4+, Gemma 4.
+// Ports packages/ai/src/api/google-model-id.ts:usesThinkingLevelById.
+func usesThinkingLevelByID(modelID string) bool {
+	id := jsstring.ToLower(modelID)
 	major, ok := getGeminiMajorVersion(id)
 	return isGemini3Pro(id) || isGemini3Flash(id) || (ok && major >= 4) || isGemma4(id) || id == "gemini-flash-latest" || id == "gemini-flash-lite-latest"
+}
+
+// isGemini3OrLaterByID reports whether the model ID names Gemini 3 or later by its version.
+// Ports packages/ai/src/api/google-model-id.ts:isGemini3OrLaterById.
+func isGemini3OrLaterByID(modelID string) bool {
+	major, ok := getGeminiMajorVersion(modelID)
+	return ok && major >= 3
+}
+
+// UsesGoogleThinkingLevel reports whether the model takes Gemini's discrete thinkingLevel control instead of the token-based thinkingBudget control: compat.thinkingConfig, else the model ID. The levels a model supports come from its thinking-level map; this only selects the Google wire format.
+// Mirrors upstream usesGoogleThinkingLevel (google-shared.ts).
+func UsesGoogleThinkingLevel(model *Model) bool {
+	if model != nil && model.ProviderMeta.Compat != nil && model.ProviderMeta.Compat.ThinkingConfig != "" {
+		return model.ProviderMeta.Compat.ThinkingConfig == "level"
+	}
+	if model == nil {
+		return false
+	}
+	return usesThinkingLevelByID(model.ID)
 }
 
 // ─── Message conversion ──────────────────────────────────────────────────────
@@ -532,17 +550,30 @@ func getGeminiMajorVersion(modelID string) (float64, bool) {
 	}
 }
 
-// requiresToolCallId reports whether a model reached via the Google APIs needs
-// explicit tool call ids echoed in functionCall/functionResponse. Mirrors
-// google-shared.ts:72: claude-*, gpt-oss-*, or a Gemini major version >= 3.
+// requiresToolCallId reports whether a model ID reached via the Google APIs needs
+// explicit tool call ids echoed in functionCall/functionResponse: claude-*, gpt-oss-*, or Gemini 3+.
 func requiresToolCallId(modelID string) bool {
-	if strings.HasPrefix(modelID, "claude-") || strings.HasPrefix(modelID, "gpt-oss-") {
-		return true
+	return strings.HasPrefix(modelID, "claude-") || strings.HasPrefix(modelID, "gpt-oss-") || isGemini3OrLaterByID(modelID)
+}
+
+// RequiresToolCallID reports whether function calls and responses for model must carry the tool call ID:
+// model.ProviderMeta.Compat.RequiresToolCallID when set, else the model ID.
+//
+// Ports packages/ai/src/api/google-shared.ts (requiresToolCallId).
+func RequiresToolCallID(model *Model) bool {
+	return requiresGoogleToolCallID(model)
+}
+
+// requiresGoogleToolCallID reports whether function calls and responses must carry the tool call ID: compat.requiresToolCallId, else the model ID.
+// Ports packages/ai/src/api/google-shared.ts:requiresToolCallId.
+func requiresGoogleToolCallID(model *Model) bool {
+	if model != nil && model.ProviderMeta.Compat != nil && model.ProviderMeta.Compat.RequiresToolCallID != nil {
+		return *model.ProviderMeta.Compat.RequiresToolCallID
 	}
-	if major, ok := getGeminiMajorVersion(modelID); ok {
-		return major >= 3
+	if model == nil {
+		return false
 	}
-	return false
+	return requiresToolCallId(model.ID)
 }
 
 // normalizeToolCallId is google-shared.ts convertMessages' normalizeToolCallId: a model that requires ids gets them restricted to [A-Za-z0-9_-]
@@ -567,12 +598,22 @@ type GeminiContent = geminiContent
 // provider, id and image support. Ports google-shared.ts convertMessages(model, context).
 func ConvertGoogleMessages(model *Model, transcript TranscriptContext) []GeminiContent {
 	conversation := withoutInitialSystemMessage(collapsedMessages(transcript))
-	transformed := TransformMessages(conversation, model, func(id string, _ *Model, _ AssistantMessage) string { return normalizeToolCallId(model.ID, id) })
-	return geminiConvertMessages(transformed, model.ProviderMeta.ProviderID, model.ID, slices.Contains(model.Input, ModelInputImage))
+	includeID := requiresGoogleToolCallID(model)
+	transformed := TransformMessages(conversation, model, func(id string, _ *Model, _ AssistantMessage) string {
+		if !includeID {
+			return id
+		}
+		return normalizeAnthropicToolCallID(id)
+	})
+	return geminiConvertMessagesWithToolCallID(transformed, model.ProviderMeta.ProviderID, model.ID, slices.Contains(model.Input, ModelInputImage), includeID)
 }
 
 // geminiConvertMessages converts the conversation after the caller has collapsed system messages and removed the leading one, so any system message is skipped.
 func geminiConvertMessages(messages []Message, providerID, modelID string, supportsImages bool) []geminiContent {
+	return geminiConvertMessagesWithToolCallID(messages, providerID, modelID, supportsImages, requiresToolCallId(modelID))
+}
+
+func geminiConvertMessagesWithToolCallID(messages []Message, providerID, modelID string, supportsImages, includeID bool) []geminiContent {
 	// An empty conversation is `contents: []` in the request, not null.
 	contents := []geminiContent{}
 	// pig divergence (D115): Pi pushes a Gemini 2.x result's image turn before the next result, which splits the function-response turn of parallel calls; the image turns wait until the next turn that is not a function response and keep result order.
@@ -633,7 +674,7 @@ func geminiConvertMessages(messages []Message, providerID, modelID string, suppo
 					// Pi: args = block.arguments ?? {}. validateProviderRequest rejected arguments with no JSON form before the request was converted.
 					call := &geminiFunctionCall{Name: block.Name}
 					call.Args, _ = block.argumentsJSONDefaulting(false)
-					if requiresToolCallId(modelID) {
+					if includeID {
 						call.ID = block.ID
 					}
 					part := geminiPart{FunctionCall: call}
@@ -688,7 +729,7 @@ func geminiConvertMessages(messages []Message, providerID, modelID string, suppo
 				if supportsMultimodalFunctionResponse(modelID) {
 					response.Parts = imageParts
 				}
-				if requiresToolCallId(modelID) {
+				if includeID {
 					response.ID = result.ToolCallID
 				}
 				responsePart := geminiPart{FunctionResponse: response}
@@ -882,8 +923,7 @@ func supportsGoogleStrictToolSampling(model *Model) bool {
 	if model == nil {
 		return false
 	}
-	major, ok := getGeminiMajorVersion(model.ID)
-	return ok && major >= 3
+	return isGemini3OrLaterByID(model.ID)
 }
 
 // Thinking configuration follows the selected model's map before selecting Google's level or token-budget wire format.

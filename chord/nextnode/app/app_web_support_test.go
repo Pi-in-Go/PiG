@@ -99,9 +99,31 @@ func webBrowserApp(t testing.TB, entry string, port int, files map[string]map[st
 	})
 }
 
+// navigateOwnerLink navigates browser to the owner link (`/_chord/owner#<token>`) without waiting for that transient
+// page's DOMContentLoaded: FragmentPage's inline script posts the token and calls `location.replace('/')`, which on
+// localhost can cancel `/_chord/owner`'s load before CDP emits DOMContentLoaded for its loaderId. Callers immediately
+// wait for the app page at `/` to render.
+func navigateOwnerLink(t testing.TB, browser *browsertest.Browser, link string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(background, 60*time.Second)
+	defer cancel()
+	raw, err := browser.Call(ctx, "Page.navigate", map[string]any{"url": link})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		ErrorText string `json:"errorText"`
+	}
+	_ = json.Unmarshal(raw, &result)
+	if result.ErrorText != "" {
+		t.Fatalf("opening %s: %s", link, result.ErrorText)
+	}
+}
+
 // signIn signs browser in with link (the owner link) and waits for the page's app.
-func signIn(browser *browsertest.Browser, link string) {
-	browser.Open(link)
+func signIn(t testing.TB, browser *browsertest.Browser, link string) {
+	t.Helper()
+	navigateOwnerLink(t, browser, link)
 	browser.Wait(`document.getElementById("panels")`)
 }
 

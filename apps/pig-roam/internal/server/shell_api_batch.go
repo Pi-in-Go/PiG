@@ -1222,9 +1222,10 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 					Model:       task.Model,
 					ExtraArgs:   chosen.Args,
 					Env:         s.agentKeys(),
-					ToolsOff:    s.toolsOff(),
-					PromptArgs:  promptArgs,
-					Interactive: false,
+					ToolsOff:               s.toolsOff(),
+					PromptArgs:             promptArgs,
+					Interactive:            false,
+					AllowUserCLIExtensions: s.cfg.AllowUserCLIExtensions,
 				}, func(harness.StreamEvent) {})
 			}
 			status := "done"

@@ -51,14 +51,20 @@ func NewFuzzyQuery(query string) FuzzyQuery {
 // Match is FuzzyMatchScore of the query and the text.
 func (t FuzzyText) Match(query FuzzyQuery) FuzzyMatch {
 	primary := matchQuery(query.units, t.units)
-	if primary.Matches || !query.hasSwap {
+	// Also try the swapped query when the query matches: in a long text it nearly always matches
+	// somewhere, e.g. "55opus" takes 5, 5 from "sonnet-5-5" and o, p, u, s from the words after it.
+	if !query.hasSwap {
 		return primary
 	}
 	sw := matchQuery(query.swapped, t.units)
 	if !sw.Matches {
 		return primary
 	}
-	return FuzzyMatch{Matches: true, Score: sw.Score + 5}
+	swappedScore := sw.Score + 5
+	if primary.Matches && primary.Score <= swappedScore {
+		return primary
+	}
+	return FuzzyMatch{Matches: true, Score: swappedScore}
 }
 
 // alignmentScore accumulates Pi's scorePositions one matched text index at a time, so the greedy alignment and each
@@ -91,6 +97,61 @@ func (a *alignmentScore) add(text []uint16, i int) {
 	a.last = i
 }
 
+// alignFrom performs greedy alignment from start: each query code point (matching JS `for (const char of normalizedQuery)`)
+// at its first UTF-16 occurrence after the previous one.
+func alignFrom(query, text []uint16, start int) (score float64, firstPos int, ok bool) {
+	a := newAlignmentScore()
+	next := start
+	first := true
+	for idx := 0; idx < len(query); {
+		var i int
+		if idx+1 < len(query) && query[idx] >= 0xD800 && query[idx] <= 0xDBFF && query[idx+1] >= 0xDC00 && query[idx+1] <= 0xDFFF {
+			i = indexUnitPair(text, query[idx], query[idx+1], next)
+			idx += 2
+		} else {
+			i = indexUnit(text, query[idx], next)
+			idx++
+		}
+		if i < 0 {
+			return 0, 0, false
+		}
+		if first {
+			firstPos = i
+			first = false
+		}
+		a.add(text, i)
+		next = i + 1
+	}
+	return a.score, firstPos, true
+}
+
+// fuzzyAnchor returns the query's leading run of at least two ASCII letters or digits, else the whole query.
+func fuzzyAnchor(query []uint16) []uint16 {
+	if len(query) < 2 {
+		return query
+	}
+	if query[0] >= 'a' && query[0] <= 'z' {
+		end := 1
+		for end < len(query) && query[end] >= 'a' && query[end] <= 'z' {
+			end++
+		}
+		if end >= 2 {
+			return query[:end]
+		}
+		return query
+	}
+	if query[0] >= '0' && query[0] <= '9' {
+		end := 1
+		for end < len(query) && query[end] >= '0' && query[end] <= '9' {
+			end++
+		}
+		if end >= 2 {
+			return query[:end]
+		}
+	}
+	return query
+}
+
 func matchQuery(query, text []uint16) FuzzyMatch {
 	if len(query) == 0 {
 		return FuzzyMatch{Matches: true, Score: 0}
@@ -99,28 +160,22 @@ func matchQuery(query, text []uint16) FuzzyMatch {
 		return FuzzyMatch{Matches: false}
 	}
 
-	// Greedy alignment: each query character at its first occurrence after the previous one.
-	greedy := newAlignmentScore()
-	from := 0
-	for _, q := range query {
-		i := indexUnit(text, q, from)
-		if i < 0 {
-			return FuzzyMatch{Matches: false}
-		}
-		greedy.add(text, i)
-		from = i + 1
+	score, firstPos, ok := alignFrom(query, text, 0)
+	if !ok {
+		return FuzzyMatch{Matches: false}
 	}
-	score := greedy.score
 
-	// The greedy alignment can scatter the query over an earlier, unrelated part of the text, e.g. "opus" in
-	// "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter". Also score every contiguous
-	// occurrence and keep the best alignment.
-	for start := indexUnits(text, query, 0); start >= 0; start = indexUnits(text, query, start+1) {
-		run := newAlignmentScore()
-		for k := range query {
-			run.add(text, start+k)
+	// The greedy alignment can scatter the query over an earlier, unrelated part of the text:
+	// "opus" in "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter", and
+	// "opus55" in "anthropic anthropic/claude-opus-5-5" takes o, p from "anthropic" and u from "claude".
+	// Also align from every occurrence of an anchor and keep the best score.
+	anchor := fuzzyAnchor(query)
+	for start := indexUnits(text, anchor, firstPos+1); start >= 0; start = indexUnits(text, anchor, start+1) {
+		s, _, ok := alignFrom(query, text, start)
+		if !ok {
+			break
 		}
-		score = min(score, run.score)
+		score = min(score, s)
 	}
 
 	if slices.Equal(query, text) {
@@ -133,6 +188,16 @@ func matchQuery(query, text []uint16) FuzzyMatch {
 func indexUnit(text []uint16, unit uint16, from int) int {
 	for i := from; i < len(text); i++ {
 		if text[i] == unit {
+			return i
+		}
+	}
+	return -1
+}
+
+// indexUnitPair is String.prototype.indexOf for a UTF-16 surrogate pair from index from.
+func indexUnitPair(text []uint16, hi, lo uint16, from int) int {
+	for i := from; i+1 < len(text); i++ {
+		if text[i] == hi && text[i+1] == lo {
 			return i
 		}
 	}
@@ -218,33 +283,19 @@ type fuzzyRank struct {
 	score float64
 }
 
-// FuzzyFilter sorts items best-match-first and drops non-matchers.
-// Tokens (separated by whitespace or `/`, upstream `split(/[\s/]+/)`) AND
-// together: each token must match, so "openai-codex/gpt-5.5" matches the
-// reordered text "gpt-5.5 openai-codex". Empty/whitespace-only query returns
-// items unchanged. Optional getPenalty adds to an item's match score (lower is
-// better), demoting the item among similar matches without hiding it.
-func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPenalty ...func(T) float64) []T {
+func fuzzyFilterRanks(n int, query string, getText func(int) string, getPenalty func(int) float64) ([]fuzzyRank, bool) {
 	q := strings.TrimFunc(query, jsstring.IsSpace)
 	if q == "" {
-		out := make([]T, len(items))
-		copy(out, items)
-		return out
+		return nil, false
 	}
 	tokens := strings.FieldsFunc(q, func(r rune) bool { return r == '/' || jsstring.IsSpace(r) })
 	if len(tokens) == 0 {
-		out := make([]T, len(items))
-		copy(out, items)
-		return out
+		return nil, false
 	}
 
-	var penalty func(T) float64
-	if len(getPenalty) > 0 {
-		penalty = getPenalty[0]
-	}
-	results := make([]fuzzyRank, 0, len(items))
-	for i, it := range items {
-		text := getText(it)
+	results := make([]fuzzyRank, 0, n)
+	for i := range n {
+		text := getText(i)
 		total := 0.0
 		ok := true
 		for _, tok := range tokens {
@@ -256,8 +307,8 @@ func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPena
 			total += m.Score
 		}
 		if ok {
-			if penalty != nil {
-				total += penalty(it)
+			if getPenalty != nil {
+				total += getPenalty(i)
 			}
 			results = append(results, fuzzyRank{idx: i, score: total})
 		}
@@ -268,6 +319,27 @@ func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPena
 		}
 		return cmp.Compare(a.idx, b.idx)
 	})
+	return results, true
+}
+
+// FuzzyFilter sorts items best-match-first and drops non-matchers.
+// Tokens (separated by whitespace or `/`, upstream `split(/[\s/]+/)`) AND
+// together: each token must match, so "openai-codex/gpt-5.5" matches the
+// reordered text "gpt-5.5 openai-codex". Empty/whitespace-only query returns
+// items unchanged. Optional getPenalty adds to an item's match score (lower is
+// better), demoting the item among similar matches without hiding it.
+func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPenalty ...func(T) float64) []T {
+	var penalty func(int) float64
+	if len(getPenalty) > 0 && getPenalty[0] != nil {
+		p := getPenalty[0]
+		penalty = func(i int) float64 { return p(items[i]) }
+	}
+	results, filtered := fuzzyFilterRanks(len(items), query, func(i int) string { return getText(items[i]) }, penalty)
+	if !filtered {
+		out := make([]T, len(items))
+		copy(out, items)
+		return out
+	}
 	out := make([]T, len(results))
 	for i, r := range results {
 		out[i] = items[r.idx]

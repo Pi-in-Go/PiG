@@ -88,10 +88,9 @@ func TestModelsJSONValidationMatchesPiModelConfigLoad(t *testing.T) {
 	if err := json.Unmarshal(output, &pi); err != nil || len(pi) != len(texts) {
 		t.Fatalf("Pi oracle output %s: %v", output, err)
 	}
-	schema := configschema.ModelsConfigSchema()
 	rejected := 0
 	for i, name := range names {
-		lines, err := schema.Errors([]byte(texts[i]))
+		lines, err := configschema.ModelsConfigErrors([]byte(texts[i]))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

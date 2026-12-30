@@ -31,7 +31,7 @@ func TestUpstreamWindowsStoreShellAliases(t *testing.T) {
 				}
 				return "", exec.ErrNotFound
 			})
-			if err != nil || config.Path != alias {
+			if err != nil || config.Shell != alias {
 				t.Fatalf("config = %+v, %v", config, err)
 			}
 		})
@@ -40,7 +40,7 @@ func TestUpstreamWindowsStoreShellAliases(t *testing.T) {
 	t.Run("accepts an explicitly configured shell alias", func(t *testing.T) {
 		alias := aliasesDir + `\bash.exe`
 		config, err := getShellConfig(alias, func(path string) bool { return path == alias })
-		if err != nil || config.Path != alias {
+		if err != nil || config.Shell != alias {
 			t.Fatalf("config = %+v, %v", config, err)
 		}
 	})
@@ -55,7 +55,7 @@ func TestUpstreamWindowsStoreShellAliases(t *testing.T) {
 			}
 			return "", exec.ErrNotFound
 		})
-		if err != nil || config.Path != windowsPowerShell {
+		if err != nil || config.Shell != windowsPowerShell {
 			t.Fatalf("config = %+v, %v", config, err)
 		}
 	})
@@ -72,7 +72,7 @@ func TestUpstreamUnixShellExistenceChecks(t *testing.T) {
 	})
 	t.Run("accepts a configured shell path that passes", func(t *testing.T) {
 		config, err := getShellConfig("/opt/bash", func(path string) bool { return path == "/opt/bash" })
-		if err != nil || config.Path != "/opt/bash" || len(config.Args) == 0 || config.Args[0] != "-c" || strings.Contains(config.CommandTransport, "stdin") {
+		if err != nil || config.Shell != "/opt/bash" || len(config.Args) == 0 || config.Args[0] != "-c" || strings.Contains(config.CommandTransport, "stdin") {
 			t.Fatalf("config = %+v, %v", config, err)
 		}
 	})

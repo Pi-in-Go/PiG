@@ -19,7 +19,7 @@ func TestTheCascadeDoesNotWithdrawInAConversationWithOnlyAQueuedWrite(t *testing
 	var withdrawn []durable.ConversationId
 	scheduler.mu.Lock()
 	withdraw := scheduler.options.WithdrawInputs
-	scheduler.options.WithdrawInputs = func(tx durable.Tx, id durable.ConversationId) error {
+	scheduler.options.WithdrawInputs = func(tx durable.Tx, id durable.ConversationId) ([]durable.WithdrawnInput, error) {
 		mu.Lock()
 		withdrawn = append(withdrawn, id)
 		mu.Unlock()

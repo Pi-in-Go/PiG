@@ -61,13 +61,16 @@ func IngestFacet(options IngestOptions) host.Facet {
 			if !options.Admit(principal) {
 				return contracts.MembersImplementation{}, data.Forbidden("chord.telemetry.page: not admitted")
 			}
-			// Per span, as for every span Chord records with a principal: caching is the hook's own.
-			who := func() telemetry.SpanAttributes { return options.PrincipalAttributes(principal) }
 			budgets := &pageBudgets{budgets: map[string]*budget{}}
 			return contracts.MembersImplementation{
 				Methods: map[string]contracts.MethodFunction{
 					"ingest": func(args delta.JsonValue, ctx context.Context) (delta.JsonValue, error) {
-						incarnation := ctx.(host.Ctx).Incarnation()
+						callCtx := ctx.(host.Ctx)
+						incarnation := callCtx.Incarnation()
+						// The call's principal, not the object's, which an update of the page's link leaves as it was
+						// (design §4); a call over a link has one. Per span, as for every span Chord records with a
+						// principal: caching is the hook's own.
+						who := func() telemetry.SpanAttributes { return options.PrincipalAttributes(callCtx.Principal()) }
 						spans := args.(*delta.JsonObject).Value("spans").([]any)
 						accepted := pageSpans(spans, "browser:"+incarnation+":", who, budgets.of(incarnation, jsclock.DateNow()))
 						written := options.Target.Ingest(TelemetryBatch{Spans: accepted})

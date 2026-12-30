@@ -53,7 +53,10 @@ export function createMermaidMarkdownTransformer(options) {
         // Diagrams render in user and assistant text and in model-written summaries, not in thinking or other surfaces.
         if (mode === "off" ||
             (context.messageType !== "user" && context.messageType !== "assistant" && context.messageType !== "summary") ||
-            (context.isStreaming && mode !== "streaming")) {
+            (context.isStreaming && mode !== "streaming") ||
+            // A Mermaid block names the language in its fence, so text without the word has none. The lex below covers
+            // the whole message and runs on every frame while it streams.
+            !/mermaid/i.test(markdown)) {
             return markdown;
         }
         return markdownParser

@@ -114,6 +114,7 @@ type Client struct {
 	Host    host.Host
 	connect *Connection
 	updates *updates
+	cancel  context.CancelFunc
 	// following is the background follow of the scripts object (none for a static client): Stop ends it and waits for it.
 	following sync.WaitGroup
 }
@@ -123,14 +124,19 @@ type Client struct {
 // the client's lifetime is BACKGROUND_CONTEXT (context.Background): it bounds the scripts object's hold and watch, the
 // script fetches and the stylesheets' loads, and Stop ends it.
 func StartClient(options ClientOptions) (*Client, error) {
+	// The initial scripts split off first: no closure made here (the host's onError, the loop, the updates) keeps
+	// them, so a replaced plugin's first script goes with its generation.
+	initial := options.Initial
+	running := options
+	running.Initial = nil
 	//portlint:allow ctxbackground client.ts:99 `const context = BACKGROUND_CONTEXT`: startClient takes no signal, the client's lifetime is its own and Stop ends it
 	ctx, cancel := context.WithCancel(context.Background())
 	var made host.Host
 	var madeMu sync.Mutex
-	hostOptions := host.HostOptions{OnError: func(err host.HostError) { options.OnError(ClientError{Kind: ClientHostError, Host: err}) }}
-	if options.Telemetry != nil {
+	hostOptions := host.HostOptions{OnError: func(err host.HostError) { running.OnError(ClientError{Kind: ClientHostError, Host: err}) }}
+	if running.Telemetry != nil {
 		// Read at the first span, which starts once the host exists (in its load at the earliest).
-		hostOptions.Telemetry = options.Telemetry(func() string {
+		hostOptions.Telemetry = running.Telemetry(func() string {
 			madeMu.Lock()
 			defer madeMu.Unlock()
 			return made.(interface{ Incarnation() string }).Incarnation()
@@ -144,59 +150,66 @@ func StartClient(options ClientOptions) (*Client, error) {
 	madeMu.Lock()
 	made = h
 	madeMu.Unlock()
-	entries := make([]SetEntry, len(options.Initial))
-	for i, script := range options.Initial {
-		entries[i] = entryOf(script, options.Modules)
+	entries := make([]SetEntry, len(initial))
+	for i, script := range initial {
+		entries[i] = entryOf(script, running.Modules)
 	}
-	loaded, report, err := LoadFacets(h, options.Core, entries, ctx)
+	loaded, report, err := LoadFacets(h, running.Core, entries, ctx)
 	if err != nil {
 		cancel()
 		_ = h.Close(ctx)
 		return nil, err
 	}
 	if len(report.Failed) > 0 {
-		options.OnError(ClientError{Kind: ClientPluginsError, Failed: report.Failed})
+		running.OnError(ClientError{Kind: ClientPluginsError, Failed: report.Failed})
+	}
+	// A static client asks no base (it never learns it is outdated) and applies nothing: no updates.
+	if running.Follow != nil && !*running.Follow {
+		loop := connect(h, running, ctx, func(context.Context) (*string, error) { return nil, nil }, func(ConnectionState) {})
+		return &Client{Host: h, connect: loop, cancel: cancel}, nil
 	}
 	left := map[string]bool{}
 	for _, each := range report.Failed {
 		left[each.Plugin] = true
 	}
-	u := newUpdates(h, loaded, left, options, ctx, cancel)
-	follow := options.Follow == nil || *options.Follow
-	// A static client asks no base: it never learns it is outdated.
-	serverBase := options.ServerBase
-	if !follow {
-		serverBase = func(context.Context) (*string, error) { return nil, nil }
+	var kept []RegisteredScript
+	for _, script := range initial {
+		if !left[script.Plugin] {
+			kept = append(kept, script)
+		}
 	}
-	loop := connect(h, options, ctx, serverBase, func(state ConnectionState) {
-		if follow && state == Connected {
+	u := newUpdates(h, loaded, kept, running, ctx, cancel)
+	loop := connect(h, running, ctx, running.ServerBase, func(state ConnectionState) {
+		if state == Connected {
 			u.reconnected()
 		}
 	})
-	client := &Client{Host: h, connect: loop, updates: u}
-	if follow {
-		// In the background: the scripts object is the server's, and a client starts (a page renders) without it, offline too.
-		// Pi's `void updates.follow(context).catch(...)`: what follow does before its first await (the hold of the scripts
-		// object, its release recorded) is done when the client is returned; the rest (the watch, which waits for the server)
-		// is a task the client owns, whose failure is reported and which Stop ends and waits for.
-		held, err := u.hold()
-		client.following.Go(func() {
-			if err == nil {
-				err = u.follow(held)
-			}
-			if err != nil {
-				options.OnError(ClientError{Kind: ClientUpdateFailed, Err: err})
-			}
-		})
-	}
+	client := &Client{Host: h, connect: loop, updates: u, cancel: cancel}
+	// In the background: the scripts object is the server's, and a client starts (a page renders) without it, offline too.
+	// Pi's `void updates.follow(context).catch(...)`: what follow does before its first await (the hold of the scripts
+	// object, its release recorded) is done when the client is returned; the rest (the watch, which waits for the server)
+	// is a task the client owns, whose failure is reported and which Stop ends and waits for.
+	held, err := u.hold()
+	client.following.Go(func() {
+		if err == nil {
+			err = u.follow(held)
+		}
+		if err != nil {
+			running.OnError(ClientError{Kind: ClientUpdateFailed, Err: err})
+		}
+	})
 	return client, nil
 }
 
-// Stop stops the client: its connection loop, its updates (and the background follow of the scripts object, which it ends and
-// joins), its host.
+// Stop stops the client: its connection loop, its updates (none for a static client; and the background follow of the
+// scripts object, which it ends and joins), its host.
 func (c *Client) Stop(ctx context.Context) error {
 	c.connect.Stop()
-	c.updates.stop()
+	if c.updates != nil {
+		c.updates.stop()
+	} else if c.cancel != nil {
+		c.cancel()
+	}
 	c.following.Wait()
 	return c.Host.Close(ctx)
 }
@@ -339,12 +352,10 @@ type queued struct {
 	done chan struct{}
 }
 
-func newUpdates(h host.Host, loaded *LoadedFacets, left map[string]bool, options ClientOptions, ctx context.Context, abort context.CancelFunc) *updates {
+func newUpdates(h host.Host, loaded *LoadedFacets, scripts []RegisteredScript, options ClientOptions, ctx context.Context, abort context.CancelFunc) *updates {
 	u := &updates{host: h, loaded: loaded, options: options, ctx: ctx, abort: abort, scripts: map[string]RegisteredScript{}}
-	for _, script := range options.Initial {
-		if !left[script.Plugin] {
-			u.scripts[script.Plugin] = script
-		}
+	for _, script := range scripts {
+		u.scripts[script.Plugin] = script
 	}
 	return u
 }
@@ -604,7 +615,10 @@ func (u *updates) reload(scripts []RegisteredScript) (map[string]bool, error) {
 	for i, script := range scripts {
 		entries[i] = entryOf(script, options.Modules)
 	}
-	report, err := u.loaded.Reload(u.host, entries, u.ctx)
+	// The page's reloads move around it: what the UI kept of the code it replaces is let go against them.
+	report, err := Applying(u.host, func() (host.ReloadReport, error) {
+		return u.loaded.Reload(u.host, entries, u.ctx)
+	})
 	if err != nil {
 		return nil, err
 	}

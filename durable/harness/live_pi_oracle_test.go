@@ -155,7 +155,7 @@ func TestLiveDocHelpersMatchPi(t *testing.T) {
 			var err error
 			switch step.Op {
 			case "endRun":
-				err = EndRun(tx, live, durable.TaskId(step.Task), runEndOf(step.End))
+				err = EndRun(tx, live, 1, durable.TaskId(step.Task), runEndOf(step.End))
 			case "addCompaction":
 				err = AddCompactionStatus(live, CompactionStatus{TaskId: durable.TaskId(intOf(step.Status["taskId"])), Trigger: durable.CompactionReason(step.Status["trigger"].(string)), Blocking: step.Status["blocking"].(bool), Attempt: 1})
 			case "removeCompaction":
@@ -209,10 +209,10 @@ func TestLiveDocHelpersMatchPi(t *testing.T) {
 	}
 }
 
-// runEndOf is the RunEnd a program step describes.
-func runEndOf(end map[string]any) RunEnd {
+// runEndOf is the RunSettlement a program step describes.
+func runEndOf(end map[string]any) RunSettlement {
 	if end["status"] == "done" {
-		return runDone(durable.EntryId(intOf(end["answer"])))
+		return runDone(plainAnswer(durable.EntryId(intOf(end["answer"]))), "")
 	}
 	var detail *string
 	if text, ok := end["detail"].(string); ok {

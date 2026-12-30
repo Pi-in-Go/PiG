@@ -1503,9 +1503,6 @@ export class DefaultPackageManager {
         return this.runCommandCapture("git", args, {
             cwd: installedPath,
             timeoutMs: NETWORK_TIMEOUT_MS,
-            env: {
-                GIT_TERMINAL_PROMPT: "0",
-            },
         });
     }
     async runWithConcurrency(tasks, limit) {
@@ -2325,13 +2322,15 @@ export class DefaultPackageManager {
             env,
         });
     }
+    /**
+     * Spawn a command whose output is read by pi. It cannot answer a prompt, so git and ssh must not
+     * ask: ssh opens the terminal directly and would draw its passphrase prompt over the TUI (#8417).
+     */
     spawnCaptureCommand(command, args, options) {
-        const baseEnv = getEnv();
-        const env = options?.env ? { ...baseEnv, ...options.env } : baseEnv;
         return spawnProcess(command, args, {
             cwd: options?.cwd,
             stdio: ["ignore", "pipe", "pipe"],
-            env,
+            env: getNonInteractiveGitEnv(getEnv()),
         });
     }
     runCommandCapture(command, args, options) {

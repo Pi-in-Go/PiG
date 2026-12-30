@@ -52,6 +52,7 @@ func (n *owNode) up() callNode {
 	*n.steps++
 	return n.next
 }
+func (n *owNode) commit() {}
 
 // owChain is a context with a chain of nodes on sources, innermost first, and the count of `up` steps taken through it.
 func owChain(sources ...*owSource) (context.Context, *int) {

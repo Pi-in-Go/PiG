@@ -180,9 +180,10 @@ type LiveRunYield struct {
 	Tasks  []durable.TaskId `json:"tasks"`
 }
 
-// LiveRunAfterRun is LiveRun.AfterRun: the tasks afterRun hooks asked for.
+// LiveRunAfterRun is LiveRun.AfterRun: the tasks afterRun hooks asked for, and how the run answered.
 type LiveRunAfterRun struct {
-	Tasks []durable.TaskId `json:"tasks,omitempty"`
+	Tasks   []durable.TaskId `json:"tasks,omitempty"`
+	Summary *RunSummary      `json:"summary,omitempty"`
 }
 
 // DeferredStatus is a provider-side deferred response being polled.
@@ -380,66 +381,140 @@ func runTaskOf(live *delta.Object) (durable.TaskId, bool) {
 	return durable.TaskId(id), ok
 }
 
-// RunEnd is how a run ends: with an answer, or without one, settling its inputs unanswered and recording why.
-type RunEnd struct {
-	// Status is SubmissionDone with Answer, or SubmissionUnanswered with Reason and Detail.
+// RunSettlement is how a run ends: with an answer (also a run that answered and is cut short while its after-answer
+// tasks run, Cut), or without one, settling its inputs unanswered and recording why.
+type RunSettlement struct {
+	// Status is SubmissionDone with Answered fields, or SubmissionUnanswered with Reason and Detail.
 	Status durable.SubmissionStatus
-	Answer durable.EntryId
+	// Answered fields (when Status == SubmissionDone):
+	EndReason RunEndReason
+	Answer    durable.EntryId
+	Last      durable.EntryId
+	Cut       RunCut
+	// Unanswered fields (when Status == SubmissionUnanswered):
 	Reason RunFailureReason
 	Detail *string
 	// Settlement is the inputs' settlement of an unanswered end; nil settles them unanswered with Reason and Detail.
 	Settlement *durable.SubmissionSettlement
+	// UnansweredLast is the run's last entry when the commit has placed entries of a later run already; nil defaults to
+	// the conversation's newest entry (RunEnd.Last).
+	UnansweredLast *durable.EntryId
 }
 
-// runDone is the end of a run that produced answer.
-func runDone(answer durable.EntryId) RunEnd {
-	return RunEnd{Status: durable.SubmissionDone, Answer: answer}
+// runDone is the settlement of a run that answered.
+func runDone(answered Answered, cut RunCut) RunSettlement {
+	return RunSettlement{
+		Status:    durable.SubmissionDone,
+		EndReason: answered.Reason,
+		Answer:    answered.Answer,
+		Last:      answered.Last,
+		Cut:       cut,
+	}
 }
 
 // runUnanswered is the end of a run that produced no answer, for reason and the optional detail.
-func runUnanswered(reason RunFailureReason, detail *string) RunEnd {
-	return RunEnd{Status: durable.SubmissionUnanswered, Reason: reason, Detail: detail}
+func runUnanswered(reason RunFailureReason, detail *string) RunSettlement {
+	return RunSettlement{Status: durable.SubmissionUnanswered, Reason: reason, Detail: detail}
 }
 
-// EndRun ends the run owned by taskId: it settles each of its inputs, removes run, and, without an answer, records
-// runFailure. A run that answered already, and runs only its afterRun tasks, records no failure, however it ends.
-// It always removes generation, tools, and nestedTools, whose presentation belongs to the ending run.
-func EndRun(tx durable.Tx, live *delta.Object, taskId durable.TaskId, end RunEnd) error {
+// EndRun ends the run owned by taskId in conversationId: settles each of its inputs, removes run, without an answer
+// records runFailure, and notes its RunEnd for onRunEnd hooks (spec §8.8). Always removes generation, tools, and
+// nestedTools, whose presentation belongs to the ending run.
+func EndRun(tx durable.Tx, live *delta.Object, conversationId durable.ConversationId, taskId durable.TaskId, end RunSettlement) error {
+	var ended *RunEnd
 	if owner, ok := runTaskOf(live); ok && owner == taskId {
 		run, err := liveRunOf(live)
 		if err != nil {
 			return err
 		}
-		inputs := slices.Clone(run.Inputs)
-		if end.Status == durable.SubmissionDone {
-			for _, id := range inputs {
-				if err := tx.SettleSubmission(id, durable.SubmissionSettlement{Status: durable.SubmissionDone, Answer: end.Answer}); err != nil {
-					return err
-				}
-			}
-		} else if run.AfterRun == nil {
-			settlement := durable.SubmissionSettlement{Status: durable.SubmissionUnanswered, Reason: string(end.Reason)}
-			if end.Detail != nil {
-				settlement.Detail = *end.Detail
-			}
-			if end.Settlement != nil {
-				settlement = *end.Settlement
-			}
-			for _, id := range inputs {
-				if err := tx.SettleSubmission(id, settlement); err != nil {
-					return err
-				}
-			}
-			if err := setJSON(live, "runFailure", RunFailure{TaskId: taskId, Inputs: inputs, Reason: end.Reason, Detail: end.Detail, First: run.First}); err != nil {
-				return err
-			}
+		settled, err := settleRun(tx, live, *run, conversationId, taskId, end)
+		if err != nil {
+			return err
 		}
+		ended = &settled
 		live.Delete("run")
 	}
 	live.Delete("generation")
 	live.Delete("tools")
 	live.Delete("nestedTools")
+	if ended != nil {
+		return noteRunEnd(tx, conversationId, *ended)
+	}
 	return nil
+}
+
+// settleRun settles the inputs of run, records runFailure when it did not answer, and says how it ended.
+func settleRun(tx durable.Tx, live *delta.Object, run LiveRun, conversationId durable.ConversationId, taskId durable.TaskId, end RunSettlement) (RunEnd, error) {
+	inputs := slices.Clone(run.Inputs)
+	first := run.First
+	if end.Status == durable.SubmissionDone {
+		for _, id := range inputs {
+			if err := tx.SettleSubmission(id, durable.SubmissionSettlement{Status: durable.SubmissionDone, Answer: end.Answer}); err != nil {
+				return RunEnd{}, err
+			}
+		}
+		firstId := end.Answer
+		if first != nil {
+			firstId = *first
+		}
+		answerId := end.Answer
+		lastId := end.Last
+		return RunEnd{
+			Kind:   RunEndKindAnswered,
+			Reason: end.EndReason,
+			TaskId: taskId,
+			First:  &firstId,
+			Answer: &answerId,
+			Last:   &lastId,
+			Cut:    end.Cut,
+		}, nil
+	}
+	settlement := durable.SubmissionSettlement{Status: durable.SubmissionUnanswered, Reason: string(end.Reason)}
+	detail := ""
+	if end.Detail != nil {
+		settlement.Detail = *end.Detail
+		detail = *end.Detail
+	}
+	if end.Settlement != nil {
+		settlement = *end.Settlement
+	}
+	for _, id := range inputs {
+		if err := tx.SettleSubmission(id, settlement); err != nil {
+			return RunEnd{}, err
+		}
+	}
+	if err := setJSON(live, "runFailure", RunFailure{TaskId: taskId, Inputs: inputs, Reason: end.Reason, Detail: end.Detail, First: first}); err != nil {
+		return RunEnd{}, err
+	}
+	last := end.UnansweredLast
+	if last == nil {
+		var err error
+		if last, err = conversationTail(tx, conversationId); err != nil {
+			return RunEnd{}, err
+		}
+	}
+	return RunEnd{
+		Kind:          RunEndKindUnanswered,
+		FailureReason: end.Reason,
+		Detail:        detail,
+		TaskId:        taskId,
+		First:         first,
+		Last:          last,
+	}, nil
+}
+
+// answerOf returns how a run that answered before its end, held for its afterRun tasks or yielding to its onYield
+// tasks, answered: a held run's recorded summary, a yielding run's answer, else fallback; nil when none.
+func answerOf(run *LiveRun, fallback *Answered) *Answered {
+	if run != nil && run.Yield != nil {
+		ans := plainAnswer(run.Yield.Answer)
+		return &ans
+	}
+	if run != nil && run.AfterRun != nil && run.AfterRun.Summary != nil {
+		s := run.AfterRun.Summary
+		return &Answered{Reason: s.Reason, Answer: s.Answer, Last: s.Last}
+	}
+	return fallback
 }
 
 // AddCompactionStatus adds the status of a compaction task created in this commit; statuses stay in task ID order.
@@ -658,13 +733,26 @@ func SettleSchedulerOutcome(tx durable.Tx, record durable.TaskRecord[durable.Jso
 	if owner, ok := runTaskOf(live); !ok || owner != record.Id {
 		return nil
 	}
-	// The run answered and waited for its onYield tasks: it ends with its answer, without a failure.
+	// The run answered and waited for its onYield or afterRun tasks: it ends with its answer, without a failure. A held
+	// outcome (completing) keeps no checkpoint; the run's recorded summary comes first anyway.
 	run, err := liveRunOf(live)
 	if err != nil {
 		return err
 	}
-	if run.Yield != nil {
-		return EndRun(tx, live, record.Id, runDone(run.Yield.Answer))
+	var fallback *Answered
+	if record.State.Checkpoint != nil {
+		if cp, err := durable.FromJsonValue[GenerationCheckpoint](record.State.Checkpoint); err == nil {
+			fallback = checkpointAnswer(cp)
+		}
+	}
+	if answered := answerOf(run, fallback); answered != nil {
+		cut := RunCutFaulted
+		if outcome.Status == durable.OutcomeOrphaned {
+			cut = RunCutOrphaned
+		} else if cutOff {
+			cut = RunCutAborted
+		}
+		return EndRun(tx, live, record.ConversationId, record.Id, runDone(*answered, cut))
 	}
 	// Cut off, the abort handler may have died converting the partial: the run ends without it.
 	if !cutOff {
@@ -688,5 +776,5 @@ func SettleSchedulerOutcome(tx durable.Tx, record durable.TaskRecord[durable.Jso
 		end = runUnanswered(RunOrphaned, &reason)
 		end.Settlement = &durable.SubmissionSettlement{Status: durable.SubmissionUnanswered, Reason: reason}
 	}
-	return EndRun(tx, live, record.Id, end)
+	return EndRun(tx, live, record.ConversationId, record.Id, end)
 }

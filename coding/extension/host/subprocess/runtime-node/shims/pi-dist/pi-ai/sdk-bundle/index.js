@@ -32,7 +32,7 @@ import {
   uuidv7,
   validateToolArguments,
   validateToolCall
-} from "./chunk-JID755IL.js";
+} from "./chunk-3DZVVT4J.js";
 import {
   StreamingJsonParser,
   ToolCallArgumentsStream,
@@ -70,21 +70,24 @@ import {
   hasNonAdditiveToolChanges,
   hasToolRedefinitions,
   isModelType,
+  mergeHeaders,
   modelsAreEqual,
   normalizeContext,
   resolveTranscript,
   resolveTranscriptTools,
   toToolDeclaration,
   withoutInitialSystemMessage
-} from "./chunk-3AFNBSXA.js";
+} from "./chunk-NWW6PXBR.js";
+import {
+  appendAssistantMessageDiagnostic,
+  createAssistantMessageDiagnostic,
+  extractDiagnosticError,
+  formatThrownValue
+} from "./chunk-Q7UULJQ6.js";
 import {
   PI_AI_VERSION,
   PI_ATTRIBUTION,
-  appendAssistantMessageDiagnostic,
   contentText,
-  createAssistantMessageDiagnostic,
-  extractDiagnosticError,
-  formatThrownValue,
   formatUserAgent,
   getAttributionHeaders,
   getClientVersion,
@@ -94,7 +97,7 @@ import {
   mergeClientIdentity,
   renderSystemMessageUpdate,
   withClientIdentity
-} from "./chunk-JRD47AUQ.js";
+} from "./chunk-GU5DBE3U.js";
 import "./chunk-SHUYVCID.js";
 export {
   AI_TELEMETRY_SCHEMA,
@@ -166,6 +169,7 @@ export {
   lazyOAuth,
   lazyStream,
   mergeClientIdentity,
+  mergeHeaders,
   modelsAreEqual,
   normalizeContext,
   parseJsonWithRepair,

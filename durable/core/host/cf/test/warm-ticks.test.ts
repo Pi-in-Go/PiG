@@ -61,17 +61,17 @@ async function warmTurns(storageProfile: "node-sqlite" | "gate-capsql"): Promise
   return out
 }
 
-// Pi v1.5.1: `submit (turn N)` and `wait (turn N)` of F-ticks-warm-node (6,939 and 6,920 at c23b9ec1: the reservation pass of v1.5.1 spends one pass more through
-// scheduler.ts #planCandidates, 51 in a turn), measured through Pi's Harness over the Node SQLite storage by the same count: [6999, 6980, 6980, 6980, 6980]. The first turn's wait is 19 more than a warm one's (the cold conversation's reads).
+// Pi v1.12.0+8af3093b: `submit (turn N)` and `wait (turn N)` of F-ticks-warm-node (+5 per turn over v1.5.1's [6999, 6980, 6980, 6980, 6980] from EndRun's run-end record; 6,939 and 6,920 at c23b9ec1: the reservation pass of v1.5.1 spends one pass more through
+// scheduler.ts #planCandidates, 51 in a turn), measured through Pi's Harness over the Node SQLite storage by the same count: [7004, 6985, 6985, 6985, 6985]. The first turn's wait is 19 more than a warm one's (the cold conversation's reads).
 test("a warm turn of eight lookups spends the passes Pi's turn spends (node SQLite profile)", async () => {
   const { submit, wait } = await warmTurns("node-sqlite")
   assert.deepEqual(submit, [104, 104, 104, 104, 104])
-  assert.deepEqual(wait, [6999, 6980, 6980, 6980, 6980])
+  assert.deepEqual(wait, [7004, 6985, 6985, 6985, 6985])
 })
 
-// Pi v1.5.1 (6,878 and 6,853 at c23b9ec1, 51 passes fewer: #planCandidates): F-ticks-warm-gate (SqliteStorage over the contract gate's capsql facade, the profile "gate-capsql" as ticks.test.ts counts it).
+// Pi v1.12.0+8af3093b (+5 per turn over v1.5.1's [6938, 6913, 6913, 6913, 6913]; 6,878 and 6,853 at c23b9ec1, 51 passes fewer: #planCandidates): F-ticks-warm-gate (SqliteStorage over the contract gate's capsql facade, the profile "gate-capsql" as ticks.test.ts counts it).
 test("a warm turn of eight lookups spends the passes Pi's turn spends (gate profile)", async () => {
   const { submit, wait } = await warmTurns("gate-capsql")
   assert.deepEqual(submit, [106, 106, 106, 106, 106])
-  assert.deepEqual(wait, [6938, 6913, 6913, 6913, 6913])
+  assert.deepEqual(wait, [6943, 6918, 6918, 6918, 6918])
 })

@@ -53,8 +53,16 @@ func TestGoogleModelIDHelpersMatchPi(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Pi mirror google-shared.ts: %v", err)
 	}
-	source := filepath.Join(t.TempDir(), "google-shared.ts")
+	helperBytes, err := upstreammirror.ReadPicked(testenv.ModuleRoot(t), "packages/ai/src/api/google-model-id.ts")
+	if err != nil {
+		t.Fatalf("Pi mirror google-model-id.ts: %v", err)
+	}
+	dir := t.TempDir()
+	source := filepath.Join(dir, "google-shared.ts")
 	if err := os.WriteFile(source, sourceBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "google-model-id.ts"), helperBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "node", "--disable-warning=ExperimentalWarning", "testdata/google_model_ids.mjs", source)

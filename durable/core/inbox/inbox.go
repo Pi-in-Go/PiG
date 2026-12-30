@@ -301,22 +301,28 @@ func RemoveItem(tx *session.Tx, conversationID, id session.ID) error {
 
 // WithdrawAborted is withdrawAbortedInputs, used by Conversation.abort() and abort cascades: each queued input settles
 // unanswered with reason aborted and leaves the inbox, except those submitted with onAbort "keep" (an item that stores any
-// other value withdraws); queued writes stay for later placement.
-func WithdrawAborted(tx *session.Tx, conversationID session.ID) error {
-	return withdrawInputs(tx, conversationID, "aborted", func(item *delta.Obj) bool { return item.Get("onAbort") != OnAbortKeep })
+// other value withdraws); queued writes stay for later placement. When out is non-nil, each withdrawn input is copied out
+// of the draft with its conversationId and appended in ID order.
+func WithdrawAborted(tx *session.Tx, conversationID session.ID, out *[]*jv.Object) error {
+	return withdrawInputs(tx, conversationID, "aborted", func(item *delta.Obj) bool { return item.Get("onAbort") != OnAbortKeep }, out)
 }
 
 // WithdrawQueuedFor is withdrawQueuedInputs: every queued input, kept ones too, settles unanswered with reason and leaves the
 // inbox, as a failed run does under afterFailedRun "withdraw"; queued writes stay for later placement.
 func WithdrawQueuedFor(tx *session.Tx, conversationID session.ID, reason string) error {
-	return withdrawInputs(tx, conversationID, reason, func(*delta.Obj) bool { return true })
+	return withdrawInputs(tx, conversationID, reason, func(*delta.Obj) bool { return true }, nil)
 }
 
 // withdrawInputs settles and removes the queued inputs withdraws selects, keeping the order of the items that stay.
-func withdrawInputs(tx *session.Tx, conversationID session.ID, reason string, withdraws func(item *delta.Obj) bool) error {
+// When out is non-nil, the removed items are appended in ID order, detached from the transaction draft, with conversationId.
+func withdrawInputs(tx *session.Tx, conversationID session.ID, reason string, withdraws func(item *delta.Obj) bool, out *[]*jv.Object) error {
 	inbox, err := tx.Doc(Def, session.DocArgs{Owner: conversationID})
 	if err != nil {
 		return err
+	}
+	start := 0
+	if out != nil {
+		start = len(*out)
 	}
 	items := queued(inbox)
 	for i := items.Len() - 1; i >= 0; i-- {
@@ -327,9 +333,17 @@ func withdrawInputs(tx *session.Tx, conversationID session.ID, reason string, wi
 		if err := tx.SettleSubmission(itemID(item), Unanswered(reason)); err != nil {
 			return err
 		}
+		if out != nil {
+			snap := item.Snapshot()
+			snap.Set("conversationId", float64(conversationID))
+			*out = append(*out, snap)
+		}
 		if _, err := items.Splice(i, 1); err != nil {
 			return err
 		}
+	}
+	if out != nil && len(*out)-start > 1 {
+		slices.Reverse((*out)[start:])
 	}
 	return nil
 }

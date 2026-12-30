@@ -375,20 +375,28 @@ function linesNode(rows) {
   return rows.length > 0 ? { kind: "lines", content: rows.map(String) } : { kind: "lines" };
 }
 
-// layoutRows slices a parent's child rows by its childLines, the layout
-// (children, each one's rows as parts, and their concatenation as lines)
-// Container and Box record during the render that produced them. A child's
-// height is its part's length, as Pi's dispatchMouseToChildLines reads it.
+function childEntryHeight(entry) {
+  if (!entry || typeof entry !== "object") return undefined;
+  if (entry.kind === "lines") return Array.isArray(entry.lines) ? entry.lines.length : undefined;
+  if (entry.kind === "nested") return isInt(entry.childLines?.height) && entry.childLines.height >= 0 ? entry.childLines.height : undefined;
+  return undefined;
+}
+
+// layoutRows slices a parent's child rows by its childLines, the ChildLines
+// (children, each one's entry of lines or nested ChildLines, height, and
+// lazily joined lines) Container and Box record during the render that
+// produced them. A child's height is its entry's height, as Pi's
+// dispatchMouseToChildLines reads it.
 function layoutRows(layout, children, width, source) {
-  if (!source || !layout || layout.width !== width || !Array.isArray(layout.children) || !Array.isArray(layout.parts)) return undefined;
-  if (layout.children.length !== children.length || layout.parts.length !== children.length) return undefined;
+  if (!source || !layout || layout.width !== width || !Array.isArray(layout.children) || !Array.isArray(layout.entries)) return undefined;
+  if (layout.children.length !== children.length || layout.entries.length !== children.length) return undefined;
   const slices = [];
   let y = 0;
   for (let i = 0; i < children.length; i++) {
-    const part = layout.parts[i];
-    if (layout.children[i] !== children[i] || !Array.isArray(part)) return undefined;
-    slices.push(source.slice(y, y + part.length));
-    y += part.length;
+    const height = childEntryHeight(layout.entries[i]);
+    if (layout.children[i] !== children[i] || height === undefined) return undefined;
+    slices.push(source.slice(y, y + height));
+    y += height;
   }
   return y === source.length ? slices : undefined;
 }
@@ -408,10 +416,10 @@ function walkBox(walk, c, rows, width, path, depth) {
   const inner = width === undefined ? undefined : Math.max(1, width - c.paddingX * 2);
   let childRows;
   if (rows) {
-    // Box keeps the children's rows of its last render as childLines.lines
+    // Box keeps the children's rows of its last render as childLines.joined
     // (empty when the children drew none; with no children it returns early
     // and has no layout).
-    childRows = layoutRows(c.childLines, c.children, inner, c.childLines?.lines);
+    childRows = layoutRows(c.childLines, c.children, inner, c.childLines?.joined);
   }
   const children = walk.children(c.children, childRows, inner, path, depth);
   if (!children) return undefined;

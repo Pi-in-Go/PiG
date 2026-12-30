@@ -150,7 +150,7 @@ func startRPCInProcessHarness(t *testing.T, opts rpcHarnessOptions) *rpcInProces
 	factory := func(ctx context.Context, rOpts coding.CreateAgentSessionRuntimeOptions) (coding.CreateAgentSessionRuntimeResult, error) {
 		base, err := coding.NewRuntime(coding.RuntimeOptions{
 			Services:      services,
-			ExtensionHost: &cliExtensionHost[struct{}]{host: subHost, bridge: bridge, factory: newCLISessionFactory(t.Context(), cliSessionInputs{Host: subHost, Bridge: bridge}, struct{}{}, nil)},
+			ExtensionHost: &cliExtensionHost{host: subHost, bridge: bridge, factory: newCLISessionFactory(t.Context(), cliSessionInputs{Host: subHost, Bridge: bridge}, struct{}{}, nil).cliSessionFactoryCore},
 		})
 		if err != nil {
 			return coding.CreateAgentSessionRuntimeResult{}, err

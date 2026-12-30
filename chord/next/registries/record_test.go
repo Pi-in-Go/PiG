@@ -855,7 +855,7 @@ func TestAProviderServedAgainAndVersionSwitch(t *testing.T) {
 		}
 	})
 
-	t.Run("retains the previous value when the same version is served by new code and its first compose fails", func(t *testing.T) {
+	t.Run("drops the previous value when the same version is served by new code and its first compose fails", func(t *testing.T) {
 		R := mustDefine[int, string](t, "app.keep", 1)
 		e := newEnv(t)
 		record := serve(e, R, registries.RegistryProvider[int, string]{
@@ -872,8 +872,8 @@ func TestAProviderServedAgainAndVersionSwitch(t *testing.T) {
 				},
 			}.Erase())
 		})
-		if got, err := readSourceValue(source); err != nil || got != "first" {
-			t.Fatalf("value after same-version failed compose = %v, %v; want first", got, err)
+		if got, err := readSourceValue(source); err == nil || err.Error() != "failed on same version" {
+			t.Fatalf("value after same-version failed compose = %v, %v; want error 'failed on same version'", got, err)
 		}
 	})
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/nodefs"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/packagemanager"
-	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 )
 
 // DiscoverAndLoadExtensions discovers extensions in the standard locations and loads them: the project's `<cwd>/<config dir>/extensions` (`.pi` in Pi), the global `<agentDir>/extensions`, then each configured path, deduplicated by absolute path in that order. An empty agentDir is the agent directory of the process. Load failures are in the result's Errors, as in Pi.
@@ -58,7 +57,7 @@ func discoverExtensionPaths(configuredPaths []string, cwd, agentDir string) ([]s
 	addPaths(discoverExtensionsInDir(filepath.Join(resolvedCwd, icodingagent.ConfigDirName(), "extensions")))
 	addPaths(discoverExtensionsInDir(filepath.Join(resolvedAgentDir, "extensions")))
 	for _, p := range configuredPaths {
-		resolved, err := icodingagent.ResolvePath(resolvepath.NormalizeUnicodeSpaces(p), resolvedCwd)
+		resolved, err := icodingagent.ResolvePath(p, resolvedCwd)
 		if err != nil {
 			return nil, "", err
 		}
