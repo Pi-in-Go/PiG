@@ -1,6 +1,7 @@
 package subprocess
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -285,14 +286,10 @@ func detectBuildType(src string) (string, error) {
 		}
 		return "", fmt.Errorf("cannot detect build type in %s: unsupported source file", src)
 	}
-	if _, err := os.Stat(filepath.Join(src, "go.mod")); err == nil {
-		return "go", nil
-	}
-	if _, err := os.Stat(filepath.Join(src, "Cargo.toml")); err == nil {
-		return "rust", nil
-	}
-	if _, err := os.Stat(filepath.Join(src, "package.blood")); err == nil { //perf:ok cold: once per extension build when probing manifest type
-		return "blood", nil
+	for _, probe := range [3][2]string{{"go.mod", "go"}, {"Cargo.toml", "rust"}, {"package.blood", "blood"}} {
+		if _, err := os.Stat(filepath.Join(src, probe[0])); err == nil { //perf:ok cold: once per extension build when probing manifest type
+			return probe[1], nil
+		}
 	}
 	if hasNodeSource(src) {
 		return "node", nil
@@ -337,35 +334,23 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 	src = physicalRoot
 	h := sha256.New()
 	s := sha256.New()
-	mix := func(b []byte) { h.Write(b); s.Write(b) }
-	mix([]byte(buildType))
+	both := io.MultiWriter(h, s)
+	_, _ = io.WriteString(both, buildType)
 	if buildType == "node" {
 		// Node launchers embed the absolute entrypoint path. Include the
 		// lexical source path so a moved checkout cannot reuse a stale
 		// wrapper that points at the previous location. Source bytes and
 		// relative dependencies are read from the resolved physical root.
-		mix([]byte(lexicalRoot))
-		mix([]byte(nodeRuntimeVersion))
-		mix([]byte(nodeLauncherFormat))
+		_, _ = io.WriteString(both, lexicalRoot)
+		_, _ = io.WriteString(both, nodeRuntimeVersion)
+		_, _ = io.WriteString(both, nodeLauncherFormat)
 		// The embedded runtime's digest: changes to runtime.mjs, cli.mjs,
 		// the loader, or any shim invalidate cached launchers without
 		// requiring a manual nodeRuntimeVersion bump.
-		mix(nodeRuntimeDigest())
+		_, _ = both.Write(nodeRuntimeDigest())
 	}
 
-	var exts []string
-	switch buildType {
-	case "go":
-		exts = []string{".go", ".mod", ".sum"}
-	case "rust":
-		exts = []string{".rs", ".toml", ".lock"}
-	case "node":
-		exts = []string{".ts", ".js", ".mjs", ".cjs", ".json"}
-	case "lisp":
-		exts = []string{".lisp", ".asd"}
-	case "blood":
-		exts = []string{".blood", ".lock"}
-	}
+	exts := sdkSourceExts(buildType)
 
 	info, err := os.Stat(src)
 	if err != nil {
@@ -376,8 +361,8 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 		if err != nil {
 			return "", "", err
 		}
-		mix([]byte(filepath.Base(src)))
-		mix(data)
+		_, _ = io.WriteString(both, filepath.Base(src))
+		_, _ = both.Write(data)
 		digest = hex.EncodeToString(h.Sum(nil))
 		return digest, digest, nil
 	}
@@ -396,31 +381,25 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 	// (MaxFrameSize, register fields) the instant the host advances. The
 	// replaced path is mixed in as well so relocating the SDK also
 	// invalidates the cache.
-	if buildType == "go" {
-		dirs, err := goLocalReplaceDirs(src)
-		if err != nil {
-			return "", "", err
-		}
-		for _, dir := range dirs {
-			mix([]byte("\x00replace\x00"))
-			mix([]byte(dir))
-			if err := hashDirSourcesStamped(h, s, dir, exts); err != nil {
-				return "", "", err
-			}
-		}
+	var (
+		localDirs []string
+		localTag  string
+	)
+	switch buildType {
+	case "go":
+		localDirs, err = goLocalReplaceDirs(src)
+		localTag = "\x00replace\x00"
+	case "blood":
+		localDirs, err = bloodLocalPathDeps(src)
+		localTag = "\x00blood-path\x00"
 	}
-
-	if buildType == "blood" {
-		dirs, err := bloodLocalPathDeps(src)
-		if err != nil {
+	if err != nil {
+		return "", "", err
+	}
+	for _, dir := range localDirs {
+		_, _ = io.WriteString(both, localTag+dir)
+		if err := hashDirSourcesStamped(h, s, dir, exts); err != nil {
 			return "", "", err
-		}
-		for _, dir := range dirs {
-			mix([]byte("\x00blood-path\x00"))
-			mix([]byte(dir))
-			if err := hashDirSourcesStamped(h, s, dir, exts); err != nil {
-				return "", "", err
-			}
 		}
 	}
 
@@ -535,57 +514,62 @@ func walkDirSources(root string, exts []string, visit func(path, rel string) err
 // replacement participates even when its lexical path is inside srcDir because
 // the general source walk deliberately skips nested symlinks and hidden trees.
 func goLocalReplaceDirs(srcDir string) ([]string, error) {
-	physicalSource, err := filepath.EvalSymlinks(srcDir)
-	if err != nil {
+	physicalSource, modPath, data, err := readLocalDepManifest(srcDir, "go.mod")
+	if err != nil || data == nil {
 		return nil, err
 	}
-	srcDir = physicalSource
-	modPath := filepath.Join(srcDir, "go.mod")
-	data, err := os.ReadFile(modPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	// A malformed go.mod is left to `go build` to report; the go.mod bytes are
-	// already hashed directly by hashDirSources, so skipping replace resolution
-	// here forgoes only the extra invalidation, never something already
-	// captured.
 	f, err := modfile.Parse(modPath, data, nil)
 	if err != nil {
 		return nil, nil
 	}
-	seen := map[string]struct{}{}
-	var dirs []string
+	raw := make([]string, 0, len(f.Replace))
 	for _, r := range f.Replace {
-		// Module-to-module replacements (=> other/module v1.2.3) carry a
-		// version and are fetched from the module cache, not local source.
-		if r.New.Version != "" {
-			continue
+		if r.New.Version == "" {
+			raw = append(raw, r.New.Path)
 		}
-		target := r.New.Path
+	}
+	return resolveLocalDepDirs(physicalSource, raw), nil
+}
+
+func readLocalDepManifest(srcDir, name string) (string, string, []byte, error) {
+	physicalSource, err := filepath.EvalSymlinks(srcDir)
+	if err != nil {
+		return "", "", nil, err
+	}
+	manifestPath := filepath.Join(physicalSource, name)
+	data, err := os.ReadFile(manifestPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", "", nil, nil
+		}
+		return "", "", nil, err
+	}
+	return physicalSource, manifestPath, data, nil
+}
+
+func resolveLocalDepDirs(physicalSource string, rawTargets []string) []string {
+	seen := make(map[string]struct{}, len(rawTargets))
+	var dirs []string
+	for _, target := range rawTargets {
 		if !filepath.IsAbs(target) {
-			target = filepath.Join(srcDir, target)
+			target = filepath.Join(physicalSource, target)
 		}
-		target = filepath.Clean(target)
-		physicalTarget, err := filepath.EvalSymlinks(target)
+		physicalTarget, err := filepath.EvalSymlinks(filepath.Clean(target))
 		if err != nil {
-			continue // unresolved replace; the build will surface it
-		}
-		info, err := os.Stat(physicalTarget)
-		if err != nil || !info.IsDir() {
-			continue // unresolved replace; the build will surface it
-		}
-		target = physicalTarget
-		if _, ok := seen[target]; ok {
 			continue
 		}
-		seen[target] = struct{}{}
-		dirs = append(dirs, target)
+		info, err := os.Stat(physicalTarget) //perf:ok cold: once per local path dep during build cache hashing
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if _, ok := seen[physicalTarget]; ok {
+			continue
+		}
+		seen[physicalTarget] = struct{}{}
+		dirs = append(dirs, physicalTarget)
 	}
 	slices.Sort(dirs)
-	return dirs, nil
+	return dirs
 }
 
 // isWithin reports whether target is base or a path nested under it.
@@ -760,21 +744,30 @@ func hashWithStagedSDK(baseHash, sdkDir, buildType string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+var (
+	rustSourceExts   = []string{".rs", ".toml", ".lock"}
+	pythonSourceExts = []string{".py", ".toml", ".lock"}
+	lispSourceExts   = []string{".lisp", ".asd"}
+	nodeSourceExts   = []string{".js", ".mjs", ".cjs", ".ts", ".json"}
+	bloodSourceExts  = []string{".blood", ".lock"}
+	goSourceExts     = []string{".go", ".mod", ".sum"}
+)
+
 // sdkSourceExts names the files that define an SDK of buildType.
 func sdkSourceExts(buildType string) []string {
 	switch buildType {
 	case "rust":
-		return []string{".rs", ".toml", ".lock"}
+		return rustSourceExts
 	case "python":
-		return []string{".py", ".toml", ".lock"}
+		return pythonSourceExts
 	case "lisp":
-		return []string{".lisp", ".asd"}
+		return lispSourceExts
 	case "node":
-		return []string{".js", ".mjs", ".cjs", ".ts", ".json"}
+		return nodeSourceExts
 	case "blood":
-		return []string{".blood", ".lock"}
+		return bloodSourceExts
 	}
-	return []string{".go", ".mod", ".sum"}
+	return goSourceExts
 }
 
 type sdkDigestKey struct{ dir, buildType string }
@@ -882,8 +875,15 @@ func ensureBuildToolchain(ctx context.Context, buildType string) error {
 // missingCompiler is ensureBuildToolchain's check of a compiled build type: the readiness error, with its remedy, when the compiler
 // is not on PATH.
 func missingCompiler(buildType string) error {
-	tool := map[string]string{"go": "go", "rust": "cargo", "blood": "blood"}[buildType]
-	if tool == "" {
+	var tool string
+	switch buildType {
+	case "go":
+		tool = "go"
+	case "rust":
+		tool = "cargo"
+	case "blood":
+		tool = "blood"
+	default:
 		return nil
 	}
 	if _, err := exec.LookPath(tool); err != nil {
@@ -1269,67 +1269,48 @@ func (b *Builder) CurrentCacheEntry(name, srcDir string) (string, bool, error) {
 	return entry, valid, nil
 }
 
-var bloodPathDepRe = lazyregexp.New(`\.Path\s*\{\s*path\s*:\s*"([^"]+)"\s*\}`)
-
 // bloodLocalPathDeps returns physical existing directories referenced by
 // `.Path { path: "..." }` dependencies in srcDir/package.blood so edits to a
 // local Blood SDK invalidate cached extension binaries.
 func bloodLocalPathDeps(srcDir string) ([]string, error) {
-	physicalSource, err := filepath.EvalSymlinks(srcDir)
-	if err != nil {
+	physicalSource, _, data, err := readLocalDepManifest(srcDir, "package.blood")
+	if err != nil || data == nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(physicalSource, "package.blood"))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	var targets []string
+	for rest := string(data); ; {
+		_, after, ok := strings.Cut(rest, ".Path")
+		if !ok {
+			return resolveLocalDepDirs(physicalSource, targets), nil
 		}
-		return nil, err
+		rest = after
+		body, _, ok := strings.Cut(strings.TrimSpace(after), "}")
+		if !ok || len(body) == 0 || body[0] != '{' {
+			continue
+		}
+		k, v, ok := strings.Cut(body[1:], ":")
+		if !ok || strings.TrimSpace(k) != "path" {
+			continue
+		}
+		if v = strings.TrimSpace(v); len(v) > 2 && v[0] == '"' && v[len(v)-1] == '"' {
+			if target := v[1 : len(v)-1]; target != "" && !strings.Contains(target, `"`) {
+				targets = append(targets, target)
+			}
+		}
 	}
-	seen := map[string]struct{}{}
-	var dirs []string
-	for _, m := range bloodPathDepRe.FindAllStringSubmatch(string(data), -1) {
-		if len(m) < 2 {
-			continue
-		}
-		target := m[1]
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(physicalSource, target)
-		}
-		target = filepath.Clean(target)
-		physicalTarget, err := filepath.EvalSymlinks(target)
-		if err != nil {
-			continue
-		}
-		info, err := os.Stat(physicalTarget) //perf:ok cold: once per Blood path dep during build cache hashing
-		if err != nil || !info.IsDir() {
-			continue
-		}
-		if _, ok := seen[physicalTarget]; ok {
-			continue
-		}
-		seen[physicalTarget] = struct{}{}
-		dirs = append(dirs, physicalTarget)
-	}
-	slices.Sort(dirs)
-	return dirs, nil
 }
 
 // buildBlood compiles a Bloodlang extension package into outPath via `blood build`.
 // Uses a temp file + rename to avoid partial binaries on failure.
 func buildBlood(ctx context.Context, srcDir, outPath string) error {
 	tmpPath := outPath + ".tmp"
-	buildprogress.Phase(ctx, "Compiling Blood member", srcDir+" (check, compile, link)")
+	buildprogress.Phase(ctx, "Compiling Blood member", srcDir)
 	cmd := linkerexec.CommandContext(ctx, "blood", "build", "-o", tmpPath)
 	cmd.Dir = srcDir
 	cmd.Env = withoutGitEnvironmentOverrides(os.Environ())
-	out, err := buildprogress.CombinedOutput(ctx, cmd)
-	if err != nil {
+	if out, err := buildprogress.CombinedOutput(ctx, cmd); err != nil {
 		_ = os.Remove(tmpPath)
-		if ctx.Err() != nil {
-			return fmt.Errorf("blood build: %w", err)
-		}
-		return fmt.Errorf("blood build %s: %w\n%s", srcDir, err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("blood build %s: %w\n%s", srcDir, err, bytes.TrimSpace(out))
 	}
 	return os.Rename(tmpPath, outPath)
 }

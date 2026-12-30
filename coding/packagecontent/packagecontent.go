@@ -1759,7 +1759,7 @@ func Collect(paths []string, kind Kind) []string {
 		case Themes:
 			files = append(files, collectFiles(resourcePath, ".json")...)
 		case Agents:
-			files = append(files, walkAgentFiles(resourcePath)...)
+			files = append(files, walkFilesWithSuffix(resourcePath, ".md")...)
 		case MCP, Hooks:
 			files = append(files, walkFilesWithSuffix(resourcePath, ".json")...)
 		case AgentEnvironments:
@@ -2757,30 +2757,6 @@ func hasChildExtensionEntry(dir string) bool {
 	return false
 }
 
-func walkAgentFiles(root string) []string {
-	out := make([]string, 0)
-	_ = filepath.Walk(root, func(filePath string, info os.FileInfo, err error) error {
-		if err != nil || info == nil {
-			return nil
-		}
-		if info.IsDir() {
-			if filePath != root && strings.HasPrefix(filepath.Base(filePath), ".") {
-				return filepath.SkipDir
-			}
-			if filepath.Base(filePath) == "node_modules" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		name := filepath.Base(filePath)
-		if strings.HasSuffix(name, ".agent.md") || strings.HasSuffix(name, ".md") {
-			out = append(out, filePath)
-		}
-		return nil
-	})
-	return out
-}
-
 func walkFilesWithSuffix(root, suffix string) []string {
 	out := make([]string, 0)
 	_ = filepath.Walk(root, func(filePath string, info os.FileInfo, err error) error {
@@ -2892,14 +2868,26 @@ func mustRel(baseDir, target string) string {
 
 // hasBuildFile reports whether dir is a Go module, Rust crate, Blood package, Python project or Lisp ASDF system root. A go.work-only root is decided by resolveExtensionEntries.
 func hasBuildFile(dir string) bool {
-	for _, name := range []string{"go.mod", "Cargo.toml", "pyproject.toml", "package.blood"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			return true
-		}
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
 	}
-	// pig additive (D19): an ASDF system definition marks a Lisp project root.
-	if matches, err := filepath.Glob(filepath.Join(dir, "*.asd")); err == nil && len(matches) > 0 {
-		return true
+	names, err := f.Readdirnames(-1)
+	_ = f.Close()
+	if err != nil {
+		return false
+	}
+	for _, name := range names {
+		switch name {
+		case "go.mod", "Cargo.toml", "pyproject.toml", "package.blood":
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				return true
+			}
+		default:
+			if strings.HasSuffix(name, ".asd") {
+				return true
+			}
+		}
 	}
 	return false
 }

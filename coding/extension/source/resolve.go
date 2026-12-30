@@ -189,17 +189,15 @@ func detectLanguages(root string) []string {
 	if exists(filepath.Join(root, "go.mod")) || exists(filepath.Join(root, "go.work")) {
 		languages = append(languages, "go")
 	}
-	if exists(filepath.Join(root, "Cargo.toml")) {
-		languages = append(languages, "rust")
-	}
-	if exists(filepath.Join(root, "pyproject.toml")) {
-		languages = append(languages, "python")
-	}
-	if exists(filepath.Join(root, "package.json")) {
-		languages = append(languages, "node")
-	}
-	if exists(filepath.Join(root, "package.blood")) {
-		languages = append(languages, "blood")
+	for _, m := range [4][2]string{
+		{"Cargo.toml", "rust"},
+		{"pyproject.toml", "python"},
+		{"package.json", "node"},
+		{"package.blood", "blood"},
+	} {
+		if exists(filepath.Join(root, m[0])) {
+			languages = append(languages, m[1])
+		}
 	}
 	if len(languages) > 0 {
 		slices.Sort(languages)
@@ -437,42 +435,47 @@ func scanGoPackage(moduleRoot, packageRoot string) ([]goFactory, bool, bool, err
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			continue
 		}
-		path := filepath.Join(packageRoot, entry.Name())
-		file, parseErr := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-		if parseErr != nil {
-			return nil, false, false, fmt.Errorf("parse %s: %w", path, parseErr)
-		}
-		if file.Name.Name == "main" {
-			for _, declaration := range file.Decls {
-				if fn, ok := declaration.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "main" {
-					hasMain = true
-				}
-			}
-			continue
-		}
-		aliases := sdkAliases(file)
-		for _, declaration := range file.Decls {
-			fn, ok := declaration.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || fn.Type.Params.NumFields() != 0 {
-				continue
-			}
-			if fn.Name.Name != "Extension" {
-				if strings.Contains(strings.ToLower(fn.Name.Name), "extension") {
-					nonstandard = true
-				}
-				continue
-			}
-			if sdkModulePath, ok := returnsSDKExtension(fn, aliases); ok {
-				relative, _ := filepath.Rel(moduleRoot, packageRoot)
-				packagePath := module.Module.Mod.Path
-				if relative != "." {
-					packagePath += "/" + filepath.ToSlash(relative)
-				}
-				factories = append(factories, goFactory{modulePath: module.Module.Mod.Path, moduleRoot: moduleRoot, packagePath: packagePath, sdkModulePath: sdkModulePath})
-			}
+		if err := scanGoFile(filepath.Join(packageRoot, entry.Name()), module.Module.Mod.Path, moduleRoot, moduleRoot, packageRoot, &factories, &hasMain, &nonstandard); err != nil {
+			return nil, false, false, err
 		}
 	}
 	return factories, hasMain, nonstandard, nil
+}
+
+func scanGoFile(path, modulePath, moduleRoot, relBase, pkgDir string, factories *[]goFactory, hasMain, nonstandard *bool) error {
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+	if file.Name.Name == "main" {
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "main" {
+				*hasMain = true
+			}
+		}
+		return nil
+	}
+	aliases := sdkAliases(file)
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || fn.Type.Params.NumFields() != 0 {
+			continue
+		}
+		if fn.Name.Name != "Extension" {
+			if strings.Contains(strings.ToLower(fn.Name.Name), "extension") {
+				*nonstandard = true
+			}
+			continue
+		}
+		if sdkModulePath, ok := returnsSDKExtension(fn, aliases); ok {
+			packagePath := modulePath
+			if relative, _ := filepath.Rel(relBase, pkgDir); relative != "." {
+				packagePath += "/" + filepath.ToSlash(relative)
+			}
+			*factories = append(*factories, goFactory{modulePath: modulePath, moduleRoot: moduleRoot, packagePath: packagePath, sdkModulePath: sdkModulePath})
+		}
+	}
+	return nil
 }
 
 func scanGoModule(root string) ([]goFactory, bool, bool, error) {
@@ -509,40 +512,7 @@ func scanGoModule(root string) ([]goFactory, bool, bool, error) {
 		if !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-		if err != nil {
-			return fmt.Errorf("parse %s: %w", path, err)
-		}
-		if file.Name.Name == "main" {
-			for _, declaration := range file.Decls {
-				if fn, ok := declaration.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "main" {
-					hasMain = true
-				}
-			}
-			return nil
-		}
-		aliases := sdkAliases(file)
-		for _, declaration := range file.Decls {
-			fn, ok := declaration.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || fn.Type.Params.NumFields() != 0 {
-				continue
-			}
-			if fn.Name.Name != "Extension" {
-				if strings.Contains(strings.ToLower(fn.Name.Name), "extension") {
-					nonstandard = true
-				}
-				continue
-			}
-			if sdkModulePath, ok := returnsSDKExtension(fn, aliases); ok {
-				relative, _ := filepath.Rel(walkRoot, filepath.Dir(path))
-				packagePath := modulePath
-				if relative != "." {
-					packagePath += "/" + filepath.ToSlash(relative)
-				}
-				factories = append(factories, goFactory{modulePath: modulePath, moduleRoot: root, packagePath: packagePath, sdkModulePath: sdkModulePath})
-			}
-		}
-		return nil
+		return scanGoFile(path, modulePath, root, walkRoot, filepath.Dir(path), &factories, &hasMain, &nonstandard)
 	})
 	if err != nil {
 		return nil, false, false, err
@@ -591,23 +561,27 @@ func returnsSDKExtension(fn *ast.FuncDecl, aliases map[string]string) (string, b
 	return sdkModulePath, ok
 }
 
-var bloodPackageNameRe = lazyregexp.New(`(?m)^\s*name\s*:\s*"([^"]+)"`)
-
 func resolveBlood(root string) (Definition, error) {
 	data, err := os.ReadFile(filepath.Join(root, "package.blood"))
 	if err != nil {
 		return Definition{}, fmt.Errorf("read Blood manifest: %w", err)
 	}
 	pkgName := filepath.Base(root)
-	if m := bloodPackageNameRe.FindSubmatch(data); len(m) == 2 && len(m[1]) > 0 {
-		pkgName = string(m[1])
+	for rest := string(data); rest != ""; {
+		var line string
+		line, rest, _ = strings.Cut(rest, "\n")
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(k) != "name" {
+			continue
+		}
+		if v = strings.TrimSpace(v); len(v) > 2 && v[0] == '"' {
+			if name, _, ok := strings.Cut(v[1:], `"`); ok && name != "" {
+				pkgName = name
+				break
+			}
+		}
 	}
-	return Definition{
-		Language: "blood",
-		Form:     Standalone,
-		Root:     root,
-		Package:  pkgName,
-	}, nil
+	return Definition{Language: "blood", Form: Standalone, Root: root, Package: pkgName}, nil
 }
 
 var rustFactory = lazyregexp.New(`(?m)^\s*pub\s+fn\s+new_extension\s*\(\s*\)\s*->\s*(?:pig_sdk::)?Extension\b`)
@@ -654,9 +628,6 @@ func resolveRust(root string) (Definition, error) {
 	return Definition{}, fmt.Errorf("Rust extension %s has no src/lib.rs pub fn new_extension() factory or src/main.rs standalone", root)
 }
 
-// pythonModuleName is an importable Python module name.
-var pythonModuleName = lazyregexp.New(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
 var pythonFactory = lazyregexp.New(`(?m)^def[ \t]+new_extension[ \t]*\([ \t]*\)[ \t]*->[ \t]*(?:pig_sdk\.)?Extension[ \t]*:`)
 
 func resolvePython(root string) (Definition, error) {
@@ -688,7 +659,15 @@ func resolvePython(root string) (Definition, error) {
 	}
 	if len(factories) == 1 {
 		module := strings.TrimSuffix(filepath.Base(factories[0]), filepath.Ext(factories[0]))
-		if !pythonModuleName.MatchString(module) {
+		valid := module != ""
+		for i := range len(module) {
+			c := module[i]
+			if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || (i > 0 && c >= '0' && c <= '9')) {
+				valid = false
+				break
+			}
+		}
+		if !valid {
 			return Definition{}, fmt.Errorf("Python extension module %q is not importable; use letters, digits, and underscores, and do not start with a digit", module)
 		}
 		return Definition{Language: "python", Form: Factory, Root: root, Package: module, Factory: "new_extension", Packable: true}, nil
