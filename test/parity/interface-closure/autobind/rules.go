@@ -824,6 +824,8 @@ func (c *checker) single(up string, t types.Type) verdict {
 			return yesV() // T8h: the Fetch API Headers are net/http.Header
 		}
 		return unknownV("T8h: upstream Headers, Go type is %s", typeLabel(t))
+	case up == "NodeJS.Platform":
+		return c.stringKind(up, t) // T8p: NodeJS.Platform is a union of platform name strings
 	case up == "ProcessEnv" || up == "NodeJS.ProcessEnv":
 		switch u := t.Underlying().(type) {
 		case *types.Slice:
