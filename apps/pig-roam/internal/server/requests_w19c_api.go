@@ -121,7 +121,7 @@ func (s *Server) handleP4RequestsRaise(w http.ResponseWriter, r *http.Request) {
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestPayloadBytes))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&body); err != nil {
+	if err := decodeSingleJSON(dec, &body, false); err != nil {
 		writeDecodeError(w, err)
 		return
 	}
@@ -167,7 +167,7 @@ func (s *Server) handleP4RequestsSettle(w http.ResponseWriter, r *http.Request) 
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestPayloadBytes))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&body); err != nil {
+	if err := decodeSingleJSON(dec, &body, false); err != nil {
 		writeDecodeError(w, err)
 		return
 	}
@@ -231,7 +231,7 @@ func (s *Server) handleP4RequestsWakeAck(w http.ResponseWriter, r *http.Request)
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestPayloadBytes))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&body); err != nil {
+	if err := decodeSingleJSON(dec, &body, false); err != nil {
 		writeDecodeError(w, err)
 		return
 	}
