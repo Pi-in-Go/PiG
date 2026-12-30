@@ -17203,6 +17203,28 @@
       ]
     },
     {
+      "id": "BF-44da3ab",
+      "title": "fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs",
+      "symptom": "fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs",
+      "rootCause": "ResolveRegistryTypedModelAuth did not read imageModelOverrides or classifierModelOverrides headers, and configschema allocated excess intermediate schema objects on startup.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "44da3abaa0",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "coding/cli/startup_alloc_budget_test.go::TestStartupAllocationBudgetWithModelsJSON",
+        "internal/codingagent/radius_composition_test.go::TestResolveRegistryTypedModelAuthAppliesImageAndClassifierOverrideHeaders"
+      ]
+    },
+    {
       "id": "BF-44f8d86",
       "title": "Fix in shipped code",
       "symptom": "Fix in shipped code",

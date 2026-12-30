@@ -658,6 +658,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-448d2a9](#bf-448d2a9) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-448ff71](#bf-448ff71) | A panic in an extension error listener is now named on stderr instead of vanishing, and extension SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-448ff71-2](#bf-448ff71-2) | MCP notifications no longer swallow every panic from the notify callback; only the "MCP failed to load"… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-44da3ab](#bf-44da3ab) | fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs | PiG's own defect | All platforms | Unreleased |
 | [BF-44f8d86](#bf-44f8d86) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-44f93fe](#bf-44f93fe) | A left click on a custom message or entry card now toggles it as it does in Pi: a message renderer receives… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-451287c](#bf-451287c) | `/reload` and every session replacement now install the configured git and npm packages that are missing and… | PiG's own defect | All platforms | 0.8.0 |
@@ -11530,6 +11531,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `448ff71f1f` (2026-10-09)
 - **Tests:** `automation/ci/divguard/divguard_test.go::TestBareRecoverScansEveryProductionPackage`, `coding/mcpext/notify_panic_internal_test.go::TestNotifyPanicPropagatesExceptOnTheLoadFailurePath`, `coding/session_event_panic_test.go::TestReportExtensionErrorNamesAPanickingListener`, `extensions/sdk/recovered_panic_reporting_test.go::TestInvalidatorPanicOnStopIsReported`, `extensions/sdk/recovered_panic_reporting_test.go::TestSameOverlayComponentNeverPanicsOnUncomparableValues`, `extensions/sdk/recovered_panic_reporting_test.go::TestTerminalInputHandlerPanicIsReportedAndYieldsNoVerdict`
 - **Release note:** MCP notifications no longer swallow every panic from the notify callback; only the "MCP failed to load" message ignores a throwing notify, as Pi does.
+
+### BF-44da3ab
+
+**fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs
+- **Root cause:** ResolveRegistryTypedModelAuth did not read imageModelOverrides or classifierModelOverrides headers, and configschema allocated excess intermediate schema objects on startup.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `44da3abaa0` (2026-12-30)
+- **Tests:** `coding/cli/startup_alloc_budget_test.go::TestStartupAllocationBudgetWithModelsJSON`, `internal/codingagent/radius_composition_test.go::TestResolveRegistryTypedModelAuthAppliesImageAndClassifierOverrideHeaders`
 
 ### BF-44f8d86
 
