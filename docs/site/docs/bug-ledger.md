@@ -569,6 +569,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-3cb7131](#bf-3cb7131) | fix(sdk-py): stage pig_sdk.tui with the package, which pig_sdk imports at load; keep the pi-ai patterns… | PiG's own defect | All platforms | Unreleased |
 | [BF-3cb88af](#bf-3cb88af) | SDK: `CreateAgentSessionServicesOptions.ModelRuntimeSignal` bounds only the creation of the model runtime, as… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3cb88af-2](#bf-3cb88af-2) | Startup prompts (project trust, the missing-directory choice, startup text input) keep reading the terminal… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-3ce18cf](#bf-3ce18cf) | Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch… | PiG's own defect | All platforms | Unreleased |
 | [BF-3ce6bcb](#bf-3ce6bcb) | fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i) | PiG's own defect | All platforms | Unreleased |
 | [BF-3cf03c0](#bf-3cf03c0) | A faux provider error message that carries a response id writes `responseId` after `errorMessage` in session… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3d12e48](#bf-3d12e48) | fix(tui): tree selector cursor follows Pi's selectedIndex over an empty list | PiG's own defect | All platforms | Unreleased |
@@ -10301,6 +10302,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `3cb88affbc` (2026-11-12)
 - **Tests:** `coding/services_async_wcli2_test.go::TestServicesLocalRefreshAfterTheReloadOutlivesTheModelRuntimeSignal`, `coding/services_async_wcli2_test.go::TestServicesModelRuntimeCreateEndsAtTheModelRuntimeSignal`, `coding/services_async_wcli2_test.go::TestServicesReloadOutlivesTheModelRuntimeSignal`, `internal/codingagent/startup_ui_stop_order_async_wcli2_test.go::TestRunStartupComponentClearsAndSettlesBeforeStoppingTheTerminalReader`
 - **Release note:** Startup prompts (project trust, the missing-directory choice, startup text input) keep reading the terminal until the prompt has been cleared and 25 ms have passed, as Pi does. The terminal was handed back to line mode before the prompt was cleared, so keys typed in that moment could be echoed onto the screen.
+
+### BF-3ce18cf
+
+**Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).
+- **Root cause:** clearing stateScratch before reading state.Session zeroed the aliased session pointer
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `3ce18cf009` (2026-12-30, #429)
+- **Tests:** `coding/extension/host/subprocess/session_log_size_test.go::TestSessionLogLargerThanAPageReachesExtensionWhole`, `coding/extension/host/subprocess/session_replacement_mirror_test.go::TestStatePushRestartsCursorOnSessionReplacement`
+- **Release note:** Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).
 
 ### BF-3ce6bcb
 

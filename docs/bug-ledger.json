@@ -14727,6 +14727,30 @@
       ]
     },
     {
+      "id": "BF-3ce18cf",
+      "title": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch…",
+      "symptom": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "rootCause": "clearing stateScratch before reading state.Session zeroed the aliased session pointer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3ce18cf009",
+          "date": "2026-12-30",
+          "pr": "429"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/session_log_size_test.go::TestSessionLogLargerThanAPageReachesExtensionWhole",
+        "coding/extension/host/subprocess/session_replacement_mirror_test.go::TestStatePushRestartsCursorOnSessionReplacement"
+      ]
+    },
+    {
       "id": "BF-3ce6bcb",
       "title": "fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i)",
       "symptom": "fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i)",
