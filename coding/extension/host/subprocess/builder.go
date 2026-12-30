@@ -334,20 +334,20 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 	src = physicalRoot
 	h := sha256.New()
 	s := sha256.New()
-	both := io.MultiWriter(h, s)
-	_, _ = io.WriteString(both, buildType)
+	mix := func(b []byte) { h.Write(b); s.Write(b) }
+	mix([]byte(buildType))
 	if buildType == "node" {
 		// Node launchers embed the absolute entrypoint path. Include the
 		// lexical source path so a moved checkout cannot reuse a stale
 		// wrapper that points at the previous location. Source bytes and
 		// relative dependencies are read from the resolved physical root.
-		_, _ = io.WriteString(both, lexicalRoot)
-		_, _ = io.WriteString(both, nodeRuntimeVersion)
-		_, _ = io.WriteString(both, nodeLauncherFormat)
+		mix([]byte(lexicalRoot))
+		mix([]byte(nodeRuntimeVersion))
+		mix([]byte(nodeLauncherFormat))
 		// The embedded runtime's digest: changes to runtime.mjs, cli.mjs,
 		// the loader, or any shim invalidate cached launchers without
 		// requiring a manual nodeRuntimeVersion bump.
-		_, _ = both.Write(nodeRuntimeDigest())
+		mix(nodeRuntimeDigest())
 	}
 
 	exts := sdkSourceExts(buildType)
@@ -361,8 +361,8 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 		if err != nil {
 			return "", "", err
 		}
-		_, _ = io.WriteString(both, filepath.Base(src))
-		_, _ = both.Write(data)
+		mix([]byte(filepath.Base(src)))
+		mix(data)
 		digest = hex.EncodeToString(h.Sum(nil))
 		return digest, digest, nil
 	}
@@ -397,7 +397,8 @@ func hashSourceDirStamped(src, buildType string) (digest, stamp string, err erro
 		return "", "", err
 	}
 	for _, dir := range localDirs {
-		_, _ = io.WriteString(both, localTag+dir)
+		mix([]byte(localTag))
+		mix([]byte(dir))
 		if err := hashDirSourcesStamped(h, s, dir, exts); err != nil {
 			return "", "", err
 		}

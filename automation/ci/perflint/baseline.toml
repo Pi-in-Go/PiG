@@ -1592,14 +1592,6 @@ file = "coding/extension/host/subprocess/builder.go"
 func = "detectBuildType"
 pattern = "env-stat"
 detail = "os.Stat"
-count = 3
-class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
-
-[[hit]]
-file = "coding/extension/host/subprocess/builder.go"
-func = "goLocalReplaceDirs"
-pattern = "env-stat"
-detail = "os.Stat"
 count = 1
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
 
@@ -2008,22 +2000,6 @@ file = "coding/extension/source/resolve.go"
 func = "nodeEntrypoints"
 pattern = "env-stat"
 detail = "os.Stat"
-count = 1
-class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
-
-[[hit]]
-file = "coding/extension/source/resolve.go"
-func = "scanGoModule"
-pattern = "loop-format"
-detail = "string+="
-count = 1
-class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
-
-[[hit]]
-file = "coding/extension/source/resolve.go"
-func = "scanGoPackage"
-pattern = "loop-format"
-detail = "string+="
 count = 1
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
 

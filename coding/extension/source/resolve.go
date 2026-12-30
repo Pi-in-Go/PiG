@@ -470,7 +470,7 @@ func scanGoFile(path, modulePath, moduleRoot, relBase, pkgDir string, factories 
 		if sdkModulePath, ok := returnsSDKExtension(fn, aliases); ok {
 			packagePath := modulePath
 			if relative, _ := filepath.Rel(relBase, pkgDir); relative != "." {
-				packagePath += "/" + filepath.ToSlash(relative)
+				packagePath = modulePath + "/" + filepath.ToSlash(relative)
 			}
 			*factories = append(*factories, goFactory{modulePath: modulePath, moduleRoot: moduleRoot, packagePath: packagePath, sdkModulePath: sdkModulePath})
 		}
@@ -662,7 +662,9 @@ func resolvePython(root string) (Definition, error) {
 		valid := module != ""
 		for i := range len(module) {
 			c := module[i]
-			if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || (i > 0 && c >= '0' && c <= '9')) {
+			isAlpha := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'
+			isDigit := i > 0 && c >= '0' && c <= '9'
+			if !isAlpha && !isDigit {
 				valid = false
 				break
 			}

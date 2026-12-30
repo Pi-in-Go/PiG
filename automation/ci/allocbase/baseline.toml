@@ -1596,22 +1596,22 @@ allocs = 205007
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=0"
-allocs = 956
+allocs = 873
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=16384"
-allocs = 921
+allocs = 838
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=4096"
-allocs = 921
+allocs = 838
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=64"
-allocs = 920
+allocs = 837
 
 [[benchmark]]
 package = "./coding"
@@ -1991,7 +1991,7 @@ allocs = 12
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkRPCPromptAdmission"
-allocs = 1845
+allocs = 1720
 
 [[benchmark]]
 package = "./coding/cli"
@@ -2046,7 +2046,7 @@ allocs = 705
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkResourceLoaderExtensionDiscovery/0"
-allocs = 103
+allocs = 73
 
 [[benchmark]]
 package = "./coding/cli"
@@ -2086,7 +2086,7 @@ allocs = 18807
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSkillResourceMetadata/1"
-allocs = 570
+allocs = 514
 
 [[benchmark]]
 package = "./coding/cli"

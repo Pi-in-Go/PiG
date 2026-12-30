@@ -84,3 +84,4 @@ dd5aa1f391 Follow-up to unreleased work: CI harness-discovery and stub model fal
 8d28060f2c lint: formatting-only commit on unmerged #755 branch
 6421efc40d Follow-up to unreleased work: CI any-trap, errorlint, and interface-go drift cleanup on unmerged PR #742 branch (no shipped release behavior changes)
 532885595c Follow-up to unreleased work: restores upstream internal/modelgen/source_openrouter.go on unmerged PR #753 branch for Pi catalog parity (no shipped release behavior changes)
+fc804d4b09 Follow-up to unreleased work: extension discovery allocation, binary size gate, and interface-go cleanup on unmerged PR #764 (sdk-blood) branch (no shipped release behavior changes)
