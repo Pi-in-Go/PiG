@@ -104,6 +104,8 @@ export class Agent {
     onProviderStreamEvent;
     beforeToolCall;
     afterToolCall;
+    /** The error text of a call naming a tool the agent does not have (`AgentLoopConfig.missingToolError`). */
+    missingToolError;
     finishTurn;
     prepareRequest;
     prepareNextTurn;
@@ -134,6 +136,7 @@ export class Agent {
         this.onProviderStreamEvent = runtimeOptions.onProviderStreamEvent;
         this.beforeToolCall = runtimeOptions.beforeToolCall;
         this.afterToolCall = runtimeOptions.afterToolCall;
+        this.missingToolError = runtimeOptions.missingToolError;
         this.finishTurn = runtimeOptions.finishTurn;
         this.prepareRequest = runtimeOptions.prepareRequest;
         this.prepareNextTurn = runtimeOptions.prepareNextTurn;
@@ -319,6 +322,7 @@ export class Agent {
             toolExecution: this.toolExecution,
             beforeToolCall: this.beforeToolCall,
             afterToolCall: this.afterToolCall,
+            missingToolError: this.missingToolError,
             finishTurn: this.finishTurn,
             prepareRequest: this.prepareRequest,
             prepareNextTurn: this.prepareNextTurnWithContext || this.prepareNextTurn

@@ -459,11 +459,11 @@ func TestAgentResolution(t *testing.T) {
 				}
 			}
 		}
-		expectHooks(AgentHooks(resolveWith(nil, local.Snapshot(), nil, nil), "pi.tool"), a(first), b(second))
+		expectHooks(AgentHooks(resolveWith(nil, local.Snapshot(), nil, nil).Extensions, "pi.tool"), a(first), b(second))
 		ba := &AgentState{Extensions: &ExtensionSelection{Exact: true, Names: []string{"b", "a"}}}
-		expectHooks(AgentHooks(resolveWith(ba, local.Snapshot(), nil, nil), "pi.tool"), b(second), a(first))
+		expectHooks(AgentHooks(resolveWith(ba, local.Snapshot(), nil, nil).Extensions, "pi.tool"), b(second), a(first))
 		onlyB := &AgentState{Extensions: &ExtensionSelection{Exact: true, Names: []string{"b"}}}
-		expectHooks(AgentHooks(resolveWith(onlyB, local.Snapshot(), nil, nil), "pi.generation"))
+		expectHooks(AgentHooks(resolveWith(onlyB, local.Snapshot(), nil, nil).Extensions, "pi.generation"))
 
 		defaults := resolveWith(nil, local.Snapshot(), nil, nil)
 		if defaults.Model != nil || defaults.ThinkingLevel != "off" || defaults.Cwd != nil {

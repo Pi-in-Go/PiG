@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -254,5 +255,17 @@ func TestSettingsSchemaDescribesLegacyMigrations(t *testing.T) {
 	contains(t, schema, "provider.maxRetryDelayMs", "properties", "retry", "properties", "maxDelayMs", "description")
 	if got := at(t, schema, "properties", "queueMode", "description"); got != "Legacy setting migrated to steeringMode." {
 		t.Errorf("queueMode description = %v", got)
+	}
+}
+
+// Ports packages/coding-agent/test/config-schemas.test.ts (v1.12.0+8af3093b):
+// "publishes no TypeBox-internal keywords in the models schema"
+func TestModelsSchemaPublishesNoTypeBoxInternalKeywords(t *testing.T) {
+	raw, err := json.Marshal(schemaOf(t, "schemas/models.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := regexp.MustCompile(`"~[a-z]+"`).FindString(string(raw)); m != "" {
+		t.Fatalf("models.schema.json contains TypeBox-internal keyword %s", m)
 	}
 }

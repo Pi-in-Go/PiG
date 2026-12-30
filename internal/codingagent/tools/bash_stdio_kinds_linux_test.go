@@ -95,9 +95,9 @@ func TestBashToolStdioKindsAgainstPi(t *testing.T) {
 			if pi[i] != cell.pi {
 				t.Errorf("Pi wrote %q, the record says %q", pi[i], cell.pi)
 			}
-			config := ShellConfig{Path: shell, Args: []string{"-c"}}
+			config := ShellConfig{Shell: shell, Args: []string{"-c"}}
 			if cell.transport == "stdin" {
-				config = ShellConfig{Path: shell, Args: []string{"-s"}, CommandTransport: "stdin"}
+				config = ShellConfig{Shell: shell, Args: []string{"-s"}, CommandTransport: "stdin"}
 			}
 			operations := &LocalShellOperations{ShellName: "bash", ResolveShell: func() (ShellConfig, error) { return config, nil }}
 			var (

@@ -23,13 +23,13 @@ func zaiRows(services *coding.AgentSessionServices) [][]any {
 		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer server.Close()
-	provider := ai.NewOpenAIProvider(ai.OpenAIConfig{BaseURL: server.URL, APIKey: "test", Model: "glm-5.2", ProviderID: "zai", Compat: &ai.OpenAICompat{ThinkingFormat: "zai", SupportsReasoningEffort: new(true)}})
+	provider := ai.NewOpenAIProvider(ai.OpenAIConfig{BaseURL: server.URL, APIKey: "test", Model: "glm-5.3", ProviderID: "zai", Compat: &ai.OpenAICompat{ThinkingFormat: "zai", SupportsReasoningEffort: new(true)}})
 	defer func() {
 		if err := provider.Close(); err != nil {
 			panic(err)
 		}
 	}()
-	model := &ai.Model{ID: "glm-5.2", Provider: provider, ProviderMeta: ai.ProviderMetadata{API: ai.APIOpenAICompletions, Reasoning: true}}
+	model := &ai.Model{ID: "glm-5.3", Provider: provider, ProviderMeta: ai.ProviderMetadata{API: ai.APIOpenAICompletions, Reasoning: true}}
 	rows := [][]any{}
 	for _, effort := range []string{"xhigh", "high", "max"} {
 		result := services.ModelRuntime().Complete(context.Background(), model, ai.Context{Messages: []ai.Message{ai.UserMessage{Content: ai.UserText("hi"), Timestamp: 1}}}, ai.StreamOptions{ReasoningEffort: effort})

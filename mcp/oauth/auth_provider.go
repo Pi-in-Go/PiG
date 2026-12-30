@@ -35,7 +35,8 @@ type McpAuthProviderOptions struct {
 	// ClientName is the `client_name` for dynamic client registration unless the settings name another: the application.
 	ClientName              string
 	ClientMetadataDocuments *McpClientMetadataDocuments
-	// Fetch is the default of the requests to the authorization server; see [McpOAuthClientOptions.Fetch].
+	// Fetch is the fetch a refresh before the token expires goes through. Default: [http.DefaultClient]. A refresh after
+	// a 401 uses the transport's fetch.
 	Fetch mcp.McpFetch
 	// OnChallenge receives the server's `WWW-Authenticate` challenge so sign-in can use its resource metadata URL and scope.
 	OnChallenge func(OAuthChallenge)

@@ -23,6 +23,9 @@ var uuidState = struct {
 	now      func() int64
 }{lastTimestamp: -1, now: func() int64 { return time.Now().UnixMilli() }}
 
+// UUIDv7 is a time-ordered UUIDv7, exported for apps' own new ids.
+func UUIDv7() string { return uuidv7() }
+
 // uuidv7 is a time-ordered UUIDv7. It panics with the RangeError text of Pi when the sequence is exhausted.
 func uuidv7() string {
 	state := &uuidState

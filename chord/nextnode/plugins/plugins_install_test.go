@@ -419,24 +419,6 @@ func TestInstallPluginReadsNpm12sPackOutputThePackedTarballsByPackageName(t *tes
 	}
 }
 
-// Not upstream's: install.ts reads `output[name]`, the member of the package asked for, not the first member of the object, so
-// an object that lists another package first (a dependency npm 12 packed too) still installs the package asked for.
-func TestInstallPluginTakesTheTarballOfItsPackageFromNpm12sOutputNotTheFirstOneListed(t *testing.T) {
-	t.Parallel()
-	source, packed := packedClock(t)
-	tools := tempRoot(t)
-	printed := fmt.Sprintf(`{"@bob/other": {name: "@bob/other", filename: "other-9.0.0.tgz"}, "@bob/clock": {name: "@bob/clock", filename: %s}}`, jsString(t, packed))
-	root := tempRoot(t)
-	names, err := InstallPlugin(PluginSource{Kind: PluginSourceNpm, Npm: "@bob/clock", Version: "1.2.0"}, root, background, InstallPluginOptions{NpmCommand: fakeNpm12(t, tools, filepath.Join(source, packed), printed)})
-	if err != nil || !reflect.DeepEqual(names, []string{"@bob/clock"}) {
-		t.Fatalf("names = %v, error = %v", names, err)
-	}
-	_, err = InstallPlugin(PluginSource{Kind: PluginSourceNpm, Npm: "@bob/missing", Version: "1.2.0"}, tempRoot(t), background, InstallPluginOptions{NpmCommand: fakeNpm12(t, tools, filepath.Join(source, packed), printed)})
-	if err == nil || !strings.Contains(err.Error(), "pack @bob/missing@1.2.0: packed nothing") {
-		t.Fatalf("error = %v, want packed nothing for a package the output does not list", err)
-	}
-}
-
 func TestInstallPluginInstallsExactlyTheFoldersAPackagesChordPluginsLists(t *testing.T) {
 	t.Parallel()
 	repository := gitRepository(t, "bob-plugins", map[string]string{
@@ -608,39 +590,49 @@ func TestInstallPluginReturnsTheAbortsReasonAndRemovesWhatItCreated(t *testing.T
 	}
 }
 
-// Not upstream's: install.ts reads `Array.isArray(output) ? output[0] : output[name]`, the first tarball of the list npm 11 and earlier
-// print or the member of the package asked for in the object npm 12 prints; `packedTarball` is that read and the errors JavaScript
-// gives for what it meets: nothing packed, a null or primitive member, a name that is no string, and a JSON null.
-func TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints(t *testing.T) {
+func TestFetchPluginRefusesNpmOverMaxUnpackedBytesAndCleansUp(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct{ output, want, wantError string }{
-		"list (npm 11)":             {output: `[{"filename":"acme-1.0.0.tgz","size":3}]`, want: "acme-1.0.0.tgz"},
-		"first of a list":           {output: `[{"filename":"a.tgz"},{"filename":"b.tgz"}]`, want: "a.tgz"},
-		"object by name (npm 12)":   {output: `{"acme":{"filename":"acme-1.0.0.tgz","size":3}}`, want: "acme-1.0.0.tgz"},
-		"the member of the name":    {output: `{"other":{"filename":"b.tgz"},"acme":{"filename":"a.tgz"}}`, want: "a.tgz"},
-		"empty list":                {output: `[]`, wantError: "what: packed nothing"},
-		"empty object":              {output: `{}`, wantError: "what: packed nothing"},
-		"object without the name":   {output: `{"other":{"filename":"b.tgz"}}`, wantError: "what: packed nothing"},
-		"null member of a list":     {output: `[null]`, wantError: "Cannot read properties of null (reading 'filename')"},
-		"null member of the object": {output: `{"acme":null}`, wantError: "Cannot read properties of null (reading 'filename')"},
-		"primitive member":          {output: `{"acme":3}`, wantError: "Cannot read properties of a primitive (reading 'filename')"},
-		"no filename":               {output: `[{"size":3}]`, wantError: `The "path" argument must be of type string`},
-		"a string":                  {output: `"acme.tgz"`, wantError: "what: packed nothing"},
-		"a number":                  {output: `3`, wantError: "what: packed nothing"},
-		"null":                      {output: `null`, wantError: "Cannot read properties of null (reading 'acme')"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, err := packedTarball(tc.output, "acme", "what")
-			if tc.wantError != "" {
-				if err == nil || err.Error() != tc.wantError {
-					t.Fatalf("error = %v, want %q", err, tc.wantError)
-				}
-				return
-			}
-			if err != nil || got != tc.want {
-				t.Fatalf("packedTarball = %q, %v, want %q", got, err, tc.want)
-			}
-		})
+	source, packed := packedClock(t)
+	root := tempRoot(t)
+	target := filepath.Join(root, "fetched")
+	tiny := int64(10)
+	err := FetchPlugin(
+		PluginSource{Kind: PluginSourceNpm, Npm: "@bob/clock", Version: "file:" + filepath.Join(source, packed)},
+		target,
+		background,
+		FetchOptions{MaxUnpackedBytes: &tiny},
+	)
+	var refused *FetchRefused
+	if !errors.As(err, &refused) || refused.Reason != FetchRefusedUnpackedTooLarge || refused.Max != tiny {
+		t.Fatalf("FetchPlugin = %#v, want *FetchRefused{unpacked_too_large, %d}", err, tiny)
+	}
+	if _, statErr := os.Stat(target); !os.IsNotExist(statErr) {
+		t.Fatalf("target %q still exists after FetchRefused: %v", target, statErr)
+	}
+	// With a sufficient bound, FetchPlugin unpacks the package cleanly.
+	generous := int64(1024 * 1024)
+	if err := FetchPlugin(
+		PluginSource{Kind: PluginSourceNpm, Npm: "@bob/clock", Version: "file:" + filepath.Join(source, packed)},
+		target,
+		background,
+		FetchOptions{MaxUnpackedBytes: &generous},
+	); err != nil {
+		t.Fatalf("FetchPlugin with generous bound: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "package.json")); err != nil {
+		t.Fatalf("package.json missing after FetchPlugin: %v", err)
+	}
+	// Fetching into an existing folder refuses without removing it.
+	if err := FetchPlugin(
+		PluginSource{Kind: PluginSourceNpm, Npm: "@bob/clock", Version: "file:" + filepath.Join(source, packed)},
+		target,
+		background,
+		FetchOptions{},
+	); err == nil {
+		t.Fatal("FetchPlugin into existing directory succeeded, want error")
+	}
+	if _, err := os.Stat(filepath.Join(target, "package.json")); err != nil {
+		t.Fatalf("existing folder was removed on failed FetchPlugin: %v", err)
 	}
 }
 

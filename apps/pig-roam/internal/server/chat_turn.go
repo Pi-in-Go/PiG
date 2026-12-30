@@ -459,9 +459,10 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 		ExtraArgs:      h.Args,
 		Env:            s.agentKeys(),
 		ToolsOff:       s.toolsOff(),
-		PromptArgs:     promptArgs,
-		FileArgs:       images,
-		Interactive:    turn.interactive,
+		PromptArgs:             promptArgs,
+		FileArgs:               images,
+		Interactive:            turn.interactive,
+		AllowUserCLIExtensions: s.cfg.AllowUserCLIExtensions,
 	}, emit)
 	if turn.conversation == "" {
 		return

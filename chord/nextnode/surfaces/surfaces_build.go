@@ -3,6 +3,7 @@ package surfaces
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/chord/next/host"
@@ -37,6 +38,7 @@ type surfaceBuildOptions struct {
 	entry      string
 	resolution BaseResolution
 	plugins    *plugins.Plugins
+	memo       *BuildMemo
 }
 
 type buildOutcome struct {
@@ -160,7 +162,7 @@ func (b *surfaceBuild) ready(ctx context.Context) (*buildOutcome, error) {
 	}
 }
 
-func (b *surfaceBuild) file(path string, ctx context.Context) (http.HttpResponse, error) {
+func (b *surfaceBuild) file(path, accepts string, ctx context.Context) (http.HttpResponse, error) {
 	outcome, err := b.ready(ctx)
 	if err != nil {
 		return http.HttpResponse{}, err
@@ -169,9 +171,19 @@ func (b *surfaceBuild) file(path string, ctx context.Context) (http.HttpResponse
 		return http.HttpResponse{Kind: http.KindError, Status: 503}, nil
 	}
 	if found, ok := outcome.base.Files[path]; ok {
-		return Served(&found), nil
+		return Served(&found, accepts), nil
 	}
-	return Served(outcome.published.File(path)), nil
+	return Served(outcome.published.File(path), accepts), nil
+}
+
+func (b *surfaceBuild) pagePosition(rawURL string, line, column int, fn string) (PagePosition, bool) {
+	b.mu.Lock()
+	outcome := b.outcome
+	b.mu.Unlock()
+	if outcome == nil || outcome.err != nil || outcome.published == nil {
+		return PagePosition{}, false
+	}
+	return outcome.published.PagePosition(rawURL, line, column, fn)
 }
 
 func (b *surfaceBuild) parts(ctx context.Context) (*buildOutcome, error) {
@@ -229,7 +241,23 @@ func (b *surfaceBuild) run(ctx context.Context) *buildOutcome {
 			err     error
 		}{s, err}
 	}()
-	base, err := BuildBase(b.options.entry, b.platform, b.prefix, b.options.resolution, ctx)
+	// The conditions resolved once, for the build and the memo's key alike (`NODE_OPTIONS` may change meanwhile).
+	conditions := b.options.resolution.Conditions
+	if conditions == nil {
+		conditions = ProcessConditions(nil, os.Getenv("NODE_OPTIONS"))
+	}
+	resolved := BaseResolution{Conditions: conditions, Tsconfig: b.options.resolution.Tsconfig}
+	fresh := func() (*BaseBundle, error) {
+		return BuildBase(b.options.entry, b.platform, b.prefix, resolved, ctx)
+	}
+	var base *BaseBundle
+	var err error
+	if b.options.memo == nil {
+		base, err = fresh()
+	} else {
+		req := BundleRequest{Entry: b.options.entry, Platform: b.platform, Prefix: b.prefix, Resolution: resolved}
+		base, err = b.options.memo.Base(req, fresh, ctx)
+	}
 	if err != nil {
 		return &buildOutcome{err: err}
 	}

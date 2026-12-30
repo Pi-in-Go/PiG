@@ -1,6 +1,7 @@
 package registries
 
 import (
+	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/state"
 )
 
@@ -23,19 +24,21 @@ const (
 	ContributionPlain ContributionKind = "plain"
 	// ContributionJSON is a Chord JSON watchable (a source or a constant).
 	ContributionJSON ContributionKind = "json"
+	// ContributionRegistry is another registry's value (followed for its value and for the inputs of what it read).
+	ContributionRegistry ContributionKind = "registry"
 	// ContributionNative is a native source.
 	ContributionNative ContributionKind = "native"
 )
 
-// ContributionContent is what a contribution is: a plain value, a Chord JSON watchable (a source or a constant), or a
-// native source; the watchables are followed for their value. Upstream's tagged union is a struct tagged by Kind,
-// with one field per variant: Value (plain), Source (json), Native (native); upstream's native `source` is Native here
-// because the two sources have different Go types.
+// ContributionContent is what a contribution is: a plain value, a Chord JSON watchable (a source or a constant),
+// another registry's value, or another native source; the watchables are followed for their value, a registry's value
+// also for the inputs of what it read (they retire its entry).
 type ContributionContent struct {
-	Kind   ContributionKind
-	Value  any
-	Source state.DeriveSource
-	Native state.NativeSourceHandle
+	Kind     ContributionKind
+	Value    any
+	Source   state.DeriveSource
+	Registry *RegistryValueSource
+	Native   state.NativeSourceHandle
 }
 
 // outOf is why a contribution was left out since its last entry.
@@ -67,6 +70,8 @@ type RegistryContribution struct {
 	content ContributionContent
 	adapted *adaptation
 	entry   *RegistryEntry[any]
+	// entrySource is the table another registry's value it is was derived from, when its entry was made (a registry value only).
+	entrySource *Built
 	// out is why it is left out since its last entry: failing (reported once), or refused (reported once).
 	out outOf
 }
@@ -84,10 +89,13 @@ func (c *RegistryContribution) Invalidate() { c.Record.ContributionChanged() }
 // SourceRetired is a retirement of its source's document: it changes nothing beyond the value.
 func (c *RegistryContribution) SourceRetired(map[state.Dependent]struct{}) {}
 
-// Follow starts following its source, if it has one.
+// Follow starts following its source, if it has one; another registry's value also tells it when an input leaves.
 func (c *RegistryContribution) Follow() {
 	if dependents := c.followed(); dependents != nil {
 		dependents.Add(c)
+	}
+	if c.content.Kind == ContributionRegistry && c.content.Registry != nil {
+		c.content.Registry.ContributedAs(c)
 	}
 }
 
@@ -96,11 +104,34 @@ func (c *RegistryContribution) Unfollow() {
 	if dependents := c.followed(); dependents != nil {
 		dependents.Delete(c)
 	}
+	if c.content.Kind == ContributionRegistry && c.content.Registry != nil {
+		c.content.Registry.UncontributedAs(c)
+	}
+}
+
+// EntrySource is the table the registry value its entry holds was derived from; nil for other contributions.
+func (c *RegistryContribution) EntrySource() *Built { return c.entrySource }
+
+// ProviderChanged is the registry's provider coming, going or being replaced (inside a batch): its entry and
+// adaptation, made for the provider before (by its adapter), go.
+func (c *RegistryContribution) ProviderChanged() { c.dropEntry() }
+
+// Retire is called when this contribution is another registry's value and an input left there (inside a batch): its
+// entry goes when the table it was derived from used that input, and its registry is walked on (RegistryRecord.Retire).
+func (c *RegistryContribution) Retire(retired Retired, visited map[*RegistryRecord]struct{}) {
+	if c.entrySource != nil && retired(c.entrySource) {
+		c.dropEntry()
+	}
+	c.Record.Retire(retired, visited)
 }
 
 // followed is the dependents of its source when it changes (a constant never does); nil when there is none.
 func (c *RegistryContribution) followed() *state.DependentSet {
 	switch c.content.Kind {
+	case ContributionRegistry:
+		if c.content.Registry != nil {
+			return c.content.Registry.DependentSet()
+		}
 	case ContributionNative:
 		if c.content.Native != nil {
 			return c.content.Native.DependentSet()
@@ -122,6 +153,7 @@ func (c *RegistryContribution) entryFor(served *provided) *RegistryEntry[any] {
 		adapter = served.provider.Accepts[c.Version].Contribution
 	}
 	if c.Version > version || (c.Version < version && adapter == nil) {
+		c.dropEntry()
 		if c.out != outRefused {
 			c.refused()
 		}
@@ -129,6 +161,7 @@ func (c *RegistryContribution) entryFor(served *provided) *RegistryEntry[any] {
 	}
 	value, err := c.value(adapter, served)
 	if err != nil {
+		c.dropEntry()
 		if c.out != outFailed {
 			c.failed(err)
 		}
@@ -153,15 +186,32 @@ func (c *RegistryContribution) value(adapter func(old any) (any, error), served 
 }
 
 // raw is the contributed value now: a JSON source's value fails while it is failed or ended; a native source that
-// failed (a registry whose `compose` threw) keeps a last good value for its readers, but is left out here as failed.
+// failed (a registry whose `compose` threw) keeps a last good value for its readers, but is left out here as failed. A
+// registry's value also records the table it was derived from.
 func (c *RegistryContribution) raw() (any, error) {
 	switch c.content.Kind {
 	case ContributionJSON:
 		return try(func() (any, error) { return c.content.Source.Value() })
+	case ContributionRegistry:
+		return try(func() (any, error) {
+			value, table, err := c.content.Registry.Composed()
+			if err != nil {
+				return nil, err
+			}
+			c.entrySource = table
+			return value, nil
+		})
 	case ContributionNative:
 		return try(c.content.Native.CurrentAny)
 	}
 	return c.content.Value, nil
+}
+
+// dropEntry is left out, or made for what is gone: nothing of its last value is kept.
+func (c *RegistryContribution) dropEntry() {
+	c.entry = nil
+	c.entrySource = nil
+	c.adapted = nil
 }
 
 func (c *RegistryContribution) adapt(raw any, adapter func(old any) (any, error), served *provided) (any, error) {
@@ -194,6 +244,6 @@ func (c *RegistryContribution) failed(err error) {
 		Registry: c.Record.Name,
 		Plugin:   c.Contributor.Plugin,
 		Type:     c.Contributor.Type,
-		Error:    state.HandedOut(err),
+		Error:    data.HandedOut(err),
 	})
 }

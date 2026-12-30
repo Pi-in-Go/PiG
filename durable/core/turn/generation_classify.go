@@ -211,7 +211,7 @@ func (r *run) prepareFailure(tx *session.Tx) (failure, error) {
 // settings.afterFailedRun says (spec section 6): keep them, start the next run with them, or withdraw them (generation.ts
 // endFailedRun, an async function its caller awaits).
 func (r *run) endFailedRun(tx *session.Tx, live *delta.Obj, failed failure, end RunEnd) error {
-	if err := EndRun(tx, live, r.rt.TaskID(), end); err != nil {
+	if err := EndRun(tx, live, r.conv, r.rt.TaskID(), end); err != nil {
 		return err
 	}
 	if failed.policy == "withdraw" {
@@ -309,7 +309,7 @@ func (r *run) answer(message *jv.Object) {
 					tx.Await(1) // Pi v1.6.0 generation.ts answer: returning async concludeAnswer()
 					return result, nil
 				}
-				if err := EndRun(tx, live, r.rt.TaskID(), Answered(entryID)); err != nil {
+				if err := EndRun(tx, live, r.conv, r.rt.TaskID(), Answered(entryID)); err != nil {
 					return nil, err
 				}
 				if len(applied.Users) > 0 {

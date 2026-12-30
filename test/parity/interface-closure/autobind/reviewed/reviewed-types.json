@@ -247,10 +247,6 @@
     "go": "chord/next/host/host_admission.go#AdmitSelf",
     "reason": "Pi 1.6.0 (packages/chord/src/host/admission.ts:46) pkg:chord/.#AdmitSelf is implemented by chord/next/host/host_admission.go#AdmitSelf; autobind cannot decide the TypeScript type-level construct (T9: upstream type Self against Go type host.AdmitSelf) against Go nominal types. Verified by the package unit and oracle tests ported on the v1.5.2..v1.6.0 follow line."
   },
-  "pkg:chord/.#ArchiveManifest": {
-    "go": "chord/next/store/archive.go#ManifestPart",
-    "reason": "Pi chord/src/store/archive.ts:30 ArchiveManifest is the object type { kind: \"manifest\", format, schema, lastSeq, nextId } (the `.` entry publishes this one; node/app/archive.ts declares another ArchiveManifest, which is the pkg:chord/app row). Go's store.ManifestPart carries the same fields (Format, Schema, LastSeq, NextID) and its StoreWriteKind() is \"manifest\" (archive.go). Locked by the export cases of TestStore and TestJsonl (chord/next/store)."
-  },
   "pkg:chord/.#CHORD_TELEMETRY_SCHEMA": {
     "go": "chord/next/telemetry/schema.go#Schema",
     "reason": "Pi chord/src/telemetry.ts:118 CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({...}) lets TypeScript infer the schema's exact literal type (it feeds ChordSpan and ChordMetrics inference, which Go designs out); upstream performs no runtime validation. PiG carries the same data as the serializable *telemetry.TelemetrySchemaDefinition built by DefineTelemetrySchema (spans, events, attributes and metrics by name), as for the reviewed pkg:ai/.#AI_TELEMETRY_SCHEMA. Locked by TestSchemaDeclaresEverySpanChordStartsAndKeepsIdsOffMetrics (chord/next/telemetry/telemetry_upstream_test.go)."
@@ -639,14 +635,6 @@
     "go": "chord/next/store/expression.go#When",
     "reason": "Pi `when(condition, a: Operand<T, K>, b)` takes an Expression or a plain value (Operand<T, K> = Expression<T, K> | T); Go's When(condition Condition, a, b any) takes an *Expression or a Go value and compiles each by its dynamic type. Exercised by TestCompilingConditions (chord/next/store/expression_test.go)."
   },
-  "pkg:chord/app#AppApi": {
-    "go": "chord/nextnode/plugins/model/model_built.go#AppApi",
-    "reason": "Pi 1.5.0+c23b9ec1 app/index.ts re-exports plugins/build.ts:31 AppApi = { name, versions }: the same Go plugins.AppApi (plugins_build.go) the app's AppOptions.Api takes."
-  },
-  "pkg:chord/app#ArchiveManifest": {
-    "go": "chord/nextnode/app/archive.go#ArchiveManifest",
-    "reason": "Pi 1.5.0+c23b9ec1 app/archive.ts:22 ArchiveManifest is the manifest an archive says about itself: Go app.ArchiveManifest (archive.go) has its format, app, api and address (ArchiveAddress), written and read by PackStore/UnpackStore (archive_test.go, archive.test.ts cases)."
-  },
   "pkg:chord/context#ContextKey::property:token": {
     "go": "chord/context/chordctx.go#Key.Token",
     "reason": "The same declaration as pkg:chord/.#ContextKey::property:token, published again by Pi's ./context entrypoint (chord/src/context/index.ts:58-60 createContextKey returns a frozen {token: Symbol(description)}). Go has no symbol type, so chordctx.Token is a comparable opaque value, equal exactly for the same key and carrying its description. TestContextKeyTokenMatchesPi (chord/context/context_key_token_pi_oracle_test.go) compares token description, identity and toString with Pi's createContextKey in Node."
@@ -687,17 +675,9 @@
     "go": "chord/output/output.go#Progress.Stop",
     "reason": "Pi chord/src/output.ts:364-370 async stop(): Promise<PromiseWithResolvers<void>[]> sets stopped, disarms the timer, awaits the in-flight commit and splices out the waiters. Go has no Promise or PromiseWithResolvers: Stop() blocks until the in-flight commit ends (<-inFlight) and returns []*ProgressWaiter, whose Resolve/Reject are the resolvers the final commit settles. TestProgress 'stops: waits for the commit in flight and hands back waiters no commit covered yet' (chord/output/output_test.go) ports the Pi stop case."
   },
-  "pkg:chord/plugins#AppApi": {
-    "go": "chord/nextnode/plugins/model/model_built.go#AppApi",
-    "reason": "Pi 1.5.0+c23b9ec1 plugins/build.ts:31 AppApi = { readonly name: string; readonly versions: readonly string[] }: Go plugins.AppApi has the fields Name and Versions (plugins_build.go) and BuildFacet, CreatePlugins and TestPlugin take it as Pi's do (plugins_build_test.go, build.test.ts cases about the app's API)."
-  },
   "pkg:chord/plugins#PluginRoot": {
     "go": "chord/nextnode/plugins/model/model_discover.go#PluginRoot",
     "reason": "Pi 1.5.0+c23b9ec1 plugins/discover.ts PluginRoot = string | { readonly path: string; readonly required?: boolean }: a root is a path, or a path marked required. Go has no unions: plugins.PluginRoot is the one struct of the object form (Path, Required) and the string form is PluginRoot{Path: path} (plugins_discover.go). TestDiscoverPlugins* and TestCreatePluginsRequiredRoot* read both forms' behavior (a required root's failing plugin rejects the load)."
-  },
-  "pkg:chord/plugins#TestPluginOptions": {
-    "go": "chord/nextnode/plugins/plugins_testing.go#TestPluginOptions",
-    "reason": "Pi packages/chord/src/node/plugins/testing.ts names the store interface ChordStore; Go names the equivalent store interface store.Store in chord/next/store."
   },
   "pkg:chord/sync#JsonObject": {
     "go": "chord/sync/remote.go#JsonObject",
@@ -730,10 +710,6 @@
   "pkg:chord/tui/launcher#terminalFile::call:0": {
     "go": "chord/nextnode/tui/tui_launcher.go#TerminalFile",
     "reason": "Pi launcher.ts terminalFile(path: unknown, server: URL) takes what the sandbox's request carried (unknown: anything) and throws unless it is a string naming a terminal file. Go's pipe has already checked that a fetch or attach request carries a string path (bridgeRequest), so TerminalFile takes a string and the server as its URL text, and returns the same pathname or the same error; the launcher's tests (TestTerminalFile in tui_launcher_test.go) cover the refusals."
-  },
-  "pkg:chord/workers#WorkersOptions": {
-    "go": "chord/nextnode/workers/workers_workers.go#WorkersOptions",
-    "reason": "Pi 1.6.0 (packages/chord/src/node/workers/workers.ts:31) pkg:chord/workers#WorkersOptions is implemented by chord/nextnode/workers/workers_workers.go#WorkersOptions; autobind cannot decide the TypeScript type-level construct (result: T9: upstream type Watchable against Go type any) against Go nominal types. Verified by the package unit and oracle tests ported on the v1.5.2..v1.6.0 follow line."
   },
   "pkg:codemode/.#CodemodeSandboxOptions::property:wasm": {
     "go": "codemode/types.go#SandboxOptions.Wasm",

@@ -97,10 +97,22 @@ func (t *FindTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
-	searchPath, err := resolvePath(cwd, searchDir)
+	candidates, err := readCandidates(searchDir, cwd)
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
+	probe := localEntry
+	if t.Operations != nil && t.Operations.Exists != nil {
+		probe = existing(t.Operations.Exists)
+	}
+	lookup, err := findExisting(ctx, candidates, probe)
+	if err != nil || ctx.Err() != nil {
+		return findError("Operation aborted"), nil
+	}
+	if lookup.Kind == pathLookupFailed {
+		return findError(lookupFailure(lookup.Candidate, lookup.Err).Error()), nil
+	}
+	searchPath := lookup.Candidate.AbsolutePath
 	effectiveLimit := float64(findDefaultLimit)
 	if p.Limit != nil {
 		effectiveLimit = *p.Limit
@@ -110,7 +122,7 @@ func (t *FindTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	effectiveLimit = math.Max(1, math.Floor(effectiveLimit))
 
 	if t.Operations != nil && t.Operations.Glob != nil {
-		return t.findWithOperations(ctx, p.Pattern, searchPath, effectiveLimit), nil
+		return t.findWithOperations(ctx, p.Pattern, searchPath, effectiveLimit, lookup), nil
 	}
 
 	fdPath := ensureSearchTool(ctx, t.FdPath, t.Tools, "fd")
@@ -198,20 +210,26 @@ func (t *FindTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	return formatFindResults(relativized, effectiveLimit, resultLimitReached, false), nil
 }
 
-func (t *FindTool) findWithOperations(ctx context.Context, pattern, searchPath string, limit float64) agent.AgentToolResult {
+func (t *FindTool) findWithOperations(ctx context.Context, pattern, searchPath string, limit float64, lookup PathLookup[string]) agent.AgentToolResult {
 	ops := t.Operations
 	if ops.Exists == nil {
 		return findError("ops.exists is not a function")
 	}
-	exists, err := ops.Exists(searchPath)
-	if ctx.Err() != nil {
-		return findError("Operation aborted")
-	}
-	if err != nil {
-		return findError(err.Error())
-	}
-	if !exists {
+	checked := lookup.Kind == pathLookupFound && lookup.Answer == "exists"
+	if lookup.Kind == pathLookupMissing {
 		return findError("Path not found: " + searchPath)
+	}
+	if !checked {
+		exists, err := ops.Exists(searchPath)
+		if ctx.Err() != nil {
+			return findError("Operation aborted")
+		}
+		if err != nil {
+			return findError(err.Error())
+		}
+		if !exists {
+			return findError("Path not found: " + searchPath)
+		}
 	}
 	results, err := ops.Glob(pattern, searchPath, FindGlobOptions{Ignore: []string{"**/node_modules/**", "**/.git/**"}, Limit: limit + 1})
 	if ctx.Err() != nil {

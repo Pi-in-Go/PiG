@@ -136,7 +136,7 @@ emit(out);`, map[string]any{"base": base, "cases": cases}, &want, "HOME="+home, 
 			got.Null = false
 			got.Prefix = suggestions.Prefix
 			for _, it := range suggestions.Items {
-				got.Items = append(got.Items, item(it))
+				got.Items = append(got.Items, item{Value: it.Value, Label: it.Label, Description: it.Description})
 			}
 			newLines, _, col := provider.ApplyCompletion(lines, 0, len(c.Before), suggestions.Items[0], suggestions.Prefix)
 			applied++
@@ -266,7 +266,7 @@ emit(out);`, map[string]any{"base": base, "fd": fd, "cases": cases}, &want, "HOM
 			got.Null = false
 			got.Prefix = suggestions.Prefix
 			for _, it := range suggestions.Items {
-				got.Items = append(got.Items, item(it))
+				got.Items = append(got.Items, item{Value: it.Value, Label: it.Label, Description: it.Description})
 			}
 			newLines, _, col := provider.ApplyCompletion(lines, 0, len(c.Before), suggestions.Items[0], suggestions.Prefix)
 			got.Applied = newLines

@@ -3,6 +3,7 @@ package tools
 // Ports computeEditsDiff of packages/coding-agent/src/core/tools/edit-diff.ts.
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -37,19 +38,27 @@ func (EditDiffError) editDiffOutcome()  {}
 // ComputeEditsDiff computes the diff the edits would make to path without
 // writing it, as the upstream edit renderer previews an edit call.
 func ComputeEditsDiff(path string, edits []EditReplacement, cwd string) EditDiffOutcome {
-	absolutePath, err := resolveToCwd(path, cwd)
+	candidates, err := readCandidates(path, cwd)
 	if err != nil {
 		return EditDiffError{Error: fmt.Sprintf("Could not edit file: %s. Error: %s.", path, err.Error())}
 	}
-	file, err := nodefs.OpenFile(absolutePath, os.O_RDONLY, 0)
-	if err != nil {
-		detail := "Error: " + err.Error()
-		if code := nodeErrorCode(err); code != "" {
-			detail = "Error code: " + code
+	accessReadOnly := func(candidate string) error {
+		file, err := nodefs.OpenFile(candidate, os.O_RDONLY, 0)
+		if err != nil {
+			return err
 		}
-		return EditDiffError{Error: fmt.Sprintf("Could not edit file: %s. %s.", path, detail)}
+		_ = file.Close()
+		return nil
 	}
-	_ = file.Close()
+	//portlint:allow ctxbackground ComputeEditsDiff is a synchronous TUI diff preview without a caller context
+	lookup, err := findFile(context.Background(), candidates, accessReadOnly, false)
+	if err != nil {
+		return EditDiffError{Error: err.Error()}
+	}
+	shown, absolutePath := lookup.Candidate.Spelling, lookup.Candidate.AbsolutePath
+	if !lookup.OK {
+		return EditDiffError{Error: fmt.Sprintf("Could not edit file: %s. %s.", shown, accessErrorText(lookup.Err))}
+	}
 	data, err := nodefs.ReadFile(absolutePath)
 	if err != nil {
 		return EditDiffError{Error: err.Error()}
@@ -60,10 +69,10 @@ func ComputeEditsDiff(path string, edits []EditReplacement, cwd string) EditDiff
 	for i, edit := range edits {
 		entries[i] = editEntry(edit)
 	}
-	applied, err := applyEditsToNormalizedContent(normalizeToLF(content), entries, path)
+	applied, err := applyEditsToNormalizedContent(normalizeToLF(content), entries, shown)
 	if err != nil {
 		return EditDiffError{Error: err.Error()}
 	}
-	diff := generateEditDiff(path, applied.baseContent, applied.newContent, applied.replacements, 4)
+	diff := generateEditDiff(shown, applied.baseContent, applied.newContent, applied.replacements, 4)
 	return EditDiffResult{Diff: diff.diff, FirstChangedLine: diff.firstChangedLine}
 }

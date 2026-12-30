@@ -407,5 +407,5 @@ func configureRadiusMcpServer(provider *ai.ModelsProvider, options AuthLoginOpti
 	if replaced {
 		verb = "Updated"
 	}
-	terminal.Write(verb + ` MCP server "` + plan.Name + `" in ` + plan.McpPath + " to use the " + provider.Name + " login.")
+	terminal.Write(verb + ` MCP server "` + plan.Name + `" in ` + plan.McpPath + " using the " + provider.Name + " login.")
 }

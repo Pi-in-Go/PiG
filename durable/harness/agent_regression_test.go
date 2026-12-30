@@ -183,7 +183,7 @@ func wireObject(t *testing.T, value any) map[string]any {
 // compaction.ts:34-49 (SummaryRequest; CompactionCheckpoint is { phase: "select" } or the request flattened with phase, retry adding until),
 // generation.ts GenerationResult { entryId }, tool.ts ToolTaskInput { assistant, callId }.
 func TestHarnessTaskWireTypesUsePiKeys(t *testing.T) {
-	request := &SummaryRequest{Attempt: 2, ThinkingLevel: "high", MaxTokens: 100, Tail: 7, FirstKept: 3}
+	request := &SummaryRequest{Attempt: 2, ThinkingLevel: "high", Tail: 7, FirstKept: 3}
 	until := 1234.0
 	for _, c := range []struct {
 		name  string
@@ -192,9 +192,9 @@ func TestHarnessTaskWireTypesUsePiKeys(t *testing.T) {
 		not   []string
 	}{
 		{"select checkpoint has no request members", CompactionCheckpoint{Phase: "select"}, []string{"phase"}, []string{"attempt", "until", "model", "tail"}},
-		{"summarize checkpoint flattens the request", CompactionCheckpoint{Phase: "summarize", SummaryRequest: request}, []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "maxTokens", "tail", "firstKept"}, []string{"until", "SummaryRequest"}},
-		{"retry checkpoint adds until", CompactionCheckpoint{Phase: "retry", SummaryRequest: request, Until: &until}, []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "maxTokens", "tail", "firstKept", "until"}, []string{"SummaryRequest"}},
-		{"summary request", *request, []string{"attempt", "model", "thinkingLevel", "streamOptions", "maxTokens", "tail", "firstKept"}, nil},
+		{"summarize checkpoint flattens the request", CompactionCheckpoint{Phase: "summarize", SummaryRequest: request}, []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "tail", "firstKept"}, []string{"until", "SummaryRequest"}},
+		{"retry checkpoint adds until", CompactionCheckpoint{Phase: "retry", SummaryRequest: request, Until: &until}, []string{"phase", "attempt", "model", "thinkingLevel", "streamOptions", "tail", "firstKept", "until"}, []string{"SummaryRequest"}},
+		{"summary request", *request, []string{"attempt", "model", "thinkingLevel", "streamOptions", "tail", "firstKept"}, nil},
 		{"generation result", GenerationResult{EntryId: 9}, []string{"entryId"}, nil},
 		{"tool task input", ToolTaskInput{Kind: "model", Assistant: 4, CallId: "c1"}, []string{"kind", "assistant", "callId"}, nil},
 	} {

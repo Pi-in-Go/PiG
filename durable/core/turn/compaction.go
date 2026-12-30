@@ -138,7 +138,6 @@ func (r *compactionRun) selectPhase() {
 				params.Model = []byte(jv.Stringify(agent.Model.object()))
 				params.ThinkingLevel = []byte(jv.Stringify(agent.ThinkingLevel))
 				params.StreamOptions = []byte(jv.Stringify(streamOrEmpty(settings.Stream)))
-				params.ModelMaxTokens = h.MaxTokens(*agent.Model)
 			}
 			plan := history.PlanSelect(view, params)
 			switch plan.Outcome {
@@ -239,7 +238,7 @@ func (r *compactionRun) summarize(cp *jv.Object) {
 				return
 			}
 			thinking := str(cp, "thinkingLevel")
-			optionsJSON, err := history.AppendSummaryOptions(nil, []byte(jv.Stringify(streamOrEmpty(objField(cp, "streamOptions")))), num(cp, "maxTokens"),
+			optionsJSON, err := history.AppendSummaryOptions(nil, []byte(jv.Stringify(streamOrEmpty(objField(cp, "streamOptions")))),
 				[]byte(sessionID), []byte(jv.Stringify(thinking)))
 			if err != nil {
 				r.fail(err)

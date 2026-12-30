@@ -279,7 +279,8 @@ func RemoveInboxItem(tx durable.Tx, conversationId durable.ConversationId, id du
 // WithdrawAbortedInputs withdraws the queued inputs of a conversation as Conversation.Abort and abort cascades do: each
 // settles unanswered with reason aborted and leaves the inbox, except those submitted with onAbort keep (an item that
 // stores any other value withdraws); queued writes stay for later placement (inbox.ts withdrawAbortedInputs).
-func WithdrawAbortedInputs(tx durable.Tx, conversationId durable.ConversationId) error {
+// Returns the withdrawn inputs in ID order, copied out of the transaction's draft.
+func WithdrawAbortedInputs(tx durable.Tx, conversationId durable.ConversationId) ([]durable.WithdrawnInput, error) {
 	return withdrawInputs(tx, conversationId, "aborted", func(item *delta.Object) bool {
 		return item.Get("onAbort") != string(durable.OnAbortKeep)
 	})
@@ -288,16 +289,18 @@ func WithdrawAbortedInputs(tx durable.Tx, conversationId durable.ConversationId)
 // WithdrawQueuedInputsFor withdraws every queued input of a conversation, as a failed run does under afterFailedRun
 // withdraw: each settles unanswered with reason and leaves the inbox, kept ones too; queued writes stay for later
 // placement (inbox.ts withdrawQueuedInputs).
-func WithdrawQueuedInputsFor(tx durable.Tx, conversationId durable.ConversationId, reason string) error {
+func WithdrawQueuedInputsFor(tx durable.Tx, conversationId durable.ConversationId, reason string) ([]durable.WithdrawnInput, error) {
 	return withdrawInputs(tx, conversationId, reason, func(*delta.Object) bool { return true })
 }
 
-// withdrawInputs settles and removes the queued inputs withdraws selects, keeping the order of the items that stay.
-func withdrawInputs(tx durable.Tx, conversationId durable.ConversationId, reason string, withdraws func(item *delta.Object) bool) error {
+// withdrawInputs settles and removes the queued inputs withdraws selects, keeping the order of the items that stay;
+// returns the removed ones in ID order, copied out of the transaction's draft.
+func withdrawInputs(tx durable.Tx, conversationId durable.ConversationId, reason string, withdraws func(item *delta.Object) bool) ([]durable.WithdrawnInput, error) {
 	items, err := inboxItems(tx, conversationId)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var withdrawn []durable.WithdrawnInput
 	for index := items.Len() - 1; index >= 0; index-- {
 		item := items.Object(index)
 		if item.Get("mode") == string(InboxWrite) || !withdraws(item) {
@@ -305,13 +308,38 @@ func withdrawInputs(tx durable.Tx, conversationId durable.ConversationId, reason
 		}
 		id, _ := item.Get("id").(float64)
 		if err := tx.SettleSubmission(durable.SubmissionId(id), durable.SubmissionSettlement{Status: durable.SubmissionUnanswered, Reason: reason}); err != nil {
-			return err
+			return nil, err
 		}
+		copied, err := decodeWithdrawnInput(item.Snapshot(), conversationId)
+		if err != nil {
+			return nil, err
+		}
+		withdrawn = append(withdrawn, copied)
 		if _, err := items.Splice(index, 1); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	slices.Reverse(withdrawn)
+	return withdrawn, nil
+}
+
+func decodeWithdrawnInput(raw durable.JsonObject, conversationId durable.ConversationId) (durable.WithdrawnInput, error) {
+	copied, err := durable.CopyJson(raw)
+	if err != nil {
+		return durable.WithdrawnInput{}, err
+	}
+	item, err := durable.FromJsonValue[InboxItem](copied)
+	if err != nil {
+		return durable.WithdrawnInput{}, err
+	}
+	return durable.WithdrawnInput{
+		Id:             item.Id,
+		Mode:           string(item.Mode),
+		Content:        item.Content,
+		Entry:          item.Entry,
+		OnAbort:        item.OnAbort,
+		ConversationId: conversationId,
+	}, nil
 }
 
 // inboxItems returns the items draft of a conversation's pi.inbox.

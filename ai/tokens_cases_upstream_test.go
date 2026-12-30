@@ -28,8 +28,8 @@ func tokensUpstreamCases() []tokensUpstreamCase {
 		{"should include token stats when aborted mid-stream", "together", "moonshotai/Kimi-K3", "", false, "", false},
 		// .upstream/v0.87.1/packages/ai/test/tokens.test.ts:199
 		{"should include token stats when aborted mid-stream", "baseten", "zai-org/GLM-5.2", "", false, "high", false},
-		// .upstream/v0.87.1/packages/ai/test/tokens.test.ts:207
-		{"should include token stats when aborted mid-stream", "zai", "glm-5.2", "", false, "", false},
+		// .upstream/current/packages/ai/test/tokens.test.ts:205
+		{"should include token stats when aborted mid-stream", "zai", "glm-5.4", "", false, "", false},
 		// .upstream/v0.87.1/packages/ai/test/tokens.test.ts:215
 		{"should include token stats when aborted mid-stream", "mistral", "mistral-medium-latest", "", false, "", false},
 		// .upstream/v0.87.1/packages/ai/test/tokens.test.ts:223

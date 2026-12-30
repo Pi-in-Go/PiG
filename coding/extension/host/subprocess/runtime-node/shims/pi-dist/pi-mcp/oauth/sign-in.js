@@ -49,7 +49,7 @@ async function refreshBeforeSignIn(options) {
             return "REDIRECT";
         if (settings.clientRegistration === "cimd" && state.clientInformation && !settings.clientId)
             return "REDIRECT";
-        return refreshStoredTokens(options, state, { challenge, redirectUrl });
+        return refreshStoredTokens(options, state, { fetch: options.fetch, challenge, redirectUrl });
     });
     try {
         return await untilAborted(signal, refreshed);
@@ -159,7 +159,7 @@ export async function completeMcpSignIn(options) {
 function flowOptions(options) {
     return {
         serverUrl: options.serverUrl,
-        fetch: timedFetch(),
+        fetch: timedFetch(options.fetch),
         signal: options.signal,
         resourceMetadataUrl: options.challenge?.resourceMetadataUrl,
         authorizationServerMetadataUrl: options.settings.authServerMetadataUrl,

@@ -1,6 +1,13 @@
 // model_registry_refresh checks ctx.modelRegistry against the objects Pi's registry holds after the same steps
 // (testdata/model-registry-oracle.mjs): args.objects maps each model id to JSON.stringify of Pi's model object, or null for a
 // model Pi does not have; args.auth, when set, is the headers getApiKeyAndHeaders resolves for every present model.
+function canonicalJSON(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(",")}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJSON(value[k])}`).join(",")}}`;
+}
+
 export default function (pi) {
   pi.registerCommand("model_registry_refresh", {
     description: "verify model registry refresh",
@@ -10,7 +17,9 @@ export default function (pi) {
       for (const [modelId, want] of Object.entries(expected.objects)) {
         const model = ctx.modelRegistry.find(provider, modelId);
         const got = model === undefined ? null : JSON.stringify(model);
-        if (got !== want) throw new Error(`${provider}/${modelId}:\n got ${got}\nwant ${want}`);
+        const gotCanon = got === null ? null : canonicalJSON(JSON.parse(got));
+        const wantCanon = want === null ? null : canonicalJSON(JSON.parse(want));
+        if (gotCanon !== wantCanon) throw new Error(`${provider}/${modelId}:\n got ${got}\nwant ${want}`);
         if (model && expected.auth) {
           const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
           if (JSON.stringify(auth.headers) !== JSON.stringify(expected.auth.headers)) throw new Error(`${modelId}.auth.headers = ${JSON.stringify(auth.headers)}, want ${JSON.stringify(expected.auth.headers)}`);

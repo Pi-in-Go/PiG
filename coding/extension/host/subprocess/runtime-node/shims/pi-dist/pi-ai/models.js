@@ -20,7 +20,11 @@ function hasKnownModelType(model) {
 function withKnownModelTypes(entry) {
     return { ...entry, models: entry.models.filter(hasKnownModelType) };
 }
-function mergeHeaders(base, override) {
+/**
+ * `override`'s headers over `base`'s, names compared case-insensitively: an override replaces every base header of its
+ * name in any case. `undefined` when both are.
+ */
+export function mergeHeaders(base, override) {
     if (!base && !override)
         return undefined;
     const merged = { ...base };
@@ -290,8 +294,15 @@ class ModelsImpl {
                 throw new ModelsError("auth", `API key auth check failed for provider ${provider.id}`, { cause: error });
             }
         }
-        const resolution = await resolveProviderAuth(provider, this.credentials, this.authContext, { signal });
-        return resolution ? { source: resolution.source, type: "api_key" } : undefined;
+        // Resolve with the credential read above. Reading it again could find an expired OAuth
+        // credential written meanwhile and refresh it, which checking auth must never do (#11692).
+        try {
+            const resolution = await apiKey.resolve({ ctx: this.authContext, credential, signal });
+            return resolution ? { source: resolution.source, type: "api_key" } : undefined;
+        }
+        catch (error) {
+            throw new ModelsError("auth", `API key auth failed for provider ${provider.id}`, { cause: error });
+        }
     }
     checkAuth(providerId, options) {
         const signal = operationSignal(options?.signal);
@@ -372,7 +383,8 @@ class ModelsImpl {
         if (!method?.login) {
             throw new ModelsError("auth", `${provider.name} does not support ${type} login`);
         }
-        const loginOperation = method.login({ ...interaction, signal }, options);
+        // The optional member is bound, not only spread: it may live on a prototype (a class instance).
+        const loginOperation = method.login({ ...interaction, signal, catchRedirect: interaction.catchRedirect?.bind(interaction) }, options);
         const credential = await raceWithAbortSignal(loginOperation, signal);
         let mutationStarted = false;
         let markMutationStarted;
@@ -554,14 +566,18 @@ export function createProvider(input) {
     const images = input.images;
     const classifiers = input.classifiers;
     const streams = single ? [single] : Object.values(byApi ?? {}).filter((entry) => entry !== undefined);
-    const imageImplementations = Object.values(images ?? {}).filter((entry) => entry !== undefined);
-    const classifierImplementations = Object.values(classifiers ?? {}).filter((entry) => entry !== undefined);
-    if (streams.length === 0 && imageImplementations.length === 0 && classifierImplementations.length === 0) {
+    const imageApis = Object.keys(images ?? {}).filter((api) => images?.[api] !== undefined);
+    const classifierApis = Object.keys(classifiers ?? {}).filter((api) => classifiers?.[api] !== undefined);
+    if (streams.length === 0 && imageApis.length === 0 && classifierApis.length === 0) {
         throw new Error(`Provider ${input.id}: at least one of "api", "images", or "classifiers" is required.`);
     }
     const baselineModels = input.models;
     const fetchModels = input.fetchModels;
     const chatModelsOf = (models) => models.filter((model) => isModelType(model, "chat"));
+    // A single implementation carries no api name: it serves the apis of the models it was created with.
+    const chatApis = single
+        ? [...new Set(chatModelsOf(input.models).map((model) => model.api))]
+        : Object.keys(byApi ?? {}).filter((api) => byApi?.[api] !== undefined);
     // Merged once per publish, not per read: getModels() is on hot paths such as Models.getModel() (#12311).
     let allModels = baselineModels;
     let chatModels = chatModelsOf(allModels);
@@ -606,6 +622,7 @@ export function createProvider(input) {
         auth: input.auth,
         getModels: () => chatModels,
         getAllModels: () => allModels,
+        getDefaultModelId: input.getDefaultModelId,
         refreshModels: fetchModels
             ? async (context) => {
                 if (context.stored) {
@@ -632,6 +649,9 @@ export function createProvider(input) {
             : undefined,
         filterModels: input.filterModels,
         filterAllModels: input.filterAllModels,
+        ...(chatApis.length > 0 && { chatApis }),
+        ...(imageApis.length > 0 && { imageApis }),
+        ...(classifierApis.length > 0 && { classifierApis }),
         stream: (model, context, options) => dispatch(model, (streams) => streams.stream(model, context, options), options?.signal),
         streamSimple: (model, context, options) => dispatch(model, (streams) => streams.streamSimple(model, context, options), options?.signal),
     };
@@ -653,7 +673,7 @@ export function createProvider(input) {
             await implementation.cancelDeferred(model, handle, options);
         };
     }
-    if (images && imageImplementations.length > 0) {
+    if (images && imageApis.length > 0) {
         provider.generateImages = async (model, context, options) => {
             const implementation = images[model.api];
             if (!implementation) {
@@ -662,7 +682,7 @@ export function createProvider(input) {
             return implementation.generateImages(model, context, options);
         };
     }
-    if (classifiers && classifierImplementations.length > 0) {
+    if (classifiers && classifierApis.length > 0) {
         provider.classify = async (model, context, options) => {
             const implementation = classifiers[model.api];
             if (!implementation) {

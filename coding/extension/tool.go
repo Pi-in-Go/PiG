@@ -253,6 +253,12 @@ type ToolDefinition struct {
 	// their own description.
 	// upstream: types.ts:607 (prepareLoadout)
 	PrepareLoadout ToolPrepareLoadoutFunc `json:"-"`
+	// DirectCallError returns the error text of the model's call of a tool the
+	// turn does not have, instead of `Tool <name> not found`, while this tool is
+	// active: where to reach a tool only other tools may call. Return ("", false)
+	// for a tool it knows nothing about; the first active tool with an answer wins.
+	// upstream: types.ts (directCallError)
+	DirectCallError ToolDirectCallErrorFunc `json:"-"`
 	// ReserveCallOrder reserves this call's place among the calls the tool's requests must follow in call order. The host
 	// calls it synchronously, in call order, before any call of a parallel batch or a codemode script runs, and puts the
 	// result on the call's context (CallOrderFromContext). A nil result reserves nothing. Pi's calls run their
@@ -281,6 +287,10 @@ type ToolDefinition struct {
 	// Annotations are hints about what the tool does. upstream: types.ts:596
 	Annotations *ToolAnnotations `json:"annotations,omitempty"`
 }
+
+// ToolDirectCallErrorFunc is the signature of [ToolDefinition.DirectCallError].
+// Return (message, true) to override `Tool <name> not found`, or ("", false) to decline.
+type ToolDirectCallErrorFunc func(toolName string, loadout ToolLoadout) (string, bool)
 
 // ToolReach mirrors the result of upstream ToolDefinition.reachesTools, `"all" | readonly string[]`: every tool, or the
 // words of the input that may name them, where a word refers to a tool or namespace whose name contains it, so words

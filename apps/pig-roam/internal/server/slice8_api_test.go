@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -355,4 +357,66 @@ func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
 			t.Fatalf("remote unauth %s %s = %d, want 401", rt.method, rt.path, rec.Code)
 		}
 	}
+}
+
+func TestCLIExtensionsDiagnosticsEndpoints(t *testing.T) {
+	home := t.TempDir()
+	extDir := filepath.Join(home, ".pig", "agent", "extensions")
+	if err := os.MkdirAll(extDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extDir, "pig-fold.ts"), []byte("// fold\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PIG_CODING_AGENT_DIR", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+
+	check := func(t *testing.T, allow bool, wantActive []string) {
+		t.Helper()
+		srv, err := New(Config{
+			CWD:                    t.TempDir(),
+			HomeDir:                home,
+			AllowUserCLIExtensions: allow,
+		})
+		if err != nil {
+			t.Fatalf("server.New: %v", err)
+		}
+		for _, ep := range []string{"/api/fleet", "/api/p4/harness/tools"} {
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, newLoopbackRequest(http.MethodGet, ep, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s = %d body=%s", ep, rec.Code, rec.Body.String())
+			}
+			var payload struct {
+				CLIExtensions struct {
+					AllowUserCLIExtensions bool     `json:"allowUserCliExtensions"`
+					Isolated               bool     `json:"isolated"`
+					ExtensionsDir          string   `json:"extensionsDir"`
+					ActiveExtensions       []string `json:"activeExtensions"`
+				} `json:"cliExtensions"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("unmarshal %s: %v", ep, err)
+			}
+			ce := payload.CLIExtensions
+			if ce.AllowUserCLIExtensions != allow || ce.Isolated != !allow {
+				t.Fatalf("%s cliExtensions = %+v, want allow=%v isolated=%v", ep, ce, allow, !allow)
+			}
+			if len(ce.ActiveExtensions) != len(wantActive) {
+				t.Fatalf("%s activeExtensions = %+v, want %+v", ep, ce.ActiveExtensions, wantActive)
+			}
+			for i := range wantActive {
+				if ce.ActiveExtensions[i] != wantActive[i] {
+					t.Fatalf("%s activeExtensions[%d] = %q, want %q", ep, i, ce.ActiveExtensions[i], wantActive[i])
+				}
+			}
+		}
+	}
+
+	t.Run("default isolates user CLI extensions", func(t *testing.T) {
+		check(t, false, nil)
+	})
+	t.Run("opt-in exposes active user CLI extensions", func(t *testing.T) {
+		check(t, true, []string{"pig-fold.ts"})
+	})
 }

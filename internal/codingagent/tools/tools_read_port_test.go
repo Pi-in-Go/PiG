@@ -107,7 +107,7 @@ func TestToolsReadPort(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := readFileTool(t, "image.txt", data, map[string]any{})
-		requireTextParts(t, result, []string{"Read image file [image/png]"}, nil)
+		requireTextParts(t, result, []string{"Read image file image.txt [image/png]"}, nil)
 		if len(result.Images()) == 0 || result.Images()[0].MimeType != "image/png" || result.Images()[0].Data == "" {
 			t.Fatalf("images = %+v", result.Images())
 		}
@@ -135,7 +135,7 @@ func TestToolsReadPort(t *testing.T) {
 		} {
 			ctx := agent.WithToolEnvironment(t.Context(), agent.ToolEnvironment{Model: "text-only", SupportsImages: tc.supportsImages})
 			result := runFileTool(t, &ReadTool{CWD: dir}, ctx, map[string]any{"path": "text-model.png"})
-			if result.Text() != "Read image file [image/png]" || len(result.Images()) != 1 {
+			if result.Text() != "Read image file text-model.png [image/png]" || len(result.Images()) != 1 {
 				t.Fatalf("%s: result = %+v", tc.name, result)
 			}
 			if raw, err := json.Marshal(result.Details); err != nil || string(raw) != tc.want {
@@ -149,7 +149,7 @@ func TestToolsReadPort(t *testing.T) {
 	// .upstream/v0.87.1/packages/coding-agent/test/tools.test.ts:222
 	t.Run("should read BMP files from disk as PNG image attachments", func(t *testing.T) {
 		result := readFileTool(t, "image.bmp", createTinyBmp1x1Red24bpp(), map[string]any{})
-		requireTextParts(t, result, []string{"Read image file [image/png]", "[Image converted from image/bmp to image/png.]"}, nil)
+		requireTextParts(t, result, []string{"Read image file image.bmp [image/png]", "[Image converted from image/bmp to image/png.]"}, nil)
 		if len(result.Images()) == 0 || result.Images()[0].MimeType != "image/png" {
 			t.Fatalf("images = %+v", result.Images())
 		}

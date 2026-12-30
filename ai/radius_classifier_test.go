@@ -153,7 +153,7 @@ func TestRadiusClassifierSupport(t *testing.T) {
 		t.Fatalf("legacy RefreshModels: %v", err)
 	}
 	legacyAll, err := legacyProvider.GetAllModels()
-	if err != nil || len(legacyAll) != 1 || legacyAll[0].ModelID() != "legacy-chat" {
-		t.Fatalf("legacy import should import chat models only, got %+v, %v", legacyAll, err)
+	if err != nil || len(legacyAll) != 0 {
+		t.Fatalf("legacy gatewayConfig should be ignored without source, got %+v, %v", legacyAll, err)
 	}
 }

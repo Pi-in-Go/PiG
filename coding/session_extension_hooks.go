@@ -30,6 +30,9 @@ import (
 func (s *Session) installExtensionHooks(agentSupplied bool) {
 	s.agent.AddBeforeToolCallHook(s.extensionToolCallHook)
 	s.agent.AddAfterToolCallHook(s.extensionToolResultHook)
+	s.agent.MissingToolError = func(toolCall agent.AgentToolCall) (string, bool) {
+		return s.directCallError(toolCall.Name)
+	}
 	if agentSupplied {
 		return
 	}
@@ -275,8 +278,14 @@ func (s *Session) extensionProviderRequestHook(payload any, _ *ai.Model) (any, e
 }
 
 // extensionProviderResponseHook awaits observers before the provider consumes its response.
-func (s *Session) extensionProviderResponseHook(ctx context.Context, response ai.ProviderResponse, _ *ai.Model) error {
+func (s *Session) extensionProviderResponseHook(ctx context.Context, response ai.ProviderResponse, model *ai.Model) error {
+	billingWarning := HandleBillingResponse(s, model, response)
 	runner := s.currentRunner()
+	if billingWarning != "" && runner != nil {
+		if ui := runner.GetUIContext(); ui != nil {
+			ui.Notify(billingWarning, "warning")
+		}
+	}
 	if runner == nil || !runner.HasHandlers(icodingagent.EventAfterProviderResponse) {
 		return nil
 	}

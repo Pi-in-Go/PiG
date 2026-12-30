@@ -308,16 +308,38 @@ func (t *ReadTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
-	path, err := resolveReadPath(p.Path, cwd)
+	candidates, err := readCandidates(p.Path, cwd)
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
 	var src readSource
 	var failure string
+	var shown string
 	if ops := t.Operations; ops != nil {
-		src, failure = readThroughOperations(ctx, ops, path, p)
+		lookup, err := findFile(ctx, candidates, ops.Access, true)
+		if err != nil || ctx.Err() != nil {
+			return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "Operation aborted"}}, Details: map[string]any{}, IsError: true, Thrown: true}, nil
+		}
+		shown = lookup.Candidate.Spelling
+		if !lookup.OK {
+			failure = NodeFSError(lookup.Err, "access", lookup.Candidate.AbsolutePath)
+		} else {
+			src, failure = readThroughOperations(ctx, ops, lookup.Candidate.AbsolutePath, p)
+		}
 	} else {
-		src, failure = readLocalFile(path, isStreamableRange(p))
+		lookup, err := findExisting(ctx, candidates, localEntry)
+		if err != nil || ctx.Err() != nil {
+			return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "Operation aborted"}}, Details: map[string]any{}, IsError: true, Thrown: true}, nil
+		}
+		shown = lookup.Candidate.Spelling
+		switch lookup.Kind {
+		case pathLookupFailed:
+			failure = NodeFSError(lookup.Err, "lstat", lookup.Candidate.AbsolutePath)
+		case pathLookupMissing:
+			failure = NodeFSError(lookup.Absence, "lstat", lookup.Candidate.AbsolutePath)
+		default:
+			src, failure = readLocalFile(lookup.Candidate.AbsolutePath, isStreamableRange(p))
+		}
 	}
 	if failure != "" {
 		return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: failure}}, Details: map[string]any{}, IsError: true, Thrown: true}, nil
@@ -330,10 +352,11 @@ func (t *ReadTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	}
 	data, mime := src.data, src.mime
 	if mime != "" {
-		result := t.readImage(ctx, data, mime)
+		result := t.readImage(ctx, data, mime, shown)
 		result.StructuredContent = readStructuredContent(result.Content)
 		return result, nil
 	}
+	p.Path = shown
 	var result agent.AgentToolResult
 	if src.stream != nil {
 		result, err = readStreamedTextResult(ctx, p, src.stream)
@@ -358,9 +381,6 @@ type readSource struct {
 // the first step that fails. A text file is read through CreateReadStream when the operations have it and the range can be streamed,
 // otherwise through ReadFile (read.ts: ops.createReadStream && isStreamableRange).
 func readThroughOperations(ctx context.Context, ops *ReadOperations, path string, p readParams) (readSource, string) {
-	if err := ops.Access(path); err != nil {
-		return readSource{}, NodeFSError(err, "access", path)
-	}
 	mime := ""
 	if ops.DetectImageMimeType != nil {
 		var err error
@@ -596,7 +616,7 @@ var processReadImage = imageprocessing.ProcessImage
 
 // readImage uses the execution model profile before the standalone fallback,
 // matching createReadToolDefinition's ctx.model.inputLimits precedence.
-func (t *ReadTool) readImage(ctx context.Context, data []byte, mime string) agent.AgentToolResult {
+func (t *ReadTool) readImage(ctx context.Context, data []byte, mime, shown string) agent.AgentToolResult {
 	env, _ := agent.ToolEnvironmentFrom(ctx)
 	options := t.ResizeOptions
 	if env.InputLimits != nil && env.InputLimits.Images != nil && env.InputLimits.Images.Resize != nil {
@@ -606,9 +626,9 @@ func (t *ReadTool) readImage(ctx context.Context, data []byte, mime string) agen
 	processed, processedMIME, hints, err := processReadImage(data, mime, autoResize, options)
 	var text string
 	if err != nil {
-		text = fmt.Sprintf("Read image file [%s]\n%s", mime, err)
+		text = fmt.Sprintf("Read image file %s [%s]\n%s", shown, mime, err)
 	} else {
-		text = fmt.Sprintf("Read image file [%s]", processedMIME)
+		text = fmt.Sprintf("Read image file %s [%s]", shown, processedMIME)
 		if hints != "" {
 			text += "\n" + hints
 		}

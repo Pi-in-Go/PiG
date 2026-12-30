@@ -35,10 +35,10 @@ func firstToolChoiceAssistant(t *testing.T, payload map[string]json.RawMessage) 
 }
 
 func TestOpenAICompletionsToolChoiceReplayAndFormatsUpstream(t *testing.T) {
-	// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:466
+	// .upstream/current/packages/ai/test/openai-completions-tool-choice.test.ts:481
 	t.Run("preserves z.ai thinking when replaying reasoning_content", func(t *testing.T) {
-		model := toolChoiceModel(t, "zai", "glm-5.2", false)
-		payload, _, _ := captureToolChoiceRequest(t, model, replayToolChoiceContext("zai", "glm-5.2", "prior reasoning", "reasoning_content", true), StreamOptions{Thinking: ThinkingLevelHigh}, nil)
+		model := toolChoiceModel(t, "zai", "glm-5.4", false)
+		payload, _, _ := captureToolChoiceRequest(t, model, replayToolChoiceContext("zai", "glm-5.4", "prior reasoning", "reasoning_content", true), StreamOptions{Thinking: ThinkingLevelHigh}, nil)
 		requireToolChoiceField(t, firstToolChoiceAssistant(t, payload), "reasoning_content", `"prior reasoning"`)
 		requireToolChoiceField(t, payload, "thinking", `{"type":"enabled","clear_thinking":false}`)
 	})
@@ -220,7 +220,7 @@ func TestOpenAICompletionsToolChoiceMaxTokensUpstream(t *testing.T) {
 		// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:1548
 		{"sends max_tokens for built-in and custom DeepSeek API models", []*Model{toolChoiceModel(t, "deepseek", "deepseek-flash", false), toolChoiceModel(t, "deepseek", "deepseek-v4-pro", false)}},
 		// .upstream/v0.87.1/packages/ai/test/openai-completions-tool-choice.test.ts:1592
-		{"sends max_tokens for Z.AI completions models", []*Model{toolChoiceModel(t, "zai", "glm-5-turbo", false), toolChoiceModel(t, "zai", "glm-5.2", false)}},
+		{"sends max_tokens for Z.AI completions models", []*Model{toolChoiceModel(t, "zai", "glm-5.3", false), toolChoiceModel(t, "zai", "glm-5.3-flash", false)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, model := range tc.models {
@@ -246,7 +246,7 @@ func TestOpenAICompletionsToolChoiceMaxTokensUpstream(t *testing.T) {
 }
 
 func TestResponsesNativeReasoningEffortIsNotClamped(t *testing.T) {
-	payload, _, _ := captureResponsesCompat(t, responsesCompatConfig(t, "openai", "gpt-5-mini"), Context{Messages: []Message{UserMessage{Content: UserText("Hi")}}}, StreamOptions{ReasoningEffort: "minimal"}, "data: [DONE]\n\n")
+	payload, _, _ := captureResponsesCompat(t, responsesCompatConfig(t, "openai", "gpt-5.4-mini"), Context{Messages: []Message{UserMessage{Content: UserText("Hi")}}}, StreamOptions{ReasoningEffort: "minimal"}, "data: [DONE]\n\n")
 	var reasoning struct {
 		Effort string `json:"effort"`
 	}

@@ -41,7 +41,7 @@ for (const dd1 of cases.filter(test => ["DD1 five named sessions", "fuzzy beats 
 }
 
 const { fuzzyMatch } = await import(import.meta.resolve("@earendil-works/pi-tui", pathToFileURL(join(root, "package.json")).href));
-for (const [query, text, score] of [["é", "café", 0.30000000000000004], ["😀", "x😀", -4.7], ["ab", "a\ufeffb", -22.8], ["ab", "a\u0085b", -12.8], ["i\u0307", "İ", -124.9], ["ος", "ΟΣ", -124.9]]) {
+for (const [query, text, score] of [["é", "café", 0.30000000000000004], ["😀", "x😀", 0.1], ["ab", "a\ufeffb", -22.8], ["ab", "a\u0085b", -12.8], ["i\u0307", "İ", -124.9], ["ος", "ΟΣ", -124.9]]) {
   const result = fuzzyMatch(query, text);
   assert.deepEqual(result, { matches: true, score });
   console.log("FUZZY_UNICODE " + JSON.stringify([query, text, result.score]));

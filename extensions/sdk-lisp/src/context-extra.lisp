@@ -520,9 +520,10 @@ Only available while a tool runs."
 
 (defun register-tool (ext name &key (label "") (description "") parameters execute prompt-snippet prompt-guidelines constrained-sampling
                                   (render-shell "default") prepare-arguments execution-mode output-schema exposure namespace annotations
-                                  default-active prepare-loadout reaches-tools render-call render-result call-view result-view)
+                                  default-active prepare-loadout direct-call-error reaches-tools render-call render-result call-view result-view)
   "Register or replace a tool from a definition (Pi's ToolDefinition). EXECUTE is (lambda (ctx params)); PARAMETERS is the object JSON Schema.
-PREPARE-ARGUMENTS is (lambda (args)); PREPARE-LOADOUT is (lambda (tool-loadout)) returning a changes hash-table or NIL; REACHES-TOOLS is (lambda (input))
+PREPARE-ARGUMENTS is (lambda (args)); PREPARE-LOADOUT is (lambda (tool-loadout)) returning a changes hash-table or NIL; DIRECT-CALL-ERROR is
+(lambda (tool-name tool-loadout)) returning an error string or NIL; REACHES-TOOLS is (lambda (input))
 returning \"all\" or a sequence of words. DEFAULT-ACTIVE is t or :false. A running session is refreshed before this returns."
   (unless (and (stringp name) (plusp (length name))) (error "register-tool requires a definition with name"))
   (unless (hash-table-p parameters)
@@ -531,7 +532,7 @@ returning \"all\" or a sequence of words. DEFAULT-ACTIVE is t or :false. A runni
   (unless (member execution-mode '(nil "sequential" "parallel") :test #'equal) (error "execution_mode must be 'sequential' or 'parallel'"))
   (when (and exposure (not (member exposure *core-tool-exposures* :test #'equal)))
     (error "exposure must be one of ~{~S~^, ~}" *core-tool-exposures*))
-  (dolist (hook (list prepare-loadout reaches-tools execute))
+  (dolist (hook (list prepare-loadout direct-call-error reaches-tools execute))
     (when (and hook (not (functionp hook))) (error 'type-error :datum hook :expected-type 'function)))
   (let ((decl (obj "name" name "label" label "description" description "parameters" parameters)))
     (flet ((put (key value) (when value (setf (gethash key decl) value))))
@@ -548,12 +549,14 @@ returning \"all\" or a sequence of words. DEFAULT-ACTIVE is t or :false. A runni
       (put "annotations" annotations)
       (put "default_active" default-active)
       (put "prepares_loadout" (and prepare-loadout t))
+      (put "direct_call_error" (and direct-call-error t))
       (put "reaches_tools" (and reaches-tools t))
       (put "prepares_arguments" (and prepare-arguments t)))
     (ensure-jsonable decl (format nil "tool definition for ~A" name))
     (install-tool ext decl execute
                   (append (and prepare-arguments (list :prepare prepare-arguments))
                           (and prepare-loadout (list :loadout prepare-loadout))
+                          (and direct-call-error (list :direct-call-error direct-call-error))
                           (and reaches-tools (list :reaches reaches-tools))
                           (and render-call (list :render-call render-call))
                           (and render-result (list :render-result render-result))
@@ -588,6 +591,16 @@ returning \"all\" or a sequence of words. DEFAULT-ACTIVE is t or :false. A runni
         (unless (or (null changes) (hash-table-p changes)) (error 'type-error :datum changes :expected-type 'hash-table))
         changes))))
 
+(def-request "tool_direct_call_error" (ext ctx req)
+  (let* ((name (jget req "tool" "")) (hook (core-tool-hook ext name :direct-call-error "direct_call_error"))
+         (args (or (jget req "args") (obj))) (payload (or (jget args "loadout") (obj))))
+    (flet ((field (key default) (let ((v (jget payload key))) (if (and v (not (eq v :null))) v default))))
+      (let ((msg (funcall hook (jget args "toolName" "")
+                          (make-tool-loadout (field "declared" (vector)) (field "callable" (vector)) (field "registered" (vector))
+                                             (field "exposures" (obj)) (field "namespaces" (obj)) (field "promptGuidelines" (obj))))))
+        (unless (or (null msg) (stringp msg)) (error 'type-error :datum msg :expected-type 'string))
+        (or msg :null)))))
+
 (def-request "command_argument_completions" (ext ctx req)
   (let* ((name (jget req "tool" "")) (prefix (jget req "args"))
          (handler (gethash (list :completions name) (extension-command-handlers ext))))
@@ -598,6 +611,12 @@ returning \"all\" or a sequence of words. DEFAULT-ACTIVE is t or :false. A runni
 (defun on-project-trust (ext handler)
   "Register an awaited pre-runtime project_trust handler, (lambda (ctx event)); returns its unsubscribe function."
   (on ext "project_trust" handler))
+
+(defun on-session-before-compact (ext handler)
+  "Register a session_before_compact handler, (lambda (ctx event)), with lazy on-demand branchEntries paging."
+  (on ext "session_before_compact"
+      (lambda (ctx data)
+        (funcall handler ctx (make-session-before-compact-event-from-data data)))))
 
 ;;; ---------------------------------------------------------------- user_bash operations
 

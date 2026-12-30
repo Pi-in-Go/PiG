@@ -398,3 +398,12 @@ reason = "The draft release notes for 0.9.6 quote the changelog entries that nam
 paths = [
   "docs/release/0.9.6-release-notes-draft.md",
 ]
+
+[[record]]
+version = "1.10.0"
+reason = "Historical 0.9.6 release notes, bug-ledger entries, and v1.12.0 pin-bump changelog fragment referencing Pi v1.10.0."
+paths = [
+  "docs/release/0.9.6-release-notes-draft.md",
+  "docs/site/docs/bug-ledger.md",
+  "changelog.d/upstream-v1-12-0-ad493b3578.md",
+]

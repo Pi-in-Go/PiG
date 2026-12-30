@@ -1,5 +1,5 @@
 import { win32 } from "node:path";
-import { getPowerShellConfig } from "../../utils/shell.js";
+import { cacheShellConfig, getPowerShellConfig, getShellEnv } from "../../utils/shell.js";
 import { createLocalShellOperations, createShellToolDefinition, } from "./bash.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 const UTF8_OUTPUT_PREFIX = "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n";
@@ -13,15 +13,20 @@ export const powershellToolSystemPromptContribution = {
     snippet: "Execute PowerShell commands",
     guidelines: ["You can inspect PI_* environment variables for current model and session details."],
 };
+/** Run commands in local PowerShell, looked up again only when the PowerShell found before is gone. */
 export function createLocalPowerShellOperations() {
+    const resolveShellConfig = cacheShellConfig(getPowerShellConfig);
     return {
         exec: async (command, cwd, options) => {
-            const shellConfig = getPowerShellConfig();
+            const shellConfig = resolveShellConfig();
             // A final backtick would continue the user's last line into the suffix, so leave such commands unchanged.
             const suffix = win32.basename(shellConfig.shell).toLowerCase() === "powershell.exe" && !command.endsWith("`")
                 ? WINDOWS_POWERSHELL_EXIT_SUFFIX
                 : "";
-            return createLocalShellOperations("PowerShell", () => shellConfig).exec(`${UTF8_OUTPUT_PREFIX}${command}${suffix}`, cwd, options);
+            // pwsh spends ~25 ms of every start on telemetry, and this starts one per command. A value the user or a
+            // spawn hook set is kept.
+            const env = options.env ?? getShellEnv();
+            return createLocalShellOperations("PowerShell", () => shellConfig).exec(`${UTF8_OUTPUT_PREFIX}${command}${suffix}`, cwd, { ...options, env: { ...env, POWERSHELL_TELEMETRY_OPTOUT: env.POWERSHELL_TELEMETRY_OPTOUT ?? "1" } });
         },
     };
 }

@@ -129,7 +129,7 @@ func assertBinDirLeadsInheritedPath(t *testing.T, label, binDir, printed string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(sh.Path, "-c", `cygpath -u "$1"; cygpath -u "$2"`, "cygpath", binDir, inherited).Output()
+	out, err := exec.Command(sh.Shell, "-c", `cygpath -u "$1"; cygpath -u "$2"`, "cygpath", binDir, inherited).Output()
 	if err != nil {
 		t.Fatalf("cygpath: %v", err)
 	}

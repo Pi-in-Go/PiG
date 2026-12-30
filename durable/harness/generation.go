@@ -547,13 +547,22 @@ func generationAbortHandler(ctx context.Context, task durable.RunningTask[Genera
 				return nil, err
 			}
 		}
-		// In finish and drain the run answered already: it ends without a failure, its inputs stay done. In yield it
-		// answered too, and its inputs settle done with that answer.
-		end := runUnanswered(RunAborted, nil)
-		if checkpoint.Phase == generationYield && checkpoint.Answer != nil {
-			end = runDone(*checkpoint.Answer)
+		// In finish, drain, and yield the run answered already: it ends with that answer, without a failure, its inputs
+		// done (settled with the answer in yield).
+		var run *LiveRun
+		if owner, ok := runTaskOf(live); ok && owner == runtime.TaskId() {
+			decoded, err := liveRunOf(live)
+			if err != nil {
+				return nil, err
+			}
+			run = decoded
 		}
-		if err := EndRun(tx, live, runtime.TaskId(), end); err != nil {
+		answered := answerOf(run, checkpointAnswer(checkpoint))
+		end := runUnanswered(RunAborted, nil)
+		if answered != nil {
+			end = runDone(*answered, RunCutAborted)
+		}
+		if err := EndRun(tx, live, conversationId, runtime.TaskId(), end); err != nil {
 			return nil, err
 		}
 		return abortedState[GenerationCheckpoint, GenerationResult](), nil
@@ -855,13 +864,13 @@ func prepareFailure(tx durable.Tx, runtime generationRuntime) (failure, error) {
 // endFailedRun ends a failed run, settling its inputs and recording runFailure as end says, and does with the inputs queued behind it what
 // settings.afterFailedRun says (spec section 6): keep them, start the next run with them, or withdraw them (generation.ts
 // endFailedRun).
-func endFailedRun(tx durable.Tx, runtime generationRuntime, live *delta.Object, failed failure, end RunEnd) error {
+func endFailedRun(tx durable.Tx, runtime generationRuntime, live *delta.Object, failed failure, end RunSettlement) error {
 	conversationId := runtime.ConversationId()
-	if err := EndRun(tx, live, runtime.TaskId(), end); err != nil {
+	if err := EndRun(tx, live, conversationId, runtime.TaskId(), end); err != nil {
 		return err
 	}
 	if failed.policy == durable.AfterFailedRunWithdraw {
-		if err := WithdrawQueuedInputsFor(tx, conversationId, "run_failed"); err != nil {
+		if _, err := WithdrawQueuedInputsFor(tx, conversationId, "run_failed"); err != nil {
 			return err
 		}
 	}
@@ -879,7 +888,7 @@ func endFailedRun(tx durable.Tx, runtime generationRuntime, live *delta.Object, 
 }
 
 // noModelEnd is the end of a run whose model is missing: runFailure says which model, the inputs' settlement only the reason.
-func noModelEnd(message string) RunEnd {
+func noModelEnd(message string) RunSettlement {
 	end := runUnanswered(RunNoModel, &message)
 	end.Settlement = &durable.SubmissionSettlement{Status: durable.SubmissionUnanswered, Reason: noModelReason}
 	return end
@@ -1412,7 +1421,7 @@ func concludeAnswer(tx durable.Tx, runtime generationRuntime, live *delta.Object
 		live.Delete("generation")
 		return result, nil
 	}
-	if err := EndRun(tx, live, runtime.TaskId(), runDone(answer)); err != nil {
+	if err := EndRun(tx, live, conversationId, runtime.TaskId(), runDone(plainAnswer(answer), "")); err != nil {
 		return nil, err
 	}
 	if len(placed.Users) > 0 {
@@ -1515,12 +1524,44 @@ func asksAfterRun(ctx context.Context, runtime generationRuntime) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	for _, hook := range AgentHooks(agent, GenerationTask.AnyDefinition().Name) {
+	for _, hook := range AgentHooks(agent.Extensions, GenerationTask.AnyDefinition().Name) {
 		if hooks, ok := hook.Handlers.(*GenerationHooks); ok && hooks != nil && hooks.AfterRun != nil {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// Answered is how a run answered, as its end reports it (RunSummary without its first entry).
+type Answered struct {
+	Reason RunEndReason
+	Answer durable.EntryId
+	Last   durable.EntryId
+}
+
+// plainAnswer returns an Answered for a final answer: itself the run's last entry.
+func plainAnswer(answer durable.EntryId) Answered {
+	return Answered{Reason: RunEndAnswer, Answer: answer, Last: answer}
+}
+
+// checkpointAnswer returns how the run answered by a checkpoint of a generation that answered and waits for after-answer
+// work (finish, drain, yield); nil at any other phase.
+func checkpointAnswer(checkpoint GenerationCheckpoint) *Answered {
+	switch checkpoint.Phase {
+	case generationFinish:
+		if checkpoint.Run == nil {
+			return nil
+		}
+		return &Answered{Reason: checkpoint.Run.Reason, Answer: checkpoint.Run.Answer, Last: checkpoint.Run.Last}
+	case generationDrain, generationYield:
+		if checkpoint.Answer == nil {
+			return nil
+		}
+		ans := plainAnswer(*checkpoint.Answer)
+		return &ans
+	default:
+		return nil
+	}
 }
 
 // holdRun is commit A of a run that answered with afterRun hooks selected (spec §8.3): settle the run's inputs done with
@@ -1539,21 +1580,22 @@ func holdRun(tx durable.Tx, live *delta.Object, runtime generationRuntime, end R
 			return nil, err
 		}
 	}
-	runDraft := live.Object("run")
-	if err := setJSON(runDraft, "inputs", []durable.SubmissionId{}); err != nil {
-		return nil, err
-	}
-	if err := setJSON(runDraft, "afterRun", LiveRunAfterRun{}); err != nil {
-		return nil, err
-	}
-	live.Delete("generation")
-	live.Delete("tools")
-	live.Delete("nestedTools")
 	// A run started before first was recorded has its answer as its first entry.
 	summary := RunSummary{Reason: end.Reason, First: end.Answer, Answer: end.Answer, Last: end.Last}
 	if run.First != nil {
 		summary.First = *run.First
 	}
+	runDraft := live.Object("run")
+	if err := setJSON(runDraft, "inputs", []durable.SubmissionId{}); err != nil {
+		return nil, err
+	}
+	// Kept for the run's end, which reports how it answered whichever way it ends (RunEnd).
+	if err := setJSON(runDraft, "afterRun", LiveRunAfterRun{Summary: &summary}); err != nil {
+		return nil, err
+	}
+	live.Delete("generation")
+	live.Delete("tools")
+	live.Delete("nestedTools")
 	return runningState[GenerationCheckpoint, GenerationResult](GenerationCheckpoint{Phase: generationFinish, Run: &summary}), nil
 }
 
@@ -1646,7 +1688,7 @@ func createHookTasks(tx durable.Tx, runtime generationRuntime, prepared []prepar
 
 // endAnsweredRun is commit B of a run that answered (spec §8.3): its after-run tasks are terminal, or there were none.
 // It places what the final boundary selects, ends the run, and starts the next one for selected user items.
-func endAnsweredRun(ctx context.Context, runtime generationRuntime, answer durable.EntryId) error {
+func endAnsweredRun(ctx context.Context, runtime generationRuntime, fallback Answered) error {
 	conversationId := runtime.ConversationId()
 	return runtime.Commit(ctx, func(tx durable.Tx, _ durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult]) (*generationNext, error) {
 		boundary, err := PrepareBoundary(tx, conversationId, QueueModesOf(runtime.Settings()))
@@ -1657,11 +1699,20 @@ func endAnsweredRun(ctx context.Context, runtime generationRuntime, answer durab
 		if err != nil {
 			return nil, err
 		}
+		var run *LiveRun
+		if live.Object("run") != nil {
+			decoded, err := liveRunOf(live)
+			if err != nil {
+				return nil, err
+			}
+			run = decoded
+		}
+		answered := *answerOf(run, &fallback)
 		placed, err := ApplyBoundary(tx, boundary, BoundaryFinal, runtime.Now())
 		if err != nil {
 			return nil, err
 		}
-		if err := EndRun(tx, live, runtime.TaskId(), runDone(answer)); err != nil {
+		if err := EndRun(tx, live, conversationId, runtime.TaskId(), runDone(answered, "")); err != nil {
 			return nil, err
 		}
 		if len(placed.Users) > 0 {
@@ -1669,24 +1720,33 @@ func endAnsweredRun(ctx context.Context, runtime generationRuntime, answer durab
 				return nil, err
 			}
 		}
-		return completedState[GenerationCheckpoint, GenerationResult](GenerationResult{EntryId: answer}), nil
+		return completedState[GenerationCheckpoint, GenerationResult](GenerationResult{EntryId: answered.Answer}), nil
 	})
 }
 
 // endAnsweredCutOff ends a run that answered once its finish or drain phase was cut off settings.restartLimit times
 // (spec §5.4): the run answered, so it ends completed, without a failure and without the tasks it would still have waited
 // for, marked so the scheduler reports it task_interrupted. Queued items stay queued, as after a failed run.
-func endAnsweredCutOff(ctx context.Context, runtime generationRuntime, task durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult], answer durable.EntryId) error {
+func endAnsweredCutOff(ctx context.Context, runtime generationRuntime, task durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult], fallback Answered) error {
 	text := fmt.Sprintf("The generation was interrupted %s in its %s phase", CutOffCount(task.Restarts), checkpointOf(task).Phase)
 	return runtime.Commit(endedByCrashes(ctx, text), func(tx durable.Tx, _ durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult]) (*generationNext, error) {
 		live, err := docDraft(tx, LiveDoc, runtime.ConversationId())
 		if err != nil {
 			return nil, err
 		}
-		if err := EndRun(tx, live, runtime.TaskId(), runDone(answer)); err != nil {
+		var run *LiveRun
+		if live.Object("run") != nil {
+			decoded, err := liveRunOf(live)
+			if err != nil {
+				return nil, err
+			}
+			run = decoded
+		}
+		answered := *answerOf(run, &fallback)
+		if err := EndRun(tx, live, runtime.ConversationId(), runtime.TaskId(), runDone(answered, RunCutRestartLimit)); err != nil {
 			return nil, err
 		}
-		return completedState[GenerationCheckpoint, GenerationResult](GenerationResult{EntryId: answer}), nil
+		return completedState[GenerationCheckpoint, GenerationResult](GenerationResult{EntryId: answered.Answer}), nil
 	})
 }
 
@@ -1966,7 +2026,7 @@ func endToolRound(ctx context.Context, runtime generationRuntime, assistant dura
 			if err != nil {
 				return nil, err
 			}
-			if err := EndRun(tx, live, taskId, runDone(assistant)); err != nil {
+			if err := EndRun(tx, live, conversationId, taskId, runDone(Answered{Reason: RunEndTerminate, Answer: assistant, Last: last}, "")); err != nil {
 				return nil, err
 			}
 			if len(placed.Users) > 0 {
@@ -1989,13 +2049,22 @@ func endToolRound(ctx context.Context, runtime generationRuntime, assistant dura
 				return nil, err
 			}
 		default:
+			// The run's last entry, should a queued reset end it: read before the boundary places the reset and what follows.
+			var tail *durable.EntryId
+			if inboxState, err := decodeDraft[InboxState](boundary.Inbox); err == nil && HasQueuedReset(inboxState.Items) {
+				if tail, err = conversationTail(tx, conversationId); err != nil {
+					return nil, err
+				}
+			}
 			placed, err := ApplyBoundary(tx, boundary, BoundaryPostTools, now)
 			if err != nil {
 				return nil, err
 			}
 			if placed.Reset {
 				// The queued reset cut the run's context before an answer.
-				if err := EndRun(tx, live, taskId, runUnanswered(RunReset, nil)); err != nil {
+				end := runUnanswered(RunReset, nil)
+				end.UnansweredLast = tail
+				if err := EndRun(tx, live, conversationId, taskId, end); err != nil {
 					return nil, err
 				}
 				if len(placed.Users) > 0 {
@@ -2181,8 +2250,9 @@ func nonNil[T any](items []T) []T {
 // that moves to drain; without any, it ends the run now (generation.ts finish).
 func generationFinishHandler(ctx context.Context, task durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult], runtime generationRuntime) error {
 	run := *checkpointOf(task).Run
+	answered := Answered{Reason: run.Reason, Answer: run.Answer, Last: run.Last}
 	if CutOffTooOften(task.Restarts, runtime) {
-		return endAnsweredCutOff(ctx, runtime, task, run.Answer)
+		return endAnsweredCutOff(ctx, runtime, task, answered)
 	}
 	var prepared []preparedTask
 	if err := runtime.Hooks().Each("afterRun", func(hooks *GenerationHooks) error {
@@ -2201,7 +2271,7 @@ func generationFinishHandler(ctx context.Context, task durable.RunningTask[Gener
 		return err
 	}
 	if len(prepared) == 0 {
-		return endAnsweredRun(ctx, runtime, run.Answer)
+		return endAnsweredRun(ctx, runtime, answered)
 	}
 	return runtime.Commit(ctx, func(tx durable.Tx, _ durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult]) (*generationNext, error) {
 		tasks, err := createHookTasks(tx, runtime, prepared)
@@ -2217,6 +2287,12 @@ func generationFinishHandler(ctx context.Context, task durable.RunningTask[Gener
 				if err := setJSON(afterRun, "tasks", tasks); err != nil {
 					return nil, err
 				}
+				// A run held by an earlier version stored no summary; drain's checkpoint keeps only the answer.
+				if afterRun.Get("summary") == nil {
+					if err := setJSON(afterRun, "summary", run); err != nil {
+						return nil, err
+					}
+				}
 			}
 		}
 		answer := run.Answer
@@ -2227,11 +2303,11 @@ func generationFinishHandler(ctx context.Context, task durable.RunningTask[Gener
 // generationDrainHandler runs once the after-run tasks are terminal, whatever their outcomes: it ends the run
 // (generation.ts drain).
 func generationDrainHandler(ctx context.Context, task durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult], runtime generationRuntime) error {
-	answer := *checkpointOf(task).Answer
+	fallback := plainAnswer(*checkpointOf(task).Answer)
 	if CutOffTooOften(task.Restarts, runtime) {
-		return endAnsweredCutOff(ctx, runtime, task, answer)
+		return endAnsweredCutOff(ctx, runtime, task, fallback)
 	}
-	return endAnsweredRun(ctx, runtime, answer)
+	return endAnsweredRun(ctx, runtime, fallback)
 }
 
 // generationAfterToolsHandler runs once the afterTools tasks are terminal: end the round, the run too when one asked to
@@ -2288,7 +2364,7 @@ func generationYieldHandler(ctx context.Context, task durable.RunningTask[Genera
 	answer, tasks := *checkpoint.Answer, checkpoint.Tasks
 	// The run answered: the limit ends it with the answer.
 	if CutOffTooOften(task.Restarts, runtime) {
-		return endAnsweredCutOff(ctx, runtime, task, answer)
+		return endAnsweredCutOff(ctx, runtime, task, plainAnswer(answer))
 	}
 	outcomes, err := runtime.Outcomes(ctx, tasks)
 	if err != nil {

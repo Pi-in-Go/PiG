@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
@@ -45,7 +45,7 @@ func (e *signInRefusalError) Error() string { return e.msg }
 // browser HTTPS return + loopback/paste fallback methods.
 // Upstream: apps/p4/plugins/mcp/sign-in-flow.ts:38-214.
 func McpSignInFlow(
-	returns func() p4auth.OAuthReturnHandler,
+	returns func() roamauth.OAuthReturnHandler,
 	getHost func() host.Host,
 	opts ...SignInFlowOptions,
 ) AuthCredentialFlow {
@@ -54,9 +54,9 @@ func McpSignInFlow(
 		opt = opts[0]
 	}
 
-	return &p4auth.CredentialFlow{
+	return &roamauth.CredentialFlow{
 		Flow:     MCPFlow,
-		Failures: p4auth.FailuresOwn,
+		Failures: roamauth.FailuresOwn,
 		Methods: []AuthCredentialMethod{
 			{Method: MethodOAuth, Label: Message("signInBrowser")},
 			{Method: MethodOAuthLoopback, Label: Message("signInLoopback")},
@@ -119,7 +119,7 @@ func McpSignInFlow(
 }
 
 type httpsSignInTarget struct {
-	returns     func() p4auth.OAuthReturnHandler
+	returns     func() roamauth.OAuthReturnHandler
 	redirectURL string
 }
 
@@ -272,7 +272,7 @@ func runMcpOAuthSignIn(
 
 		var response oauth.McpAuthorizationResponse
 		if httpsCfg != nil {
-			var retHandler p4auth.OAuthReturnHandler
+			var retHandler roamauth.OAuthReturnHandler
 			if httpsCfg.returns != nil {
 				retHandler = httpsCfg.returns()
 			}
@@ -321,23 +321,23 @@ func runMcpOAuthSignIn(
 
 func waitForHttpsSignIn(
 	ctx context.Context,
-	returns p4auth.OAuthReturnHandler,
+	returns roamauth.OAuthReturnHandler,
 	auth oauth.McpSignInRedirect,
 	announce func(),
 	prompt func(ctx context.Context) (string, error),
-) (p4auth.OAuthReturn, error) {
+) (roamauth.OAuthReturn, error) {
 	if ctx.Err() != nil {
-		return p4auth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
+		return roamauth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
 	}
 	if returns == nil {
-		return p4auth.OAuthReturn{}, &signInRefusalError{msg: "PiG Roam’s browser return is unavailable. Try a local return address."}
+		return roamauth.OAuthReturn{}, &signInRefusalError{msg: "PiG Roam’s browser return is unavailable. Try a local return address."}
 	}
-	browser, err := returns.Expect(ctx, p4auth.OAuthAuthorization{
+	browser, err := returns.Expect(ctx, roamauth.OAuthAuthorization{
 		State:       auth.State,
 		RedirectURL: auth.RedirectURL,
 	})
 	if err != nil {
-		return p4auth.OAuthReturn{}, err
+		return roamauth.OAuthReturn{}, err
 	}
 	defer browser.Close()
 
@@ -367,12 +367,12 @@ func waitForHttpsSignIn(
 			return
 		}
 		origin := strings.ToLower(pastedURL.Scheme) + "://" + strings.ToLower(pastedURL.Host)
-		status := returns.Receive(p4auth.OAuthReturnRequest{
+		status := returns.Receive(roamauth.OAuthReturnRequest{
 			Origin:   origin,
 			Path:     pastedURL.EscapedPath(),
 			RawQuery: pastedURL.RawQuery,
 		})
-		if status == p4auth.OAuthReturnInvalid {
+		if status == roamauth.OAuthReturnInvalid {
 			pastedCh <- pasteOutcome{err: &signInRefusalError{msg: "Paste the whole return address your browser ended on this time."}}
 			return
 		}
@@ -382,27 +382,27 @@ func waitForHttpsSignIn(
 	select {
 	case res := <-browser.Response:
 		if ctx.Err() != nil {
-			return p4auth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
+			return roamauth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
 		}
 		if res == nil {
-			return p4auth.OAuthReturn{}, &signInRefusalError{msg: "The server refused to sign you in."}
+			return roamauth.OAuthReturn{}, &signInRefusalError{msg: "The server refused to sign you in."}
 		}
 		return *res, nil
 	case pasteRes := <-pastedCh:
 		if pasteRes.err != nil {
-			return p4auth.OAuthReturn{}, pasteRes.err
+			return roamauth.OAuthReturn{}, pasteRes.err
 		}
 		// Receive delivered the code/denial to browser.Response; wait for it.
 		res := browser.Wait()
 		if ctx.Err() != nil {
-			return p4auth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
+			return roamauth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
 		}
 		if res == nil {
-			return p4auth.OAuthReturn{}, &signInRefusalError{msg: "The server refused to sign you in."}
+			return roamauth.OAuthReturn{}, &signInRefusalError{msg: "The server refused to sign you in."}
 		}
 		return *res, nil
 	case <-ctx.Done():
-		return p4auth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
+		return roamauth.OAuthReturn{}, oauth.NewMcpSignInCancelledError()
 	}
 }
 

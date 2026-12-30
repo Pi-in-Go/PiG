@@ -533,6 +533,7 @@ func (c CodexOAuthProvider) LoginContext(ctx context.Context, callbacks OAuthLog
 				{ID: OpenAICodexBrowserLoginMethod, Label: "Browser login (default)"},
 				{ID: OpenAICodexDeviceCodeLoginMethod, Label: "Device code login (headless)"},
 			},
+			Default: OpenAICodexBrowserLoginMethod,
 		})
 		if err != nil {
 			return OAuthCredentials{}, err

@@ -28,12 +28,12 @@ const cases = { enum: [enumTool], builtin, wire: [wireTool] };
 
 const targets = {
 	anthropic: ["anthropic", "claude-sonnet-4-6"],
-	"openai-responses": ["openai", "gpt-5"],
+	"openai-responses": ["openai", "gpt-5.4"],
 	"azure-responses": ["azure", "gpt-4.1"],
 	"completions-groq": ["groq", "openai/gpt-oss-120b"],
 	google: ["google", "gemini-2.5-flash"],
 	mistral: ["mistral", "mistral-medium-latest"],
-	bedrock: ["amazon-bedrock", "anthropic.claude-sonnet-4-5-20250929-v1:0"],
+	bedrock: ["amazon-bedrock", "anthropic.claude-sonnet-4-6"],
 };
 
 const bodies = {};

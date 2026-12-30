@@ -31,10 +31,10 @@ func TestPairReviewResumeWithoutThinkingEntryUsesSettings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := history.AppendModelChange("openai", "gpt-5"); err != nil {
+			if _, err := history.AppendModelChange("openai", "gpt-5.4"); err != nil {
 				t.Fatal(err)
 			}
-			_, err = history.AppendMessage(agent.AgentMessage{Assistant: &agent.AssistantMessage{Role: agent.RoleAssistant, Provider: "openai", ModelID: "gpt-5", API: ai.APIOpenAIResponses, Content: []ai.AssistantContentBlock{ai.TextContent{Text: "history"}}, StopReason: ai.StopReasonStop, Usage: &ai.Usage{}}})
+			_, err = history.AppendMessage(agent.AgentMessage{Assistant: &agent.AssistantMessage{Role: agent.RoleAssistant, Provider: "openai", ModelID: "gpt-5.4", API: ai.APIOpenAIResponses, Content: []ai.AssistantContentBlock{ai.TextContent{Text: "history"}}, StopReason: ai.StopReasonStop, Usage: &ai.Usage{}}})
 			if err != nil {
 				t.Fatal(err)
 			}

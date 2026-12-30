@@ -57,9 +57,11 @@ type CreateProviderOptions struct {
 	// Models are the static baseline models of every type. Models without a type are chat models.
 	Models []AnyModel
 	// FetchModels returns a dynamic overlay of every type.
-	FetchModels     func(RefreshModelsContext) ([]AnyModel, error)
-	FilterModels    func([]*Model, *Credential) []*Model
-	FilterAllModels func([]AnyModel, *Credential) []AnyModel
+	FetchModels func(RefreshModelsContext) ([]AnyModel, error)
+	// GetDefaultModelID returns an optional provider-recommended default chat model ID.
+	GetDefaultModelID func() string
+	FilterModels      func([]*Model, *Credential) []*Model
+	FilterAllModels   func([]AnyModel, *Credential) []AnyModel
 	// API is the chat implementation. It is optional when Images or Classifiers is given.
 	API         ProviderAPIs
 	Images      ProviderImageAPIMap
@@ -152,28 +154,46 @@ func (p *ModelsProvider) catalogMergeCount() int64 {
 // CreateProvider merges a dynamic overlay over its baseline and routes each request through the model's API implementation.
 // It panics when no chat, image or classifier implementation is given.
 func CreateProvider(input CreateProviderOptions) *ModelsProvider {
-	imageImplementations := 0
-	for _, implementation := range input.Images {
+	var imageAPIs []ImageAPI
+	for api, implementation := range input.Images {
 		if implementation != nil {
-			imageImplementations++
+			imageAPIs = append(imageAPIs, api)
 		}
 	}
-	classifierImplementations := 0
-	for _, implementation := range input.Classifiers {
+	slices.Sort(imageAPIs)
+	var classifierAPIs []ClassifierAPI
+	for api, implementation := range input.Classifiers {
 		if implementation != nil {
-			classifierImplementations++
+			classifierAPIs = append(classifierAPIs, api)
 		}
 	}
+	slices.Sort(classifierAPIs)
 	chatImplementations := 0
+	var chatAPIs []API
 	if single, ok := input.API.(*ProviderStreams); ok {
 		// Pi treats an api object without a stream function as an api map and counts its defined values.
 		if single != nil && (single.Stream != nil || single.StreamSimple != nil || single.FetchDeferred != nil || single.CancelDeferred != nil) {
 			chatImplementations = 1
+			seen := map[API]struct{}{}
+			for _, model := range chatModels(input.Models) {
+				if _, exists := seen[model.ProviderMeta.API]; !exists {
+					seen[model.ProviderMeta.API] = struct{}{}
+					chatAPIs = append(chatAPIs, model.ProviderMeta.API)
+				}
+			}
 		}
+	} else if byAPI, ok := input.API.(ProviderAPIMap); ok {
+		for api, streams := range byAPI {
+			if streams != nil {
+				chatAPIs = append(chatAPIs, api)
+			}
+		}
+		slices.Sort(chatAPIs)
+		chatImplementations = len(chatAPIs)
 	} else if input.API != nil {
 		chatImplementations = len(input.API.implementations())
 	}
-	if chatImplementations == 0 && imageImplementations == 0 && classifierImplementations == 0 {
+	if chatImplementations == 0 && len(imageAPIs) == 0 && len(classifierAPIs) == 0 {
 		panic(fmt.Errorf("Provider %s: at least one of \"api\", \"images\", or \"classifiers\" is required.", input.ID))
 	}
 	name := input.ID
@@ -188,7 +208,20 @@ func CreateProvider(input CreateProviderOptions) *ModelsProvider {
 		cache.mergeCount.Add(1)
 		cache.snapshot.Store(mergeProviderCatalog(baseline, dynamic))
 	}
-	provider := &ModelsProvider{ID: input.ID, Name: name, BaseURL: input.BaseURL, Headers: input.Headers, Auth: input.Auth, FilterModels: input.FilterModels, FilterAllModels: input.FilterAllModels, catalog: cache}
+	provider := &ModelsProvider{
+		ID:                input.ID,
+		Name:              name,
+		BaseURL:           input.BaseURL,
+		Headers:           input.Headers,
+		Auth:              input.Auth,
+		GetDefaultModelID: input.GetDefaultModelID,
+		FilterModels:      input.FilterModels,
+		FilterAllModels:   input.FilterAllModels,
+		ChatAPIs:          chatAPIs,
+		ImageAPIs:         imageAPIs,
+		ClassifierAPIs:    classifierAPIs,
+		catalog:           cache,
+	}
 	provider.GetModels = func() ([]*Model, error) {
 		chat := cache.snapshot.Load().chat
 		out := make([]*Model, len(chat))
@@ -230,7 +263,7 @@ func CreateProvider(input CreateProviderOptions) *ModelsProvider {
 			return err
 		}
 	}
-	if imageImplementations > 0 {
+	if len(imageAPIs) > 0 {
 		provider.GenerateImages = func(ctx context.Context, model *ImageModel, request ImagesContext, options ImagesOptions) (AssistantImages, error) {
 			implementation := input.Images[model.API]
 			if implementation == nil || implementation.GenerateImages == nil {
@@ -239,7 +272,7 @@ func CreateProvider(input CreateProviderOptions) *ModelsProvider {
 			return implementation.GenerateImages(ctx, model, request, options)
 		}
 	}
-	if classifierImplementations > 0 {
+	if len(classifierAPIs) > 0 {
 		provider.Classify = func(ctx context.Context, model *ClassifierModel, request ClassifierContext, options ClassifierOptions) (ClassifierResult, error) {
 			implementation := input.Classifiers[model.API]
 			if implementation == nil || implementation.Classify == nil {

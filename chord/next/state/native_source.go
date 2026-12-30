@@ -2,11 +2,13 @@ package state
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/chord"
+	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
 
 // Ports packages/chord/src/state/native-source.ts (NativeObserver, NativeObservation, NativeStart, NativeSource,
@@ -147,14 +149,16 @@ func startValue[T any](start NativeStart[T]) (T, error) {
 	return start.Last, nil
 }
 
-// shownKind is what the watches and observers were last given: a value, a failure (one call per failure episode), or
-// nothing yet (a source with no value, followed for its first one).
+// shownKind is what the watches and observers were last given: a value; a failure while the source keeps a last good
+// value (one call per failure episode); the loss of the value they had (one call, design §11); or nothing yet (a source
+// with no value, followed for its first one).
 type shownKind uint8
 
 const (
 	shownNone shownKind = iota
 	shownValue
 	shownFailed
+	shownLost
 )
 
 type shown[T any] struct {
@@ -270,7 +274,7 @@ func (f *FollowedSource[T]) openWatch(ctx context.Context) (*chord.NativeWatch[T
 		watch.ObserveAbort(ctx)
 	}
 	if start.Kind == StartFailed {
-		watch.Fail(ctx, HandedOut(start.Error))
+		watch.Fail(ctx, data.KeptError(start.Error))
 	}
 	return watch, nil
 }
@@ -456,14 +460,23 @@ func (f *FollowedSource[T]) End() {
 }
 
 func (f *FollowedSource[T]) deliver(current shown[T], ctx context.Context) {
-	start, none := f.startOrNone()
-	if !none && start.Kind == StartFailed {
-		// A failure reaches followers that had a value: those without one wait for the first.
-		if current.kind != shownValue {
-			return
+	start := f.impl.Start()
+	if start.Kind == StartFailed {
+		// A failure reaches followers that had a value, once per episode; the loss of the value once more, also after
+		// such a failure. Followers that never had one wait for the first; a loss already told is not told again.
+		if !start.HasLast {
+			if current.kind != shownValue && current.kind != shownFailed {
+				return
+			}
+			f.record(shown[T]{kind: shownLost})
+		} else {
+			if current.kind != shownValue {
+				return
+			}
+			f.record(shown[T]{kind: shownFailed})
 		}
-		f.record(shown[T]{kind: shownFailed})
-		err := HandedOut(start.Error)
+		// Told its kept failure (an inert copy): a watch's call may wait for a busy listener.
+		err := data.KeptError(start.Error)
 		f.mu.Lock()
 		watches, observers := f.watches, f.observerList()
 		f.mu.Unlock()
@@ -475,7 +488,7 @@ func (f *FollowedSource[T]) deliver(current shown[T], ctx context.Context) {
 		}
 		return
 	}
-	if none || (current.kind == shownValue && Identical(current.value, start.Value)) {
+	if current.kind == shownValue && Identical(current.value, start.Value) {
 		return
 	}
 	value := start.Value
@@ -608,4 +621,112 @@ func (f *FollowedSource[T]) Subscribe(observer NativeObserver[T]) {
 		return
 	}
 	batch.Section(func() { f.subscribe(observer) })
+}
+
+// NotifyChanges calls changed after the batches that gave this source's followers a call (a new value, a failure, the
+// loss of its value), in a microtask outside them (batches before it runs fold into one call), and once more when the
+// source ends; until the returned stop or ctx's abort. It follows also while the source has no value, so a recovery
+// reaches it, and keeps no value. A changed that panics is reported as a watch listener's (listener_error) and stops
+// it. Stopped, aborted or ended, it keeps nothing.
+func (f *FollowedSource[T]) NotifyChanges(changed func(), ctx context.Context) func() {
+	batch := f.batch.Load()
+	if batch == nil || ctx.Err() != nil {
+		return func() {}
+	}
+	notifier := newChangeNotifier(f, batch, changed, batch.ReportListener, ctx)
+	f.Subscribe(notifier)
+	return notifier.stop
+}
+
+type changeNotifier[T any] struct {
+	mu        sync.Mutex
+	source    *FollowedSource[T]
+	batch     *Batch
+	changed   func()
+	report    func(error)
+	stopAbort func() bool
+	scheduled bool
+}
+
+func newChangeNotifier[T any](source *FollowedSource[T], batch *Batch, changed func(), report func(error), ctx context.Context) *changeNotifier[T] {
+	n := &changeNotifier[T]{
+		source:  source,
+		batch:   batch,
+		changed: changed,
+		report:  report,
+	}
+	if ctx.Done() != nil {
+		n.stopAbort = context.AfterFunc(ctx, n.stop)
+	}
+	return n
+}
+
+func (n *changeNotifier[T]) stop() {
+	n.mu.Lock()
+	source := n.source
+	n.releaseLocked()
+	n.mu.Unlock()
+	if source != nil {
+		source.Unsubscribe(n)
+	}
+}
+
+func (n *changeNotifier[T]) Advance(chord.NativeWatchCall[T], context.Context) {
+	n.schedule()
+}
+
+func (n *changeNotifier[T]) End(chord.WatchEnd) {
+	n.mu.Lock()
+	n.source = nil
+	n.mu.Unlock()
+	n.schedule()
+}
+
+func (n *changeNotifier[T]) schedule() {
+	n.mu.Lock()
+	if n.scheduled || n.changed == nil || n.batch == nil {
+		n.mu.Unlock()
+		return
+	}
+	n.scheduled = true
+	batch := n.batch
+	n.mu.Unlock()
+	batch.QueueMicrotask(n.notify)
+}
+
+func (n *changeNotifier[T]) notify() {
+	n.mu.Lock()
+	n.scheduled = false
+	changed := n.changed
+	report := n.report
+	if changed == nil || report == nil {
+		n.mu.Unlock()
+		return
+	}
+	if n.source == nil {
+		n.releaseLocked()
+	}
+	n.mu.Unlock()
+	defer func() {
+		if r := recover(); r != nil {
+			n.stop()
+			if err, ok := r.(error); ok {
+				report(err)
+			} else {
+				report(errors.New(data.ThrownMessage(r)))
+			}
+		}
+	}()
+	changed()
+}
+
+func (n *changeNotifier[T]) releaseLocked() {
+	n.source = nil
+	n.batch = nil
+	n.changed = nil
+	n.report = nil
+	if n.stopAbort != nil {
+		n.stopAbort()
+		n.stopAbort = nil
+	}
 }

@@ -24,7 +24,7 @@ func TestProviderRequestBodiesWriteMarkupLiterally(t *testing.T) {
 		{"openai-completions", OpenAICompletionsAPI, APIOpenAICompletions, "openai", ""},
 		{"openai-responses", OpenAIResponsesAPI, APIOpenAIResponses, "openai", ""},
 		{"azure-openai-responses", AzureOpenAIResponsesAPI, APIAzureOpenAIResponses, "azure-openai-responses", "/openai/v1"},
-		{"anthropic-messages", AnthropicMessagesAPI, APIAnthropicMessages, "anthropic", ""},
+		{"anthropic-messages", func() *ProviderStreams { return AnthropicMessagesAPI() }, APIAnthropicMessages, "anthropic", ""},
 		{"google-generative-ai", GoogleGenerativeAIAPI, APIGoogleGenerativeAI, "google", "/v1beta"},
 		{"mistral-conversations", MistralConversationsAPI, APIMistralConversations, "mistral", ""},
 		{"pi-messages", PiMessagesAPI, APIPiMessages, "radius", ""},

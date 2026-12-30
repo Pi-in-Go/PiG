@@ -185,12 +185,13 @@ type Extension struct {
 	// startObserver is set by tests of this package before the extension serves, never while it runs. It is called with the method and id of each request that takes a place, after the earlier places were released and before this one is.
 	startObserver func(method, id string)
 	// children are the child agent sessions this extension created and has not disposed (child_session.go).
-	children           childSessions
-	commandFuncs       map[string]CommandFunc
-	eventFuncs         map[int]EventFunc
-	shortcutFuncs      map[string]ShortcutFunc
-	rendererFuncs      map[string]RendererFunc
-	entryRendererFuncs map[string]EntryRendererFunc
+	children                  childSessions
+	commandFuncs              map[string]CommandFunc
+	eventFuncs                map[int]EventFunc
+	sessionBeforeCompactFuncs map[int]SessionBeforeCompactFunc
+	shortcutFuncs             map[string]ShortcutFunc
+	rendererFuncs             map[string]RendererFunc
+	entryRendererFuncs        map[string]EntryRendererFunc
 	// The kit forms of the message and entry renderers (D107); a customType
 	// has a line form or a view form.
 	messageViewRendererFuncs map[string]MessageViewRendererFunc
@@ -365,6 +366,7 @@ type Extension struct {
 	virtualModelUnregistrations []virtualModelRef
 	virtualModelRoutes          map[virtualModelKey]ModelRouteFunc
 	toolLoadoutFuncs            map[string]ToolPrepareLoadoutFunc
+	toolDirectCallErrorFuncs    map[string]ToolDirectCallErrorFunc
 	toolReachFuncs              map[string]ToolReachesToolsFunc
 
 	// The host's replicated state of the upstream 0.99.1 API, as raw JSON so each read decodes a copy the caller owns. It is guarded by mu.
@@ -793,6 +795,7 @@ func New(name string) *Extension {
 		overlays:                 make(map[string]*remoteOverlay),
 		virtualModelRoutes:       make(map[virtualModelKey]ModelRouteFunc),
 		toolLoadoutFuncs:         make(map[string]ToolPrepareLoadoutFunc),
+		toolDirectCallErrorFuncs: make(map[string]ToolDirectCallErrorFunc),
 		toolReachFuncs:           make(map[string]ToolReachesToolsFunc),
 		executeUpdates:           make(map[string]func(AgentToolResult)),
 	}
@@ -966,7 +969,7 @@ func (e *Extension) takeProviderDef(name string, config ProviderConfig) (provide
 	}
 	// A re-registration replaces only the kinds it defines, as registerProvider merges defined values (model-runtime.ts registerProvider) and the host keeps the APIs it wired.
 	ops, imageAPIs, classifierAPIs := takeProviderOperations(config)
-	if len(imageAPIs)+len(classifierAPIs) > 0 || ops.refresh != nil {
+	if len(imageAPIs)+len(classifierAPIs) > 0 || ops.refresh != nil || ops.getDefaultModel != nil {
 		if e.providerOperations == nil {
 			e.providerOperations = make(map[string]providerOperations)
 		}
@@ -980,6 +983,9 @@ func (e *Extension) takeProviderDef(name string, config ProviderConfig) (provide
 		if ops.refresh != nil {
 			kept.refresh = ops.refresh
 		}
+		if ops.getDefaultModel != nil {
+			kept.getDefaultModel = ops.getDefaultModel
+		}
 		e.providerOperations[name] = kept
 	}
 	if raw, ok := config["oauth"]; ok {
@@ -992,7 +998,7 @@ func (e *Extension) takeProviderDef(name string, config ProviderConfig) (provide
 		}
 	}
 	data, err := json.MarshalJS(config)
-	return providerDef{Name: name, Config: data, StreamSimple: streaming, ImageAPIs: imageAPIs, ClassifierAPIs: classifierAPIs, RefreshModels: ops.refresh != nil}, err
+	return providerDef{Name: name, Config: data, StreamSimple: streaming, ImageAPIs: imageAPIs, ClassifierAPIs: classifierAPIs, RefreshModels: ops.refresh != nil, GetDefaultModelID: ops.getDefaultModel != nil}, err
 }
 
 // heldCallbacks are the callbacks an extension holds for one provider name.
@@ -1167,13 +1173,32 @@ func (e *Extension) OnProjectTrust(handler ProjectTrustFunc) func() {
 	})
 }
 
+// OnSessionBeforeCompact registers a session_before_compact handler that
+// receives a [SessionBeforeCompactEvent] whose BranchEntries() pages entries
+// from the host only on demand.
+func (e *Extension) OnSessionBeforeCompact(handler SessionBeforeCompactFunc) func() {
+	return e.registerEvent(EventSessionBeforeCompact, func(ctx Context, data map[string]any) (any, error) {
+		return handler(ctx, newSessionBeforeCompactEvent(ctx, data))
+	}, handler)
+}
+
 // OnEvent registers a handler and returns an idempotent unsubscribe function.
 func (e *Extension) OnEvent(eventName string, handler EventFunc) func() {
+	return e.registerEvent(eventName, handler, nil)
+}
+
+func (e *Extension) registerEvent(eventName string, handler EventFunc, compactHandler SessionBeforeCompactFunc) func() {
 	e.eventMu.Lock()
 	e.eventNextID++
 	handlerID := e.eventNextID
 	e.handlers = append(e.handlers, handlerDef{Event: eventName, HandlerID: handlerID})
 	e.eventFuncs[handlerID] = handler
+	if compactHandler != nil {
+		if e.sessionBeforeCompactFuncs == nil {
+			e.sessionBeforeCompactFuncs = make(map[int]SessionBeforeCompactFunc)
+		}
+		e.sessionBeforeCompactFuncs[handlerID] = compactHandler
+	}
 	conn := e.conn
 	e.eventMu.Unlock()
 
@@ -1198,6 +1223,7 @@ func (e *Extension) OnEvent(eventName string, handler EventFunc) func() {
 					}
 				}
 				delete(e.eventFuncs, handlerID)
+				delete(e.sessionBeforeCompactFuncs, handlerID)
 			}
 			e.eventMu.Unlock()
 			if conn != nil {
@@ -1207,6 +1233,13 @@ func (e *Extension) OnEvent(eventName string, handler EventFunc) func() {
 			}
 		})
 	}
+}
+
+func (e *Extension) sessionBeforeCompactHandler(id int) (SessionBeforeCompactFunc, bool) {
+	e.eventMu.Lock()
+	handler, ok := e.sessionBeforeCompactFuncs[id]
+	e.eventMu.Unlock()
+	return handler, ok
 }
 
 // Run connects to the host, registers, and processes messages until shutdown.
@@ -1671,6 +1704,10 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		result, err := e.dispatchPrepareLoadout(req.Tool, req.Args)
 		_ = e.conn.respond(id, result, err)
 
+	case "tool_direct_call_error":
+		result, err := e.dispatchDirectCallError(req.Tool, req.Args)
+		_ = e.conn.respond(id, result, err)
+
 	case "tool_reaches_tools":
 		result, err := e.dispatchReachesTools(req.Tool, req.Args)
 		_ = e.conn.respond(id, result, err)
@@ -1860,6 +1897,28 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			}
 			data["systemPrompt"] = ctx.systemPrompt
 		}
+		var compactHandler SessionBeforeCompactFunc
+		if req.Event == EventSessionBeforeCompact {
+			if h, ok := e.sessionBeforeCompactHandler(req.HandlerID); ok {
+				compactHandler = h
+			} else if token, ok := data["_pigBranchEntriesToken"].(string); ok {
+				entries, err := loadCompactionBranchEntries(ctx, token)
+				if err != nil {
+					_ = e.conn.respond(id, nil, err)
+					return
+				}
+				delete(data, "_pigBranchEntriesToken")
+				data["branchEntries"] = entries
+				if keys, ok := order.KeysOf(data); ok {
+					for i, k := range keys {
+						if k == "_pigBranchEntriesToken" {
+							keys[i] = "branchEntries"
+							break
+						}
+					}
+				}
+			}
+		}
 		snapshot := snapshotContextMessages(req.Event, data)
 		if req.Event == "context" {
 			contextSnapshot = snapshot
@@ -1867,7 +1926,15 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		// The member order of the objects of the event came with the decode, so no object has to be captured before the handler runs.
 		// runner.ts:1096-1125: the handlers of concurrent emits start in arrival order.
 		e.passStart(id, "event", ctx.place)
-		result, err := handler(ctx, data)
+		var (
+			result any
+			err    error
+		)
+		if compactHandler != nil {
+			result, err = compactHandler(ctx, newSessionBeforeCompactEvent(ctx, data))
+		} else {
+			result, err = handler(ctx, data)
+		}
 		if req.Event == "user_bash" && err == nil {
 			result, err = e.userBashEventResult(result)
 		}

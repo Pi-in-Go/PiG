@@ -431,30 +431,49 @@ func newOnRoutine(owner routineOwner, declared declaration) *onRoutine {
 
 func (o *onRoutine) loop() sectionLoop { return o.owner.host.loop() }
 
-// start takes the watch and calls with its value. On a failed Chord source it waits for its first good value instead (a
-// source that never had one is followed until it has). A source that cannot be watched otherwise is reported; an owner or
-// source that ended meanwhile ends the routine. It runs inside a section; what Pi awaits resumes a microtask later.
+// start takes the watch and calls with its value. A Chord source is followed before anything watches it, until its
+// watch follows it (cost: a derive over followed members computes once when asked). On a Chord JSON source with no
+// value yet it waits for its first value (or a failure after one), and takes the watch in the turn the wait found it.
+// An owner or source that ended meanwhile ends the routine quietly. It runs inside a section.
 func (o *onRoutine) start() {
-	failing, source := o.failing()
-	if failing == failingNoValue {
-		o.firstValue(source, func(got bool) {
-			if !got {
-				o.state = onState{kind: stateEnded}
-				return
+	source := o.chordSource()
+	if source != nil {
+		source.Follow()
+	}
+	take := func() {
+		defer func() {
+			if source != nil {
+				source.Unfollow()
 			}
-			// Asked again: a failure may have followed the first value before this resumed (one receive turn).
-			o.start()
-		})
+		}()
+		if (source != nil && source.Ended()) || o.owner.context.Err() != nil {
+			o.state = onState{kind: stateEnded}
+			return
+		}
+		stale := o.failing(source) == failingFailed
+		opened, err := o.takeWatch()
+		o.loop().Queue(func() { o.watching(stale, opened, err) })
+	}
+	if source == nil || o.failing(source) != failingNoValue {
+		take()
 		return
 	}
-	opened, err := o.open()
-	o.loop().Queue(func() { o.watching(failing, opened, err) })
+	o.firstValue(source, func(got bool) {
+		if !got {
+			if source != nil {
+				source.Unfollow()
+			}
+			o.state = onState{kind: stateEnded}
+			return
+		}
+		take()
+	})
 }
 
-// open is `source.watch(owner.context)`, erased. The watch is not given the owner's abort to observe: its listener would
-// end it on a goroutine of its own, outside the section that aborts the owner; the routine stops it from a section
+// takeWatch is `source.watch(owner.context)`, erased. The watch is not given the owner's abort to observe: its listener
+// would end it on a goroutine of its own, outside the section that aborts the owner; the routine stops it from a section
 // (`watching`).
-func (o *onRoutine) open() (openedWatch, error) {
+func (o *onRoutine) takeWatch() (openedWatch, error) {
 	ctx := context.WithoutCancel(o.owner.context)
 	if o.native {
 		watch, err := o.declaration.native.Watch(ctx)
@@ -493,7 +512,7 @@ func (o *onRoutine) open() (openedWatch, error) {
 }
 
 // watching is `start` after `await source.watch(...)`.
-func (o *onRoutine) watching(failing failingKind, opened openedWatch, err error) {
+func (o *onRoutine) watching(stale bool, opened openedWatch, err error) {
 	loop := o.loop()
 	if err != nil {
 		o.state = onState{kind: stateEnded}
@@ -528,7 +547,7 @@ func (o *onRoutine) watching(failing failingKind, opened openedWatch, err error)
 		return
 	}
 	// A watch opened on a failed source holds its last good value, a stale one: its first call is the failure.
-	if failing == failingFailed {
+	if stale {
 		o.state = onState{kind: stateIdle}
 		return
 	}
@@ -536,45 +555,58 @@ func (o *onRoutine) watching(failing failingKind, opened openedWatch, err error)
 	o.next()
 }
 
-// failing says whether the source is a Chord source failed now (failingFailed), or a JSON one with no value yet
-// (failingNoValue, with the source to follow); failingNone otherwise (Durable's views tell their failures through their
-// watches).
-func (o *onRoutine) failing() (failingKind, state.SourceHandle) {
+// chordSource is the Chord source behind the declared one (a reference's member, a document, a derive), if it is one.
+func (o *onRoutine) chordSource() state.SourceHandle {
+	if o.native {
+		return nil
+	}
+	resolved, err := resolveWatchable(unwrapMember(o.declaration.json))
+	if err != nil {
+		return nil
+	}
+	source, _ := resolved.(state.SourceHandle)
+	return source
+}
+
+// failing says whether the source is failed now (failingFailed), or a Chord JSON source with no value yet
+// (failingNoValue); failingNone otherwise (Durable's views tell their failures through their watches).
+func (o *onRoutine) failing(source state.SourceHandle) failingKind {
 	if o.native {
 		// A native source opens its watch at its last good value while failed (a registry whose `compose` threw): its first
 		// call is the failure, not that stale value.
 		if handle, ok := o.declaration.native.(state.NativeSourceHandle); ok {
 			if _, err := handle.CurrentAny(); err != nil {
-				return failingFailed, nil
+				return failingFailed
 			}
 		}
-		return failingNone, nil
+		return failingNone
 	}
-	resolved, err := resolveWatchable(unwrapMember(o.declaration.json))
-	if err != nil {
-		// Not bound or ended: the watch says so.
-		return failingNone, nil
-	}
-	source, ok := resolved.(state.SourceHandle)
-	if !ok {
-		return failingNone, nil
+	if source == nil {
+		return failingNone
 	}
 	start := source.Start()
 	if start.Kind == state.StartValue {
-		return failingNone, nil
+		return failingNone
 	}
 	if start.Kind == state.StartNone || !start.HasLast {
-		return failingNoValue, source
+		return failingNoValue
 	}
-	return failingFailed, nil
+	return failingFailed
 }
 
-// firstValueSubscriber follows a source for its first good value: a subscriber of its own, since a watch has nothing to
-// start at.
-type firstValueSubscriber struct{ done func(got bool) }
+// firstValueSubscriber follows a source until it is startable (a value, a failure with last value, or ended).
+type firstValueSubscriber struct {
+	source state.SourceHandle
+	done   func(got bool)
+}
 
 func (s *firstValueSubscriber) Advance(call chord.WatchCall[delta.JsonValue], _ context.Context) {
-	if call.Kind == chord.WatchCallValue {
+	if call.Kind == chord.WatchCallValue || state.Startable(s.source) {
+		s.done(true)
+	}
+}
+func (s *firstValueSubscriber) Recheck() {
+	if state.Startable(s.source) {
 		s.done(true)
 	}
 }
@@ -588,7 +620,7 @@ func (o *onRoutine) firstValue(source state.SourceHandle, then func(got bool)) {
 	loop := o.loop()
 	var stopAbort func() bool
 	resolved := false
-	subscriber := &firstValueSubscriber{}
+	subscriber := &firstValueSubscriber{source: source}
 	subscriber.done = func(got bool) {
 		if resolved {
 			return

@@ -44,6 +44,9 @@ func newRunning(batch *state.Batch, label string) *running {
 	return list
 }
 
+// Ended reports whether its object ended: reads return released, and its watches ended.
+func (list *running) Ended() bool { return list.list == nil }
+
 // Value implements state.SourceImpl: a list of JSON entries, shared and never mutated once published.
 func (list *running) Value() (delta.JsonValue, error) {
 	current, err := list.current()

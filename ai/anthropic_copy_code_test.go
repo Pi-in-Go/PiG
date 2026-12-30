@@ -59,7 +59,7 @@ func TestAnthropicCopyCodeLoginPromptsThroughTheModelRuntime(t *testing.T) {
 		t.Fatalf("credential=%+v calls=%d", credential, *calls)
 	}
 	want := []AuthPrompt{
-		AuthSelectPrompt{Message: "Select Anthropic login method:", Options: []AuthSelectOption{{ID: "browser", Label: "Browser login (default)"}, {ID: "copy_code", Label: "Copy code login (headless)"}}},
+		AuthSelectPrompt{Message: "Select Anthropic login method:", Options: []AuthSelectOption{{ID: "browser", Label: "Browser login (default)"}, {ID: "copy_code", Label: "Copy code login (headless)"}}, Default: "browser"},
 		AuthManualCodePrompt{Message: "Paste the code Anthropic shows after you sign in:", Placeholder: "code#state"},
 	}
 	if !reflect.DeepEqual(prompts, want) {

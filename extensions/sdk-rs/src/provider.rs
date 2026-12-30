@@ -26,6 +26,8 @@ pub type ProviderOperationFn = Arc<
 /// The legacy `refreshModels` of a provider config: it refreshes the provider's models and returns the model definitions that replace the extension-provided ones, or `None` to leave them.
 pub type ProviderRefreshModelsFn =
     Arc<dyn Fn(RefreshModelsContext) -> ProviderResult<Option<Vec<Value>>> + Send + Sync>;
+/// The legacy `getDefaultModelId` of a provider config (types.ts:2078): returns this provider's recommended default chat model id, or `None`.
+pub type ProviderGetDefaultModelIdFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 /// The legacy `streamSimple` of a provider config: it runs in the extension with the request's context and returns the provider's event stream.
 pub type ProviderStreamSimpleFn = Arc<
     dyn Fn(&crate::Context, Value, Value, Value) -> ProviderResult<Arc<ModelEventStream>>
@@ -229,6 +231,7 @@ pub struct ProviderOperations {
     pub classifiers: Vec<(String, ProviderOperationFn)>,
     pub stream_simple: Option<ProviderStreamSimpleFn>,
     pub refresh_models: Option<ProviderRefreshModelsFn>,
+    pub get_default_model_id: Option<ProviderGetDefaultModelIdFn>,
 }
 impl ProviderOperations {
     pub fn new() -> Self {
@@ -255,6 +258,14 @@ impl ProviderOperations {
         + 'static,
     ) -> Self {
         self.refresh_models = Some(Arc::new(handler));
+        self
+    }
+    /// Sets the config's `getDefaultModelId` (upstream `ProviderConfig.getDefaultModelId`, types.ts:2078).
+    pub fn get_default_model_id(
+        mut self,
+        handler: impl Fn() -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.get_default_model_id = Some(Arc::new(handler));
         self
     }
     /// Sets the config's `streamSimple`.
@@ -311,11 +322,13 @@ impl ProviderCallbacks {
         classifier_apis.dedup();
         let stream_simple = operations.stream_simple.is_some();
         let refresh_models = operations.refresh_models.is_some();
+        let get_default_model_id = operations.get_default_model_id.is_some();
         let mut held = self.held.lock().unwrap();
         if !(operations.images.is_empty()
             && operations.classifiers.is_empty()
             && !stream_simple
-            && !refresh_models)
+            && !refresh_models
+            && !get_default_model_id)
         {
             let kept = held.entry(name.clone()).or_default();
             if !operations.images.is_empty() {
@@ -330,6 +343,9 @@ impl ProviderCallbacks {
             if operations.refresh_models.is_some() {
                 kept.refresh_models = operations.refresh_models;
             }
+            if operations.get_default_model_id.is_some() {
+                kept.get_default_model_id = operations.get_default_model_id;
+            }
         }
         ProviderDef {
             name,
@@ -339,6 +355,7 @@ impl ProviderCallbacks {
             image_apis,
             classifier_apis,
             refresh_models,
+            get_default_model_id,
         }
     }
 
@@ -396,6 +413,18 @@ impl ProviderCallbacks {
             .unwrap()
             .get(provider)?
             .refresh_models
+            .clone()
+    }
+
+    pub(crate) fn get_default_model_id(
+        &self,
+        provider: &str,
+    ) -> Option<ProviderGetDefaultModelIdFn> {
+        self.held
+            .lock()
+            .unwrap()
+            .get(provider)?
+            .get_default_model_id
             .clone()
     }
 }
@@ -544,6 +573,7 @@ impl ProviderObjects {
             image_apis: Vec::new(),
             classifier_apis: Vec::new(),
             refresh_models: false,
+            get_default_model_id: false,
         })
     }
     pub(crate) fn dispatch_callback(&self, request: &RequestMsg) -> ProviderResult<Value> {

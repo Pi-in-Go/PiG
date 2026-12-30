@@ -12,10 +12,12 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/files"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/pluginlib"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -26,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,12 +43,13 @@ var staticFS embed.FS
 
 // Config configures the PiG Roam HTTP server.
 type Config struct {
-	Host                string
-	Port                int
-	PublicURL           string
-	AllowRemote         bool
-	AllowRemoteTerminal bool
-	CWD                 string
+	Host                   string
+	Port                   int
+	PublicURL              string
+	AllowRemote            bool
+	AllowRemoteTerminal    bool
+	AllowUserCLIExtensions bool
+	CWD                    string
 	HomeDir             string
 	IsolatedRoot        string
 	SSHConfigPath       string
@@ -54,6 +58,14 @@ type Config struct {
 	OnStop              func()
 	// Relaunch starts the app again; nil where nothing does that.
 	Relaunch func()
+
+	// Roam v2 transport wiring (optional; defaults to transport.LanePersonal + loopback).
+	Lane              transport.Lane
+	TransportBridge   *transport.LoopbackBridge
+	Transport         transport.Backend
+	TransportBackends []transport.Backend
+	TransportSpecs    []TransportBackendSpec
+	DiscoverLANIP     func() (net.IP, error)
 }
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
@@ -93,6 +105,16 @@ type Server struct {
 	gzipped       gzipCache
 	a2aRuns       a2aDeliveries
 	mcpChecks     mcpChecks
+
+	lane              transport.Lane
+	transportPolicy   transport.LanePolicy
+	transportBridge   *transport.LoopbackBridge
+	transportBackends []transport.Backend
+	pairingManager    *transport.PairingManager
+	transportKernelMu sync.Mutex
+	transportKernel   kerneltransport.State
+	v2WebUI           http.Handler
+	listenPort        atomic.Int64
 }
 
 // ValidateBind checks that non-loopback binds are rejected unless AllowRemote is true.
@@ -164,6 +186,9 @@ func New(cfg Config) (*Server, error) {
 		codeColors:       make(chan struct{}, 4),
 		codeColorsShared: make(chan struct{}, 1),
 	}
+	if err := s.initV2Transport(cfg); err != nil {
+		return nil, err
+	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.cleanAttachmentsAtStart()
@@ -179,7 +204,11 @@ func New(cfg Config) (*Server, error) {
 
 // Handler returns the HTTP handler for testing or embedding.
 func (s *Server) Handler() http.Handler {
-	return s.wrapAPIHostGuard(s.wrapStaticPerf(s.mux))
+	h := s.wrapAPIHostGuard(s.wrapStaticPerf(s.mux))
+	if s.transportBridge != nil {
+		h = s.transportBridge.Middleware(h)
+	}
+	return h
 }
 func (s *Server) currentCWD() string {
 	s.cwdMu.RLock()
@@ -240,11 +269,8 @@ func (s *Server) Listen() (net.Listener, string, error) {
 	if !ok {
 		return ln, "http://" + ln.Addr().String(), nil
 	}
-	displayHost := s.cfg.Host
-	if displayHost == "" || displayHost == "0.0.0.0" {
-		displayHost = "127.0.0.1"
-	}
-	return ln, fmt.Sprintf("http://%s:%d", displayHost, tcpAddr.Port), nil
+	s.listenPort.Store(int64(tcpAddr.Port))
+	return ln, s.ExternalOrigin(tcpAddr.Port), nil
 }
 
 // Serve serves HTTP requests on ln until Shutdown or error.
@@ -392,13 +418,20 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/plugins/", AudiencePublic, s.handlePluginAsset)
 	s.registerRoute("/api/health", AudiencePublic, s.handleHealth)
 	s.registerRoute("/api/signin", AudiencePublic, s.handleSignIn)
+	s.registerRoute("/_pig-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
+	s.registerRoute("/_pig-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_pig-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_pig-roam/invite/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_pi-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
+	s.registerRoute("/_pi-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_pi-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_pi-roam/invite/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_p4/plugin-library/", AudiencePublic, s.handlePluginLibrary)
 	s.registerRoute("/_p4/signed-in", AudiencePublic, s.handleSignedInProbe)
 	s.registerRoute("/_p4/sign-in/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_p4/sign-out", AudiencePublic, s.handleP4SignOut)
-	s.registerRoute("/_pi-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
-	s.registerRoute("/_pi-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
-	s.registerRoute("/_pi-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_p4/invite/", AudiencePublic, s.handleP4SignIn)
+	s.registerRoute("/_v2/", AudiencePublic, s.handleV2WebUI)
 
 	// Signed-in person routes (each handler enforces its own per-principal World checks).
 	s.registerRoute("/api/me/sign-ins", AudienceSignedIn, s.guardMutation(s.handleMeSignIns))
@@ -422,12 +455,14 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/notes/order", AudienceSignedIn, s.guardMutation(s.handleNotesOrder))
 	s.registerRoute("/api/backup/settings", AudienceSignedIn, s.guardMutation(s.handleBackupSettings))
 	s.registerRoute("/api/backup/sessions", AudienceSignedIn, s.handleBackupSessions)
+	s.registerRoute("/api/v2/transport/status", AudienceSignedIn, s.handleV2TransportStatus)
 
 	// Owner-only routes (default audience).
 	s.registerRoute("/_chord/", AudienceOwner, s.handleChordProxy)
 	s.registerRoute("/chord", AudienceOwner, s.handleChordLink)
 	s.registerRoute("/api/runtime", AudienceOwner, s.handleRuntime)
 	s.registerRoute("/api/runtime/stop", AudienceOwner, s.guardMutation(s.handleRuntimeStop))
+	s.registerRoute("/api/v2/transport/pair", AudienceOwner, s.guardMutation(s.handleV2TransportPair))
 	s.registerRoute("/api/update", AudienceOwner, s.guardMutation(s.handleUpdate))
 	s.registerRoute("/api/update/restart", AudienceOwner, s.guardMutation(s.handleUpdateRestart))
 	s.registerRoute("/api/plugins", AudienceOwner, s.handlePlugins)
@@ -977,6 +1012,10 @@ func (s *Server) handleRuntimeStop(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) cliExtensionDiagnostics() harness.CLIExtensionDiagnostics {
+	return harness.InspectUserCLIExtensions(s.agentDir(), s.cfg.AllowUserCLIExtensions)
+}
+
 func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -984,8 +1023,9 @@ func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	}
 	harnesses := s.discoverHarnesses()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"harnesses": harnesses,
-		"count":     len(harnesses),
+		"harnesses":     harnesses,
+		"count":         len(harnesses),
+		"cliExtensions": s.cliExtensionDiagnostics(),
 	})
 }
 
@@ -2180,18 +2220,20 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func rewritePiRoamAuthAlias(r *http.Request) *http.Request {
-	if !strings.HasPrefix(r.URL.Path, "/_pi-roam/") {
-		return r
+func rewriteAuthAliasForChord(r *http.Request) *http.Request {
+	for _, prefix := range []string{signin.BasePrefix, signin.PiRoamBasePrefix} {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			r2 := r.Clone(r.Context())
+			u := *r.URL
+			u.Path = signin.LegacyBasePrefix + strings.TrimPrefix(r.URL.Path, prefix)
+			r2.URL = &u
+			return r2
+		}
 	}
-	r2 := r.Clone(r.Context())
-	u := *r.URL
-	u.Path = "/_p4/" + strings.TrimPrefix(r.URL.Path, "/_pi-roam/")
-	r2.URL = &u
-	return r2
+	return r
 }
 
-// handleSignedInProbe serves GET /_p4/signed-in and /_pi-roam/signed-in (apps/p4/src/server.ts:571):
+// handleSignedInProbe serves GET /_pig-roam/signed-in (canonical) and /_pi-roam/signed-in, /_p4/signed-in aliases:
 // proxies to Chord's p4.signed-in core facet when Chord is active (so invalid/revoked
 // tokens receive Chord's 401), or returns 401 when Chord is inactive and no bearer
 // token is presented.
@@ -2200,7 +2242,7 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	r = rewritePiRoamAuthAlias(r)
+	r = rewriteAuthAliasForChord(r)
 	if principal := s.principalOf(r); principal != nil {
 		if !s.isOwnerPrincipal(principal) {
 			w.Header().Set("X-Pig-Roam-Access", "shared") // so the page asks for nothing that only an owner gets
@@ -2215,12 +2257,11 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, http.StatusUnauthorized, "not signed in")
 }
 
-// handleP4SignIn dispatches public GET/POST /_p4/sign-in/<provider>/* and /_pi-roam/sign-in/<provider>/*
-// via the SignIn ProviderRegistry.
+// handleP4SignIn dispatches public GET/POST /_pig-roam/sign-in/<provider>/*, /_pig-roam/invite/*,
+// and their /_pi-roam/* and /_p4/* compatibility aliases via the SignIn ProviderRegistry.
 func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
-	r = rewritePiRoamAuthAlias(r)
 	off := !s.signInWorks()
-	if !off && strings.HasPrefix(r.URL.Path, signin.OwnerPath) {
+	if !off && signin.IsOwnerPath(r.URL.Path) {
 		// The owner's page is there once the sign-in started, so without it the start did not get that far.
 		_, there := s.cfg.Runtime.SignInProviders().Get(signin.OwnerProvider)
 		off = !there
@@ -2232,7 +2273,7 @@ func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
 	s.cfg.Runtime.SignInProviders().ServeHTTP(w, r)
 }
 
-// handleP4SignOut handles authenticated POST /_p4/sign-out and /_pi-roam/sign-out via SignInsController.
+// handleP4SignOut handles authenticated POST /_pig-roam/sign-out (canonical) and /_pi-roam/sign-out, /_p4/sign-out aliases via SignInsController.
 func (s *Server) handleP4SignOut(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

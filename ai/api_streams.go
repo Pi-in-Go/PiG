@@ -94,7 +94,13 @@ func apiStreamProvider(api API, model *Model, options StreamOptions) (Provider, 
 }
 
 // AnthropicMessagesAPI is the anthropic-messages API (api/anthropic-messages.lazy.ts anthropicMessagesApi).
-func AnthropicMessagesAPI() *ProviderStreams { return apiStreams(APIAnthropicMessages) }
+// Optional settings apply to every request.
+func AnthropicMessagesAPI(settings ...AnthropicMessagesSettings) *ProviderStreams {
+	if len(settings) > 0 {
+		return AnthropicMessagesStreams(settings[0])
+	}
+	return apiStreams(APIAnthropicMessages)
+}
 
 // AzureOpenAIResponsesAPI is the azure-openai-responses API (azureOpenAIResponsesApi).
 func AzureOpenAIResponsesAPI() *ProviderStreams { return apiStreams(APIAzureOpenAIResponses) }

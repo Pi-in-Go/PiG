@@ -76,7 +76,8 @@ type McpOAuthClientOptions struct {
 	ClientName string
 	// ClientMetadataDocuments is nil for dynamic client registration only.
 	ClientMetadataDocuments *McpClientMetadataDocuments
-	// Fetch sends the requests to the authorization server. Go mechanic: Pi uses the global fetch; nil is [http.DefaultClient].
+	// Fetch sends every request of a sign-in or refresh: discovery on the MCP server, the authorization server's metadata,
+	// client registration, the code exchange, and refreshes. Default: [http.DefaultClient].
 	Fetch mcp.McpFetch
 }
 

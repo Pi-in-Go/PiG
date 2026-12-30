@@ -160,3 +160,58 @@ func TestInLanguageHandsTheRenderTheParentsValuesAndCancellation(t *testing.T) {
 		t.Fatalf("the render saw value %v, error before cancel %v, error after %v; want carried, nil, context canceled", saw[0], saw[1], saw[2])
 	}
 }
+
+func TestMatchLocaleMatchesSameScriptOnly(t *testing.T) {
+	for _, c := range []struct {
+		preferred, offered []string
+		want               string
+		ok                 bool
+	}{
+		{[]string{"zh-TW"}, []string{"zh-Hans", "zh-Hant"}, "zh-Hant", true},
+		{[]string{"zh-TW"}, []string{"zh-Hans", "en"}, "", false},
+		{[]string{"zh-CN"}, []string{"zh-Hant", "zh-Hans"}, "zh-Hans", true},
+		{[]string{"zh-CN"}, []string{"zh-Hant", "en"}, "", false},
+		{[]string{"sr-ME"}, []string{"sr-Cyrl", "sr-Latn"}, "sr-Latn", true},
+		{[]string{"de-AT"}, []string{"de-DE", "en"}, "de-DE", true},
+	} {
+		got, ok := MatchLocale(c.preferred, c.offered)
+		if got != c.want || ok != c.ok {
+			t.Errorf("MatchLocale(%v, %v) = %q, %v; want %q, %v", c.preferred, c.offered, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestFormatLocalePicksDevicesTagOfSameLanguageAndScript(t *testing.T) {
+	for _, c := range []struct {
+		locale    string
+		preferred []string
+		want      string
+	}{
+		{"en", []string{"en-IN", "de"}, "en-IN"},
+		{"de", []string{"en-US", "de-CH"}, "de-CH"},
+		{"zh-Hant", []string{"zh-CN", "zh-TW"}, "zh-TW"},
+		{"en", []string{"fr-FR", "de-DE"}, "en"},
+		{"en", []string{"not a tag", "en-gb"}, "en-GB"},
+	} {
+		if got := FormatLocale(c.locale, c.preferred); got != c.want {
+			t.Errorf("FormatLocale(%q, %v) = %q, want %q", c.locale, c.preferred, got, c.want)
+		}
+	}
+}
+
+func TestCreateLanguageFormatsWithFormatsLocale(t *testing.T) {
+	lang, err := CreateLanguage("en", NoTranslations, func(MessagesReport) {}, "en-IN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lang.Locale != "en" || lang.Formats != "en-IN" {
+		t.Fatalf("lang = {Locale:%q Formats:%q}, want en / en-IN", lang.Locale, lang.Formats)
+	}
+	formatted, err := FormatNumber(lang, 123456, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if formatted != "1,23,456" {
+		t.Fatalf("FormatNumber(en/en-IN, 123456) = %q, want 1,23,456", formatted)
+	}
+}

@@ -31,7 +31,7 @@ type relayedHold struct {
 	// not a view of the message they came in.
 	request holdRequest
 	// from is whom the hold acts for, sent on route links.
-	from caller
+	from *caller
 	path *path
 	// upstream is the upstream link while the path has one; nil while it has none.
 	upstream *relayedUpstream
@@ -60,7 +60,7 @@ type relayedHold struct {
 var _ upstream = (*relayedHold)(nil)
 
 // newRelayedHold makes the relayed hold id of downstream; request.Params is copied.
-func newRelayedHold(id int, downstream *providerSide, request holdRequest, from caller, via *path) *relayedHold {
+func newRelayedHold(id int, downstream *providerSide, request holdRequest, from *caller, via *path) *relayedHold {
 	// Params are never deflated: the provider side refused deflated ones.
 	if bytes, ok := request.Params.(link.Bytes); ok {
 		request.Params = link.Bytes(append([]byte(nil), bytes...))
@@ -149,7 +149,18 @@ func relayEnded(span *chordtelemetry.OpenSpan, reply link.OriginMessage) {
 func (h *relayedHold) kind() string { return "relayed" }
 
 // caller is whom the hold acts for.
-func (h *relayedHold) caller() caller { return h.from }
+func (h *relayedHold) caller() caller { return *h.from }
+
+// holdCaller is the mutable caller record of this hold.
+func (h *relayedHold) holdCaller() *caller { return h.from }
+
+// upstreamLink is the upstream link it is held on now; nil while it waits for one.
+func (h *relayedHold) upstreamLink() *hostLink {
+	if h.upstream == nil {
+		return nil
+	}
+	return h.upstream.link
+}
 
 // principal is the principal the hold acts for (Pi's `caller.principal`).
 func (h *relayedHold) principal() data.Principal { return h.from.principal }
@@ -167,7 +178,7 @@ func (h *relayedHold) heldOn(l *hostLink) bool { return h.upstream != nil && h.u
 func (h *relayedHold) attach(l *hostLink) {
 	origin := h.downstream.relayTo(l)
 	h.upstream = &relayedUpstream{link: l, origin: origin}
-	principal, incarnation := actingFor(l, h.from)
+	principal, incarnation := actingFor(l, *h.from)
 	trace, traceOrder := h.holdTrace(l)
 	l.send(&link.HoldMessage{
 		Origin:      link.Some(origin),

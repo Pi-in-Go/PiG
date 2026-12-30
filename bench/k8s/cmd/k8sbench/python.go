@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // pinnedArchive is one download an agent bundle carries, pinned by URL, size and sha256.
@@ -109,7 +110,7 @@ func addCPython(ctx context.Context, dir, arch, local string, stderr io.Writer) 
 		from = local
 	}
 	_, _ = fmt.Fprintf(stderr, "k8sbench bundle: CPython %s from %s\n", cpythonRelease, from)
-	if err := fetchPinned(ctx, http.DefaultClient, a, local, archive); err != nil {
+	if err := fetchPinned(ctx, &http.Client{Timeout: 5 * time.Minute}, a, local, archive); err != nil {
 		return err
 	}
 	if _, err := output(ctx, dir, nil, "tar", "-xzf", archive, "--no-same-owner"); err != nil {
@@ -153,7 +154,7 @@ func addNode(ctx context.Context, dir, arch, local string, stderr io.Writer) err
 		from = local
 	}
 	_, _ = fmt.Fprintf(stderr, "k8sbench bundle: Node.js %s from %s\n", nodeVersion, from)
-	if err := fetchPinned(ctx, http.DefaultClient, a, local, archive); err != nil {
+	if err := fetchPinned(ctx, &http.Client{Timeout: 5 * time.Minute}, a, local, archive); err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(archive) }()

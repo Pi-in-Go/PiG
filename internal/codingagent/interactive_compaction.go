@@ -43,6 +43,24 @@ func (m *InteractiveMode) addCompactionSummary(summary string, tokensBefore int,
 	m.addCompactionCostNotice("compaction", usage)
 }
 
+// renderKeptEntriesBelowNotice renders the entries a live compaction kept, under a notice
+// that earlier messages are gone. The caller draws the summary below them, so without the
+// notice the top of the chat would not say history is missing.
+func (m *InteractiveMode) renderKeptEntriesBelowNotice(entries []SessionEntry, tokensBefore int) {
+	spacer := tui.NewSpacer(1)
+	notice := NewCompactedHistoryNoticeComponent(tokensBefore, m.outputPad)
+	m.chatContainer.Add(spacer)
+	m.chatContainer.Add(notice)
+	m.renderSessionEntryList(entries, false)
+	// Kept entries can render nothing (none kept, or only context edits): the summary then
+	// comes right after, and the notice would only repeat it.
+	children := m.chatContainer.Children()
+	if len(children) > 0 && children[len(children)-1] == notice {
+		m.chatContainer.Remove(spacer)
+		m.chatContainer.Remove(notice)
+	}
+}
+
 func (m *InteractiveMode) renderCompactionResult(event agent.CompactionEndEvent, entries []SessionEntry) {
 	m.disposeArminComponents()
 	m.chatContainer.Clear()
@@ -50,6 +68,6 @@ func (m *InteractiveMode) renderCompactionResult(event agent.CompactionEndEvent,
 	if len(entries) > 0 {
 		entries = entries[1:]
 	}
-	m.renderSessionEntryList(entries, false)
+	m.renderKeptEntriesBelowNotice(entries, event.TokensBefore)
 	m.addCompactionSummary(event.Summary, event.TokensBefore, event.Usage, messageMeta{})
 }

@@ -748,9 +748,9 @@ type HookHandlers struct {
 
 // AgentHooks returns the handlers of the selected extensions' hooks for a task name, in extension order, each with the
 // name of its extension.
-func AgentHooks(agent durable.Agent, taskName string) []HookHandlers {
+func AgentHooks(extensions []*durable.Extension, taskName string) []HookHandlers {
 	handlers := []HookHandlers{}
-	for _, extension := range agent.Extensions {
+	for _, extension := range extensions {
 		for _, hook := range extension.Hooks {
 			if hook.Task == taskName {
 				handlers = append(handlers, HookHandlers{Extension: extension.Name, Handlers: hook.Handlers})

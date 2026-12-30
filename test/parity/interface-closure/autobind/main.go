@@ -404,11 +404,10 @@ var libraryEntries = map[string][]string{
 	"durable:./storage/sqlite/cloudflare":   {"./durable/storage/sqlite/cloudflare"},
 	"durable:./storage/store":               {"./durable/storage/store"},
 	"chord:.":                               {"./chord", "./chord/context", "./chord/delta", "./chord/next/contracts", "./chord/next/data", "./chord/next/documents", "./chord/next/host", "./chord/next/link", "./chord/next/registries", "./chord/next/state", "./chord/next/store", "./chord/next/surfaces", "./chord/next/telemetry", "./chord/nextnode", "./durable", "./durable/core/internal/delta"},
-	"chord:./app":                           {"./chord/nextnode", "./chord/nextnode/app", "./chord/nextnode/plugins", "./chord/nextnode/plugins/build", "./chord/nextnode/plugins/model"},
 	"chord:./compression":                   {"./chord/nextnode"},
-	"chord:./app/files":                     {"./chord/nextnode/app"},
 	"chord:./context":                       {"./chord/context", "./chord/next/host"},
 	"chord:./delta":                         {"./chord", "./chord/delta", "./durable", "./durable/core/internal/delta"},
+	"chord:./files":                         {"./chord/nextnode/plugins", "./chord/nextnode/tui"},
 	"chord:./http":                          {"./chord/nextnode/http"},
 	"chord:./json":                          {"./chord", "./chord/delta", "./durable"},
 	"chord:./output":                        {"./chord/output"},
@@ -418,7 +417,7 @@ var libraryEntries = map[string][]string{
 	"chord:./sqlite":                        {"./chord/sqlite"},
 	"chord:./sqlite/cloudflare":             {"./chord/sqlite/cloudflare"},
 	"chord:./sqlite/node":                   {"./chord/sqlite/node"},
-	"chord:./surfaces":                      {"./chord/nextnode/surfaces"},
+	"chord:./surfaces":                      {"./chord/nextnode/surfaces", "./chord/next/surfaces"},
 	"chord:./sync":                          {"./chord/sync"},
 	"chord:./telemetry-ingest":              {"./chord/next/telemetryingest"},
 	"chord:./telemetry-sqlite":              {"./chord/next/telemetryingest", "./chord/telemetrysqlite"},
@@ -428,7 +427,6 @@ var libraryEntries = map[string][]string{
 	"chord:./watch":                         {"./chord", "./chord/next/documents"},
 	"chord:./web":                           {"./chord/nextnode/surfaces/client", "./chord/next/surfaces"},
 	"chord:./workers":                       {"./chord/nextnode/workers"},
-	"chord:./workers/child":                 {"./chord/nextnode/workers"},
 }
 
 // libraryPackages is the sorted, distinct Go packages of libraryEntries.

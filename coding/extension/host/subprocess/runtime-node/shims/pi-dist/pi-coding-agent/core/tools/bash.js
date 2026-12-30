@@ -4,7 +4,7 @@ import { constants as osConstants } from "node:os";
 import { spawn } from "child_process";
 import { Type } from "../../../../typebox.mjs";
 import { waitForChildProcess } from "../../utils/child-process.js";
-import { getShellConfig, getShellEnv, killProcessTree, SHELL_COMMAND_ENV_VAR, trackDetachedChildPid, untrackDetachedChildPid, } from "../../utils/shell.js";
+import { cacheShellConfig, getShellConfig, getShellEnv, killProcessTree, SHELL_COMMAND_ENV_VAR, trackDetachedChildPid, untrackDetachedChildPid, } from "../../utils/shell.js";
 import { OutputAccumulator } from "./output-accumulator.js";
 import { BASH_UPDATE_THROTTLE_MS, createShellRenderers } from "./renderers/bash.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
@@ -82,13 +82,15 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
                 stdio: [commandFromStdin ? "pipe" : "ignore", "pipe", "pipe"],
                 windowsHide: true,
             });
+            // The shell runs once spawn() returns: its run time and the deadline count from here, not from after the
+            // setup below, and not the work of spawn() itself.
+            const startedAt = performance.now();
             if (commandFromStdin) {
                 child.stdin?.on("error", () => { });
                 child.stdin?.end(command);
             }
             if (child.pid)
                 trackDetachedChildPid(child.pid);
-            const startedAt = performance.now();
             let shellExitedAfterMs;
             child.once("exit", () => {
                 shellExitedAfterMs = performance.now() - startedAt;
@@ -110,7 +112,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
                         // processes holding the pipes. Windows cannot find them once the shell pid is gone.
                         if (child.pid)
                             killProcessTree(child.pid);
-                    }, timeoutMs);
+                    }, timeoutMs - (performance.now() - startedAt));
                 }
                 // Stream stdout and stderr.
                 child.stdout?.on("data", onData);
@@ -157,7 +159,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
  * standard local shell behavior while wrapping or rewriting commands.
  */
 export function createLocalBashOperations(options) {
-    return createLocalShellOperations("bash", () => getShellConfig(options?.shellPath));
+    return createLocalShellOperations("bash", cacheShellConfig(() => getShellConfig(options?.shellPath)));
 }
 function resolveSpawnContext(command, cwd, spawnHook, exposeSessionEnvironment, ctx) {
     const env = { ...getShellEnv() };

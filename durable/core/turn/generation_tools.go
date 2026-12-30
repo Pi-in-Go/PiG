@@ -268,7 +268,7 @@ func (r *run) finishCommit(tx *session.Tx, assistant, newest ID, terminate, afte
 		if err != nil {
 			return nil, err
 		}
-		if err := EndRun(tx, live, r.rt.TaskID(), Answered(assistant)); err != nil {
+		if err := EndRun(tx, live, r.conv, r.rt.TaskID(), Answered(assistant)); err != nil {
 			return nil, err
 		}
 		if len(applied.Users) > 0 {
@@ -297,7 +297,7 @@ func (r *run) finishCommit(tx *session.Tx, assistant, newest ID, terminate, afte
 		}
 		if applied.Reset {
 			// The queued reset cut the run's context before an answer.
-			if err := EndRun(tx, live, r.rt.TaskID(), Unanswered("reset")); err != nil {
+			if err := EndRun(tx, live, r.conv, r.rt.TaskID(), Unanswered("reset")); err != nil {
 				return nil, err
 			}
 			if len(applied.Users) > 0 {
@@ -358,7 +358,7 @@ func (g *Generation) abort(rt *session.Runtime, task *jv.Object, done func(error
 					return nil, err
 				}
 			}
-			if err := EndRun(tx, live, rt.TaskID(), Unanswered("aborted")); err != nil {
+			if err := EndRun(tx, live, r.conv, rt.TaskID(), Unanswered("aborted")); err != nil {
 				return nil, err
 			}
 			return jobj("status", "terminal", "outcome", jobj("status", "aborted")), nil

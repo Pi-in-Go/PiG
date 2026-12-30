@@ -43,7 +43,7 @@ func TestReadKeepsTextOnlyImageWarningOutOfWhatTheModelGetsUpstream(t *testing.T
 
 	// The result is replayed after a switch to a vision model, so it keeps the image and no
 	// note saying the model cannot see it; pi-ai replaces the image per request instead.
-	if got, want := result.Text(), "Read image file [image/png]"; got != want {
+	if got, want := result.Text(), "Read image file "+testFile+" [image/png]"; got != want {
 		t.Errorf("text = %q, want %q", got, want)
 	}
 	if len(result.Images()) == 0 {

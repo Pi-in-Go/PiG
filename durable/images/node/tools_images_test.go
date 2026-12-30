@@ -369,7 +369,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 			if got := imageSize(decodedImage(t, block.Data)); got != (tools.ImageSize{Width: 2000, Height: 500}) {
 				t.Fatalf("decoded size = %+v", got)
 			}
-			want := []string{"Read image file [" + block.MimeType + "]. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original."}
+			want := []string{"Read image file wide.png [" + block.MimeType + "]. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original."}
 			if got := messages(result); !reflect.DeepEqual(got, want) {
 				t.Fatalf("messages = %q, want %q", got, want)
 			}
@@ -385,7 +385,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 			if converted.MimeType != "image/jpeg" {
 				t.Fatalf("mimeType = %q", converted.MimeType)
 			}
-			if got, want := messages(result), []string{"Read image file [image/jpeg]. Converted from image/png to image/jpeg."}; !reflect.DeepEqual(got, want) {
+			if got, want := messages(result), []string{"Read image file big.png [image/jpeg]. Converted from image/png to image/jpeg."}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("messages = %q, want %q", got, want)
 			}
 			if len(converted.Data) > tools.DEFAULT_IMAGE_LIMITS.MaxBytes {
@@ -448,7 +448,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 			if got := onlyImage(t, result).MimeType; got != "image/png" {
 				t.Fatalf("mimeType = %q", got)
 			}
-			if got, want := messages(result), []string{"Read image file [image/png]. Converted from image/bmp to image/png."}; !reflect.DeepEqual(got, want) {
+			if got, want := messages(result), []string{"Read image file a.bmp [image/png]. Converted from image/bmp to image/png."}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("messages = %q, want %q", got, want)
 			}
 		})

@@ -6,8 +6,8 @@ func toolWithoutResultUpstreamCases() []toolWithoutResultCase {
 		{"should filter out tool calls without corresponding tool results", "google", "gemini-2.5-flash", "", false, ""},
 		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:114
 		{"should filter out tool calls without corresponding tool results", "openai", "gpt-4o-mini", APIOpenAICompletions, false, ""},
-		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:122
-		{"should filter out tool calls without corresponding tool results", "openai", "gpt-5-mini", "", false, ""},
+		// .upstream/current/packages/ai/test/tool-call-without-result.test.ts:120
+		{"should filter out tool calls without corresponding tool results", "openai", "gpt-5.4-mini", "", false, ""},
 		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:132
 		{"should filter out tool calls without corresponding tool results", "azure", "gpt-4o-mini", "", false, ""},
 		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:140
@@ -28,8 +28,8 @@ func toolWithoutResultUpstreamCases() []toolWithoutResultCase {
 		{"should filter out tool calls without corresponding tool results", "together", "moonshotai/Kimi-K3", "", false, "high"},
 		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:204
 		{"should filter out tool calls without corresponding tool results", "baseten", "zai-org/GLM-5.2", "", false, "high"},
-		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:212
-		{"should filter out tool calls without corresponding tool results", "zai", "glm-5.2", "", false, ""},
+		// .upstream/current/packages/ai/test/tool-call-without-result.test.ts:210
+		{"should filter out tool calls without corresponding tool results", "zai", "glm-5.4", "", false, ""},
 		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:220
 		{"should filter out tool calls without corresponding tool results", "mistral", "mistral-medium-latest", "", false, ""},
 		// .upstream/v0.87.1/packages/ai/test/tool-call-without-result.test.ts:228

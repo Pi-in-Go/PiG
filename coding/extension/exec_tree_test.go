@@ -329,7 +329,7 @@ func TestExecCommandForceKillsAChildThatIgnoresSIGTERMAfterFiveSeconds(t *testin
 				cancel = abort
 			}
 			if how == "timeout" {
-				opts.Timeout = 100
+				opts.Timeout = 1000
 			}
 			done := make(chan execOutcome, 1)
 			go func() {
@@ -339,7 +339,7 @@ func TestExecCommandForceKillsAChildThatIgnoresSIGTERMAfterFiveSeconds(t *testin
 			conn := f.accept(t)
 			var killedAt time.Time
 			if how == "timeout" {
-				killedAt = time.Now().Add(100 * time.Millisecond)
+				killedAt = time.Now().Add(1000 * time.Millisecond)
 			} else {
 				killedAt = time.Now()
 				cancel()

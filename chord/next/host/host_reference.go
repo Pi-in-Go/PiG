@@ -1018,7 +1018,7 @@ func (b *binding) wait(cause *data.FailureCause, place func(), leave func()) {
 	}
 	var failure *failed
 	if cause != nil {
-		failure = &failed{Kind: RefStateFailed, Cause: *cause}
+		failure = &failed{Kind: RefStateFailed, Cause: data.KeptCause(*cause)}
 	}
 	b.state = bindingState{
 		kind: bindingWaiting, batch: b.state.batch, dependent: b.state.dependent, failure: failure, place: place, leave: leave,
@@ -1045,7 +1045,7 @@ func (b *binding) refuse(cause data.FailureCause, bind func()) {
 	if b.state.kind != bindingUnbound {
 		return
 	}
-	failure := &failed{Kind: RefStateFailed, Cause: cause}
+	failure := &failed{Kind: RefStateFailed, Cause: data.KeptCause(cause)}
 	b.state = bindingState{
 		kind: bindingRefused, batch: b.state.batch, dependent: b.state.dependent, failure: failure, bind: bind,
 	}
@@ -1162,7 +1162,7 @@ func (b *binding) lastOf(member string, st bindingState) *keptState {
 	if b.grantTo == nil || !st.grantable[member] || b.grantTo[member] {
 		return nil
 	}
-	return &keptState{kind: keptFailed, err: state.HandedOut(notGranted(st.endedLabel, member))}
+	return &keptState{kind: keptFailed, err: data.KeptChordError(notGranted(st.endedLabel, member))}
 }
 
 // memberSource is the source of state member, made by its first use, following what its target shows now.
@@ -1400,7 +1400,7 @@ func (b *binding) watch(member string, ctx context.Context) (*chord.Watch[delta.
 			return
 		}
 		if !source.unbound() {
-			if !state.Valueless(source) {
+			if state.Startable(source) {
 				watch, err = b.openMemberWatch(source, ctx)
 				return
 			}
@@ -1459,15 +1459,17 @@ func (b *binding) openMemberWatch(source *referenceSource, ctx context.Context) 
 	return b.follow(watch)
 }
 
-// openMemberWatchThen opens a watch once source has a value or failure (waiting while valueless for followed members).
+// openMemberWatchThen opens a watch once source is startable (waiting while valueless for followed members or while
+// failed with no last value, ERNDL-1797).
 func (b *binding) openMemberWatchThen(source *referenceSource, ctx context.Context, then func(*chord.Watch[delta.JsonValue], error)) {
-	if !state.Valueless(source) {
+	if state.Startable(source) {
 		then(b.openMemberWatch(source, ctx))
 		return
 	}
 	var waiting *watchValuelessSubscriber
 	waiting = &watchValuelessSubscriber{
-		done: make(chan struct{}),
+		source: source,
+		done:   make(chan struct{}),
 		onDone: func() {
 			b.loop.Queue(func() {
 				defer source.Unsubscribe(waiting)
@@ -1480,7 +1482,7 @@ func (b *binding) openMemberWatchThen(source *referenceSource, ctx context.Conte
 		},
 	}
 	source.Subscribe(waiting)
-	if !state.Valueless(source) {
+	if state.Startable(source) {
 		watch, err := b.openMemberWatch(source, ctx)
 		source.Unsubscribe(waiting)
 		then(watch, err)
@@ -1498,15 +1500,10 @@ func (b *binding) openMemberWatchThen(source *referenceSource, ctx context.Conte
 }
 
 type watchValuelessSubscriber struct {
+	source state.SourceHandle
 	once   sync.Once
 	done   chan struct{}
 	onDone func()
-}
-
-func (w *watchValuelessSubscriber) init() {
-	if w.done == nil {
-		w.done = make(chan struct{})
-	}
 }
 
 func (w *watchValuelessSubscriber) trigger() {
@@ -1518,8 +1515,15 @@ func (w *watchValuelessSubscriber) trigger() {
 	})
 }
 
-func (w *watchValuelessSubscriber) Advance(chord.WatchCall[delta.JsonValue], context.Context) {
-	w.trigger()
+func (w *watchValuelessSubscriber) Advance(call chord.WatchCall[delta.JsonValue], _ context.Context) {
+	if call.Kind == chord.WatchCallValue || state.Startable(w.source) {
+		w.trigger()
+	}
+}
+func (w *watchValuelessSubscriber) Recheck() {
+	if state.Startable(w.source) {
+		w.trigger()
+	}
 }
 func (w *watchValuelessSubscriber) End(chord.WatchEnd) { w.trigger() }
 func (w *watchValuelessSubscriber) EndAfterDelivery()  { w.trigger() }
@@ -1658,13 +1662,26 @@ func (b *binding) release() {
 	if err := b.state.batch.AssertOutside("release"); err != nil {
 		panic(err)
 	}
+	b.letGo(data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: b.name + ": released"}, nil))
+}
+
+// wakeFailed: its wake by a reload's publication threw (a fault in Chord), maybe after it bound: it lets go of its
+// target and ends with err, as a release does with its own error.
+func (b *binding) wakeFailed(err *data.ChordError) {
+	if b.state.kind == bindingReleased {
+		return
+	}
+	b.letGo(err)
+}
+
+func (b *binding) letGo(err *data.ChordError) {
 	// Taken before it lets go: a local object may end at once, a remote one drop its replicas.
 	last := b.takeLastState()
 	// First: an object over a link rejects the calls itself and sends no cancel for them.
 	if b.state.kind == bindingBound {
 		b.state.target.unhold(b)
 	}
-	b.endWith(data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: b.name + ": released"}, nil), last)
+	b.endWith(err, last)
 }
 
 // end ends the reference (once) without releasing it from its object (it ended, which tells it before it lets go of its
@@ -1719,7 +1736,8 @@ func (b *binding) takeLastState() lastState {
 
 // endWith ends it from its current unended state with err, keeping last.
 func (b *binding) endWith(err *data.ChordError, last lastState) {
-	finished := &ended{Kind: RefStateEnded, Error: err}
+	_ = data.HandedOut(err)
+	finished := &ended{Kind: RefStateEnded, Error: data.KeptChordError(err)}
 	previous := b.state
 	var grantable map[string]bool
 	if b.consumer != nil {

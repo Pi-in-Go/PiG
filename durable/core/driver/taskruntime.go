@@ -364,7 +364,7 @@ func (h taskHooks) Each(name string, invoke func(handlers any) error) error {
 	if err != nil {
 		return err
 	}
-	for _, hook := range harness.AgentHooks(agent, h.r.kind) {
+	for _, hook := range harness.AgentHooks(agent.Extensions, h.r.kind) {
 		if !hasHook(hook.Handlers, name) {
 			continue
 		}
@@ -636,10 +636,16 @@ func (h boundHandle) Submit(ctx context.Context, draft durable.InputSubmissionDr
 }
 
 func (h boundHandle) Abort(ctx context.Context, options *durable.ConversationAbortOptions) error {
+	_, err := h.AbortWithResult(ctx, options)
+	return err
+}
+
+func (h boundHandle) AbortWithResult(ctx context.Context, options *durable.ConversationAbortOptions) (durable.ConversationAbortResult, error) {
 	if err := h.r.check(); err != nil {
-		return err
+		return durable.ConversationAbortResult{}, err
 	}
-	return h.r.ended(h.ConversationHandle.Abort(ctx, options))
+	result, err := h.ConversationHandle.AbortWithResult(ctx, options)
+	return result, h.r.ended(err)
 }
 
 func (h boundHandle) WaitForIdle(ctx context.Context) error {

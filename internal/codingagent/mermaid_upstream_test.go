@@ -33,6 +33,15 @@ func TestMermaidRenderingUpstream(t *testing.T) {
 			t.Fatalf("unexpected %q in %q", part, text)
 		}
 	}
+	// .upstream/v1.12.0+8af3093b/packages/coding-agent/test/mermaid.test.ts:34
+	t.Run("does not lex text that cannot contain a Mermaid block", func(t *testing.T) {
+		markdown := "Some answer\n\n```ts\nconst a = 1;\n```\n"
+		if got := transform(markdown, "streaming", true, 100, extension.MarkdownMessageAssistant, nil); got != markdown {
+			t.Fatalf("non-mermaid markdown = %q, want %q", got, markdown)
+		}
+		upper := "```MERMAID\nflowchart LR\n  A[Start] --> B[Done]\n```"
+		assertToolContains(t, normal(upper), "│ Start ├───▶│ Done │")
+	})
 	// .upstream/current/packages/coding-agent/test/mermaid.test.ts:31
 	t.Run("replaces Mermaid code blocks with Unicode diagrams", func(t *testing.T) {
 		out := normal("Before\n\n```mermaid\nflowchart LR\n  A[Start] --> B[Done]\n```\nAfter")

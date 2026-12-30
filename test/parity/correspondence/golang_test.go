@@ -38,7 +38,7 @@ func TestExtractGoCurrentSettingsAndPrompts(t *testing.T) {
 		"autocompact", "show-images", "image-width-cells", "auto-resize-images", "block-images", "skill-commands",
 		"show-hardware-cursor", "editor-padding", "output-padding", "autocomplete-max-visible", "clear-on-shrink",
 		"terminal-progress", "steering-mode", "follow-up-mode", "transport", "http-idle-timeout", "cache-warming-mode",
-		"hide-thinking", "mermaid-rendering", "collapse-changelog", "quiet-startup",
+		"hide-thinking", "mermaid-rendering", "show-link-urls", "collapse-changelog", "quiet-startup",
 		"default-project-trust", "double-escape-action", "tree-filter-mode", "mask-secret-input", "warnings", "notices", "model-thinking", "tui-mode",
 		"fullscreen-exit-output", "fullscreen-scrollbar", "fullscreen-copy-on-select", "fullscreen-wheel-scroll-lines", "theme",
 	}

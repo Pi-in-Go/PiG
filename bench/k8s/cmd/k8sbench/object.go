@@ -47,7 +47,60 @@ func (o *object) get(key string, dst any) bool {
 	if !ok {
 		return false
 	}
-	return json.Unmarshal(raw, dst) == nil
+	if u, ok := dst.(json.Unmarshaler); ok {
+		return u.UnmarshalJSON(raw) == nil
+	}
+	switch p := dst.(type) {
+	case *string:
+		return json.Unmarshal(raw, p) == nil
+	case *bool:
+		return json.Unmarshal(raw, p) == nil
+	case *int:
+		return json.Unmarshal(raw, p) == nil
+	case *int64:
+		return json.Unmarshal(raw, p) == nil
+	case *float64:
+		return json.Unmarshal(raw, p) == nil
+	case *[]string:
+		return json.Unmarshal(raw, p) == nil
+	case *[]int:
+		return json.Unmarshal(raw, p) == nil
+	case *[]float64:
+		return json.Unmarshal(raw, p) == nil
+	case **object:
+		var child object
+		if err := json.Unmarshal(raw, &child); err != nil {
+			return false
+		}
+		*p = &child
+		return true
+	case *profile:
+		return json.Unmarshal(raw, p) == nil
+	case *metricNoise:
+		return json.Unmarshal(raw, p) == nil
+	case *map[string]string:
+		return json.Unmarshal(raw, p) == nil
+	case *map[string]float64:
+		return json.Unmarshal(raw, p) == nil
+	case *map[string]*object:
+		return json.Unmarshal(raw, p) == nil
+	case *map[string]struct{ NRolling int }:
+		return json.Unmarshal(raw, p) == nil
+	case *map[string]struct {
+		Pig       float64
+		PiRun     float64
+		PiRolling float64
+		NRolling  int
+		Run       string
+		Rolling   string
+		Disagree  bool
+	}:
+		return json.Unmarshal(raw, p) == nil
+	case *map[string]struct{ Run string }:
+		return json.Unmarshal(raw, p) == nil
+	default:
+		panic(fmt.Sprintf("k8sbench: unsupported object.get destination %T", dst))
+	}
 }
 
 func (o *object) str(key string) string {

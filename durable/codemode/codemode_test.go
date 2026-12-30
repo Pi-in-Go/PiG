@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/chord/delta"
 	cm "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/harness"
 	"github.com/Pi-in-Go/PiG/durable/session/sessiontest"
+	"github.com/Pi-in-Go/PiG/durable/storage"
 )
 
 func expectText(t *testing.T, got string, isError bool, want string, wantError bool) {
@@ -976,5 +978,123 @@ func TestDurableCodeMode(t *testing.T) {
 			t.Fatalf("%d nested calls, want 0", got)
 		}
 		mustClose(t, opened)
+	})
+}
+
+// Ports packages/durable/test/codemode.test.ts (v1.12.0):
+// call subjects kept whole when arguments are cut, default maxOutputTokens vs script override,
+// and direct-call hint for script-only tools.
+func TestCodemodeV112SubjectsDefaultBudgetAndDirectCallHint(t *testing.T) {
+	t.Run("keeps each listed call's subject whole where its arguments are cut, also for a failed call", func(t *testing.T) {
+		f := codemodeChat(t)
+		filed := func(name string, isError bool) *durable.ToolRegistration {
+			reg := &durable.ToolRegistration{
+				Name:        name,
+				Description: name,
+				Replay:      durable.ReplayUnsafe,
+				Execute: func(_ context.Context, args any, _ durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+					m, _ := args.(map[string]any)
+					path, _ := m["path"].(string)
+					res := textResult(name + " " + path)
+					if isError {
+						res.IsError = new(true)
+					}
+					return res, nil
+				},
+				Subject: func(args any, _ *durable.ToolOutcome) (*delta.JsonObject, error) {
+					m, _ := args.(map[string]any)
+					path, _ := m["path"].(string)
+					return delta.JsonObjectOf("path", path), nil
+				},
+			}
+			return reg
+		}
+		addTool(t, f.setup.registry, filed("write", false))
+		addTool(t, f.setup.registry, filed("refused", true))
+		long := strings.Repeat("x", 400)
+		f.setup.faux.SetResponses([]ai.FauxResponseStep{
+			script(`await tools.write({ content: "` + long + `", path: "notes.md" }); try { await tools.refused({ path: "ro.md" }); } catch {} await tools.echo({ text: "a" }); return 1;`),
+			done(),
+		})
+		opened, root := f.setup.open(t, openSqlite(t, filepath.Join(t.TempDir(), "session.sqlite")))
+		defer mustClose(t, opened)
+		mustSubmitDone(t, root)
+		details := detailsOf(t, root)
+		if len(details.Calls) != 3 {
+			t.Fatalf("calls = %+v, want 3", details.Calls)
+		}
+		if details.Calls[0].Name != "write" || details.Calls[0].Status != "ok" || details.Calls[0].Subject == nil || details.Calls[0].Subject.Value("path") != "notes.md" {
+			t.Fatalf("call[0] = %+v", details.Calls[0])
+		}
+		if len(details.Calls[0].Args) != 200 || !strings.HasSuffix(details.Calls[0].Args, "...") {
+			t.Fatalf("call[0].Args len=%d suffix=%q", len(details.Calls[0].Args), details.Calls[0].Args[max(0, len(details.Calls[0].Args)-10):])
+		}
+		if details.Calls[1].Name != "refused" || details.Calls[1].Status != "error" || details.Calls[1].Subject == nil || details.Calls[1].Subject.Value("path") != "ro.md" {
+			t.Fatalf("call[1] = %+v", details.Calls[1])
+		}
+		if details.Calls[2].Name != "echo" || details.Calls[2].Status != "ok" || details.Calls[2].Subject != nil {
+			t.Fatalf("call[2] = %+v, want no subject", details.Calls[2])
+		}
+	})
+
+	t.Run("takes the tool's own default token budget for a script that sets none, a script's own winning", func(t *testing.T) {
+		budget := 20
+		f1 := codemodeChatWith(t, ToolOptions{MaxOutputTokens: &budget})
+		f1.setup.faux.SetResponses([]ai.FauxResponseStep{
+			script(`text("BEGIN" + "x".repeat(1000) + "END");`),
+			done(),
+		})
+		opened1, root1 := f1.setup.open(t, storage.NewMemoryStorage())
+		defer mustClose(t, opened1)
+		mustSubmitDone(t, root1)
+		txt1, _ := resultText(t, root1)
+		if !strings.Contains(txt1, "Warning: truncated output") {
+			t.Fatalf("expected truncation warning, got %q", txt1)
+		}
+
+		f2 := codemodeChatWith(t, ToolOptions{MaxOutputTokens: &budget})
+		f2.setup.faux.SetResponses([]ai.FauxResponseStep{
+			script("// @options: {\"max_output_tokens\": 2000}\ntext(\"BEGIN\" + \"x\".repeat(1000) + \"END\");"),
+			done(),
+		})
+		opened2, root2 := f2.setup.open(t, storage.NewMemoryStorage())
+		defer mustClose(t, opened2)
+		mustSubmitDone(t, root2)
+		txt2, _ := resultText(t, root2)
+		if strings.Contains(txt2, "Warning: truncated output") {
+			t.Fatalf("unexpected truncation warning: %q", txt2)
+		}
+		if !strings.Contains(txt2, "BEGIN"+strings.Repeat("x", 1000)+"END") {
+			t.Fatalf("missing full output in %q", txt2[:min(80, len(txt2))])
+		}
+	})
+
+	t.Run("tells the model to call a tool only scripts may call from a code mode script", func(t *testing.T) {
+		const wantHint = "Tool grep is not available as a direct tool call: call it from a codemode script, as `await tools.grep(args)`"
+		setup := chatSetup()
+		modelsOff := false
+		sb := must(cm.NewSandbox(cm.SandboxOptions{}))
+		if err := setup.registry.Install(CreateExtension(ToolOptions{Sandbox: sb, Models: &modelsOff})); err != nil {
+			t.Fatal(err)
+		}
+		grepTool := tool("grep", func(context.Context, toolArgs, durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+			return durable.ToolExecutionResult{}, nil
+		}, durable.ReplaySafe)
+		grepTool.Callers = []durable.ToolCaller{durable.CallerTools}
+		addTool(t, setup.registry, grepTool)
+		setup.faux.SetResponses([]ai.FauxResponseStep{
+			ai.FauxResponse{
+				Content:    []ai.FauxContentBlock{ai.FauxToolCall("grep", map[string]any{}, &ai.FauxToolCallOptions{ID: "d1"})},
+				StopReason: string(ai.StopReasonToolUse),
+			},
+			done(),
+		})
+		opened, root := setup.open(t, storage.NewMemoryStorage())
+		defer mustClose(t, opened)
+		mustSubmitDone(t, root)
+		txt, _ := resultText(t, root)
+		if !strings.Contains(txt, wantHint) {
+			t.Fatalf("result text = %q, want hint %q", txt, wantHint)
+		}
 	})
 }

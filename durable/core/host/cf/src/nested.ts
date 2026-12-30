@@ -18,7 +18,7 @@ type Runtime = {
   snapshot(token: unknown, ...args: unknown[]): Promise<any>
 }
 
-export type NestedOptions = { key?: string; progress?: boolean; namespace?: string }
+export type NestedOptions = { key?: string; progress?: boolean; wait?: boolean; namespace?: string }
 
 /** tool.ts checkKey. */
 function checkKey(key: string): void {
@@ -62,10 +62,16 @@ export function nestedExecutor(runtime: Runtime, parentCallId: string, resumes: 
     const admission = madeNestedMemo.then(() => startNestedCall(runtime, parentCallId, name, toolArgs, { key, progress: options.progress, namespace: options.namespace, abandonOnRestart: !resumes }, callContext))
     admissions.push(admission)
     const id = await admission
-    const settled = await runtime.waitForTask(id, callContext)
-    const stored = (await runtime.snapshot(NestedCallDoc, runtime.taskId, key, callContext))?.result
-    // A copy the tool may change; a nested call the scheduler faulted or orphaned stored none.
-    return stored === undefined ? fallbackResult(id, name, settled.state.outcome) : copyJson(stored as JsonValue)
+    const nested = {
+      taskId: id,
+      result: async (resultContext: Context) => {
+        const settled = await runtime.waitForTask(id, resultContext)
+        const stored = (await runtime.snapshot(NestedCallDoc, runtime.taskId, key, resultContext))?.result
+        // A copy the tool may change; a nested call the scheduler faulted or orphaned stored none.
+        return stored === undefined ? fallbackResult(id, name, settled.state.outcome) : copyJson(stored as JsonValue)
+      },
+    }
+    return options.wait === false ? nested : nested.result(callContext)
   }
 }
 

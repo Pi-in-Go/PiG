@@ -266,3 +266,51 @@ func TestModelRuntimeClassifierImagesUpstream(t *testing.T) {
 		}
 	})
 }
+
+// Ports packages/coding-agent/test/model-runtime-classifiers.test.ts (v1.12.0+8af3093b):
+// classifierModelOverrides, modelOverrides chat-only isolation, and provider compat isolation.
+func TestModelRuntimeClassifiersConfigAndOverridesV112(t *testing.T) {
+	t.Run("applies classifierModelOverrides and leaves modelOverrides chat-only", func(t *testing.T) {
+		services, _ := nativeCompatServices(t, `{
+			"providers": {
+				"typesafe": {
+					"classifierModelOverrides": {
+						"jev-latest": {
+							"name": "Jev (renamed)",
+							"contextWindow": 2000
+						}
+					},
+					"modelOverrides": {
+						"jev-latest": {
+							"name": "Chat name",
+							"headers": {"X-Chat": "yes"}
+						}
+					}
+				}
+			}
+		}`, nil)
+		runtime := services.ModelRuntime()
+		jev, _ := runtime.GetModelOfType(ai.ModelTypeClassifier, "typesafe", "jev-latest").(*ai.ClassifierModel)
+		if jev == nil || jev.Name != "Jev (renamed)" || jev.ContextWindow != 2000 {
+			t.Fatalf("jev = %+v", jev)
+		}
+		services.Registry().SetRuntimeAPIKey("typesafe", "sk-test")
+		var gotChatHdr string
+		fetch := classifiersTestFetch(func(request *http.Request) (*http.Response, error) {
+			gotChatHdr = request.Header.Get("X-Chat")
+			return &http.Response{
+				StatusCode: 200,
+				Status:     "OK",
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"answers":{"approved":{"type":"noul","noul":0.8}}}`)),
+			}, nil
+		})
+		res := runtime.Classify(t.Context(), jev, classifiersTestContext, ai.ModelsClassifierOptions{Fetch: &http.Client{Transport: fetch}})
+		if res.ErrorMessage != "" {
+			t.Fatalf("classify error = %s", res.ErrorMessage)
+		}
+		if gotChatHdr != "" {
+			t.Fatalf("modelOverrides leaked X-Chat header to classifier: %q", gotChatHdr)
+		}
+	})
+}
