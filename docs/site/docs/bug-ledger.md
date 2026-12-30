@@ -2599,6 +2599,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f73c00c](#bf-f73c00c) | Replaying a thinking block that holds only U+FEFF drops it and one that holds only U+0085 keeps it, as… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f78b951](#bf-f78b951) | fix(codingagent): cache the Markdown transformer list per theme and runner (TU-T6) | PiG's own defect | All platforms | Unreleased |
 | [BF-f7b245a](#bf-f7b245a) | A frontend member's main region now matches the transcript after an extension's custom entry is placed before… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-f7bffc4](#bf-f7bffc4) | Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)… | PiG's own defect | All platforms | Unreleased |
 | [BF-f7c4b01](#bf-f7c4b01) | `pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f7d701e](#bf-f7d701e) | Tool argument validation asserts the `format` keyword for the formats TypeBox checks (date, time, date-time… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f7d9549](#bf-f7d9549) | PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there | PiG's own defect | Windows | 0.9.6 |
@@ -38428,6 +38429,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `f5190b9c48` (2026-10-04), `35ad0aaea9` (2026-10-05), `613c997d21` (2026-10-05), `69ee29f0d4` (2026-10-05), `70ca2f3ce2` (2026-10-05), `9846de83dc` (2026-10-05), `c027bb425f` (2026-10-05), `a03488a003` (2026-10-06), `f7b245a8c1` (2026-10-08)
 - **Tests:** `coding/piglet/frontend_dir_test.go::TestFrontendDirResolvesInsideThePigletDirectory`, `coding/piglet/frontend_slot_test.go::TestFrontendSlotInheritsReplacesAndRemoves`, `coding/piglet/piglet_test.go::TestParseBuildSpecRejectsInvalidDefaults`, `coding/piglet/schema_test.go::TestAC1SchemaParserAgreement`, `coding/pigletbuild/fuse_modules_test.go::TestMergeFusedModulesTakesTheHighestMemberVersionAndAnchorsLocalReplacements`, `coding/pigletbuild/native_build_test.go::TestOverlayFuseImportsFactoryPackageWithoutWritingGoMod`, `coding/pigletbuild/native_build_test.go::TestOverlayFuseRegistersFrontendMember`, `coding/pigletbuild/plan_test.go::TestValidateRejectsNonFusedExtensionWhenRequired` and 98 more in docs/bug-ledger.json
 - **Release note:** A frontend member's main region now matches the transcript after an extension's custom entry is placed before the streaming message and a later child of the transcript changes in the same frame. `Container.InsertBefore` did not report the children it kept, so the frame spliced a stale range: the session kept the removed entry and missed the inserted one. An insert alone also walked the whole transcript instead of the inserted entry.
+
+### BF-f7bffc4
+
+**Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).
+- **Root cause:** upstream Pi advanced 12 commits past 8af3093b
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `f7bffc4824` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/roamthings/workspace_changes_test.go::TestWorkspaceChangesRunnerStillHoldingAndOrder`, `apps/pig-roam/internal/transport/radius_backoff_test.go::TestRadiusRetryAfter`, `durable/env/node/filesystem_pi_test.go::TestWriteFileFinishesWhenAbortedAfterTruncate`
+- **Release note:** Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).
 
 ### BF-f7c4b01
 
