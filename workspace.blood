@@ -1,0 +1,6 @@
+Workspace {
+    members: [
+        "chord/sdk-blood",
+        "examples/roam-blood-plugin",
+    ]
+}

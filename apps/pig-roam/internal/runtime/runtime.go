@@ -2068,7 +2068,10 @@ func discoverPluginsOnDisk(builtinDir, userDir string, dirtySet map[string]bool,
 			goErr := ""
 			if source == "user" {
 				if goSpec, isGo := inspectGoPluginDir(pluginPath, entry.Name()); isGo {
-					runtimeKind = "go"
+					runtimeKind = goSpec.Runtime
+					if runtimeKind == "" {
+						runtimeKind = "go"
+					}
 					name = goSpec.Name
 					goErr = goSpec.Error
 				}

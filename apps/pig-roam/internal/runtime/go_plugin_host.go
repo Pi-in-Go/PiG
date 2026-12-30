@@ -21,33 +21,36 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	chordhost "github.com/Pi-in-Go/PiG/chord/next/host"
-	"github.com/Pi-in-Go/PiG/chord/sdk"
 )
 
 // GoPluginManifestFile is the optional JSON manifest inside a pure-Go Roam plugin directory.
 const GoPluginManifestFile = "pig-roam-plugin.json"
 
-// GoPluginManifest describes a pure-Go plugin declared in pig-roam-plugin.json.
+// GoPluginManifest describes a native polyglot Roam plugin declared in pig-roam-plugin.json.
+// Supported runtimes include "go", "blood", "rust", "python", and "lisp", communicating
+// with PiG Roam over chord/next/link protocol v6 with zero Node.js dependency.
 type GoPluginManifest struct {
 	Name        string   `json:"name"`
 	Version     string   `json:"version,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Runtime     string   `json:"runtime"`
 	Binary      string   `json:"binary,omitempty"`
+	Command     string   `json:"command,omitempty"`
 	Args        []string `json:"args,omitempty"`
 }
 
-// DiscoveredGoPlugin describes one pure-Go plugin discovered on disk.
+// DiscoveredGoPlugin describes one native polyglot plugin discovered on disk.
 type DiscoveredGoPlugin struct {
 	Name        string
 	Dir         string
 	Path        string
+	Runtime     string
 	Version     string
 	Description string
 	BinaryPath  string
 	Args        []string
-	// NeedsBuild is true when the plugin is a source plugin (plugin.go + go.mod)
-	// that must be compiled into the cache dir before launch.
+	// NeedsBuild is true when the plugin is a source plugin (Go: plugin.go + go.mod,
+	// Blood: package.blood) that must be compiled into the cache dir before launch.
 	NeedsBuild bool
 	Error      string
 }
@@ -73,7 +76,7 @@ type GoApplyResult struct {
 type managedGoPlugin struct {
 	spec   DiscoveredGoPlugin
 	digest string
-	remote *sdk.RemotePlugin
+	remote *RemotePlugin
 	stderr *syncStderrBuffer
 }
 
@@ -160,14 +163,14 @@ func (g *GoPluginHost) ensureHost(ctx context.Context) (chordhost.Host, error) {
 	runUnlocked(func() {
 		h, err := chordhost.CreateHost(chordhost.HostOptions{
 			Address:   &serverAddr,
-			Principal: sdk.HostPrincipal(),
+			Principal: GoPluginHostPrincipal(),
 			OnError:   func(chordhost.HostError) {},
 		})
 		if err != nil {
 			createErr = err
 			return
 		}
-		rh, err := h.Route(sdk.GoPluginHostKind(), chordhost.RouteOptions{
+		rh, err := h.Route(GoPluginHostKind(), chordhost.RouteOptions{
 			Authorize: func(data.Principal, contracts.Address) (bool, error) {
 				return true, nil
 			},
@@ -177,9 +180,9 @@ func (g *GoPluginHost) ensureHost(ctx context.Context) (chordhost.Host, error) {
 				mp := g.plugins[name]
 				g.mu.Unlock()
 				if mp == nil || mp.remote == nil {
-					return chordhost.ResolvedLink{}, fmt.Errorf("go plugin %q is not running", name)
+					return chordhost.ResolvedLink{}, fmt.Errorf("native plugin %q is not running", name)
 				}
-				return mp.remote.ResolvedLink(sdk.GoPluginPrincipal(name)), nil
+				return mp.remote.ResolvedLink(GoPluginPrincipal(name)), nil
 			},
 		}, context.Background())
 		if err != nil {
@@ -235,7 +238,7 @@ func (g *GoPluginHost) Host() chordhost.Host {
 }
 
 // Plugin returns the live RemotePlugin for name (matching manifest Name or directory name).
-func (g *GoPluginHost) Plugin(name string) (*sdk.RemotePlugin, bool) {
+func (g *GoPluginHost) Plugin(name string) (*RemotePlugin, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if mp, ok := g.plugins[name]; ok && mp.remote != nil {
@@ -413,11 +416,11 @@ func (g *GoPluginHost) Apply(ctx context.Context) (GoApplyResult, error) {
 		}
 		g.mu.Unlock()
 
-		remote, err := sdk.DialProcess(ctx, binPath, spec.Args, sdk.DialOptions{
+		remote, err := dialPluginProcess(ctx, binPath, spec.Args, dialPluginOptions{
 			Dir:       spec.Path,
 			Env:       env,
 			Stderr:    stderr,
-			Principal: sdk.GoPluginPrincipal(spec.Name),
+			Principal: GoPluginPrincipal(spec.Name),
 		})
 		if err != nil {
 			msg := fmt.Sprintf("start %s: %v", spec.Name, err)
@@ -469,7 +472,7 @@ func (g *GoPluginHost) Apply(ctx context.Context) (GoApplyResult, error) {
 
 		// Trigger route retry in case a previous hold failed before this plugin started.
 		if route.Retry != nil {
-			addr := sdk.GoPluginAddress(spec.Name)
+			addr := GoPluginAddress(spec.Name)
 			runUnlocked(func() {
 				route.Retry(addr)
 			})
@@ -497,15 +500,23 @@ func (g *GoPluginHost) clearFailed(name string) {
 
 func (g *GoPluginHost) compileSourcePlugin(ctx context.Context, spec DiscoveredGoPlugin) (string, error) {
 	if g.cacheDir == "" {
-		return "", errors.New("go plugin cache dir is not configured")
+		return "", errors.New("plugin cache dir is not configured")
 	}
 	outDir := filepath.Join(g.cacheDir, spec.Dir)
 	if err := os.MkdirAll(outDir, 0o700); err != nil {
-		return "", fmt.Errorf("create go plugin cache dir: %w", err)
+		return "", fmt.Errorf("create plugin cache dir: %w", err)
 	}
 	outBin := filepath.Join(outDir, goPluginDefaultBinaryName)
 
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", outBin, ".")
+	var cmd *exec.Cmd
+	buildLabel := "go build"
+	switch strings.ToLower(strings.TrimSpace(spec.Runtime)) {
+	case "blood":
+		buildLabel = "blood build"
+		cmd = exec.CommandContext(ctx, "blood", "build", "-o", outBin)
+	default:
+		cmd = exec.CommandContext(ctx, "go", "build", "-o", outBin, ".")
+	}
 	configureGoPluginBuildCmd(cmd)
 	cmd.Dir = spec.Path
 	var out bytes.Buffer
@@ -514,9 +525,9 @@ func (g *GoPluginHost) compileSourcePlugin(ctx context.Context, spec DiscoveredG
 	if err := cmd.Run(); err != nil {
 		detail := strings.TrimSpace(out.String())
 		if detail != "" {
-			return "", fmt.Errorf("go build %s failed: %w: %s", spec.Name, err, detail)
+			return "", fmt.Errorf("%s %s failed: %w: %s", buildLabel, spec.Name, err, detail)
 		}
-		return "", fmt.Errorf("go build %s failed: %w", spec.Name, err)
+		return "", fmt.Errorf("%s %s failed: %w", buildLabel, spec.Name, err)
 	}
 	return outBin, nil
 }
@@ -570,7 +581,7 @@ func (g *GoPluginHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	reqCopy := r.Clone(r.Context())
 	reqCopy.URL.Path = "/" + assetPath
-	sdk.RemoteAssetsHandler(h, canonical).ServeHTTP(w, reqCopy)
+	remotePluginAssetsHandler(h, canonical).ServeHTTP(w, reqCopy)
 }
 
 // Close stops all running Go plugin processes cleanly and closes the Go Chord host.
@@ -646,20 +657,36 @@ func discoverGoPluginsOnDisk(userPluginsDir string) []DiscoveredGoPlugin {
 	return out
 }
 
-// inspectGoPluginDir checks whether pluginDir is a pure-Go plugin directory.
+func isNativePluginRuntime(rt string) bool {
+	switch rt {
+	case "go", "blood", "rust", "python", "lisp":
+		return true
+	default:
+		return false
+	}
+}
+
+// inspectGoPluginDir checks whether pluginDir is a native polyglot plugin directory
+// ("go", "blood", "rust", "python", "lisp", or manifest with explicit "command").
 func inspectGoPluginDir(pluginDir, dirName string) (DiscoveredGoPlugin, bool) {
 	manifestPath := filepath.Join(pluginDir, GoPluginManifestFile)
 	if raw, err := os.ReadFile(manifestPath); err == nil {
 		var m GoPluginManifest
 		if parseErr := json.Unmarshal(raw, &m); parseErr != nil {
 			return DiscoveredGoPlugin{
-				Name:  dirName,
-				Dir:   dirName,
-				Path:  pluginDir,
-				Error: fmt.Sprintf("invalid %s: %v", GoPluginManifestFile, parseErr),
+				Name:    dirName,
+				Dir:     dirName,
+				Path:    pluginDir,
+				Runtime: "go",
+				Error:   fmt.Sprintf("invalid %s: %v", GoPluginManifestFile, parseErr),
 			}, true
 		}
-		if strings.EqualFold(strings.TrimSpace(m.Runtime), "go") {
+		rt := strings.ToLower(strings.TrimSpace(m.Runtime))
+		cmdStr := strings.TrimSpace(m.Command)
+		if isNativePluginRuntime(rt) || (cmdStr != "" && rt != "node" && rt != "js" && rt != "javascript") {
+			if rt == "" {
+				rt = "native"
+			}
 			name := strings.TrimSpace(m.Name)
 			if name == "" {
 				name = dirName
@@ -668,6 +695,7 @@ func inspectGoPluginDir(pluginDir, dirName string) (DiscoveredGoPlugin, bool) {
 				Name:        name,
 				Dir:         dirName,
 				Path:        pluginDir,
+				Runtime:     rt,
 				Version:     strings.TrimSpace(m.Version),
 				Description: strings.TrimSpace(m.Description),
 				Args:        m.Args,
@@ -681,15 +709,35 @@ func inspectGoPluginDir(pluginDir, dirName string) (DiscoveredGoPlugin, bool) {
 				}
 				return spec, true
 			}
+			if cmdStr != "" {
+				resolved, err := resolvePluginCommand(pluginDir, cmdStr)
+				if err != nil {
+					spec.Error = err.Error()
+				} else {
+					spec.BinaryPath = resolved
+				}
+				return spec, true
+			}
 			if bin, ok := findDefaultGoPluginBinary(pluginDir); ok {
 				spec.BinaryPath = bin
 				return spec, true
 			}
-			if hasGoPluginSource(pluginDir) {
+			if rt == "go" && hasGoPluginSource(pluginDir) {
 				spec.NeedsBuild = true
 				return spec, true
 			}
-			spec.Error = fmt.Sprintf("%s declares runtime=go but no binary or plugin.go+go.mod found", GoPluginManifestFile)
+			if rt == "blood" && hasBloodPluginSource(pluginDir) {
+				spec.NeedsBuild = true
+				return spec, true
+			}
+			switch rt {
+			case "go":
+				spec.Error = fmt.Sprintf("%s declares runtime=go but no binary or plugin.go+go.mod found", GoPluginManifestFile)
+			case "blood":
+				spec.Error = fmt.Sprintf("%s declares runtime=blood but no binary or package.blood found", GoPluginManifestFile)
+			default:
+				spec.Error = fmt.Sprintf("%s declares runtime=%s but no binary or command found", GoPluginManifestFile, rt)
+			}
 			return spec, true
 		}
 	}
@@ -700,6 +748,7 @@ func inspectGoPluginDir(pluginDir, dirName string) (DiscoveredGoPlugin, bool) {
 			Name:       dirName,
 			Dir:        dirName,
 			Path:       pluginDir,
+			Runtime:    "go",
 			BinaryPath: bin,
 		}, true
 	}
@@ -710,6 +759,18 @@ func inspectGoPluginDir(pluginDir, dirName string) (DiscoveredGoPlugin, bool) {
 			Name:       dirName,
 			Dir:        dirName,
 			Path:       pluginDir,
+			Runtime:    "go",
+			NeedsBuild: true,
+		}, true
+	}
+
+	// Layout 4: source Blood plugin (package.blood).
+	if hasBloodPluginSource(pluginDir) {
+		return DiscoveredGoPlugin{
+			Name:       dirName,
+			Dir:        dirName,
+			Path:       pluginDir,
+			Runtime:    "blood",
 			NeedsBuild: true,
 		}, true
 	}
@@ -758,8 +819,28 @@ func findDefaultGoPluginBinary(pluginDir string) (string, bool) {
 	return "", false
 }
 
+func resolvePluginCommand(pluginDir, command string) (string, error) {
+	if filepath.IsAbs(command) || strings.ContainsRune(command, filepath.Separator) || strings.ContainsRune(command, '/') {
+		return resolvePluginBinary(pluginDir, command)
+	}
+	local := filepath.Join(pluginDir, command)
+	if info, err := os.Stat(local); err == nil && !info.IsDir() {
+		return local, nil
+	}
+	resolved, err := exec.LookPath(command)
+	if err != nil {
+		return "", fmt.Errorf("plugin command %q not found on PATH: %w", command, err)
+	}
+	return resolved, nil
+}
+
 func hasGoPluginSource(pluginDir string) bool {
 	pInfo, pErr := os.Stat(filepath.Join(pluginDir, "plugin.go"))
 	mInfo, mErr := os.Stat(filepath.Join(pluginDir, "go.mod"))
 	return pErr == nil && !pInfo.IsDir() && mErr == nil && !mInfo.IsDir()
+}
+
+func hasBloodPluginSource(pluginDir string) bool {
+	info, err := os.Stat(filepath.Join(pluginDir, "package.blood"))
+	return err == nil && !info.IsDir()
 }

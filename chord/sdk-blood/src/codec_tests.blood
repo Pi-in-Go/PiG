@@ -1,0 +1,267 @@
+namespace chord_sdk
+
+test "hello frame exact wire bytes match chord/next/link BinaryCodec" {
+    let msg = WireMessage.Hello {
+        protocol: 6,
+        incarnation: "01020304-0506-4708-890a-0b0c0d0e0f10",
+        calls: 256,
+    }
+    let encoded = encode_message(msg)?
+    // kind=0 (hello), protocol=6, 16 raw UUID bytes, calls=256 (0x80, 0x02)
+    assert encoded.len() == 20
+    assert encoded[0] == 0
+    assert encoded[1] == 6
+    assert encoded[2] == 0x01
+    assert encoded[3] == 0x02
+    assert encoded[17] == 0x10
+    assert encoded[18] == 0x80
+    assert encoded[19] == 0x02
+
+    let decoded = decode_message(encoded.view_of())?
+    match decoded {
+        WireMessage.Hello { protocol, incarnation, calls } => {
+            assert protocol == 6
+            assert incarnation == "01020304-0506-4708-890a-0b0c0d0e0f10"
+            assert calls == 256
+        }
+        _ => assert false
+    }
+}
+
+test "call and result frames exact wire bytes" {
+    let call_msg = WireMessage.Call {
+        origin: Option.Some(3),
+        trace_json: Option.None,
+        old: false,
+        call_id: 7,
+        hold: 1,
+        method: 2,
+        args: payload_json("{\"msg\":\"hi\"}"),
+    }
+    let raw = encode_message(call_msg)?
+    // first byte: KIND_CALL (3) | ORIGIN_FLAG (0x80) = 0x83
+    assert raw[0] == 0x83
+    // origin = 3, call_id = 7, hold = 1, method = 2, payload_flags = 1
+    assert raw[1] == 3
+    assert raw[2] == 7
+    assert raw[3] == 1
+    assert raw[4] == 2
+    assert raw[5] == 1
+    // part prefix: len("{\"msg\":\"hi\"}") == 12, scaled by 2 => 24
+    assert raw[6] == 24
+
+    let decoded = decode_message(raw.view_of())?
+    match decoded {
+        WireMessage.Call { origin, call_id, hold, method, args, .. } => {
+            assert origin is .Some(3)
+            assert call_id == 7
+            assert hold == 1
+            assert method == 2
+            match args.part {
+                Option.Some(p) => assert part_to_str(p)? == "{\"msg\":\"hi\"}"
+                Option.None => assert false
+            }
+        }
+        _ => assert false
+    }
+
+    let res_msg = WireMessage.ResultMsg {
+        origin: Option.Some(3),
+        call_id: 7,
+        value: payload_json("{\"pong\":true}"),
+    }
+    let res_raw = encode_message(res_msg)?
+    // KIND_RESULT (8) | ORIGIN_FLAG (0x80) = 0x88
+    assert res_raw[0] == 0x88
+    assert res_raw[1] == 3
+    assert res_raw[2] == 7
+    assert res_raw[3] == 1
+    // len("{\"pong\":true}") == 13, scaled by 2 => 26
+    assert res_raw[4] == 26
+    let res_dec = decode_message(res_raw.view_of())?
+    match res_dec {
+        WireMessage.ResultMsg { origin, call_id, value } => {
+            assert origin is .Some(3)
+            assert call_id == 7
+            match value.part {
+                Option.Some(p) => assert part_to_str(p)? == "{\"pong\":true}"
+                Option.None => assert false
+            }
+        }
+        _ => assert false
+    }
+}
+
+test "follow and event frames exact wire bytes" {
+    let members = Vec.new<u64>()
+    members.push(0)
+    members.push(2)
+    let follow_msg = WireMessage.Follow {
+        origin: Option.None,
+        hold: 4,
+        members: members,
+        n: 9,
+    }
+    let raw = encode_message(follow_msg)?
+    // KIND_FOLLOW (19), hold=4, len=2, 0, 2, n=9
+    assert raw.len() == 6
+    assert raw[0] == 19
+    assert raw[1] == 4
+    assert raw[2] == 2
+    assert raw[3] == 0
+    assert raw[4] == 2
+    assert raw[5] == 9
+
+    let dec = decode_message(raw.view_of())?
+    match dec {
+        WireMessage.Follow { hold, members, n, .. } => {
+            assert hold == 4
+            assert members.len() == 2
+            assert members[0] == 0
+            assert members[1] == 2
+            assert n == 9
+        }
+        _ => assert false
+    }
+
+    let evs = Vec.new<WireEvent>()
+    evs.push(WireEvent { hold: 4, member: 1, at: 5, value: part_from_str("\"tick\"") })
+    let ev_msg = WireMessage.Event { origin: Option.None, events: evs }
+    let ev_raw = encode_message(ev_msg)?
+    // KIND_EVENT (18), count=1, hold=4, member=1, at=5, part_prefix=12, "\"tick\""
+    assert ev_raw[0] == 18
+    assert ev_raw[1] == 1
+    assert ev_raw[2] == 4
+    assert ev_raw[3] == 1
+    assert ev_raw[4] == 5
+    assert ev_raw[5] == 12
+    let ev_dec = decode_message(ev_raw.view_of())?
+    match ev_dec {
+        WireMessage.Event { events, .. } => {
+            assert events.len() == 1
+            assert events[0].hold == 4
+            assert events[0].member == 1
+            assert events[0].at == 5
+            assert part_to_str(events[0].value)? == "\"tick\""
+        }
+        _ => assert false
+    }
+}
+
+test "stream_link 4-byte big-endian framing and run_stdio handshake + call roundtrip" {
+    provide { std.sys.Stdio.Capture } {
+        // Prepare incoming frames from host: Hello -> Hold -> Call("ping") -> Ping -> Release
+        let host_hello = frame_encode(encode_message(WireMessage.Hello {
+            protocol: 6,
+            incarnation: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            calls: 0,
+        })?.view_of())?
+
+        let host_hold = frame_encode(encode_message(WireMessage.Hold {
+            origin: Option.None,
+            trace_json: Option.None,
+            hold: 0,
+            contract_type: "roam.blood.demo",
+            version: 1,
+            fingerprint: "0123456789abcdef",
+            params: part_from_str("{\"plugin\":\"blood-demo\"}"),
+            address: WireAddress { kind: "go-plugin", params_json: "{\"name\":\"blood-demo\"}" },
+            principal_json: Option.None,
+            incarnation: Option.None,
+            chain: Option.None,
+            limit: Option.None,
+            follows: Option.None,
+            rebind: false,
+        })?.view_of())?
+
+        // Methods registered: "ping" and "info". Sorted order: 0="info", 1="ping".
+        let host_call_ping = frame_encode(encode_message(WireMessage.Call {
+            origin: Option.None,
+            trace_json: Option.None,
+            old: false,
+            call_id: 1,
+            hold: 0,
+            method: 1,
+            args: payload_json("{\"text\":\"hi\"}"),
+        })?.view_of())?
+
+        let host_ping = frame_encode(encode_message(WireMessage.Ping)?.view_of())?
+        let host_release = frame_encode(encode_message(WireMessage.Release {
+            origin: Option.None,
+            hold: 0,
+        })?.view_of())?
+
+        std.sys.Stdio.Capture.feed(host_hello.view_of())
+        std.sys.Stdio.Capture.feed(host_hold.view_of())
+        std.sys.Stdio.Capture.feed(host_call_ping.view_of())
+        std.sys.Stdio.Capture.feed(host_ping.view_of())
+        std.sys.Stdio.Capture.feed(host_release.view_of())
+
+        let facet = define_facet("roam.blood.demo")
+        serve_state(mut facet, "status", "\"ready-blood\"")
+        serve(mut facet, "ping", { args =>
+            let _ = args
+            Result.Ok("{\"reply\":\"pong-from-blood\"}")
+        })
+        serve(mut facet, "info", { _args =>
+            Result.Ok("{\"runtime\":\"blood\"}")
+        })
+        contribute(mut facet, "roam.contributions", "{\"kind\":\"demo\"}")
+
+        let facets = Vec.new<Facet>()
+        facets.push(move facet)
+        run_stdio(Plugin {
+            name: "blood-demo",
+            version: "0.1.0",
+            incarnation: "11111111-2222-4333-8444-555555555555",
+            facets: move facets,
+        })?
+
+        // Parse stdout frames: expect Hello, Bound, ResultMsg, Pong
+        let out_bytes = std.sys.Stdio.Capture.stdout_bytes()
+        let out_buf = std.bytes.Bytes.from_vec(move out_bytes)
+        let frames = Vec.new<WireMessage>()
+        while out_buf.len() >= 4 {
+            let flen = (out_buf.byte(0).to_u64() << 24)
+                | (out_buf.byte(1).to_u64() << 16)
+                | (out_buf.byte(2).to_u64() << 8)
+                | out_buf.byte(3).to_u64()
+            let slice = out_buf.view_range(4, 4 + flen)
+            frames.push(decode_message(slice)?)
+            out_buf.consume(4 + flen)
+        }
+        assert out_buf.len() == 0
+        assert frames.len() == 4
+
+        match frames[0] {
+            WireMessage.Hello { protocol, incarnation, .. } => {
+                assert protocol == 6
+                assert incarnation == "11111111-2222-4333-8444-555555555555"
+            }
+            _ => assert false
+        }
+        match frames[1] {
+            WireMessage.Bound { holds, .. } => {
+                assert holds.len() == 1
+                assert holds[0].hold == 0
+                assert holds[0].members.len() == 1
+                assert part_to_str(holds[0].members[0].value)? == "\"ready-blood\""
+            }
+            _ => assert false
+        }
+        match frames[2] {
+            WireMessage.ResultMsg { call_id, value, .. } => {
+                assert call_id == 1
+                match value.part {
+                    Option.Some(p) => assert part_to_str(p)? == "{\"reply\":\"pong-from-blood\"}"
+                    Option.None => assert false
+                }
+            }
+            _ => assert false
+        }
+        match frames[3] {
+            WireMessage.Pong => {}
+            _ => assert false
+        }
+    }
+}

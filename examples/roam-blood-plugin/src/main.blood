@@ -1,0 +1,58 @@
+namespace roam_blood_plugin
+
+fn handle_ping(args_json: str) -> Result<str, chord_sdk.PluginError> {
+    let text = "world"
+    try {
+        let cur = std.json.Cursor.new(std.bytes.of_str(args_json).view_of())
+        match cur.opt_str("message")? {
+            Option.Some(m) => text = m
+            Option.None => {
+                match cur.opt_str("text")? {
+                    Option.Some(t) => text = t
+                    Option.None => {}
+                }
+            }
+        }
+    } catch {
+        std.json.Bad { .. } => {}
+    }
+    let reply = chord_sdk.json_escape("pong:$text")
+    Result.Ok("{\"reply\":$reply,\"runtime\":\"blood\",\"protocol\":6}")
+}
+
+fn handle_info(_args_json: str) -> Result<str, chord_sdk.PluginError> {
+    Result.Ok("{\"name\":\"roam-blood-plugin\",\"version\":\"0.1.0\",\"runtime\":\"blood\",\"protocol\":6}")
+}
+
+pub fn build_plugin() -> chord_sdk.Plugin {
+    let facet = chord_sdk.define_facet("roam.blood.plugin")
+    chord_sdk.serve_state(mut facet, "status", "\"ready-blood-v6\"")
+    chord_sdk.serve(mut facet, "ping", handle_ping)
+    chord_sdk.serve(mut facet, "info", handle_info)
+    chord_sdk.serve_event(mut facet, "heartbeat")
+    chord_sdk.contribute(mut facet, "roam.plugins", "{\"name\":\"roam-blood-plugin\",\"runtime\":\"blood\"}")
+
+    let facets = Vec.new<chord_sdk.Facet>()
+    facets.push(move facet)
+    chord_sdk.Plugin {
+        name: "roam-blood-plugin",
+        version: "0.1.0",
+        incarnation: "b100d000-0028-4000-8000-000000000001",
+        facets: move facets,
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, chord_sdk.CodecError } {
+    chord_sdk.run_stdio(build_plugin())?
+}
+
+test "ping and info handlers" {
+    match handle_ping("{\"text\":\"roam\"}") {
+        Result.Ok(s) => assert s == "{\"reply\":\"pong:roam\",\"runtime\":\"blood\",\"protocol\":6}"
+        Result.Err(_) => assert false
+    }
+    match handle_info("{}") {
+        Result.Ok(s) => assert s.contains("\"runtime\":\"blood\"")
+        Result.Err(_) => assert false
+    }
+}

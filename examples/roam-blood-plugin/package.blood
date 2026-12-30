@@ -1,0 +1,9 @@
+Package {
+    name: "roam_blood_plugin"
+    version: "0.1.0"
+    entry: "roam_blood_plugin.main"
+    src: "src"
+    deps: [
+        Dep { name: "chord_sdk", source: .Path { path: "../../chord/sdk-blood" } }
+    ]
+}

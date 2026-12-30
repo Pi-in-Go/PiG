@@ -4,11 +4,13 @@ package runtime
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
@@ -21,7 +23,8 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	chordhost "github.com/Pi-in-Go/PiG/chord/next/host"
-	"github.com/Pi-in-Go/PiG/chord/sdk"
+	"github.com/Pi-in-Go/PiG/chord/next/link"
+	"github.com/Pi-in-Go/PiG/chord/next/state"
 )
 
 func testGoPluginContract(t testing.TB) *contracts.Contract {
@@ -31,7 +34,7 @@ func testGoPluginContract(t testing.TB) *contracts.Contract {
 		Params:  contracts.Params{contracts.Prop("plugin", contracts.Str())},
 		HostAddress: func(params *delta.JsonObject) (contracts.Address, error) {
 			name, _ := params.Value("plugin").(string)
-			return sdk.GoPluginAddress(name), nil
+			return GoPluginAddress(name), nil
 		},
 		State: []contracts.RemoteStateEntry{
 			contracts.StateEntry("status", contracts.Str()),
@@ -61,11 +64,11 @@ func TestHelperRuntimeGoPlugin(t *testing.T) {
 	}
 
 	echoContract := testGoPluginContract(t)
-	facet := sdk.DefineFacet(func(h sdk.FacetHost, _ sdk.FacetSelf) error {
-		return h.Serve(echoContract, func(_ *delta.JsonObject, _ data.Principal, _ sdk.Self) (contracts.MembersImplementation, error) {
+	facet := chordhost.DefineFacet(func(h chordhost.FacetHost, _ chordhost.FacetSelf) error {
+		return h.Serve(echoContract, func(_ *delta.JsonObject, _ data.Principal, _ chordhost.Self) (contracts.MembersImplementation, error) {
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"status": sdk.Constant("ready-without-node"),
+					"status": chordhost.Expose(state.NewConstant(delta.JsonValue("ready-without-node"))),
 				},
 				Methods: map[string]contracts.MethodFunction{
 					"echo": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
@@ -79,29 +82,86 @@ func TestHelperRuntimeGoPlugin(t *testing.T) {
 					},
 				},
 			}, nil
-		}, sdk.ServeOptions{})
+		}, chordhost.ServeOptions{})
 	})
 
 	webFS := fstest.MapFS{
 		"index.html": {Data: []byte("<html><body><h1>Go Echo Plugin UI</h1></body></html>")},
 		"app.js":     {Data: []byte("window.__goEcho = true;")},
 	}
+	assetsFacet := chordhost.DefineFacet(func(h chordhost.FacetHost, _ chordhost.FacetSelf) error {
+		return h.Serve(GoPluginWebAssetsContract(), func(_ *delta.JsonObject, _ data.Principal, _ chordhost.Self) (contracts.MembersImplementation, error) {
+			return contracts.MembersImplementation{
+				State: map[string]chord.Watchable[delta.JsonValue]{
+					"name":    chordhost.Expose(state.NewConstant(delta.JsonValue(pluginName))),
+					"version": chordhost.Expose(state.NewConstant(delta.JsonValue("0.2.0"))),
+				},
+				Methods: map[string]contracts.MethodFunction{
+					"readFile": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
+						out := delta.NewJsonObject(3)
+						out.Set("found", false)
+						out.Set("contentType", "")
+						out.Set("bodyBase64", "")
+						argObj, ok := args.(*delta.JsonObject)
+						if !ok {
+							return out, nil
+						}
+						reqPath, _ := argObj.Value("path").(string)
+						rel, valid := cleanPluginAssetPath(reqPath)
+						if !valid {
+							return out, nil
+						}
+						raw, ct, found := readPluginAssetFromFS(webFS, rel)
+						if !found {
+							return out, nil
+						}
+						out.Set("found", true)
+						out.Set("contentType", ct)
+						out.Set("bodyBase64", base64.StdEncoding.EncodeToString(raw))
+						return out, nil
+					},
+				},
+			}, nil
+		}, chordhost.ServeOptions{})
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	if err := sdk.RunStdio(ctx, sdk.Plugin{
-		Manifest: sdk.Manifest{
-			Name:        pluginName,
-			Version:     "0.2.0",
-			Description: "Zero-Node test Go plugin",
-			WebFS:       webFS,
-		},
-		Facet: facet,
-	}); err != nil {
-		fmt.Fprintf(os.Stderr, "helper RunStdio: %v\n", err)
+	addr := GoPluginAddress(pluginName)
+	h, err := chordhost.CreateHost(chordhost.HostOptions{
+		Address:   &addr,
+		Principal: GoPluginPrincipal(pluginName),
+		OnError:   func(chordhost.HostError) {},
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "helper CreateHost: %v\n", err)
 		os.Exit(1)
 	}
+	if _, err := h.Load([]chordhost.HostFacet{
+		{Name: pluginName, Facet: facet},
+		{Name: pluginName + ".assets", Facet: assetsFacet},
+	}, ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "helper Load: %v\n", err)
+		os.Exit(1)
+	}
+	sl := newPluginStreamLink(os.Stdin, os.Stdout)
+	if err := h.Connect(sl, chordhost.LinkOptions{
+		Principal: GoPluginHostPrincipal(),
+		Trusted:   true,
+		Codec:     link.BinaryCodec,
+	}, ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "helper Connect: %v\n", err)
+		os.Exit(1)
+	}
+	select {
+	case <-ctx.Done():
+		sl.Close()
+	case <-sl.Done():
+	}
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer closeCancel()
+	_ = h.Close(closeCtx)
 	os.Exit(0)
 }
 
@@ -335,5 +395,307 @@ func TestGoPluginLifecycleZeroNode(t *testing.T) {
 	case <-remote.Exited():
 	case <-time.After(5 * time.Second):
 		t.Fatalf("Go plugin process did not exit after Runtime.Close() on %s", goruntime.GOOS)
+	}
+}
+
+func TestDiscoverPolyglotNativePlugins(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+
+	// 1. Blood source plugin (manifest + package.blood).
+	bloodDir := filepath.Join(root, "blood-src")
+	if err := os.MkdirAll(bloodDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bloodDir, "package.blood"), []byte("Package { name: \"b\" }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bloodManifest, _ := json.Marshal(GoPluginManifest{
+		Name:    "blood-hello",
+		Version: "0.1.0",
+		Runtime: "blood",
+	})
+	if err := os.WriteFile(filepath.Join(bloodDir, GoPluginManifestFile), bloodManifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Rust prebuilt binary plugin.
+	rustDir := filepath.Join(root, "rust-bin")
+	if err := os.MkdirAll(rustDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rustBin := filepath.Join(rustDir, "roam-rust")
+	if err := os.WriteFile(rustBin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rustManifest, _ := json.Marshal(GoPluginManifest{
+		Name:    "rust-plugin",
+		Runtime: "rust",
+		Binary:  "roam-rust",
+	})
+	if err := os.WriteFile(filepath.Join(rustDir, GoPluginManifestFile), rustManifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Python command plugin.
+	pyDir := filepath.Join(root, "py-cmd")
+	if err := os.MkdirAll(pyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pyRunner := filepath.Join(pyDir, "run.sh")
+	if err := os.WriteFile(pyRunner, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pyManifest, _ := json.Marshal(GoPluginManifest{
+		Name:    "python-plugin",
+		Runtime: "python",
+		Command: "./run.sh",
+		Args:    []string{"--stdio"},
+	})
+	if err := os.WriteFile(filepath.Join(pyDir, GoPluginManifestFile), pyManifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. Lisp command plugin.
+	lispDir := filepath.Join(root, "lisp-cmd")
+	if err := os.MkdirAll(lispDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lispRunner := filepath.Join(lispDir, "lisp-run")
+	if err := os.WriteFile(lispRunner, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lispManifest, _ := json.Marshal(GoPluginManifest{
+		Name:    "lisp-plugin",
+		Runtime: "lisp",
+		Command: "lisp-run",
+	})
+	if err := os.WriteFile(filepath.Join(lispDir, GoPluginManifestFile), lispManifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	found := discoverGoPluginsOnDisk(root)
+	if len(found) != 4 {
+		t.Fatalf("discovered %d polyglot plugins, want 4: %+v", len(found), found)
+	}
+	byName := map[string]DiscoveredGoPlugin{}
+	for _, p := range found {
+		byName[p.Name] = p
+	}
+	if b := byName["blood-hello"]; b.Runtime != "blood" || !b.NeedsBuild || b.Error != "" {
+		t.Fatalf("blood-hello = %+v", b)
+	}
+	if r := byName["rust-plugin"]; r.Runtime != "rust" || r.BinaryPath != rustBin || r.Error != "" {
+		t.Fatalf("rust-plugin = %+v", r)
+	}
+	if p := byName["python-plugin"]; p.Runtime != "python" || p.BinaryPath != pyRunner || len(p.Args) != 1 || p.Error != "" {
+		t.Fatalf("python-plugin = %+v", p)
+	}
+	if l := byName["lisp-plugin"]; l.Runtime != "lisp" || l.BinaryPath != lispRunner || l.Error != "" {
+		t.Fatalf("lisp-plugin = %+v", l)
+	}
+}
+
+func testBloodPluginContract(t testing.TB) *contracts.Contract {
+	t.Helper()
+	c, err := contracts.Remote("roam.blood.plugin", contracts.RemoteDeclaration{
+		Version: 1,
+		Params:  contracts.Params{contracts.Prop("plugin", contracts.Str())},
+		HostAddress: func(params *delta.JsonObject) (contracts.Address, error) {
+			name, _ := params.Value("plugin").(string)
+			return GoPluginAddress(name), nil
+		},
+		State: []contracts.RemoteStateEntry{
+			contracts.StateEntry("status", contracts.Str()),
+		},
+		Methods: []contracts.RemoteMethodEntry{
+			contracts.Meth("ping", contracts.NewMethod(
+				contracts.Obj(contracts.Prop("text", contracts.Str())),
+				contracts.Obj(
+					contracts.Prop("reply", contracts.Str()),
+					contracts.Prop("runtime", contracts.Str()),
+					contracts.Prop("protocol", contracts.Int()),
+				),
+			)),
+			contracts.Meth("info", contracts.NewMethod(
+				contracts.Obj(),
+				contracts.Obj(
+					contracts.Prop("name", contracts.Str()),
+					contracts.Prop("version", contracts.Str()),
+					contracts.Prop("runtime", contracts.Str()),
+					contracts.Prop("protocol", contracts.Int()),
+				),
+			)),
+		},
+		Events: []contracts.RemoteEventEntry{
+			contracts.EventEntry("heartbeat", contracts.Str()),
+		},
+	})
+	if err != nil {
+		t.Fatalf("declare blood plugin contract: %v", err)
+	}
+	return c
+}
+
+func copyFile(t *testing.T, src, dst string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(dst), err)
+	}
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read %s: %v", src, err)
+	}
+	if err := os.WriteFile(dst, raw, 0o644); err != nil {
+		t.Fatalf("write %s: %v", dst, err)
+	}
+}
+
+func TestBloodRoamPluginRoundTrip(t *testing.T) {
+	if _, err := exec.LookPath("blood"); err != nil {
+		t.Skip("blood compiler not on PATH")
+	}
+
+	repoRoot, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	sdkSrcDir := filepath.Join(repoRoot, "chord", "sdk-blood")
+	exampleDir := filepath.Join(repoRoot, "examples", "roam-blood-plugin")
+	if _, err := os.Stat(filepath.Join(exampleDir, "package.blood")); err != nil {
+		t.Fatalf("examples/roam-blood-plugin not found at %s: %v", exampleDir, err)
+	}
+
+	tmp := t.TempDir()
+	// Stage chord/sdk-blood and examples/roam-blood-plugin in an isolated Blood workspace
+	// so GoPluginHost discovers, compiles via `blood build`, and runs the real example plugin.
+	dstSDK := filepath.Join(tmp, "chord", "sdk-blood")
+	copyFile(t, filepath.Join(sdkSrcDir, "package.blood"), filepath.Join(dstSDK, "package.blood"))
+	sdkEntries, err := os.ReadDir(filepath.Join(sdkSrcDir, "src"))
+	if err != nil {
+		t.Fatalf("read sdk-blood/src: %v", err)
+	}
+	for _, e := range sdkEntries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".blood") || strings.HasSuffix(e.Name(), "_tests.blood") {
+			continue
+		}
+		copyFile(t, filepath.Join(sdkSrcDir, "src", e.Name()), filepath.Join(dstSDK, "src", e.Name()))
+	}
+
+	dataDir := filepath.Join(tmp, "instance")
+	userPluginsDir := filepath.Join(dataDir, "plugins")
+	pluginDir := filepath.Join(userPluginsDir, "roam-blood-plugin")
+	copyFile(t, filepath.Join(exampleDir, "pig-roam-plugin.json"), filepath.Join(pluginDir, "pig-roam-plugin.json"))
+	copyFile(t, filepath.Join(exampleDir, "src", "main.blood"), filepath.Join(pluginDir, "src", "main.blood"))
+
+	pkgRaw, err := os.ReadFile(filepath.Join(exampleDir, "package.blood"))
+	if err != nil {
+		t.Fatalf("read example package.blood: %v", err)
+	}
+	pkgUpdated := strings.ReplaceAll(string(pkgRaw), "../../chord/sdk-blood", "../../../chord/sdk-blood")
+	if err := os.WriteFile(filepath.Join(pluginDir, "package.blood"), []byte(pkgUpdated), 0o644); err != nil {
+		t.Fatalf("write staged package.blood: %v", err)
+	}
+
+	wsContent := "Workspace {\n    members: [\n        \"chord/sdk-blood\",\n        \"instance/plugins/roam-blood-plugin\",\n    ]\n}\n"
+	if err := os.WriteFile(filepath.Join(tmp, "workspace.blood"), []byte(wsContent), 0o644); err != nil {
+		t.Fatalf("write workspace.blood: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	rt, err := Start(ctx, Options{
+		Name:         "blood-plugin-zero-node",
+		DataDir:      dataDir,
+		HomeDir:      tmp,
+		DisableChord: true, // Zero Node.js!
+		Minimal:      true,
+	})
+	if err != nil {
+		t.Fatalf("Runtime.Start: %v", err)
+	}
+
+	// 1. Verify ListPlugins reports roam-blood-plugin with Runtime: "blood" and Status: "clean".
+	plugins := rt.ListPlugins()
+	var found *PluginInfo
+	for i := range plugins {
+		if plugins[i].Name == "roam-blood-plugin" {
+			found = &plugins[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("roam-blood-plugin not found in ListPlugins(): %+v", plugins)
+	}
+	if found.Runtime != "blood" {
+		t.Fatalf("roam-blood-plugin Runtime = %q, want %q", found.Runtime, "blood")
+	}
+	if found.Status != "clean" {
+		t.Fatalf("roam-blood-plugin Status = %q (error=%q), want clean", found.Status, found.Error)
+	}
+
+	// 2. Verify live Blood plugin process, protocol v6 handshake, state read, and ping/info RPC.
+	gpHost := rt.GoPluginHost()
+	if gpHost == nil {
+		t.Fatal("GoPluginHost() is nil")
+	}
+	remote, ok := gpHost.Plugin("roam-blood-plugin")
+	if !ok || remote == nil {
+		t.Fatal("expected running RemotePlugin for roam-blood-plugin")
+	}
+
+	bloodContract := testBloodPluginContract(t)
+	params := delta.NewJsonObject(1)
+	params.Set("plugin", "roam-blood-plugin")
+	ref, err := gpHost.Host().Get(ctx, bloodContract, params, chordhost.GetOptions{})
+	if err != nil {
+		t.Fatalf("Host.Get blood contract: %v", err)
+	}
+	defer ref.Release()
+
+	statusVal, err := ref.Member("status").Value()
+	if err != nil {
+		t.Fatalf("read status state: %v", err)
+	}
+	if statusVal != "ready-blood-v6" {
+		t.Fatalf("status = %v, want %q", statusVal, "ready-blood-v6")
+	}
+
+	pingArgs := delta.NewJsonObject(1)
+	pingArgs.Set("text", "zero-node-v6")
+	reply, err := ref.Call("ping", pingArgs, ctx)
+	if err != nil {
+		t.Fatalf("Call ping: %v", err)
+	}
+	replyObj, ok := reply.(*delta.JsonObject)
+	if !ok {
+		t.Fatalf("ping reply is not JsonObject: %T (%v)", reply, reply)
+	}
+	if replyObj.Value("reply") != "pong:zero-node-v6" {
+		t.Fatalf("ping reply = %v, want pong:zero-node-v6", replyObj.Value("reply"))
+	}
+	if replyObj.Value("runtime") != "blood" {
+		t.Fatalf("ping runtime = %v, want blood", replyObj.Value("runtime"))
+	}
+
+	infoReply, err := ref.Call("info", delta.NewJsonObject(0), ctx)
+	if err != nil {
+		t.Fatalf("Call info: %v", err)
+	}
+	infoObj, ok := infoReply.(*delta.JsonObject)
+	if !ok || infoObj.Value("name") != "roam-blood-plugin" || infoObj.Value("runtime") != "blood" {
+		t.Fatalf("info reply = %v", infoReply)
+	}
+
+	// 3. Verify clean shutdown stops the Blood plugin subprocess.
+	if err := rt.Close(ctx); err != nil {
+		t.Fatalf("Runtime.Close: %v", err)
+	}
+	select {
+	case <-remote.Exited():
+	case <-time.After(5 * time.Second):
+		t.Fatalf("Blood plugin process did not exit after Runtime.Close() on %s", goruntime.GOOS)
 	}
 }
