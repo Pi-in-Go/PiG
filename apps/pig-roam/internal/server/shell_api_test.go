@@ -108,20 +108,23 @@ func TestIsolatedRootExcludesUserHomeSessionsAndHarnesses(t *testing.T) {
 		t.Fatalf("isolated server leaked sessions/groups from fake home: %+v", sessResp)
 	}
 
-	// GET /api/fleet must return 0 harnesses (fakeHome's pig-leak is not discovered).
+	// GET /api/fleet must include only the built-in in-process pig harness (fakeHome's pig-leak is not discovered).
 	resp, raw = doJSONRequest(t, ts.Client(), http.MethodGet, ts.URL+"/api/fleet", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /api/fleet = %d body=%s", resp.StatusCode, string(raw))
 	}
 	var fleetResp struct {
-		Harnesses []any `json:"harnesses"`
-		Count     int   `json:"count"`
+		Harnesses []struct {
+			ID         string `json:"id"`
+			BinaryPath string `json:"binaryPath"`
+		} `json:"harnesses"`
+		Count int `json:"count"`
 	}
 	if err := json.Unmarshal(raw, &fleetResp); err != nil {
 		t.Fatalf("decode /api/fleet: %v", err)
 	}
-	if fleetResp.Count != 0 || len(fleetResp.Harnesses) != 0 {
-		t.Fatalf("isolated server leaked harnesses from fake home: %+v", fleetResp)
+	if fleetResp.Count != 1 || len(fleetResp.Harnesses) != 1 || fleetResp.Harnesses[0].ID != "pig" || fleetResp.Harnesses[0].BinaryPath != "" {
+		t.Fatalf("isolated server leaked harnesses from fake home (expected only built-in pig): %+v", fleetResp)
 	}
 
 	// GET /api/sessions/messages on fakeHome's session file must be refused (403).
