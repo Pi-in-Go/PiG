@@ -1054,11 +1054,19 @@ func (w *World) ArchiveWorkspace(caller Caller, parent, workspace string, archiv
 		}
 		// Gather live subtree workspaces.
 		var subtree []string
+		var subtreeLines []SubtreeLine
 		for id, row := range w.workspaces {
 			if strings.HasPrefix(row.PathText, ws.PathText) {
 				subtree = append(subtree, id)
+				subtreeLines = append(subtreeLines, SubtreeLine{
+					Workspace: id,
+					Kind:      row.Kind,
+					Parent:    row.Parent,
+					PathText:  row.PathText,
+				})
 			}
 		}
+		told := HangingFrom(workspace, subtreeLines)
 		err := w.db.Transaction(func(tx sqlite.SqliteExecutor) error {
 			stamp, err := w.nextArchiveStampTx(tx)
 			if err != nil {
@@ -1123,6 +1131,11 @@ func (w *World) ArchiveWorkspace(caller Caller, parent, workspace string, archiv
 		if err != nil {
 			return false, err
 		}
+		w.recordWorkspaceChangeLocked(WorkspaceChange{
+			Change:     WorkspaceChangeArchived,
+			Top:        workspace,
+			Workspaces: told,
+		})
 		return true, w.reloadLiveLocked()
 	}
 
@@ -1142,7 +1155,20 @@ func (w *World) ArchiveWorkspace(caller Caller, parent, workspace string, archiv
 		return false, InvalidArgs("things: restore from nearest live ancestor", Message(MsgRestoreFromNearest))
 	}
 	pathText := row["pathText"].(string)
+	var restoredLines []SubtreeLine
 	err = w.db.Transaction(func(tx sqlite.SqliteExecutor) error {
+		rows, err := tx.All(`SELECT "workspace","kind","parent","pathText" FROM "p4.things.workspaces" WHERE "archivedAt" = ? AND "pathText" LIKE ? ORDER BY "pathText" ASC`, stamp, pathText+"%")
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			restoredLines = append(restoredLines, SubtreeLine{
+				Workspace: r["workspace"].(string),
+				Kind:      r["kind"].(string),
+				Parent:    r["parent"].(string),
+				PathText:  r["pathText"].(string),
+			})
+		}
 		if err := tx.Run(`UPDATE "p4.things.workspaces" SET "archivedAt" = 0, "archived" = 0 WHERE "archivedAt" = ? AND "pathText" LIKE ?`, stamp, pathText+"%"); err != nil {
 			return err
 		}
@@ -1166,6 +1192,11 @@ func (w *World) ArchiveWorkspace(caller Caller, parent, workspace string, archiv
 	if err != nil {
 		return false, err
 	}
+	w.recordWorkspaceChangeLocked(WorkspaceChange{
+		Change:     WorkspaceChangeRestored,
+		Top:        workspace,
+		Workspaces: HangingFrom(workspace, restoredLines),
+	})
 	return false, w.reloadLiveLocked()
 }
 
@@ -1316,6 +1347,11 @@ func (w *World) RemoveWorkspace(caller Caller, parent, workspace string) error {
 	w.pendingJobs = append(w.pendingJobs, JobRecord{
 		Kind:    JobRemove,
 		Payload: map[string]any{"workspace": workspace, "kind": kind},
+	})
+	w.recordWorkspaceChangeLocked(WorkspaceChange{
+		Change:     WorkspaceChangeRemoved,
+		Top:        workspace,
+		Workspaces: []ChangedWorkspace{{Workspace: workspace, Kind: kind}},
 	})
 	return w.reloadLiveLocked()
 }

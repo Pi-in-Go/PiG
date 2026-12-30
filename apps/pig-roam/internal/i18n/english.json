@@ -1639,10 +1639,14 @@
     "editEmpty": "The changes would leave the widget empty.",
     "tooLarge": "The widget would be larger than 2 MiB.",
     "stateRefused": "The widget's change of its state isn't valid.",
-    "stateTooLarge": "The widget's state would be larger than 1 MiB."
+    "stateTooLarge": "The widget's state would be larger than 1 MiB.",
+    "downloadTitle": "Save file from widget?",
+    "downloadText": "This widget wants to save a file to your device.",
+    "downloadAct": "Save"
    },
    "filled": {
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "downloadSize": "{bytes} bytes"
    }
   },
   {
