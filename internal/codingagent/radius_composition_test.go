@@ -316,3 +316,98 @@ func TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides(t *testing
 		t.Fatalf("chat headers = %v, want X-Role=chat only", chatAuth.Auth.Headers)
 	}
 }
+
+func TestResolveRegistryTypedModelAuthAppliesImageAndClassifierOverrideHeaders(t *testing.T) {
+	dir := t.TempDir()
+	modelsJSON := `{
+		"providers": {
+			"openai": {
+				"headers": {"X-Provider": "base", "X-Role": "provider"},
+				"modelOverrides": {
+					"shared": {"headers": {"X-Role": "chat"}}
+				},
+				"imageModelOverrides": {
+					"shared": {"headers": {"X-Role": "image", "X-Image": "yes"}}
+				},
+				"classifierModelOverrides": {
+					"shared": {"headers": {"X-Role": "classifier", "X-Classifier": "yes"}}
+				}
+			}
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "models.json"), []byte(modelsJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	creds := ai.NewInMemoryCredentialStore()
+	if _, err := creds.Modify(t.Context(), "openai", func(*ai.Credential) (*ai.Credential, error) {
+		c := ai.Credential{Type: ai.CredentialAPIKey, Key: "sk-test"}
+		return &c, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := NewModelRegistry(dir)
+	if loadErr := registry.LoadError(); loadErr != "" {
+		t.Fatalf("unexpected models.json load error: %s", loadErr)
+	}
+	registry.SetCredentialStore(creds)
+
+	hdrVal := func(h ai.ProviderHeaders, k string) (string, bool) {
+		ptr, ok := h[k]
+		if !ok || ptr == nil {
+			return "", ok
+		}
+		return *ptr, true
+	}
+
+	imgModel := &ai.ImageModel{
+		ID:       "shared",
+		Provider: "openai",
+		API:      ai.ImageAPI("openai-images"),
+		Headers:  map[string]string{"X-Role": "intrinsic-image", "X-Intrinsic": "img"},
+	}
+	imgAuth, err := registry.ResolveRegistryTypedModelAuth(t.Context(), imgModel)
+	if err != nil || imgAuth == nil {
+		t.Fatalf("ResolveRegistryTypedModelAuth(image) = %+v, %v", imgAuth, err)
+	}
+	if v, _ := hdrVal(imgAuth.Auth.Headers, "X-Role"); v != "image" {
+		t.Fatalf("image X-Role = %q, want %q", v, "image")
+	}
+	if v, _ := hdrVal(imgAuth.Auth.Headers, "X-Image"); v != "yes" {
+		t.Fatalf("image X-Image = %q, want %q", v, "yes")
+	}
+	if v, _ := hdrVal(imgAuth.Auth.Headers, "X-Provider"); v != "base" {
+		t.Fatalf("image X-Provider = %q, want %q", v, "base")
+	}
+	if v, _ := hdrVal(imgAuth.Auth.Headers, "X-Intrinsic"); v != "img" {
+		t.Fatalf("image X-Intrinsic = %q, want %q", v, "img")
+	}
+	if _, ok := hdrVal(imgAuth.Auth.Headers, "X-Classifier"); ok {
+		t.Fatalf("image headers leaked X-Classifier: %v", imgAuth.Auth.Headers)
+	}
+
+	clsModel := &ai.ClassifierModel{
+		ID:       "shared",
+		Provider: "openai",
+		API:      ai.ClassifierAPIOpenAIDecisions,
+		Headers:  map[string]string{"X-Role": "intrinsic-classifier", "X-Intrinsic": "cls"},
+	}
+	clsAuth, err := registry.ResolveRegistryTypedModelAuth(t.Context(), clsModel)
+	if err != nil || clsAuth == nil {
+		t.Fatalf("ResolveRegistryTypedModelAuth(classifier) = %+v, %v", clsAuth, err)
+	}
+	if v, _ := hdrVal(clsAuth.Auth.Headers, "X-Role"); v != "classifier" {
+		t.Fatalf("classifier X-Role = %q, want %q", v, "classifier")
+	}
+	if v, _ := hdrVal(clsAuth.Auth.Headers, "X-Classifier"); v != "yes" {
+		t.Fatalf("classifier X-Classifier = %q, want %q", v, "yes")
+	}
+	if v, _ := hdrVal(clsAuth.Auth.Headers, "X-Provider"); v != "base" {
+		t.Fatalf("classifier X-Provider = %q, want %q", v, "base")
+	}
+	if v, _ := hdrVal(clsAuth.Auth.Headers, "X-Intrinsic"); v != "cls" {
+		t.Fatalf("classifier X-Intrinsic = %q, want %q", v, "cls")
+	}
+	if _, ok := hdrVal(clsAuth.Auth.Headers, "X-Image"); ok {
+		t.Fatalf("classifier headers leaked X-Image: %v", clsAuth.Auth.Headers)
+	}
+}
