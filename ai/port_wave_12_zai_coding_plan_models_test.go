@@ -25,19 +25,17 @@ func TestPortWave12ZAICodingPlanModels(t *testing.T) {
 	// packages/ai/test/zai-coding-plan-models.test.ts:25
 	t.Run("uses API-equivalent reference costs for Coding Plan models", func(t *testing.T) {
 		want := ModelCost{Input: 1.4, Output: 4.4, CacheRead: 0.26, CacheWrite: 0}
-		assertGeneratedModelCost(t, mustGeneratedModel(t, "zai", "glm-5.2"), want)
+		flashWant := ModelCost{Input: 0.15, Output: 0.5, CacheRead: 0.03, CacheWrite: 0}
 		for _, provider := range []string{"zai", "zai-coding-cn"} {
-			for _, id := range []string{"glm-5.3", "glm-5.4"} { // zai.ts:1 (Pi v1.8.0)
+			for _, id := range []string{"glm-5.3", "glm-5.4"} { // zai.ts:1 (Pi v1.12.0)
 				t.Run(provider+"/"+id, func(t *testing.T) {
 					assertGeneratedModelCost(t, mustGeneratedModel(t, provider, id), want)
 				})
 			}
+			t.Run(provider+"/glm-5.3-flash", func(t *testing.T) {
+				assertGeneratedModelCost(t, mustGeneratedModel(t, provider, "glm-5.3-flash"), flashWant)
+			})
 		}
-	})
-
-	// packages/ai/test/zai-coding-plan-models.test.ts:44
-	t.Run("keeps zero costs for Coding Plan models without a matching API price", func(t *testing.T) {
-		assertGeneratedModelCost(t, mustGeneratedModel(t, "zai", "glm-5.2-highspeed"), ModelCost{})
 	})
 }
 

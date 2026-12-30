@@ -81,7 +81,8 @@ func LoadFacets(h host.Host, core []host.HostFacet, entries []SetEntry, ctx cont
 	facets := append([]host.HostFacet(nil), core...)
 	for i, each := range prepared {
 		if each.Err != nil {
-			failed = append(failed, host.PluginFailure{Plugin: entries[i].Name, Error: each.Err})
+			// The report is the app's to keep: an inert copy (a failed evaluation's error keeps its script's code).
+			failed = append(failed, host.PluginFailure{Plugin: entries[i].Name, Error: data.KeptError(each.Err)})
 		} else {
 			facets = append(facets, host.HostFacet{Name: entries[i].Name, Facet: each.Facet})
 		}

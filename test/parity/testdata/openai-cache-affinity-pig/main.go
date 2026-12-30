@@ -88,7 +88,7 @@ func probe(responses bool, test probeCase) error {
 	request := ai.Context{SystemPrompt: "sys", Messages: []ai.Message{ai.UserMessage{Content: ai.UserText("hi")}}}
 	options := ai.StreamOptions{SessionID: test.Session, CacheRetention: test.Retention, Headers: ai.ProviderHeadersFromStrings(test.Headers), Env: ai.ProviderEnv{"PI_CACHE_RETENTION": ""}}
 	if responses {
-		provider = ai.NewOpenAIResponsesProvider(ai.OpenAIResponsesConfig{Model: "gpt-5-mini", ProviderID: "openai", APIKey: "test-key", BaseURL: server.URL + test.Path, Compat: test.Compat, ExtraHeaders: test.ModelHeaders, IsReasoning: true})
+		provider = ai.NewOpenAIResponsesProvider(ai.OpenAIResponsesConfig{Model: "gpt-5.4-pro", ProviderID: "openai", APIKey: "test-key", BaseURL: server.URL + test.Path, Compat: test.Compat, ExtraHeaders: test.ModelHeaders, IsReasoning: true})
 		options.ToolChoice = "required"
 		request.Tools = []ai.ToolSchema{toolFromJSON(`{"name":"ping","description":"Ping","parameters":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}`)}
 	} else {

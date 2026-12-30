@@ -553,33 +553,6 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	return rt, nil
 }
 
-func ensureUserPluginsBinding(chordPluginsPath, userPluginsDir string) error {
-	info, err := os.Lstat(chordPluginsPath)
-	if err == nil {
-		if info.Mode()&os.ModeSymlink != 0 {
-			target, rerr := os.Readlink(chordPluginsPath)
-			if rerr == nil && target == userPluginsDir {
-				return nil
-			}
-			_ = os.Remove(chordPluginsPath)
-		} else {
-			// Existing directory (e.g. from older run): keep it if non-empty, or replace if empty.
-			entries, rerr := os.ReadDir(chordPluginsPath)
-			if rerr == nil && len(entries) == 0 {
-				_ = os.Remove(chordPluginsPath)
-			} else {
-				return nil
-			}
-		}
-	}
-	// Symlink chord/plugins -> ../plugins so chord/nextnode/app watches <dataDir>/plugins directly.
-	if err := os.Symlink(userPluginsDir, chordPluginsPath); err != nil {
-		// Fall back to regular directory if symlink isn't permitted.
-		return os.MkdirAll(chordPluginsPath, 0o700)
-	}
-	return nil
-}
-
 func seedBuiltinPluginIfEmpty(builtinDir string) error {
 	entries, err := os.ReadDir(builtinDir)
 	if err != nil {
@@ -692,6 +665,9 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	}
 	for _, problem := range adoptPiRoamPlugins(r.userPluginsDir) {
 		r.noteChordError("plugins: " + problem)
+	}
+	if err := r.bindPlugins(); err != nil {
+		r.noteChordError("plugins: " + err.Error())
 	}
 	appOpts := chordapp.AppOptions{
 		Name:    "pig-roam-" + r.name,
@@ -1546,6 +1522,11 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	adoptProblems := adoptPiRoamPlugins(r.userPluginsDir)
 	// A page that goes away does not leave the plugins half started.
 	restarted := r.restartPluginHost(context.WithoutCancel(ctx), r.takeBack())
+	if !restarted {
+		if err := ensureUserPluginsBinding(filepath.Join(r.chordDir, "plugins"), r.userPluginsDir); err != nil {
+			adoptProblems = append(adoptProblems, err.Error())
+		}
+	}
 
 	r.mu.Lock()
 	chordApp := r.chordApp

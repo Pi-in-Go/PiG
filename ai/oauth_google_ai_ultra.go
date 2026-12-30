@@ -36,7 +36,7 @@ const (
 	googleAIUltraScopes           = "openid email profile " + googleAIUltraQuotaScope
 	googleAIUltraCallbackPath     = "/oauth2callback"
 	googleAIUltraCallbackTimeout  = 10 * time.Minute // upstream: packages/ai/src/auth/oauth/google-ai-ultra.ts:loginGoogleAiUltra
-	googleAIUltraSignInAgain      = "Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again."
+	googleAIUltraSignInAgain      = "Your Google AI Ultra plan sign-in is no longer valid. Please sign in again."
 	googleAIUltraUnpaidTermsURL   = "https://ai.google.dev/gemini-api/terms#unpaid-services"
 	googleAIUltraTokenHTTPTimeout = 30 * time.Second // upstream: packages/ai/src/auth/oauth/google-ai-ultra.ts:exchangeToken
 )
@@ -331,23 +331,9 @@ func googleAIUltraLogin(ctx context.Context, client GoogleAIUltraClient, interac
 		return result.Value, nil
 	}
 
-	parsed, err := url.Parse(strings.TrimSpace(result.Input))
+	code, err := AuthorizationCodeFromRedirect(result.Input, "Google AI Ultra plan", &state)
 	if err != nil {
 		return Credential{}, err
-	}
-	query := parsed.Query()
-	if query.Get("state") != state {
-		return Credential{}, errors.New("Sign-in state mismatch")
-	}
-	if authErr := query.Get("error"); authErr != "" {
-		if authErr == "access_denied" {
-			return Credential{}, errors.New("Sign-in was canceled")
-		}
-		return Credential{}, fmt.Errorf("Google sign-in failed: %s", authErr)
-	}
-	code := query.Get("code")
-	if code == "" {
-		return Credential{}, errors.New("Missing authorization code")
 	}
 	return finish(ctx, code)
 }

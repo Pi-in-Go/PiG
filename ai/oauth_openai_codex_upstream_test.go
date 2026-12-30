@@ -171,7 +171,7 @@ func TestOpenAICodexOAuthUpstream(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertCodexAccountCredentials(t, credentials, probe.access, "account-456")
-		if !reflect.DeepEqual(prompts, []OAuthSelectPrompt{{Message: "Select OpenAI Codex login method:", Options: []OAuthSelectOption{{ID: "browser", Label: "Browser login (default)"}, {ID: "device_code", Label: "Device code login (headless)"}}}}) {
+		if !reflect.DeepEqual(prompts, []OAuthSelectPrompt{{Message: "Select OpenAI Codex login method:", Options: []OAuthSelectOption{{ID: "browser", Label: "Browser login (default)"}, {ID: "device_code", Label: "Device code login (headless)"}}, Default: "browser"}}) {
 			t.Fatalf("prompts=%#v", prompts)
 		}
 		if !reflect.DeepEqual(infos, []OAuthDeviceCodeInfo{{UserCode: "WXYZ-7890", VerificationURI: "https://auth.openai.com/codex/device", IntervalSeconds: 5, ExpiresInSeconds: 900}}) {

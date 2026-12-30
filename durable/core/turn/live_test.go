@@ -104,7 +104,7 @@ func TestLiveRunLifecycle(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return turn.EndRun(tx, live, 99, settle)
+		return turn.EndRun(tx, live, 1, 99, settle)
 	}, session.TxScope{})
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestLiveRunLifecycle(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return turn.EndRun(tx, live, 7, settle)
+		return turn.EndRun(tx, live, 1, 7, settle)
 	}, session.TxScope{})
 	if err != nil {
 		t.Fatal(err)

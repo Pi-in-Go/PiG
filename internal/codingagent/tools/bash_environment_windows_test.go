@@ -85,7 +85,7 @@ process.stdout.write(JSON.stringify(reports));
 		t.Fatalf("decode Pi reports %q: %v", out, err)
 	}
 	operations := &LocalShellOperations{ShellName: "bash", BinDir: filepath.Join(agentDir, "bin"), ResolveShell: func() (ShellConfig, error) {
-		return ShellConfig{Path: exe}, nil
+		return ShellConfig{Shell: exe}, nil
 	}}
 	for i, env := range envs {
 		var (

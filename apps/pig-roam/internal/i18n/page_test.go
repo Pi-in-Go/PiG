@@ -94,7 +94,7 @@ func TestPageWordsLeaveOutWhatTheCatalogsTranslateTwoWays(t *testing.T) {
 
 // The page's own sources: every marked text is one the catalogs know, and most show in each language.
 func TestThePageShowsItsWordsInEachLanguage(t *testing.T) {
-	files, err := filepath.Glob("../runtime/p4gui/*/*.ts")
+	files, err := filepath.Glob("../runtime/roamgui/*/*.ts")
 	if err != nil || len(files) == 0 {
 		t.Fatal("no page sources", err)
 	}
@@ -136,7 +136,7 @@ func TestThePageShowsItsWordsInEachLanguage(t *testing.T) {
 
 // The names of keys are the browser's in every language: a shortcut of the translated one would never be pressed.
 func TestTheNamesOfKeysAreNotTranslated(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "runtime", "p4gui", "commands_search", "keybindings.ts"))
+	raw, err := os.ReadFile(filepath.Join("..", "runtime", "roamgui", "commands_search", "keybindings.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

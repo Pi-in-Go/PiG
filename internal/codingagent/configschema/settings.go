@@ -23,6 +23,7 @@ var settingsDefaults = struct {
 	doubleEscapeAction, treeFilterMode                                                     string
 	editorPaddingX, outputPad, autocompleteMaxVisible                                      int
 	markdownCodeBlockIndent, markdownMermaid                                               string
+	markdownShowLinkUrls                                                                   bool
 	warningsAnthropicExtraUsage                                                            bool
 	noticesCacheMisses, noticesCacheWarming, noticesCompactionCosts, noticesReasoningDrops bool
 	codemodeMode                                                                           string
@@ -106,6 +107,7 @@ func settingsSchema() *Schema {
 	markdown := Object([]Prop{
 		Optional("codeBlockIndent", String(Default(d.markdownCodeBlockIndent))),
 		Optional("mermaid", Union(literals("off", "final", "streaming"), Default(d.markdownMermaid))),
+		Optional("showLinkUrls", Boolean(Default(d.markdownShowLinkUrls))),
 	})
 	warnings := Object([]Prop{Optional("anthropicExtraUsage", Boolean(Default(d.warningsAnthropicExtraUsage)))})
 	notices := Object([]Prop{

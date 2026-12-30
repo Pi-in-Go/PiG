@@ -13,15 +13,15 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/environments"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/hostbridge"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4api"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4backup"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4core"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4harness"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4providers"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4secrets"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4sessions"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4signin"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamapi"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roambackup"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamcore"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamharness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamproviders"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamsecrets"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamsessions"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamsignin"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamthings"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/subagents"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transcript"
 	"github.com/Pi-in-Go/PiG/durable"
@@ -53,23 +53,23 @@ func (metadataSubagentHost) EmitEvent(_ context.Context, _ subagents.SubagentStr
 var _ subagents.SubagentHost = metadataSubagentHost{}
 
 // handleP4ThingsSummary serves GET /api/p4/things/summary (AudienceSignedIn).
-// Wires internal/p4things rungs, labels, places, and page metadata.
+// Wires internal/roamthings rungs, labels, places, and page metadata.
 func (s *Server) handleP4ThingsSummary(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	rungs := make([]map[string]any, 0, len(p4things.Rungs))
-	for _, rg := range p4things.Rungs {
+	rungs := make([]map[string]any, 0, len(roamthings.Rungs))
+	for _, rg := range roamthings.Rungs {
 		rungs = append(rungs, map[string]any{
 			"rung":  rg,
-			"word":  p4things.RungWord[rg],
+			"word":  roamthings.RungWord[rg],
 			"valid": rg.Valid(),
 		})
 	}
-	sampleLabel := p4things.Labelled("Workspace", "workspace")
+	sampleLabel := roamthings.Labelled("Workspace", "workspace")
 	if rawName := strings.TrimSpace(r.URL.Query().Get("label")); rawName != "" {
-		sampleLabel = p4things.Labelled(rawName, strings.ToLower(rawName))
+		sampleLabel = roamthings.Labelled(rawName, strings.ToLower(rawName))
 	}
 	kinds := []string{"pi.things.workspace", "pi.sessions.session"}
 	if rawKinds := strings.TrimSpace(r.URL.Query().Get("kinds")); rawKinds != "" {
@@ -86,21 +86,21 @@ func (s *Server) handleP4ThingsSummary(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":              p4things.PluginName,
+		"plugin":              roamthings.PluginName,
 		"rungs":               rungs,
-		"manageCount":         len(p4things.EveryManage),
-		"pageMessageCount":    len(p4things.PageMessageCatalog),
-		"defaultListPageSize": p4things.DefaultListPageSize,
-		"readAllPageSize":     p4things.ReadAllPageSize,
-		"thingPlaceContract":  p4things.ThingPlaceContractName,
-		"thingPagesRegistry":  p4things.ThingPagesRegistryName,
+		"manageCount":         len(roamthings.EveryManage),
+		"pageMessageCount":    len(roamthings.PageMessageCatalog),
+		"defaultListPageSize": roamthings.DefaultListPageSize,
+		"readAllPageSize":     roamthings.ReadAllPageSize,
+		"thingPlaceContract":  roamthings.ThingPlaceContractName,
+		"thingPagesRegistry":  roamthings.ThingPagesRegistryName,
 		"sampleLabel":         sampleLabel,
-		"formattedKinds":      p4things.FormatRolePlacesKinds(kinds),
+		"formattedKinds":      roamthings.FormatRolePlacesKinds(kinds),
 	})
 }
 
 // handleP4APIV1Info serves GET /api/p4/api-v1/info (AudienceSignedIn).
-// Wires internal/p4api shared agent names, control, IDs, routes, and viewport helpers.
+// Wires internal/roamapi shared agent names, control, IDs, routes, and viewport helpers.
 func (s *Server) handleP4APIV1Info(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -134,74 +134,74 @@ func (s *Server) handleP4APIV1Info(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"apiName":              p4api.APIName,
-		"apiVersion":           p4api.APIVersion,
-		"agentKind":            p4api.AgentKind(kindName),
-		"agentTool":            p4api.AgentTool(kindName, verb),
-		"builtInProviderCount": len(p4api.BuiltInProviderIDs),
-		"narrowViewportQuery":  p4api.NarrowViewportQuery,
-		"isNarrowViewport":     p4api.IsNarrowViewport(width),
-		"viewIDValid":          p4api.IsValidViewID(viewID),
-		"folderPathValid":      p4api.IsValidFolderPath(folder),
-		"homePath":             p4api.HomePath(nil, nil),
-		"piMarkCellCount":      len(p4api.PiMarkCells),
-		"invitePath":           p4api.InvitePath,
-		"signOutPath":          p4api.SignOutPath,
+		"apiName":              roamapi.APIName,
+		"apiVersion":           roamapi.APIVersion,
+		"agentKind":            roamapi.AgentKind(kindName),
+		"agentTool":            roamapi.AgentTool(kindName, verb),
+		"builtInProviderCount": len(roamapi.BuiltInProviderIDs),
+		"narrowViewportQuery":  roamapi.NarrowViewportQuery,
+		"isNarrowViewport":     roamapi.IsNarrowViewport(width),
+		"viewIDValid":          roamapi.IsValidViewID(viewID),
+		"folderPathValid":      roamapi.IsValidFolderPath(folder),
+		"homePath":             roamapi.HomePath(nil, nil),
+		"piMarkCellCount":      len(roamapi.PiMarkCells),
+		"invitePath":           roamapi.InvitePath,
+		"signOutPath":          roamapi.SignOutPath,
 	})
 }
 
 // handleP4CoreDaemons serves GET /api/p4/core/daemons (AudienceOwner).
-// Wires internal/p4core app, daemons, installable specs, and markdown engines metadata
+// Wires internal/roamcore app, daemons, installable specs, and markdown engines metadata
 // without reading real host $HOME or leaking environment secrets.
 func (s *Server) handleP4CoreDaemons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	sys, sysOK := p4core.SystemOfGo(goruntime.GOOS, goruntime.GOARCH)
-	var daemonsResolved *p4core.PiEnvDaemons
+	sys, sysOK := roamcore.SystemOfGo(goruntime.GOOS, goruntime.GOARCH)
+	var daemonsResolved *roamcore.PiEnvDaemons
 	if sysOK {
-		daemonsResolved, _ = p4core.DaemonsOf(p4core.DaemonPlaces{System: &sys})
+		daemonsResolved, _ = roamcore.DaemonsOf(roamcore.DaemonPlaces{System: &sys})
 	}
-	installablePaths := make([]string, 0, len(p4core.InstallableFileSpecs))
-	for _, spec := range p4core.InstallableFileSpecs {
+	installablePaths := make([]string, 0, len(roamcore.InstallableFileSpecs))
+	for _, spec := range roamcore.InstallableFileSpecs {
 		installablePaths = append(installablePaths, spec.Path)
 	}
-	diagramSources := make([]string, 0, len(p4core.DiagramSources))
-	for src := range p4core.DiagramSources {
+	diagramSources := make([]string, 0, len(roamcore.DiagramSources))
+	for src := range roamcore.DiagramSources {
 		diagramSources = append(diagramSources, src)
 	}
 	sort.Strings(diagramSources)
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"api":               p4core.API,
+		"api":               roamcore.API,
 		"systemSupported":   sysOK,
 		"system":            sys,
 		"localDaemonFound":  daemonsResolved != nil && daemonsResolved.Local != "",
-		"installableCount":  len(p4core.InstallableFileSpecs),
+		"installableCount":  len(roamcore.InstallableFileSpecs),
 		"installablePaths":  installablePaths,
 		"diagramSources":    diagramSources,
-		"codingTools":       p4core.CodingTools,
-		"serverModuleCount": len(p4core.ServerModules),
-		"workerModuleCount": len(p4core.WorkerModules),
+		"codingTools":       roamcore.CodingTools,
+		"serverModuleCount": len(roamcore.ServerModules),
+		"workerModuleCount": len(roamcore.WorkerModules),
 		"plugins": map[string]any{
-			"runner":           p4core.RunnerPluginName,
-			"notes":            p4core.NotesPluginName,
-			"tools":            p4core.ToolsPluginName,
-			"page":             p4core.PagePluginName,
-			"notesMessages":    len(p4core.NotesMessageKeys),
-			"toolsMessages":    len(p4core.ToolsMessageKeys),
-			"pageMessages":     len(p4core.PageMessageKeys),
-			"codingToolsKind":  p4core.CodingToolsKindName,
-			"baseRecordMs":     p4core.BaseRecordMS,
-			"forcedExitMs":     p4core.ForcedExitMS,
-			"codemodeWorkerJs": p4core.CodemodeWorkerFile,
+			"runner":           roamcore.RunnerPluginName,
+			"notes":            roamcore.NotesPluginName,
+			"tools":            roamcore.ToolsPluginName,
+			"page":             roamcore.PagePluginName,
+			"notesMessages":    len(roamcore.NotesMessageKeys),
+			"toolsMessages":    len(roamcore.ToolsMessageKeys),
+			"pageMessages":     len(roamcore.PageMessageKeys),
+			"codingToolsKind":  roamcore.CodingToolsKindName,
+			"baseRecordMs":     roamcore.BaseRecordMS,
+			"forcedExitMs":     roamcore.ForcedExitMS,
+			"codemodeWorkerJs": roamcore.CodemodeWorkerFile,
 		},
 	})
 }
 
 // handleP4HarnessTools serves GET /api/p4/harness/tools (AudienceOwner).
-// Wires internal/p4harness ToolNames, AllowedTools, ReplyTool, and thing-harness metadata.
+// Wires internal/roamharness ToolNames, AllowedTools, ReplyTool, and thing-harness metadata.
 func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -218,7 +218,7 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 	subExt := &durable.Extension{
 		Name: "pi.subagents",
 		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: p4harness.SubagentTool}},
+			{ToolSchema: ai.ToolSchema{Name: roamharness.SubagentTool}},
 		},
 	}
 	codingExt := &durable.Extension{
@@ -230,15 +230,15 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 			{ToolSchema: ai.ToolSchema{Name: "bash"}},
 		},
 	}
-	replyExt := p4harness.ReplyExtension("1", map[string]any{"type": "object"})
+	replyExt := roamharness.ReplyExtension("1", map[string]any{"type": "object"})
 	_ = reg.Install(cmExt)
 	_ = reg.Install(subExt)
 	_ = reg.Install(codingExt)
-	_ = reg.Install(p4harness.RepliesExtension())
+	_ = reg.Install(roamharness.RepliesExtension())
 	_ = reg.Install(replyExt)
 	snap := reg.Snapshot()
 
-	var allowlist p4harness.ToolsAllowlist
+	var allowlist roamharness.ToolsAllowlist
 	if rawAllow, present := q["allow"]; present {
 		allowlist = []string{}
 		for _, entry := range rawAllow {
@@ -249,7 +249,7 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	allowedRes := p4harness.AllowedTools(allowlist, snap, cmExt)
+	allowedRes := roamharness.AllowedTools(allowlist, snap, cmExt)
 	grantedNames := make([]string, 0, len(allowedRes.Tools))
 	for _, tr := range allowedRes.Tools {
 		grantedNames = append(grantedNames, tr.ToolSchema.Name)
@@ -259,36 +259,37 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 	if checkTool == "" {
 		checkTool = "read"
 	}
-	refusal := p4harness.ToolNameRefusal(
-		p4harness.NamedTool{Name: checkTool},
-		p4harness.ToolNaming{Kind: p4harness.ToolNamingFree},
+	refusal := roamharness.ToolNameRefusal(
+		roamharness.NamedTool{Name: checkTool},
+		roamharness.ToolNaming{Kind: roamharness.ToolNamingFree},
 	)
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":               p4harness.PluginName,
-		"replyTool":            p4harness.ReplyTool,
-		"subagentTool":         p4harness.SubagentTool,
-		"openTool":             p4harness.OpenToolName,
-		"removeTool":           p4harness.RemoveToolName,
-		"renameTool":           p4harness.RenameToolName,
-		"workspaceTools":       p4harness.WorkspaceTools,
-		"thingPartsRegistry":   p4harness.ThingHarnessParts.Name,
-		"ifacePartsRegistry":   p4harness.InterfaceHarnessParts.Name,
-		"kindToolsRegistry":    p4harness.KindTools.Name,
-		"messageCount":         len(p4harness.EnglishCatalog),
+		"plugin":               roamharness.PluginName,
+		"replyTool":            roamharness.ReplyTool,
+		"subagentTool":         roamharness.SubagentTool,
+		"openTool":             roamharness.OpenToolName,
+		"removeTool":           roamharness.RemoveToolName,
+		"renameTool":           roamharness.RenameToolName,
+		"workspaceTools":       roamharness.WorkspaceTools,
+		"thingPartsRegistry":   roamharness.ThingHarnessParts.Name,
+		"ifacePartsRegistry":   roamharness.InterfaceHarnessParts.Name,
+		"kindToolsRegistry":    roamharness.KindTools.Name,
+		"messageCount":         len(roamharness.EnglishCatalog),
 		"allowedCleared":       allowedRes.Cleared,
 		"allowedCodemode":      allowedRes.Codemode,
 		"allowedToolNames":     grantedNames,
 		"checkedTool":          checkTool,
 		"checkedToolRefusal":   refusal,
-		"replyExtensionActive": p4harness.IsReplyExtension(replyExt.Name),
+		"replyExtensionActive": roamharness.IsReplyExtension(replyExt.Name),
+		"cliExtensions":        s.cliExtensionDiagnostics(),
 	})
 }
 
 // handleP4SessionsNaming serves GET and POST /api/p4/sessions/naming (AudienceOwner, guardMutation on POST).
-// Wires internal/p4sessions FirstMessageName/NameFrom, time-ago, and status MarkOf.
+// Wires internal/roamsessions FirstMessageName/NameFrom, time-ago, and status MarkOf.
 func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) {
-	nowMs := p4sessions.EpochMs(time.Now().UnixMilli())
+	nowMs := roamsessions.EpochMs(time.Now().UnixMilli())
 	switch r.Method {
 	case http.MethodGet:
 		q := r.URL.Query()
@@ -301,7 +302,7 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 		if locale == "" {
 			locale = "en"
 		}
-		ageMs := int64(5 * p4sessions.MinuteMs)
+		ageMs := int64(5 * roamsessions.MinuteMs)
 		if rawAge := strings.TrimSpace(q.Get("ageMs")); rawAge != "" {
 			n, err := strconv.ParseInt(rawAge, 10, 64)
 			if err != nil || n < 0 {
@@ -310,14 +311,14 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 			}
 			ageMs = n
 		}
-		timeAgo, hasTime := p4sessions.FormatTimeAgo(nowMs-p4sessions.EpochMs(ageMs), nowMs, locale)
-		status := p4sessions.MarkOf(p4sessions.RowStatus{Attention: attention})
+		timeAgo, hasTime := roamsessions.FormatTimeAgo(nowMs-roamsessions.EpochMs(ageMs), nowMs, locale)
+		status := roamsessions.MarkOf(roamsessions.RowStatus{Attention: attention})
 		writeJSON(w, http.StatusOK, map[string]any{
-			"plugin":         p4sessions.PluginName,
-			"name":           p4sessions.NameFrom(said),
-			"maxLength":      p4sessions.FirstMessageNameMax,
-			"namingPageSize": p4sessions.NamingPageSize,
-			"herePageSize":   p4sessions.HerePageSize,
+			"plugin":         roamsessions.PluginName,
+			"name":           roamsessions.NameFrom(said),
+			"maxLength":      roamsessions.FirstMessageNameMax,
+			"namingPageSize": roamsessions.NamingPageSize,
+			"herePageSize":   roamsessions.HerePageSize,
 			"status":         status,
 			"timeAgo":        timeAgo,
 			"hasTimeAgo":     hasTime,
@@ -344,9 +345,9 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 		if locale == "" {
 			locale = "en"
 		}
-		row := p4sessions.RowStatus{Attention: strings.TrimSpace(req.Attention)}
+		row := roamsessions.RowStatus{Attention: strings.TrimSpace(req.Attention)}
 		if req.ReadAt != nil {
-			row.Marks = map[string]any{p4sessions.ReadAtMarkName: *req.ReadAt}
+			row.Marks = map[string]any{roamsessions.ReadAtMarkName: *req.ReadAt}
 		}
 		if req.AnsweredAt != nil {
 			row.Summary = map[string]any{"answeredAt": *req.AnsweredAt}
@@ -358,13 +359,13 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 				writeJSONError(w, http.StatusBadRequest, "ageMs must be non-negative")
 				return
 			}
-			timeAgo, hasTime = p4sessions.FormatTimeAgo(nowMs-p4sessions.EpochMs(*req.AgeMs), nowMs, locale)
+			timeAgo, hasTime = roamsessions.FormatTimeAgo(nowMs-roamsessions.EpochMs(*req.AgeMs), nowMs, locale)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"plugin":     p4sessions.PluginName,
-			"name":       p4sessions.NameFrom(req.Said),
-			"maxLength":  p4sessions.FirstMessageNameMax,
-			"status":     p4sessions.MarkOf(row),
+			"plugin":     roamsessions.PluginName,
+			"name":       roamsessions.NameFrom(req.Said),
+			"maxLength":  roamsessions.FirstMessageNameMax,
+			"status":     roamsessions.MarkOf(row),
 			"timeAgo":    timeAgo,
 			"hasTimeAgo": hasTime,
 			"locale":     locale,
@@ -375,15 +376,15 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 }
 
 // handleP4ProvidersOffers serves GET /api/p4/providers/offers (AudienceOwner).
-// Wires internal/p4providers 43 built-in providers, model list, and offers metadata.
+// Wires internal/roamproviders 43 built-in providers, model list, and offers metadata.
 // Returns boolean/redacted metadata ONLY — NEVER secret keys or credentials.
 func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	kindNames := make([]string, 0, len(p4providers.BuiltInModelProviders))
-	for _, kind := range p4providers.BuiltInModelProviders {
+	kindNames := make([]string, 0, len(roamproviders.BuiltInModelProviders))
+	for _, kind := range roamproviders.BuiltInModelProviders {
 		if kind != nil {
 			kindNames = append(kindNames, kind.Name)
 		}
@@ -391,12 +392,12 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 	sort.Strings(kindNames)
 
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	sampleRows := []p4providers.ProviderRows{
+	sampleRows := []roamproviders.ProviderRows{
 		{
 			Provider:     "anthropic",
 			Name:         "Anthropic",
 			ProviderName: "Anthropic",
-			Models: []p4providers.ModelInfo{
+			Models: []roamproviders.ModelInfo{
 				{Model: "claude-sonnet-4", Name: "Claude Sonnet 4", Reasoning: true, ContextWindow: 200000},
 			},
 		},
@@ -404,24 +405,24 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 			Provider:     "openai",
 			Name:         "OpenAI",
 			ProviderName: "OpenAI",
-			Models: []p4providers.ModelInfo{
+			Models: []roamproviders.ModelInfo{
 				{Model: "gpt-5", Name: "GPT-5", Reasoning: true, ContextWindow: 128000},
 			},
 		},
 	}
-	filtered := p4providers.FilteredRows(sampleRows, query)
-	offersSample := p4providers.ListOffersRows(sampleRows, p4providers.ModelChoice{
+	filtered := roamproviders.FilteredRows(sampleRows, query)
+	offersSample := roamproviders.ListOffersRows(sampleRows, roamproviders.ModelChoice{
 		Provider: "anthropic",
 		Model:    "claude-sonnet-4",
 	})
-	levels := p4providers.MatchingLevels(strings.TrimSpace(r.URL.Query().Get("level")))
+	levels := roamproviders.MatchingLevels(strings.TrimSpace(r.URL.Query().Get("level")))
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":             p4providers.PluginName,
-		"interfaceName":      p4providers.ModelProviderV1.Name,
+		"plugin":             roamproviders.PluginName,
+		"interfaceName":      roamproviders.ModelProviderV1.Name,
 		"builtInCount":       len(kindNames),
 		"builtInKinds":       kindNames,
-		"tickRungs":          p4providers.ModelProviderTickRungs,
+		"tickRungs":          roamproviders.ModelProviderTickRungs,
 		"sampleOffersMatch":  offersSample,
 		"filteredRowCount":   len(filtered),
 		"matchingLevelCount": len(levels),
@@ -430,20 +431,20 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 }
 
 // handleP4SecretsVaultSelection serves GET /api/p4/secrets/vault-selection (AudienceOwner).
-// Wires internal/p4secrets VaultSelection and backend kinds metadata ONLY — NEVER secret values.
+// Wires internal/roamsecrets VaultSelection and backend kinds metadata ONLY — NEVER secret values.
 func (s *Server) handleP4SecretsVaultSelection(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	zeroFingerprint := strings.Repeat("0", 64)
-	sampleSelection := p4secrets.VaultSelection{
-		PrimaryVault: &p4secrets.RegisteredVault{
+	sampleSelection := roamsecrets.VaultSelection{
+		PrimaryVault: &roamsecrets.RegisteredVault{
 			Vault:       "default-file-vault",
 			Fingerprint: zeroFingerprint,
 		},
 	}
-	checked, err := p4secrets.CheckedVaultSelection(sampleSelection)
+	checked, err := roamsecrets.CheckedVaultSelection(sampleSelection)
 	selectionValid := err == nil
 	primaryVaultName := ""
 	if selectionValid && checked.PrimaryVault != nil {
@@ -451,17 +452,17 @@ func (s *Server) handleP4SecretsVaultSelection(w http.ResponseWriter, r *http.Re
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":              p4secrets.PluginName,
-		"owner":               p4secrets.SecretsOwner,
-		"vaultInterface":      p4secrets.VaultV1.Name,
-		"fileVaultKind":       p4secrets.FileVaultKind.Name,
-		"backendsRegistry":    p4secrets.VaultBackends.Name,
-		"maxSecretValueBytes": p4secrets.MaxSecretValueBytes,
-		"secretKeyBytes":      p4secrets.SecretKeyBytes,
+		"plugin":              roamsecrets.PluginName,
+		"owner":               roamsecrets.SecretsOwner,
+		"vaultInterface":      roamsecrets.VaultV1.Name,
+		"fileVaultKind":       roamsecrets.FileVaultKind.Name,
+		"backendsRegistry":    roamsecrets.VaultBackends.Name,
+		"maxSecretValueBytes": roamsecrets.MaxSecretValueBytes,
+		"secretKeyBytes":      roamsecrets.SecretKeyBytes,
 		"selectionValid":      selectionValid,
 		"primaryVaultName":    primaryVaultName,
 		"migrationActive":     checked.ActiveMigration != nil,
-		"messagesNamespace":   p4secrets.Messages.Namespace,
+		"messagesNamespace":   roamsecrets.Messages.Namespace,
 		"secretValuesExposed": false,
 	})
 }
@@ -528,31 +529,31 @@ func (s *Server) handleP4EnvironmentsLocal(w http.ResponseWriter, r *http.Reques
 }
 
 // handleP4BackupCommands serves GET /api/p4/backup/commands (AudienceOwner).
-// Wires internal/p4backup Commands, messages, and chunked metadata.
+// Wires internal/roambackup Commands, messages, and chunked metadata.
 func (s *Server) handleP4BackupCommands(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	cmds := p4backup.NewCommands(p4backup.CommandsOptions{})
+	cmds := roambackup.NewCommands(roambackup.CommandsOptions{})
 	specs := cmds.Specs()
 	names := make([]string, 0, len(specs))
 	for _, spec := range specs {
 		names = append(names, spec.Name)
 	}
-	pluginTitle, _ := p4backup.Messages.T(p4backup.MsgPlugin)
+	pluginTitle, _ := roambackup.Messages.T(roambackup.MsgPlugin)
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":            p4backup.PluginName,
-		"backupKind":        p4backup.BackupKind.Name,
+		"plugin":            roambackup.PluginName,
+		"backupKind":        roambackup.BackupKind.Name,
 		"commands":          names,
 		"commandCount":      len(names),
-		"chunkBytes":        p4backup.ChunkBytes,
-		"listPageSize":      p4backup.ListPageSize,
-		"maxPauseMs":        p4backup.MaxPauseMS,
-		"messagesNamespace": p4backup.Messages.Namespace,
+		"chunkBytes":        roambackup.ChunkBytes,
+		"listPageSize":      roambackup.ListPageSize,
+		"maxPauseMs":        roambackup.MaxPauseMS,
+		"messagesNamespace": roambackup.Messages.Namespace,
 		"pluginTitle":       pluginTitle,
-		"targetsRegistry":   p4backup.BackupTargetsRegistry.Name,
+		"targetsRegistry":   roambackup.BackupTargetsRegistry.Name,
 	})
 }
 
@@ -624,19 +625,19 @@ func (s *Server) handleP4SubagentsTasks(w http.ResponseWriter, r *http.Request) 
 }
 
 // handleP4SignInSummary serves GET /api/p4/sign-in/summary (AudienceSignedIn).
-// Wires internal/p4signin public-safe metadata without exposing any session tokens.
+// Wires internal/roamsignin public-safe metadata without exposing any session tokens.
 func (s *Server) handleP4SignInSummary(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	counted := p4signin.CountedByPerson(nil)
+	counted := roamsignin.CountedByPerson(nil)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":            p4signin.PluginName,
-		"pageSignInStorage": p4signin.PageSignInStorage,
-		"mySignInsContract": p4signin.MySignIns.Name,
-		"peopleContract":    p4signin.PeopleSignIns.Name,
-		"messagesNamespace": p4signin.Messages.Namespace,
+		"plugin":            roamsignin.PluginName,
+		"pageSignInStorage": roamsignin.PageSignInStorage,
+		"mySignInsContract": roamsignin.MySignIns.Name,
+		"peopleContract":    roamsignin.PeopleSignIns.Name,
+		"messagesNamespace": roamsignin.Messages.Namespace,
 		"countedPeople":     len(counted),
 		"tokensExposed":     false,
 	})

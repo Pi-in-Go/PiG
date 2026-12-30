@@ -114,6 +114,9 @@ type ProviderConfigInput struct {
 	Images        ai.ProviderImageAPIMap
 	Classifiers   ai.ProviderClassifierMap
 	RefreshModels func(ai.RefreshModelsContext) ([]ai.AnyModel, error)
+	// GetDefaultModelID optionally returns this provider's recommended default chat model ID.
+	// upstream: provider-composer.ts ProviderConfigInput.getDefaultModelId
+	GetDefaultModelID func() string
 	// Insecure skips TLS certificate verification for this provider's endpoint.
 	// pig additive (D36): carries ProviderConfig.Insecure through a registration composed in the native collection.
 	Insecure bool

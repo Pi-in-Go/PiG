@@ -37,6 +37,18 @@ func TestErrorsCrossAsMessageCodeAndReasonNeverAStackOrCauseComeBackAsChordError
 	}
 }
 
+type panickingError struct{}
+
+func (panickingError) Error() string { panic("boom in Error") }
+func (panickingError) Unwrap() error { panic("boom in Unwrap") }
+
+func TestCrossedNeverPanicsOnHostileThrownValues(t *testing.T) {
+	got := Crossed(panickingError{})
+	if got.Code != "" || got.Reason != "" || got.Message == "" {
+		t.Fatalf("Crossed(panickingError{}) = %+v", got)
+	}
+}
+
 func TestEnvelopesTellControlMessagesFromAnythingElseOnTheChannel(t *testing.T) {
 	payload, err := envelope(FromWorker{Kind: FromWorkerStarted})
 	if err != nil {

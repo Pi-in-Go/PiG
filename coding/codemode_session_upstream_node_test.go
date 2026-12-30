@@ -320,8 +320,8 @@ image(shot);`)
 		if result.IsError {
 			t.Fatalf("result failed: %+v", result.Content)
 		}
-		if got, want := checkSavedImages(t, codemodeResultText(t, result)), "==> text 1/2 <==\nhello\n==> text 2/2 <==\nRead image file [image/png]\n<saved>\n<image>"; got != want {
-			// The harness model does not declare image input; read's note says nothing of it (Pi 4be4cb4f5e9c tools.test.ts:240: the text is "Read image file [image/png]").
+		if got, want := checkSavedImages(t, codemodeResultText(t, result)), "==> text 1/2 <==\nhello\n==> text 2/2 <==\nRead image file "+filepath.Join(h.session.CWD(), "pixel.png")+" [image/png]\n<saved>\n<image>"; got != want {
+			// The harness model does not declare image input; read's note says nothing of it (Pi v1.12.0 tools.test.ts: the text is "Read image file <path> [image/png]").
 			t.Errorf("result = %q, want %q", got, want)
 		}
 		if image, ok := result.Content[len(result.Content)-1].(ai.ImageContent); !ok || image.Data != tinyPNGBase64 || image.MimeType != "image/png" {

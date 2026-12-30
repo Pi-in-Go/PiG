@@ -140,6 +140,7 @@ func TestAnthropicUpstreamOAuth(t *testing.T) {
 				{ID: "browser", Label: "Browser login (default)"},
 				{ID: "copy_code", Label: "Copy code login (headless)"},
 			},
+			Default: "browser",
 		}}
 		if !reflect.DeepEqual(selectPrompts, want) {
 			t.Errorf("select prompts=%+v, want %+v", selectPrompts, want)

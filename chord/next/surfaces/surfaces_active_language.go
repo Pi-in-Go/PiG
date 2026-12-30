@@ -51,10 +51,11 @@ func FollowActiveLanguage(h host.Host, preferred []string, changed func(*Languag
 				return nil
 			}
 			locale := ResolveLocale(pick, device, translations.Locales)
-			if current != nil && current.Locale == locale && current.Translations == translations {
+			formats := FormatLocale(locale, device)
+			if current != nil && current.Locale == locale && current.Formats == formats && current.Translations == translations {
 				return nil
 			}
-			language, err := CreateLanguage(locale, translations, once)
+			language, err := CreateLanguage(locale, translations, once, formats)
 			if err != nil {
 				// A locale some catalog offers is a canonical tag (ComposeTranslations checked it).
 				panic(fmt.Sprintf("surfaces: resolved locale %q: %v", locale, err))
@@ -93,16 +94,28 @@ func FollowActiveLanguage(h host.Host, preferred []string, changed func(*Languag
 	}
 	addStop(func() { _, _ = registryWatch.Stop() })
 	registryWatch.Start(func(_ context.Context, call chord.NativeWatchCall[any]) error {
+		mu.Lock()
 		if call.Kind == chord.WatchCallValue {
-			mu.Lock()
-			translations = call.Value.(*TranslationIndex)
-			mu.Unlock()
-			update()
+			if index, ok := call.Value.(*TranslationIndex); ok && index != nil {
+				translations = index
+			} else {
+				translations = NoTranslations
+			}
+		} else {
+			// When the registry loses its value (its provider went, or its composition was retired by a reload)
+			// fall back to no translations so a retired plugin's catalogs and declarations are kept by no follower.
+			translations = NoTranslations
 		}
+		mu.Unlock()
+		update()
 		return nil
 	})
 	mu.Lock()
-	translations = registryWatch.Value().(*TranslationIndex)
+	if index, ok := registryWatch.Value().(*TranslationIndex); ok && index != nil {
+		translations = index
+	} else {
+		translations = NoTranslations
+	}
 	mu.Unlock()
 	update()
 

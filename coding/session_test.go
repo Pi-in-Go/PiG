@@ -288,7 +288,7 @@ func TestSend_RetryableProviderErrorRetriesOnce(t *testing.T) {
 func TestResumeRestoresModelAndThinkingLevel(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "test")
 	services := newTestServices(t)
-	model, err := BuildModel("openai/gpt-5", services)
+	model, err := BuildModel("openai/gpt-5.4", services)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,8 +320,8 @@ func TestResumeRestoresModelAndThinkingLevel(t *testing.T) {
 			t.Errorf("close resumed session: %v", err)
 		}
 	}()
-	if resumed.Model().ID != "gpt-5" {
-		t.Fatalf("resumed model = %s, want gpt-5", resumed.Model().ID)
+	if resumed.Model().ID != "gpt-5.4" {
+		t.Fatalf("resumed model = %s, want gpt-5.4", resumed.Model().ID)
 	}
 	if resumed.ThinkingLevel() != ai.ThinkingHigh {
 		t.Fatalf("resumed thinking level = %s, want high", resumed.ThinkingLevel())

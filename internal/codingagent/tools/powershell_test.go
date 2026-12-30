@@ -46,8 +46,8 @@ func TestGetPowerShellConfigPlatformGate(t *testing.T) {
 		}
 		return
 	}
-	if base := strings.ToLower(filepath.Base(cfg.Path)); base != "pwsh.exe" && base != "powershell.exe" {
-		t.Errorf("resolved shell %q is not PowerShell", cfg.Path)
+	if base := strings.ToLower(filepath.Base(cfg.Shell)); base != "pwsh.exe" && base != "powershell.exe" {
+		t.Errorf("resolved shell %q is not PowerShell", cfg.Shell)
 	}
 	if !slices.Equal(cfg.Args, PowerShellArgs) {
 		t.Errorf("args = %q, want %q", cfg.Args, PowerShellArgs)
@@ -304,14 +304,14 @@ func TestPowerShellConfigResolutionOrder(t *testing.T) {
 		}
 	}
 	both, err := powerShellConfigForPath("windows", look("powershell.exe", "pwsh.exe"))
-	if err != nil || both.Path != `C:\bin\pwsh.exe` || !slices.Equal(both.Args, PowerShellArgs) {
+	if err != nil || both.Shell != `C:\bin\pwsh.exe` || !slices.Equal(both.Args, PowerShellArgs) {
 		t.Fatalf("both installed = %+v, %v; want pwsh.exe first", both, err)
 	}
 	both.Args[0] = "mutated"
 	if PowerShellArgs[0] != "-NoProfile" {
 		t.Fatal("the resolved config shares the PowerShellArgs backing array")
 	}
-	if only, err := powerShellConfigForPath("windows", look("powershell.exe")); err != nil || only.Path != `C:\bin\powershell.exe` {
+	if only, err := powerShellConfigForPath("windows", look("powershell.exe")); err != nil || only.Shell != `C:\bin\powershell.exe` {
 		t.Fatalf("powershell.exe only = %+v, %v", only, err)
 	}
 	if _, err := powerShellConfigForPath("windows", look()); err == nil || err.Error() != "No PowerShell executable found. Install PowerShell or add powershell.exe/pwsh.exe to PATH." {
@@ -332,7 +332,7 @@ func TestPowerShellToolShellConfig(t *testing.T) {
 	if !ok || cfg.name != "powershell" || cfg.shellName != "PowerShell" || cfg.tempFilePrefix != "pi-powershell" || ops.ShellName != "PowerShell" || !cfg.exposeSessionEnvironment || cfg.binDir != "/agent/bin" {
 		t.Fatalf("config = %+v ops = %+v", cfg, ops)
 	}
-	if got, want := ops.WrapCommand("Get-Date", ShellConfig{Path: "pwsh.exe"}), "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"; got != want {
+	if got, want := ops.WrapCommand("Get-Date", ShellConfig{Shell: "pwsh.exe"}), "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"; got != want {
 		t.Fatalf("wrapped command = %q, want %q", got, want)
 	}
 	if _, err := ops.ResolveShell(); (runtime.GOOS != "windows") != (err != nil) {
@@ -355,11 +355,11 @@ func TestPowerShellConfigResolvesPwshBeforeWindowsPowerShellOnWindowsOnly(t *tes
 		}
 	}
 	cfg, err := powerShellConfigForPath("windows", onPath("powershell.exe", "pwsh.exe"))
-	if err != nil || cfg.Path != `C:\bin\pwsh.exe` {
+	if err != nil || cfg.Shell != `C:\bin\pwsh.exe` {
 		t.Fatalf("with both on PATH = %+v, %v, want pwsh.exe", cfg, err)
 	}
 	cfg, err = powerShellConfigForPath("windows", onPath("powershell.exe"))
-	if err != nil || cfg.Path != `C:\bin\powershell.exe` {
+	if err != nil || cfg.Shell != `C:\bin\powershell.exe` {
 		t.Fatalf("with only powershell.exe = %+v, %v, want powershell.exe", cfg, err)
 	}
 	if !slices.Equal(cfg.Args, PowerShellArgs) {

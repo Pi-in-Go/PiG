@@ -89,6 +89,8 @@ type ModelCompat struct {
 	RequiresThinkingAsText                      *bool                      `json:"requiresThinkingAsText,omitempty"`
 	RequiresReasoningContentOnAssistantMessages *bool                      `json:"requiresReasoningContentOnAssistantMessages,omitempty"`
 	ThinkingFormat                              string                     `json:"thinkingFormat,omitempty"`
+	ThinkingConfig                              string                     `json:"thinkingConfig,omitempty"`
+	RequiresToolCallID                          *bool                      `json:"requiresToolCallId,omitempty"`
 	CacheControlFormat                          string                     `json:"cacheControlFormat,omitempty"`
 	SendSessionAffinityHeaders                  *bool                      `json:"sendSessionAffinityHeaders,omitempty"`
 	SupportsStrictMode                          *bool                      `json:"supportsStrictMode,omitempty"`
@@ -409,6 +411,8 @@ type jsonModel struct {
 	// Free is carried by Pi v1.4.0's radius data (data/radius.json, recursive/flint) and read by no Pi code: Pi's catalog passes the JSON
 	// through untyped, so the field is accepted here and stays in the model's record, exactly as in Pi.
 	Free *bool `json:"free"`
+	// Discount is carried by Pi v1.12.0's radius data (data/radius.json) and stays in the compacted record.
+	Discount map[string]any `json:"discount"`
 	// record is the compacted entry JSON.
 	record string
 }
@@ -1242,6 +1246,12 @@ func compatLiteral(jsonText string) string {
 	}
 	if compat.ThinkingFormat != "" {
 		fields = append(fields, fmt.Sprintf("ThinkingFormat:%q", compat.ThinkingFormat))
+	}
+	if compat.ThinkingConfig != "" {
+		fields = append(fields, fmt.Sprintf("ThinkingConfig:%q", compat.ThinkingConfig))
+	}
+	if compat.RequiresToolCallID != nil {
+		fields = append(fields, fmt.Sprintf("RequiresToolCallID:%s", boolPtrLit(*compat.RequiresToolCallID)))
 	}
 	if compat.CacheControlFormat != "" {
 		fields = append(fields, fmt.Sprintf("CacheControlFormat:%q", compat.CacheControlFormat))

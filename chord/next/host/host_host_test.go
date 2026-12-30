@@ -3127,10 +3127,11 @@ func TestBindRemoteReferencesSharingOneWireHoldRevocationEndsEveryReferenceShari
 		t.Fatalf("releases = %d, want 1", releases)
 	}
 	scopes = append(scopes, scope("c"))
-	peer.Next("hold")
+	holdC := peer.Next("hold").(*link.HoldMessage).Hold
 	if more := holdsAt(t, peer); more != 0 {
 		t.Fatalf("holds of the scope after the revocation = %d more, want the one", more)
 	}
+	bindHold(t, peer, holdC)
 	open.fire()
 	for _, each := range scopes {
 		each.must(t)

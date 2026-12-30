@@ -451,3 +451,34 @@ func TestMessageRefusesAnUnknownKeyAndArgumentsThatAreNoData(t *testing.T) {
 		t.Errorf("data params = %v", got.Params)
 	}
 }
+
+func TestMessagesReadingFollowsLanguageGetterAtEachCall(t *testing.T) {
+	notes := notesMessages(t)
+	en, err := CreateLanguage("en", NoTranslations, func(MessagesReport) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	de, err := CreateLanguage("de", NoTranslations, func(MessagesReport) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := en
+	tr := notes.Reading(func() *Language { return current })
+	if got := mustT(t, tr, "newNote"); got != "New note" {
+		t.Fatalf("en T = %q, want New note", got)
+	}
+	if got := tr.Render(notes.Message("empty")); got != "No notes yet" {
+		t.Fatalf("en Render = %q, want No notes yet", got)
+	}
+	current = de
+	if got := mustT(t, tr, "newNote"); got != "Neue Notiz" {
+		t.Fatalf("de T = %q, want Neue Notiz", got)
+	}
+	if got := tr.Render(notes.Message("empty")); got != "Noch keine Notizen" {
+		t.Fatalf("de Render = %q, want Noch keine Notizen", got)
+	}
+	current = nil
+	if got := mustT(t, tr, "newNote"); got != "New note" {
+		t.Fatalf("nil T = %q, want first catalog (New note)", got)
+	}
+}

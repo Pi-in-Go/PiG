@@ -16,21 +16,6 @@ import (
 // Forced Go differences. `CALL_CHAIN` and `OPENING` are chordctx keys; a method call's ctx answers `CALL_CHAIN` with itself
 // (callContext.Value), as in Pi. `chainAttempts` returns a slice in first-seen order (Pi's Set keeps insertion order).
 
-// callNode is one link of a call chain: the attempt a method call runs on, and the chain of the call that made it (up).
-type callNode interface {
-	// on is the attempt the call runs on: old work while that attempt drains for a restart.
-	on() oldWorkSource
-	// up is the chain of the call that made this one; nil for the first.
-	up() callNode
-}
-
-// oldWorkSource is what a call chain's node runs on: an attempt, or another host's old work.
-type oldWorkSource interface{ draining() bool }
-
-// callChainKey is the key under which a context carries its call chain (a method ctx is its own node: no allocation per
-// call).
-var callChainKey = chordctx.NewKey[callNode]("chord.callChain")
-
 // openingKey is the key under which an attempt's activation context carries its object: a call its opener makes is known as
 // that object's (its gate waits are the object's wait edges for reload cycles).
 var openingKey = chordctx.NewKey[*chordObject]("chord.opening")
@@ -54,7 +39,7 @@ func (w *oldWork) of(ctx context.Context) bool {
 		return false
 	}
 	for node := chainOf(ctx); node != nil; node = node.up() {
-		if node.on().draining() {
+		if on := node.on(); on != nil && on.draining() {
 			return true
 		}
 	}
@@ -76,6 +61,7 @@ func (remoteOldWorkSource) draining() bool { return true }
 
 func (remoteOldWorkNode) on() oldWorkSource { return remoteOldWorkSource{} }
 func (remoteOldWorkNode) up() callNode      { return nil }
+func (remoteOldWorkNode) commit()           {}
 
 // asRemoteOldWork is ctx marked as old work that arrived from another host (`call.old` on a trusted link).
 func asRemoteOldWork(ctx context.Context) context.Context {
@@ -91,6 +77,9 @@ func chainAttempts(ctx context.Context) []oldWorkSource {
 			continue
 		}
 		source := node.on()
+		if source == nil {
+			continue
+		}
 		seen := slices.Contains(attempts, source)
 		if !seen {
 			attempts = append(attempts, source)

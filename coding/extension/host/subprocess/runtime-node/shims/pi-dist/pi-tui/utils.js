@@ -38,8 +38,9 @@ const markCharRegex = /^\p{Mark}$/v;
 // This includes Unicode spacing marks and non-spacing exceptions in legacy wcwidth tables.
 const terminalSpacingMarkRegex = /^(?:[\p{Spacing_Mark}--[\u1734\u302E\u302F]]|[\u065F\u0F7F\u102B\u102C\u1031\u1033-\u1035\u1038\u103A-\u103E])+$/v;
 import { rgiEmojiRegex } from "../../pi-tui-emoji-lazy.mjs";
-// Cache for non-ASCII strings
-const WIDTH_CACHE_SIZE = 512;
+// Cache for non-ASCII strings. A long transcript has thousands of such lines; at 512 entries a frame that measured
+// them evicted every entry before it came round again. The keys are the measured strings, mostly display lines.
+const WIDTH_CACHE_SIZE = 4096;
 const widthCache = new Map();
 export const cjkBreakRegex = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\p{Script_Extensions=Bopomofo}]/u;
 // CJK letters remain part of words and paths; only punctuation can separate prose from completions.

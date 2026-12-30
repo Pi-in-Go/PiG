@@ -73,7 +73,7 @@ func TestOAuthBuildersWriteCredentialMembersInPiOrder(t *testing.T) {
 	}))
 	defer gateway.Close()
 	radius, err := newTestRadiusOAuth(gateway.URL, time.Now()).requestOAuthToken(t.Context(), formFields{{"grant_type", "refresh_token"}})
-	token("radius.ts:126", radius, err, "type", "access", "refresh", "expires", "scope")
+	token("radius.ts:126", radius, err, "type", "access", "refresh", "expires", "scope", "gateway")
 	if !strings.Contains(strings.Join(codexCredentialMembers, ","), "accountId") {
 		t.Errorf("the codex credential literal ends with accountId: %v", codexCredentialMembers)
 	}

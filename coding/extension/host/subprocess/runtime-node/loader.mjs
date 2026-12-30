@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { cacheImportedModules } from "./compile-cache.mjs";
 import { moduleRegistry } from "./runtime-modules.mjs";
@@ -48,6 +48,19 @@ export const shims = new Map([
 // Pi imports an ES module extension (an .mjs file, or a .js file under "type": "module") through Node's own import, which keeps the module for the life of the process, so Pi runs an edited ES module extension's old code after /reload. The hooks below record which extension module imports which and the source each evaluation loaded, so that a reload evaluates the edited ES modules of the extensions, and the extension modules that import them, again.
 
 const runtimeURL = new URL("./", import.meta.url).href;
+const nodeMajor = typeof globalThis.Bun === "undefined" ? Number(process.versions?.node?.split(".")[0]) : 0;
+
+// Node 22's synchronous module.registerHooks({ load }) fails to link node: builtins
+// imported by an ES module loaded through CJS require(esm) (ERR_VM_MODULE_LINK_FAILURE).
+// When CJS require(esm) selects a tshy package's module-sync ESM build under the runtime
+// tree and a sibling dist/commonjs build exists, load the CJS build instead.
+function commonjsForModuleSync(result, conditions) {
+  if (nodeMajor !== 22 || !conditions?.includes("module-sync")) return result;
+  if (!result.url?.startsWith(runtimeURL) || !result.url.includes("/dist/esm/")) return result;
+  const cjsURL = result.url.replace("/dist/esm/", "/dist/commonjs/");
+  if (!existsSync(fileURLToPath(cjsURL))) return result;
+  return { url: cjsURL, format: "commonjs", shortCircuit: true };
+}
 const reloadParam = "pig-reload";
 // Node evaluates a module of these formats again under a new URL; it keeps a CommonJS module in its require cache by file name.
 const reevaluable = new Set(["module", "module-typescript", "json", "wasm"]);
@@ -100,8 +113,8 @@ export function resolve(specifier, context, defaultResolve) {
     return { url: shim, shortCircuit: true };
   }
   const result = defaultResolve(specifier, context, defaultResolve);
-  if (typeof result?.then === "function") return result.then((resolved) => track(resolved, context.parentURL));
-  return track(result, context.parentURL);
+  if (typeof result?.then === "function") return result.then((resolved) => track(commonjsForModuleSync(resolved, context.conditions), context.parentURL));
+  return track(commonjsForModuleSync(result, context.conditions), context.parentURL);
 }
 
 export function load(url, context, nextLoad) {

@@ -207,7 +207,7 @@ function filterTools(tools: HostTool[], filter: AgentState["tools"] | readonly s
   return tools.filter(tool => !removed.has(tool.name))
 }
 
-function selectExtensions(stored: AgentState["extensions"], snapshot: ReturnType<HostRegistrySource["snapshot"]>, settings: ReturnType<typeof resolveSettings>): HostExtension[] {
+export function selectExtensions(stored: AgentState["extensions"], snapshot: ReturnType<HostRegistrySource["snapshot"]>, settings: ReturnType<typeof resolveSettings>): HostExtension[] {
   let selected: string[]
   if (Array.isArray(stored)) selected = stored
   else {
@@ -245,6 +245,7 @@ export function agentJSON(agent: ResolvedAgent, id: (object: unknown) => number)
   const declare = (ns: { name: string; pending?: boolean } | undefined) => { if (ns !== undefined && !declared.has(ns.name)) declared.set(ns.name, ns) }
   for (const x of agent.extensions) { declare(x.namespace); for (const ns of x.namespaces ?? []) declare(ns); for (const t of x.tools ?? []) declare(t.namespace) }
   const pendingNamespaces = [...declared.entries()].filter(([, ns]) => ns.pending === true).map(([name]) => name).sort((a, b) => a.localeCompare(b))
+
   return {
     ...(agent.model === undefined ? {} : { model: agent.model }),
     thinkingLevel: agent.thinkingLevel,

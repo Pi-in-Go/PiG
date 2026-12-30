@@ -17,6 +17,7 @@ func getClientIdentity() *ai.ClientIdentity {
 	return &ai.ClientIdentity{
 		UserAgent:   new(ai.UserAgentDetailed),
 		Version:     new(Version),
+		Client:      new("pi-coding-agent"),
 		Attribution: new(ai.PiAttribution),
 	}
 }

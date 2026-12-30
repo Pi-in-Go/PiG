@@ -1094,6 +1094,9 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 				if m.opts.SessionHandle != nil {
 					_ = m.opts.SessionHandle.SetCacheWarmingMode(CacheWarmingMode(value))
 				}
+			case "show-link-urls":
+				// Rendered messages hold the Markdown theme they were created with.
+				m.rebuildChatFromSession()
 			case "hide-thinking":
 				// Sync m.hideThinking with the new setting and update all
 				// visible thinking blocks: same as Ctrl+T toggleThinkingVisibility

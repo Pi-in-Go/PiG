@@ -465,7 +465,7 @@ func TestEditorTabAcceptsShallowFileAutocompleteMatch(t *testing.T) {
 		t.Fatal("expected file autocomplete popup")
 	}
 	e.HandleInput("\t")
-	if got, want := e.Text(), "@scope/projects/"; got != want {
+	if got, want := e.Text(), "scope/projects/"; got != want {
 		t.Fatalf("Tab completion = %q, want %q", got, want)
 	}
 }

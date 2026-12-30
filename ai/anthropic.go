@@ -848,20 +848,24 @@ var anthropicStrictUnsupportedKeywords = []string{
 // anthropicStrictStringFormats are the string formats strict mode accepts (ANTHROPIC_STRICT_STRING_FORMATS).
 var anthropicStrictStringFormats = []string{"date-time", "time", "date", "duration", "email", "hostname", "uri", "ipv4", "ipv6", "uuid"}
 
-// anthropicStrictToolLimitsExceeded reports whether a rejected request is the APIError Pi downgrades: status 400, error type
-// invalid_request_error, and an SDK message that carries one of the strict tool limit texts (isStrictToolLimitErrorMessage). It returns that message.
+// anthropicSchemaEnforcementFailed is the stop reason of Claude 5.6 and later when its output cannot match a strict tool schema or output format.
+const anthropicSchemaEnforcementFailed = "schema_enforcement_failed"
+
+// anthropicStrictToolRejection reports whether a rejected request is the APIError Pi downgrades: status 400, error type
+// invalid_request_error, and an SDK message matching strictToolRejectionReason. It returns the message and rejection reason.
 //
-// upstream: packages/ai/src/api/anthropic-messages.ts:stream (the strict tool fallback's error test, :664-677)
-func anthropicStrictToolLimitsExceeded(status int, body []byte) (string, bool) {
+// upstream: packages/ai/src/api/anthropic-messages.ts:stream (the strict tool fallback's error test)
+func anthropicStrictToolRejection(status int, body []byte) (string, StrictToolRejectionReason, bool) {
 	if status != http.StatusBadRequest {
-		return "", false
+		return "", "", false
 	}
 	var errResp anthErrorResponse
 	if json.Unmarshal(body, &errResp) != nil || errResp.Error.Type != "invalid_request_error" {
-		return "", false
+		return "", "", false
 	}
 	message := anthHTTPErrorMessage(status, body)
-	return message, isStrictToolLimitErrorMessage(message)
+	reason, ok := strictToolRejectionReason(message)
+	return message, reason, ok
 }
 
 // anthropicMarksPreferredStrict reports whether a converted tool is strict because its constrainedSampling prefers strict: the
@@ -1309,7 +1313,7 @@ func (p *anthropicProvider) prepareStream(ctx context.Context, transcript Transc
 		lease.release()
 		return nil, AbortReason(ctx)
 	}
-	params, err := p.buildParams(model, transcript, client.isOAuthToken, modelHeaders, optionsHeaders, opts, requestEnv, hasExceededStrictToolLimits(opts.SessionID))
+	params, err := p.buildParams(model, transcript, client.isOAuthToken, modelHeaders, optionsHeaders, opts, requestEnv, haveStrictToolsBeenRejected(opts.SessionID))
 	if err != nil {
 		lease.release()
 		return nil, fmt.Errorf("anthropic: build params: %w", err)
@@ -1379,17 +1383,17 @@ func (p *anthropicProvider) acquireFinalResponse(ctx, requestContext context.Con
 		b, _ := readWebText(resp.Body)
 		_ = resp.Body.Close()
 		var retry *anthropicOutgoing
-		strictLimitMessage, strictLimitsExceeded := anthropicStrictToolLimitsExceeded(resp.StatusCode, b)
+		strictRejectionMessage, strictRejectionReason, strictRejected := anthropicStrictToolRejection(resp.StatusCode, b)
 		switch {
-		case request.withoutStrict != nil && strictLimitsExceeded && ctx.Err() == nil:
-			// upstream: anthropic-messages.ts:stream (a rejected strict tool set is sent once more with "prefer" tools non-strict, :664-689)
+		case request.withoutStrict != nil && strictRejected && ctx.Err() == nil:
+			// upstream: anthropic-messages.ts:stream (a rejected strict tool set is sent once more with "prefer" tools non-strict)
 			AppendAssistantMessageDiagnostic(builder.partial, AssistantMessageDiagnostic{
 				Type:      "anthropic_strict_tools_fallback",
-				Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:684 `timestamp: Date.now()`; the package's clock seams belong to OAuth and backoff structs, not to diagnostics
-				Error:     &DiagnosticErrorInfo{Message: strictLimitMessage},
-				Details:   map[string]any{"reason": "strict_tool_limits_exceeded"},
+				Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:843 `timestamp: Date.now()`; the package's clock seams belong to OAuth and backoff structs, not to diagnostics
+				Error:     &DiagnosticErrorInfo{Message: strictRejectionMessage},
+				Details:   map[string]any{"reason": string(strictRejectionReason)},
 			})
-			markStrictToolLimitsExceeded(opts.SessionID)
+			markStrictToolsRejected(opts.SessionID)
 			retry, err = request.withoutStrict()
 			// pig divergence (D37): retry once without rejected thinking signatures.
 		case resp.StatusCode == http.StatusBadRequest && isThinkingSignatureError(b):
@@ -1452,11 +1456,17 @@ func (p *anthropicProvider) streamResponse(ctx, requestContext context.Context, 
 			defer func() { _ = native.Close() }()
 			body = native
 		}
-		p.parseAnthropicSSE(ctx, body, builder, anthropicStreamNames{claudeCodeToolNames: request.params.claudeCodeToolNames, currentTools: request.params.tools, replied: func(output *AssistantMessage) {
-			if thread != nil {
-				p.recordThreadReply(model, thread, request.params, request.params.claudeCodeToolNames, output)
-			}
-		}})
+		p.parseAnthropicSSE(ctx, body, builder, anthropicStreamNames{
+			claudeCodeToolNames:     request.params.claudeCodeToolNames,
+			currentTools:            request.params.tools,
+			sessionID:               opts.SessionID,
+			hasPreferredStrictTools: request.params.preferredStrict != nil && *request.params.preferredStrict,
+			replied: func(output *AssistantMessage) {
+				if thread != nil {
+					p.recordThreadReply(model, thread, request.params, request.params.claudeCodeToolNames, output)
+				}
+			},
+		})
 		return nil
 	})
 }
@@ -2019,8 +2029,10 @@ var anthropicBodyReadHops = bodyReadHops{buffered: 2, data: 3, end: 1, endAfterD
 // anthropicStreamNames maps streamed tool names back from Claude Code casing
 // for OAuth-token requests.
 type anthropicStreamNames struct {
-	claudeCodeToolNames bool
-	currentTools        []ToolSchema
+	claudeCodeToolNames     bool
+	currentTools            []ToolSchema
+	sessionID               string
+	hasPreferredStrictTools bool
 	// replied runs once the stream ended with a clean reply, before the diagnostics are attached (anthropic-messages.ts recordThreadReply); nil records nothing.
 	replied func(output *AssistantMessage)
 }
@@ -2481,6 +2493,14 @@ func (p *anthropicProvider) parseAnthropicSSE(ctx context.Context, r io.Reader, 
 		fail(errors.New("Anthropic stream ended without a stop reason"))
 		return
 	}
+	if output.RawStopReason == anthropicSchemaEnforcementFailed && names.hasPreferredStrictTools {
+		markStrictToolsRejected(names.sessionID)
+		AppendAssistantMessageDiagnostic(output, AssistantMessageDiagnostic{
+			Type:      "anthropic_strict_tools_fallback",
+			Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:1061 `timestamp: Date.now()`
+			Details:   map[string]any{"reason": string(StrictToolRejectionSchemaEnforcementFailed)},
+		})
+	}
 	if output.StopReason == StopReasonAborted || output.StopReason == StopReasonError {
 		message := output.ErrorMessage
 		if message == "" {
@@ -2538,6 +2558,8 @@ func mapAnthStopReason(reason, refusalExplanation string) (StopReason, string, e
 		return StopReasonError, refusalExplanation, nil
 	case "sensitive":
 		return StopReasonError, "Provider stopped with: sensitive", nil
+	case anthropicSchemaEnforcementFailed:
+		return StopReasonError, "Claude's output did not match a strict schema (" + anthropicSchemaEnforcementFailed + "); the request can be sent again", nil
 	default:
 		return "", "", fmt.Errorf("Unhandled stop reason: %s", reason)
 	}

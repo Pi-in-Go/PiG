@@ -7,7 +7,7 @@
     },
     {
       "path": "pi-dist/pi-tui/autocomplete.js",
-      "sha256": "b42e20a04df31aebdf16cc43e72cbe8bf3ae05f717cf9f75a50130622a9fcb5f"
+      "sha256": "04e8fb395add9ff07408874e78ff786c98398dab03faa5b99d6145c27bc0623d"
     },
     {
       "path": "pi-dist/pi-tui/colors.js",
@@ -19,7 +19,7 @@
     },
     {
       "path": "pi-dist/pi-tui/components/box.js",
-      "sha256": "f5681f49c319f85a85ccd4b9d67d6fe9b968b43f493e85f59cc23b492097b3cc"
+      "sha256": "b9ff5c0b8fcfc2c8139001d486e1ebcf2fd9f66df7bff2fff11157c6010491aa"
     },
     {
       "path": "pi-dist/pi-tui/components/cancellable-loader.js",
@@ -27,7 +27,7 @@
     },
     {
       "path": "pi-dist/pi-tui/components/editor.js",
-      "sha256": "767e76b064eb117f8eb32ed99840cf918e2af722e14255b994059837b66bcb1c"
+      "sha256": "ea32a9387d1eb671cf254ecc59aa47b89ad55c2f6f26833f3f9ad19b41f1404a"
     },
     {
       "path": "pi-dist/pi-tui/components/h-stack.js",
@@ -47,7 +47,7 @@
     },
     {
       "path": "pi-dist/pi-tui/components/markdown.js",
-      "sha256": "8a7450f0581e1fb677d44d8229fc9b258f5e3255e698ca6262a34c77f25505d5"
+      "sha256": "f9c914612d79ca865e490a1469c644cd5489754eec9e9ed4be8fa4975552d710"
     },
     {
       "path": "pi-dist/pi-tui/components/mouse-region.js",
@@ -55,7 +55,7 @@
     },
     {
       "path": "pi-dist/pi-tui/components/scroll-view.js",
-      "sha256": "601b994d4700c9825b178bbdbc32344dc090be01e2f372282d0e4b67e8aa87cf"
+      "sha256": "5218f001b172a36cf4cb09f0eba71d8329e0181327b64e85434ba47a4aa260dd"
     },
     {
       "path": "pi-dist/pi-tui/components/select-list.js",
@@ -67,7 +67,7 @@
     },
     {
       "path": "pi-dist/pi-tui/components/spacer.js",
-      "sha256": "72b1bc30e7f2b34ca548b0e5f3a4b596d47538d53be02877fb1686595a107bc3"
+      "sha256": "c29c6bdd62cf26bf33e5e6260eda179486c0f04665b832541cbabf86438e4908"
     },
     {
       "path": "pi-dist/pi-tui/components/stack.js",
@@ -87,7 +87,7 @@
     },
     {
       "path": "pi-dist/pi-tui/fuzzy.js",
-      "sha256": "736b5fa6e0ee0160eb889e407261b8f987bf81f26e6a0b3e32e3cd7b999e3f15"
+      "sha256": "062accdfce4579dbfc7ef71dc52567be35997c0168beaaf57757e22a64ccb30a"
     },
     {
       "path": "pi-dist/pi-tui/index.js",
@@ -147,7 +147,7 @@
     },
     {
       "path": "pi-dist/pi-tui/undo-stack.js",
-      "sha256": "7fbb318db3521aa1fa6804ffe50245c18d9e9f210a85a48e175fae6a629259cb"
+      "sha256": "bd34204d108b4378bc56c34f73a282b83f0812acb5c2b4c991d6fe2332fb1fdf"
     },
     {
       "path": "pi-dist/pi-tui/wheel-scroll.js",

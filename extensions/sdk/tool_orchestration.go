@@ -189,6 +189,9 @@ type ToolLoadoutChanges struct {
 // ToolPrepareLoadoutFunc adjusts how the loadout is presented to the model while its tool is active. A nil result leaves the loadout as it is (upstream returns undefined).
 type ToolPrepareLoadoutFunc func(loadout ToolLoadout) *ToolLoadoutChanges
 
+// ToolDirectCallErrorFunc returns the error text when the model directly calls a tool the turn does not have while its tool is active. ok=false means undefined.
+type ToolDirectCallErrorFunc func(toolName string, loadout ToolLoadout) (string, bool)
+
 // ToolCall is the tool call block of a nested call.
 type ToolCall struct {
 	Type      string         `json:"type"`
@@ -486,28 +489,17 @@ func (e *Extension) dispatchReachesTools(tool string, args json.RawMessage) (res
 	return reach.Words, nil
 }
 
-// dispatchPrepareLoadout answers the host's tool_prepare_loadout request with the changes the named tool's PrepareLoadout makes, or nothing.
-//
-// upstream: types.ts:601-607 (prepareLoadout)
-func (e *Extension) dispatchPrepareLoadout(tool string, args json.RawMessage) (any, error) {
-	e.toolMu.RLock()
-	prepare := e.toolLoadoutFuncs[tool]
-	e.toolMu.RUnlock()
-	if prepare == nil {
-		return nil, fmt.Errorf("tool %s has no prepareLoadout", tool)
-	}
-	var payload struct {
-		Declared   []AgentTool               `json:"declared"`
-		Callable   []AgentTool               `json:"callable"`
-		Registered []AgentTool               `json:"registered"`
-		Exposures  map[string]ToolExposure   `json:"exposures"`
-		Namespaces map[string]*ToolNamespace `json:"namespaces"`
-		Guidelines map[string][]string       `json:"promptGuidelines"`
-	}
-	if err := json.Unmarshal(args, &payload); err != nil {
-		return nil, fmt.Errorf("decode tool loadout: %w", err)
-	}
-	changes := prepare(ToolLoadout{
+type toolLoadoutWire struct {
+	Declared   []AgentTool               `json:"declared"`
+	Callable   []AgentTool               `json:"callable"`
+	Registered []AgentTool               `json:"registered"`
+	Exposures  map[string]ToolExposure   `json:"exposures"`
+	Namespaces map[string]*ToolNamespace `json:"namespaces"`
+	Guidelines map[string][]string       `json:"promptGuidelines"`
+}
+
+func (payload toolLoadoutWire) toLoadout() ToolLoadout {
+	return ToolLoadout{
 		Declared: payload.Declared, Callable: payload.Callable, Registered: payload.Registered,
 		// upstream: agent-session.ts:1480-1482 (an unknown tool is `direct`).
 		GetExposure: func(name string) ToolExposure {
@@ -519,9 +511,50 @@ func (e *Extension) dispatchPrepareLoadout(tool string, args json.RawMessage) (a
 		GetNamespace: func(name string) *ToolNamespace { return payload.Namespaces[name] },
 		// upstream: agent-session.ts getPromptGuidelines: (name) => this._toolPromptGuidelines.get(name) ?? []
 		GetPromptGuidelines: func(name string) []string { return payload.Guidelines[name] },
-	})
+	}
+}
+
+// dispatchPrepareLoadout answers the host's tool_prepare_loadout request with the changes the named tool's PrepareLoadout makes, or nothing.
+//
+// upstream: types.ts:601-607 (prepareLoadout)
+func (e *Extension) dispatchPrepareLoadout(tool string, args json.RawMessage) (any, error) {
+	e.toolMu.RLock()
+	prepare := e.toolLoadoutFuncs[tool]
+	e.toolMu.RUnlock()
+	if prepare == nil {
+		return nil, fmt.Errorf("tool %s has no prepareLoadout", tool)
+	}
+	var payload toolLoadoutWire
+	if err := json.Unmarshal(args, &payload); err != nil {
+		return nil, fmt.Errorf("decode tool loadout: %w", err)
+	}
+	changes := prepare(payload.toLoadout())
 	if changes == nil {
 		return nil, nil
 	}
 	return changes, nil
+}
+
+// dispatchDirectCallError answers the host's tool_direct_call_error request with the error text the named tool's DirectCallError returns, or nil.
+//
+// upstream: types.ts:693 (directCallError)
+func (e *Extension) dispatchDirectCallError(tool string, args json.RawMessage) (any, error) {
+	e.toolMu.RLock()
+	fn := e.toolDirectCallErrorFuncs[tool]
+	e.toolMu.RUnlock()
+	if fn == nil {
+		return nil, fmt.Errorf("tool %s has no directCallError", tool)
+	}
+	var payload struct {
+		ToolName string          `json:"toolName"`
+		Loadout  toolLoadoutWire `json:"loadout"`
+	}
+	if err := json.Unmarshal(args, &payload); err != nil {
+		return nil, fmt.Errorf("decode directCallError args: %w", err)
+	}
+	msg, ok := fn(payload.ToolName, payload.Loadout.toLoadout())
+	if !ok {
+		return nil, nil
+	}
+	return msg, nil
 }

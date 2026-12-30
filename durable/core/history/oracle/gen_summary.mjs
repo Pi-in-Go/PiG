@@ -3,7 +3,7 @@
 //   D <hex draft> <id> <conv> <task|-> <hex expected record>      (the #appendEntry formula of session/transaction.ts)
 //   P <hex messages array> <hex JSON instructions|-> <now> <hex summary JSON string> <reason> <hex expected context> <hex expected entry draft>
 //   K <hex summarize> <hex retry> <hex summarize after retry>   checkpoint codecs (spreads of src/harness/compaction.ts)
-//   O <hex stream options> <maxTokens> <hex sessionId JSON> <hex thinking JSON> <hex expected options>   summarize options spread
+//   O <hex stream options> <hex sessionId JSON> <hex thinking JSON> <hex expected options>   summarize options spread
 //   X <hex message> <attempt> <retryable 0|1> <enabled 0|1> <maxRetries> <delay> <now> <expected decision>   decision on an answer
 //   R <hex JSON handoff|-> <now> <hex expected reset draft>
 import { writeFileSync } from "node:fs";
@@ -78,7 +78,7 @@ for (const [handoff, now] of [[undefined, 5], ["", 1], ["h\ud800i\n", 1700000000
 	lines.push(`R ${handoff === undefined ? "-" : hex(JSON.stringify(handoff))} ${now} ${hex(JSON.stringify(entry))}`);
 }
 for (let i = 0; i < 30; i++) {
-	const request = { attempt: 1 + r.int(4), model: { provider: r.pick(["faux", "openai"]), modelId: r.pick(["m1", "gpt-x"]) }, thinkingLevel: r.pick(["off", "high"]), streamOptions: r.chance(0.5) ? {} : { temperature: 0.5, maxRetryDelayMs: 1e5, headers: { a: "b" } }, maxTokens: r.pick([1000, 12345.5, 1e21]), tail: 100 + r.int(50), firstKept: 10 + r.int(50) };
+	const request = { attempt: 1 + r.int(4), model: { provider: r.pick(["faux", "openai"]), modelId: r.pick(["m1", "gpt-x"]) }, thinkingLevel: r.pick(["off", "high"]), streamOptions: r.chance(0.5) ? {} : { temperature: 0.5, maxRetryDelayMs: 1e5, headers: { a: "b" } }, tail: 100 + r.int(50), firstKept: 10 + r.int(50) };
 	const until = r.pick([1700000000123, 5.5]);
 	const sum = { phase: "summarize", ...request };
 	const retry = { phase: "retry", ...request, until };
@@ -91,12 +91,11 @@ for (let i = 0; i < 80; i++) {
 	for (const k of ["temperature", "deferred", "cacheRetention", "maxRetryDelayMs", "headers", "signal", "reasoning", "sessionId", "maxTokens", "7"]) {
 		if (r.chance(0.4)) so[k] = k === "deferred" ? { a: 1 } : k === "signal" ? "sig" : k === "headers" ? { x: str() } : r.pick([1, "long", 0.5]);
 	}
-	const maxTokens = r.pick([0, 100, 5e5, 12.5]);
 	const sessionId = r.pick(["0190-uuid", str()]);
 	const thinking = r.pick(["off", "high", "minimal"]);
 	const { deferred: _d, ...forwarded } = so;
-	const options = { ...forwarded, cacheRetention: "none", maxTokens, signal: undefined, sessionId, ...(thinking === "off" ? {} : { reasoning: thinking }) };
-	lines.push(`O ${hex(JSON.stringify(so))} ${maxTokens} ${hex(JSON.stringify(sessionId))} ${hex(JSON.stringify(thinking))} ${hex(JSON.stringify(options))}`);
+	const options = { ...forwarded, cacheRetention: "none", signal: undefined, sessionId, ...(thinking === "off" ? {} : { reasoning: thinking }) };
+	lines.push(`O ${hex(JSON.stringify(so))} ${hex(JSON.stringify(sessionId))} ${hex(JSON.stringify(thinking))} ${hex(JSON.stringify(options))}`);
 }
 for (let i = 0; i < 200; i++) {
 	const m = assistant();

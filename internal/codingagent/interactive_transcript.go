@@ -59,6 +59,41 @@ type parsedEntry struct {
 // nothing is kept and rendering begins at the compaction itself, as
 // buildContextEntries compares each entry's id with it (session-manager.ts:499-507).
 // Mirrors session.go BuildContext foundFirstKept logic.
+//
+//go:noinline
+func decodeCompactionEntry(e SessionEntry, dst *CompactionEntry) bool {
+	if v, ok := e.(CompactionEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
+//go:noinline
+func decodeBranchSummaryEntry(e SessionEntry, dst *BranchSummaryEntry) bool {
+	if v, ok := e.(BranchSummaryEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
+func decodeCustomMessageEntry(e SessionEntry, dst *CustomMessageEntry) bool {
+	if v, ok := e.(CustomMessageEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
+func decodeCustomEntry(e SessionEntry, dst *CustomEntry) bool {
+	if v, ok := e.(CustomEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
 func compactionTrimIndex(branch []parsedEntry) int {
 	lastCompactionIdx := -1
 	for i := range branch {
@@ -70,7 +105,10 @@ func compactionTrimIndex(branch []parsedEntry) int {
 		return 0
 	}
 	var ce CompactionEntry
-	if err := json.Unmarshal(branch[lastCompactionIdx].entry.Raw(), &ce); err != nil || ce.FirstKeptEntryID == "" {
+	if !decodeCompactionEntry(branch[lastCompactionIdx].entry, &ce) {
+		return lastCompactionIdx
+	}
+	if ce.FirstKeptEntryID == "" {
 		return lastCompactionIdx
 	}
 	for i := 0; i < lastCompactionIdx; i++ {
@@ -284,14 +322,14 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 			// token and cost totals come from the session accounting.
 			if m.statusLine != nil {
 				var ce CompactionEntry
-				if json.Unmarshal(e.Raw(), &ce) == nil && ce.Usage != nil {
+				if decodeCompactionEntry(e, &ce) && ce.Usage != nil {
 					m.statusLine.SetTurnContextUsage(ce.Usage)
 				}
 			}
 		case "branch_summary":
 			if m.statusLine != nil {
 				var bs BranchSummaryEntry
-				if json.Unmarshal(e.Raw(), &bs) == nil && bs.Usage != nil {
+				if decodeBranchSummaryEntry(e, &bs) && bs.Usage != nil {
 					m.statusLine.SetTurnContextUsage(bs.Usage)
 				}
 			}
@@ -519,7 +557,7 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 			}
 		case "compaction":
 			var ce CompactionEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &ce); err == nil {
+			if decodeCompactionEntry(pe.entry, &ce) {
 				meta := entryMeta(ce.SessionEntryBase)
 				if liveID != "" && ce.ID == liveID {
 					meta = messageMeta{}
@@ -528,17 +566,17 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 			}
 		case "branch_summary":
 			var be BranchSummaryEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &be); err == nil && be.Summary != "" {
+			if decodeBranchSummaryEntry(pe.entry, &be) && be.Summary != "" {
 				m.addBranchSummary(be.Summary, be.Usage, entryMeta(be.SessionEntryBase))
 			}
 		case "custom_message":
 			var cm CustomMessageEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &cm); err == nil && cm.Display {
+			if decodeCustomMessageEntry(pe.entry, &cm) && cm.Display {
 				m.appendCustomMessage(cm, entryMeta(cm.SessionEntryBase))
 			}
 		case "custom":
 			var ce CustomEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &ce); err == nil {
+			if decodeCustomEntry(pe.entry, &ce) {
 				m.addCustomEntryToChat(ce)
 			}
 		case "usage":

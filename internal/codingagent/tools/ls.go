@@ -126,19 +126,40 @@ func (t *LsTool) Execute(ctx context.Context, _ string, rawParams json.RawMessag
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
-	dirPath, err := resolvePath(cwd, target)
+	candidates, err := readCandidates(target, cwd)
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}
+	ops := t.operations()
+	probe := localEntry
+	if t.Operations != nil {
+		probe = existing(ops.Exists)
+	}
+	lookup, err := findExisting(ctx, candidates, probe)
+	if err != nil || ctx.Err() != nil {
+		return lsError("Operation aborted"), nil
+	}
+	if lookup.Kind == pathLookupFailed {
+		return lsError(lookupFailure(lookup.Candidate, lookup.Err).Error()), nil
+	}
+	dirPath := lookup.Candidate.AbsolutePath
 	effectiveLimit := float64(lsDefaultLimit)
 	if p.Limit != nil {
 		effectiveLimit = *p.Limit
 	}
 	// Pi main 676af1d77 (#11747) reads a limit below 1 as 1 and floors a fractional one.
 	effectiveLimit = math.Max(1, math.Floor(effectiveLimit))
-	ops := t.operations()
-	if exists, err := ops.Exists(dirPath); err != nil || !exists {
+	checked := lookup.Kind == pathLookupFound && lookup.Answer == "exists"
+	if lookup.Kind == pathLookupMissing {
 		return lsError("Path not found: " + dirPath), nil
+	}
+	if !checked {
+		if exists, err := ops.Exists(dirPath); err != nil || !exists {
+			return lsError("Path not found: " + dirPath), nil
+		}
+	}
+	if ctx.Err() != nil {
+		return lsError("Operation aborted"), nil
 	}
 	info, err := ops.Stat(dirPath)
 	if err != nil {

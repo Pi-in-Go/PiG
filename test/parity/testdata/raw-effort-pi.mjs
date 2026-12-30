@@ -2,7 +2,7 @@ import { getModel, stream } from '../../../extensions/sdk-ts/node_modules/@earen
 const rows=[];
 for(const api of ['openai-responses','openai-completions']){
  let captured;
- const base=getModel('openai','gpt-5-mini');
+ const base=getModel('openai','gpt-5.1');
  const model={...base,api,compat:api==='openai-completions'?undefined:base.compat};
  const fetch=async(_url,init)=>{
   const body=JSON.parse(init.body);
@@ -19,7 +19,7 @@ for(const effort of ['xhigh','high','max']){
   captured=JSON.parse(init.body);
   return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
  };
- const result=await stream(getModel('zai','glm-5.2'),{messages:[{role:'user',content:'hi',timestamp:1}]},{apiKey:'test',reasoningEffort:effort,fetch}).result();
+ const result=await stream(getModel('zai','glm-5.3'),{messages:[{role:'user',content:'hi',timestamp:1}]},{apiKey:'test',reasoningEffort:effort,fetch}).result();
  rows.push(['zai',effort,captured.thinking?.type??null,captured.thinking?.clear_thinking??null,captured.reasoning_effort??null,result.stopReason]);
 }
 console.log(JSON.stringify(rows));

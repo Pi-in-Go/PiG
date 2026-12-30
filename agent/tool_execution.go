@@ -343,7 +343,7 @@ func findTool(tools []AgentTool, name string) AgentTool {
 
 // toolCallHooks is the hook set every tool call of this run goes through.
 func (h *loopHost) toolCallHooks() ToolCallHooks {
-	return ToolCallHooks{BeforeToolCall: h.cfg.BeforeToolCall, AfterToolCall: h.cfg.AfterToolCall, BeforeToolCallHooks: h.cfg.BeforeToolCallHooks, AfterToolCallHooks: h.cfg.AfterToolCallHooks, PrepareToolResult: h.cfg.PrepareToolResult}
+	return ToolCallHooks{BeforeToolCall: h.cfg.BeforeToolCall, AfterToolCall: h.cfg.AfterToolCall, MissingToolError: h.cfg.MissingToolError, BeforeToolCallHooks: h.cfg.BeforeToolCallHooks, AfterToolCallHooks: h.cfg.AfterToolCallHooks, PrepareToolResult: h.cfg.PrepareToolResult}
 }
 
 // prepareToolCall looks the tool up, prepares and validates the arguments,
@@ -369,7 +369,13 @@ func prepareToolCall(ctx context.Context, tools []AgentTool, hooks ToolCallHooks
 	}
 	tool := findTool(tools, call.name)
 	if tool == nil {
-		return immediateOutcome(call, errorToolResult("Tool "+call.name+" not found"))
+		message := "Tool " + call.name + " not found"
+		if hooks.MissingToolError != nil {
+			if custom, ok := hooks.MissingToolError(call.toolCall()); ok {
+				message = custom
+			}
+		}
+		return immediateOutcome(call, errorToolResult(message))
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {

@@ -7,10 +7,10 @@ import {
   openBrowser,
   questionTerminal,
   updateMcpServerConfig
-} from "./chunk-6MVNQDAQ.js";
+} from "./chunk-GYHKQQJJ.js";
 import {
   ArminComponent
-} from "./chunk-OCAAQZUH.js";
+} from "./chunk-EUM4CT7A.js";
 import {
   AgentSession,
   BUG_REPORT_CUSTOM_ENTRY_TYPE,
@@ -26,6 +26,8 @@ import {
   HTTP_IDLE_TIMEOUT_CHOICES,
   MissingSessionCwdError,
   ModelRegistry,
+  RADIUS_MCP_URL,
+  RADIUS_PROVIDER_ID,
   SessionImportFileNotFoundError,
   SessionManager,
   SettingsManager,
@@ -62,6 +64,7 @@ import {
   exportSessionToJsonl,
   findCutPoint,
   findExactModelReferenceMatch,
+  findProviderDefault,
   findTurnStartIndex,
   flushRawStdout,
   formatCacheWarmingStatus,
@@ -74,10 +77,12 @@ import {
   generateBranchSummary,
   generateSummary,
   generateSummaryWithUsage,
+  getBillingLabel,
   getLastAssistantUsage,
   getLatestCompactionEntry,
   getMissingSessionCwdIssue,
   getMissingSessionCwdOptions,
+  getRadiusGatewayUrl,
   getResourcePathKey,
   getSourcePackageKey,
   isBashToolResult,
@@ -125,13 +130,15 @@ import {
   wrapRegisteredTools,
   writeBugReportArchive,
   writeRawStdout
-} from "./chunk-VMUVSOE4.js";
+} from "./chunk-C7R3T5BF.js";
 import {
   CredentialSynchronizationError,
   InMemoryCodingAgentModelsStore,
   ModelRuntime,
-  VIRTUAL_MODEL_STATE_ENTRY
-} from "./chunk-3WBN3MNF.js";
+  VIRTUAL_MODEL_STATE_ENTRY,
+  getBranchSelection,
+  getPiUserAgent
+} from "./chunk-PK3ZN6ML.js";
 import {
   convertToPng,
   createBashToolDefinition,
@@ -164,22 +171,21 @@ import {
   resolveReadPath,
   withFileMutationQueue,
   writeRenderers
-} from "./chunk-U6GYREBA.js";
+} from "./chunk-NJPCAB2I.js";
 import {
-  fetchWithRetry,
-  getPiUserAgent
-} from "./chunk-PNTN457B.js";
+  fetchWithRetry
+} from "./chunk-C4CFNIZY.js";
 import {
   CODEMODE_TOOL_NAME,
   createCodemodeSection,
   createCodemodeToolDefinition
-} from "./chunk-ANMGSX7D.js";
+} from "./chunk-HVXYAGQ6.js";
 import {
   SETTINGS_DEFAULTS,
   addUsageToTotals,
   createUsageTotals,
   getUsageCostBreakdown
-} from "./chunk-NU2GP45W.js";
+} from "./chunk-M6RJ3OVS.js";
 import {
   VisualLinePreview,
   formatReadLineRange,
@@ -189,7 +195,7 @@ import {
   stripAnsi,
   truncateToVisualLines,
   writeOutputFile
-} from "./chunk-EXJOO6OE.js";
+} from "./chunk-OZJYEDQX.js";
 import {
   SYSTEM_THEME_NAME,
   THEME_TOKENS,
@@ -223,7 +229,7 @@ import {
   setThemeJsonValidator,
   stopThemeWatcher,
   theme
-} from "./chunk-LSKCOARN.js";
+} from "./chunk-PDYDLWAV.js";
 import {
   AuthStorage,
   LIST_MCP_RESOURCES_TOOL,
@@ -232,7 +238,7 @@ import {
   ReadOnlyAuthStorage,
   getMcpToolExposure,
   readStoredCredential
-} from "./chunk-IIQMXZAD.js";
+} from "./chunk-ZOVCZZMX.js";
 import {
   raceWithAbortSignal
 } from "./chunk-6WZRZOCA.js";
@@ -248,7 +254,7 @@ import {
   truncateHead,
   truncateLine,
   truncateTail
-} from "./chunk-6NT6WWY6.js";
+} from "./chunk-DFDVGUVL.js";
 import {
   APP_NAME,
   APP_TITLE,
@@ -282,6 +288,7 @@ import {
   makeConfiguredSelfUpdateCommand,
   normalizePath,
   pathsEqual,
+  resolveLinkUrl,
   resolvePath,
   shortenHomePath,
   spawnProcess,
@@ -289,7 +296,7 @@ import {
   stripBom,
   usesDefaultAgentDir,
   waitForChildProcess
-} from "./chunk-DJMRY3QF.js";
+} from "./chunk-EGA45G2S.js";
 import {
   __name
 } from "./chunk-FIOAHQVQ.js";
@@ -790,7 +797,7 @@ function createMcpResourceToolDefinitions(options) {
 __name(createMcpResourceToolDefinitions, "createMcpResourceToolDefinitions");
 
 // pi-dist/pi-coding-agent/extensions/mcp/runtime.lazy.js
-var loadMcpRuntime = /* @__PURE__ */ __name(() => import("./chunk-ZJEELYX7.js"), "loadMcpRuntime");
+var loadMcpRuntime = /* @__PURE__ */ __name(() => import("./chunk-LZRVJEBA.js"), "loadMcpRuntime");
 
 // pi-dist/pi-coding-agent/extensions/mcp/ui.js
 import { Container as Container3, Input, SelectList, Spacer as Spacer2, Text as Text3, truncateToWidth, visibleWidth } from "../../../pi-tui.mjs";
@@ -2516,16 +2523,6 @@ function findMatchingProviders(providers, providerRef) {
 }
 __name(findMatchingProviders, "findMatchingProviders");
 
-// pi-dist/pi-coding-agent/core/radius.js
-import { DEFAULT_RADIUS_GATEWAY, normalizeRadiusGatewayUrl } from "../../pi-ai/providers/radius-config.js";
-var RADIUS_PROVIDER_ID = "radius";
-var ENV_RADIUS_GATEWAY = "PI_RADIUS_GATEWAY";
-var RADIUS_MCP_URL = `${normalizeRadiusGatewayUrl(DEFAULT_RADIUS_GATEWAY)}/mcp`;
-function getRadiusGatewayUrl() {
-  return normalizeRadiusGatewayUrl(process.env[ENV_RADIUS_GATEWAY] ?? DEFAULT_RADIUS_GATEWAY);
-}
-__name(getRadiusGatewayUrl, "getRadiusGatewayUrl");
-
 // pi-dist/pi-coding-agent/core/radius-mcp.js
 import path from "node:path";
 import { mcpNamespace as mcpNamespace2 } from "../../pi-mcp/index.js";
@@ -2757,7 +2754,7 @@ function configureRadiusMcpServer(provider, options) {
     return;
   try {
     const replaced = addMcpServerConfig(plan.mcpPath, plan.name, plan.config);
-    terminal.write(`${replaced ? "Updated" : "Added"} MCP server "${plan.name}" in ${plan.mcpPath} to use the ${provider.name} login.`);
+    terminal.write(`${replaced ? "Updated" : "Added"} MCP server "${plan.name}" in ${plan.mcpPath} using the ${provider.name} login.`);
   } catch (error) {
     terminal.error(`Could not update ${plan.mcpPath}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -3943,10 +3940,9 @@ var InteractiveThemeController = class {
     const themeName = resolveThemeSetting(themeSettingOrName, getTerminalTheme()) ?? this.activeThemeName;
     if (!themeName)
       return;
-    if (setTheme(themeName, true).success) {
-      this.ui.invalidate();
-      this.ui.requestRender();
-    }
+    setTheme(themeName, true);
+    this.ui.invalidate();
+    this.ui.requestRender();
   }
   disableAutoSync() {
     this.setAutoSync(false);
@@ -6274,8 +6270,10 @@ function createLlamaProvider() {
         }, "update")
       });
     }, "refreshModels"),
+    chatApis: ["openai-completions"],
     stream: /* @__PURE__ */ __name((model, context, options) => stream(model, context, options), "stream"),
     streamSimple: /* @__PURE__ */ __name((model, context, options) => streamSimple(model, context, options), "streamSimple"),
+    classifierApis: ["typesafe-system-one", "llama-cpp-classify"],
     classify: /* @__PURE__ */ __name((model, context, options) => (model.api === "typesafe-system-one" ? decisionClassifier : fallbackClassifier).classify(model, context, options), "classify")
   };
   return { provider, setCatalog };
@@ -6954,7 +6952,7 @@ var builtInExtensions = [
 ];
 
 // pi-dist/pi-coding-agent/extensions/mcp/cli.lazy.js
-var loadMcpCommand = /* @__PURE__ */ __name(() => import("./chunk-LDBRBQYZ.js"), "loadMcpCommand");
+var loadMcpCommand = /* @__PURE__ */ __name(() => import("./chunk-ALRSK6FZ.js"), "loadMcpCommand");
 
 // pi-dist/pi-coding-agent/migrations.js
 import chalk3 from "../../../chalk/source/index.js";
@@ -7194,8 +7192,9 @@ import * as fs3 from "node:fs";
 import * as os2 from "node:os";
 import * as path5 from "node:path";
 import { isRetryableAssistantError } from "../../pi-ai/sdk-bundle/compat.js";
+import { compareProviders } from "../../pi-ai/providers/preferred.js";
 import * as TuiLayouts from "../../../pi-tui.mjs";
-import { CombinedAutocompleteProvider, Container as Container31, fuzzyFilter as fuzzyFilter8, getCapabilities as getCapabilities4, hyperlink as hyperlink4, Markdown as Markdown7, matchesKey as matchesKey2, Spacer as Spacer28, setCapabilityOverrides as setCapabilityOverrides2, setKeybindings as setKeybindings3, Text as Text31, TruncatedText as TruncatedText3, TuiAltScreen as TuiAltScreen3, TuiMainScreen as TuiMainScreen3, visibleWidth as visibleWidth7 } from "../../../pi-tui.mjs";
+import { CombinedAutocompleteProvider, Container as Container31, fuzzyFilter as fuzzyFilter8, getCapabilities as getCapabilities4, hyperlink as hyperlink4, Markdown as Markdown7, matchesKey as matchesKey2, Spacer as Spacer29, setCapabilityOverrides as setCapabilityOverrides2, setKeybindings as setKeybindings3, Text as Text31, TruncatedText as TruncatedText3, TuiAltScreen as TuiAltScreen3, TuiMainScreen as TuiMainScreen4, visibleWidth as visibleWidth7 } from "../../../pi-tui.mjs";
 import chalk5 from "../../../chalk/source/index.js";
 import { spawn as spawn4 } from "child_process";
 
@@ -7400,26 +7399,6 @@ function clearCrashLog(path6 = crashLogPath()) {
   }
 }
 __name(clearCrashLog, "clearCrashLog");
-
-// pi-dist/pi-coding-agent/core/preferred-providers.js
-var PREFERRED_PROVIDER_IDS = [RADIUS_PROVIDER_ID, "openrouter"];
-function isPreferredProvider(providerId) {
-  return PREFERRED_PROVIDER_IDS.includes(providerId);
-}
-__name(isPreferredProvider, "isPreferredProvider");
-function compareProviders(a, b) {
-  const rankA = preferredRank(a.id);
-  const rankB = preferredRank(b.id);
-  if (rankA !== rankB)
-    return rankA - rankB;
-  return a.name.localeCompare(b.name);
-}
-__name(compareProviders, "compareProviders");
-function preferredRank(providerId) {
-  const index = PREFERRED_PROVIDER_IDS.indexOf(providerId);
-  return index === -1 ? PREFERRED_PROVIDER_IDS.length : index;
-}
-__name(preferredRank, "preferredRank");
 
 // pi-dist/pi-coding-agent/core/slash-commands.js
 var BUILTIN_SLASH_COMMANDS = [
@@ -8046,6 +8025,20 @@ import { spawn as spawn2 } from "node:child_process";
 import { mkdtempSync, readFileSync as readFileSync6, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
 import { join as join8 } from "node:path";
+import { TuiMainScreen as TuiMainScreen2 } from "../../../pi-tui.mjs";
+function stopForExternalEditor(tui) {
+  if (tui.mode === "regular") {
+    tui.stop();
+    return;
+  }
+  tui.stop({ preserveScreen: true });
+  const transcript = new TuiMainScreen2(tui.terminal, tui.getShowHardwareCursor());
+  for (const child of tui.children)
+    transcript.addChild(child);
+  transcript.renderNow(true);
+  transcript.stop();
+}
+__name(stopForExternalEditor, "stopForExternalEditor");
 async function editInExternalEditor(options) {
   let directory;
   try {
@@ -8155,8 +8148,8 @@ var ExtensionEditorComponent = class extends Container10 {
   }
   async handleOpenExternalEditor() {
     const content = this.editor.getText();
-    this.tui.stop();
     try {
+      stopForExternalEditor(this.tui);
       const result = await editInExternalEditor({
         command: this.externalEditorCommand,
         content
@@ -8178,7 +8171,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path3 from "node:path";
-import { DEFAULT_RADIUS_GATEWAY as DEFAULT_RADIUS_GATEWAY2 } from "../../pi-ai/providers/radius-config.js";
+import { DEFAULT_RADIUS_GATEWAY } from "../../pi-ai/providers/radius-config.js";
 import { hyperlink as hyperlink2 } from "../../../pi-tui.mjs";
 function createShareTrailingEntries(session, parentId, timestamp) {
   return [
@@ -8274,7 +8267,7 @@ async function tryShareViaRadius(tmpFile, context) {
   };
   try {
     const body = fs.readFileSync(tmpFile);
-    const url = new URL("/v1/artifacts", DEFAULT_RADIUS_GATEWAY2);
+    const url = new URL("/v1/artifacts", DEFAULT_RADIUS_GATEWAY);
     url.searchParams.set("visibility", "organization");
     url.searchParams.set("title", "Pi session");
     const response = await fetch(url, {
@@ -9003,9 +8996,54 @@ var BranchSummaryMessageComponent = class extends Box {
   }
 };
 
+// pi-dist/pi-coding-agent/modes/interactive/components/compacted-history-notice.js
+import { Box as Box2, Spacer as Spacer13 } from "../../../pi-tui.mjs";
+
+// pi-dist/pi-coding-agent/modes/interactive/components/themed-text.js
+import { Text as Text14 } from "../../../pi-tui.mjs";
+var ThemedText = class extends Text14 {
+  static {
+    __name(this, "ThemedText");
+  }
+  build;
+  stale = true;
+  constructor(build, paddingX = 1, paddingY = 1) {
+    super("", paddingX, paddingY);
+    this.build = build;
+  }
+  invalidate() {
+    super.invalidate();
+    this.stale = true;
+  }
+  render(width) {
+    if (this.stale) {
+      this.stale = false;
+      this.setText(this.build());
+    }
+    return super.render(width);
+  }
+};
+
+// pi-dist/pi-coding-agent/modes/interactive/components/compacted-history-notice.js
+var CompactedHistoryNoticeComponent = class extends Box2 {
+  static {
+    __name(this, "CompactedHistoryNoticeComponent");
+  }
+  constructor(tokensBefore, outputPad = 1) {
+    super(outputPad, 1, (t) => theme.bg("customMessageBg", t));
+    const tokens = tokensBefore.toLocaleString();
+    this.addChild(new ThemedText(() => theme.fg("customMessageLabel", "\x1B[1m[earlier messages compacted]\x1B[22m"), 0, 0));
+    this.addChild(new Spacer13(1));
+    this.addChild(new ThemedText(() => theme.fg("customMessageText", `Messages before this point (${tokens} tokens) were compacted into the summary below. `) + theme.fg("dim", "/tree shows the full history."), 0, 0));
+  }
+  setOutputPad(outputPad) {
+    this.setPaddingX(outputPad);
+  }
+};
+
 // pi-dist/pi-coding-agent/modes/interactive/components/compaction-summary-message.js
-import { Box as Box2, Container as Container14, Markdown as Markdown3, MouseRegion as MouseRegion3, Spacer as Spacer13, Text as Text14 } from "../../../pi-tui.mjs";
-var CompactionSummaryMessageComponent = class extends Box2 {
+import { Box as Box3, Container as Container14, Markdown as Markdown3, MouseRegion as MouseRegion3, Spacer as Spacer14, Text as Text15 } from "../../../pi-tui.mjs";
+var CompactionSummaryMessageComponent = class extends Box3 {
   static {
     __name(this, "CompactionSummaryMessageComponent");
   }
@@ -9040,8 +9078,8 @@ var CompactionSummaryMessageComponent = class extends Box2 {
     const content = new Container14();
     const tokenStr = this.message.tokensBefore.toLocaleString();
     const label = theme.fg("customMessageLabel", `\x1B[1m[compaction]\x1B[22m`);
-    content.addChild(new Text14(label, 0, 0));
-    content.addChild(new Spacer13(1));
+    content.addChild(new Text15(label, 0, 0));
+    content.addChild(new Spacer14(1));
     if (this.expanded) {
       const header = `**Compacted from ${tokenStr} tokens**
 
@@ -9057,7 +9095,7 @@ var CompactionSummaryMessageComponent = class extends Box2 {
         { transform: /* @__PURE__ */ __name((markdown, width) => header + transform(markdown, width), "transform") }
       ));
     } else {
-      content.addChild(new Text14(theme.fg("customMessageText", `Compacted from ${tokenStr} tokens (`) + theme.fg("dim", keyText("app.tools.expand")) + theme.fg("customMessageText", " to expand)"), 0, 0));
+      content.addChild(new Text15(theme.fg("customMessageText", `Compacted from ${tokenStr} tokens (`) + theme.fg("dim", keyText("app.tools.expand")) + theme.fg("customMessageText", " to expand)"), 0, 0));
     }
     this.addChild(new MouseRegion3(content, (event) => {
       if (event.type !== "click" || event.button !== "left")
@@ -9180,7 +9218,7 @@ var CustomEditor = class extends Editor2 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/custom-entry.js
-import { Box as Box3, Container as Container15, Spacer as Spacer14, Text as Text15 } from "../../../pi-tui.mjs";
+import { Box as Box4, Container as Container15, Spacer as Spacer15, Text as Text16 } from "../../../pi-tui.mjs";
 var CustomEntryComponent = class extends Container15 {
   static {
     __name(this, "CustomEntryComponent");
@@ -9222,21 +9260,21 @@ var CustomEntryComponent = class extends Container15 {
       component = this.renderer(this.entry, { expanded: this._expanded, keyText, keyHint }, theme);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const box = new Box3(this.outputPad, 1, (text) => theme.bg("customMessageBg", text));
-      box.addChild(new Text15(theme.fg("error", `[${this.entry.customType}] renderer failed: ${message}`), 0, 0));
+      const box = new Box4(this.outputPad, 1, (text) => theme.bg("customMessageBg", text));
+      box.addChild(new Text16(theme.fg("error", `[${this.entry.customType}] renderer failed: ${message}`), 0, 0));
       component = box;
     }
     if (!component) {
       return;
     }
     this.customComponent = component;
-    this.addChild(new Spacer14(1));
+    this.addChild(new Spacer15(1));
     this.addChild(component);
   }
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/custom-message.js
-import { Box as Box4, Container as Container16, Markdown as Markdown4, Spacer as Spacer15, Text as Text16 } from "../../../pi-tui.mjs";
+import { Box as Box5, Container as Container16, Markdown as Markdown4, Spacer as Spacer16, Text as Text17 } from "../../../pi-tui.mjs";
 var CustomMessageComponent = class extends Container16 {
   static {
     __name(this, "CustomMessageComponent");
@@ -9260,8 +9298,8 @@ var CustomMessageComponent = class extends Container16 {
     this.markdownTransformers = markdownTransformers;
     this.messageId = messageId;
     this.timestamp = timestamp;
-    this.addChild(new Spacer15(1));
-    this.box = new Box4(1, 1, (t) => theme.bg("customMessageBg", t));
+    this.addChild(new Spacer16(1));
+    this.box = new Box5(1, 1, (t) => theme.bg("customMessageBg", t));
     this.rebuild();
   }
   setExpanded(expanded) {
@@ -9301,8 +9339,8 @@ var CustomMessageComponent = class extends Container16 {
     this.box.clear();
     this.box.setPaddingX(this.outputPad);
     const label = theme.fg("customMessageLabel", `\x1B[1m[${this.message.customType}]\x1B[22m`);
-    this.box.addChild(new Text16(label, 0, 0));
-    this.box.addChild(new Spacer15(1));
+    this.box.addChild(new Text17(label, 0, 0));
+    this.box.addChild(new Spacer16(1));
     let text;
     if (typeof this.message.content === "string") {
       text = this.message.content;
@@ -9317,7 +9355,7 @@ var CustomMessageComponent = class extends Container16 {
 
 // pi-dist/pi-coding-agent/modes/interactive/components/earendil-announcement.js
 import * as fs2 from "node:fs";
-import { Container as Container17, Image, Spacer as Spacer16, Text as Text17 } from "../../../pi-tui.mjs";
+import { Container as Container17, Image, Spacer as Spacer17, Text as Text18 } from "../../../pi-tui.mjs";
 var BLOG_URL = "https://mariozechner.at/posts/2026-04-08-ive-sold-out/";
 var IMAGE_FILENAME = "clankolas.png";
 var cachedImageBase64;
@@ -9342,15 +9380,15 @@ var EarendilAnnouncementComponent = class extends Container17 {
   constructor() {
     super();
     this.addChild(new DynamicBorder((text) => theme.fg("accent", text)));
-    this.addChild(new Text17(theme.bold(theme.fg("accent", "pi has joined Earendil")), 1, 0));
-    this.addChild(new Spacer16(1));
-    this.addChild(new Text17(theme.fg("muted", "Read the blog post:"), 1, 0));
-    this.addChild(new Text17(theme.fg("mdLink", BLOG_URL), 1, 0));
-    this.addChild(new Spacer16(1));
+    this.addChild(new Text18(theme.bold(theme.fg("accent", "pi has joined Earendil")), 1, 0));
+    this.addChild(new Spacer17(1));
+    this.addChild(new Text18(theme.fg("muted", "Read the blog post:"), 1, 0));
+    this.addChild(new Text18(theme.fg("mdLink", BLOG_URL), 1, 0));
+    this.addChild(new Spacer17(1));
     const imageBase64 = loadImageBase64();
     if (imageBase64) {
       this.addChild(new Image(imageBase64, "image/png", { fallbackColor: /* @__PURE__ */ __name((text) => theme.fg("muted", text), "fallbackColor") }, { maxWidthCells: 56, filename: IMAGE_FILENAME }));
-      this.addChild(new Spacer16(1));
+      this.addChild(new Spacer17(1));
     }
     this.addChild(new DynamicBorder((text) => theme.fg("accent", text)));
   }
@@ -9364,7 +9402,7 @@ function playEasterEgg3d(tui, egg) {
   if (tui.hasOverlay())
     return true;
   const screen = tui.getScreenLines();
-  import("./chunk-LKK3YWGQ.js").then((module) => module.playEasterEgg3d(tui, screen, egg), () => {
+  import("./chunk-QYNG3YAC.js").then((module) => module.playEasterEgg3d(tui, screen, egg), () => {
   });
   return true;
 }
@@ -9515,11 +9553,11 @@ var FooterComponent = class {
     if ((usageTotals.cacheRead > 0 || usageTotals.cacheWrite > 0) && latestCacheHitRate !== void 0) {
       statsParts.push(`CH${latestCacheHitRate.toFixed(1)}%`);
     }
-    const usingSubscription = state.model ? state.model.provider === "kimi-coding" || this.session.modelRuntime.isUsingSubscription(state.model.provider) : false;
-    if (usageTotals.cost || usingSubscription) {
-      const costStr = `$${usageTotals.cost.toFixed(3)}${usingSubscription ? " (sub)" : ""}`;
-      statsParts.push(costStr);
-    }
+    const billingLabel = getBillingLabel(this.session);
+    if (usageTotals.cost || billingLabel)
+      statsParts.push(`$${usageTotals.cost.toFixed(3)}`);
+    if (billingLabel)
+      statsParts.push(billingLabel);
     let contextPercentStr;
     const autoIndicator = this.autoCompactEnabled ? " (auto)" : "";
     const contextPercentDisplay = contextPercent === "?" ? `?/${formatTokens(contextWindow)}${autoIndicator}` : `${contextPercent}%/${formatTokens(contextWindow)}${autoIndicator}`;
@@ -9592,7 +9630,7 @@ var FooterComponent = class {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/login-dialog.js
-import { Container as Container18, getKeybindings as getKeybindings6, hyperlink as hyperlink3, Input as Input5, replaceControlCharacters as replaceControlCharacters4, Spacer as Spacer17, Text as Text18, TruncatedText } from "../../../pi-tui.mjs";
+import { Container as Container18, getKeybindings as getKeybindings6, hyperlink as hyperlink3, Input as Input5, replaceControlCharacters as replaceControlCharacters4, Spacer as Spacer18, Text as Text19, TruncatedText } from "../../../pi-tui.mjs";
 function webLink(text, url) {
   const target = webUrl(url);
   return target === void 0 ? text : hyperlink3(text, target);
@@ -9629,7 +9667,7 @@ var LoginDialogComponent = class extends Container18 {
     const providerName = providerNameOverride || providerId;
     const title = titleOverride ?? `Login to ${providerName}`;
     this.addChild(new DynamicBorder());
-    this.addChild(new Text18(theme.fg("accent", theme.bold(title)), 1, 0));
+    this.addChild(new Text19(theme.fg("accent", theme.bold(title)), 1, 0));
     this.contentContainer = new Container18();
     this.addChild(this.contentContainer);
     this.input = new Input5();
@@ -9651,7 +9689,7 @@ var LoginDialogComponent = class extends Container18 {
     return this.abortController.signal;
   }
   replaceInputWithSubmittedText(value) {
-    this.contentContainer.children = this.contentContainer.children.map((child) => child === this.input ? new Text18(`> ${value}`, 0, 0) : child);
+    this.contentContainer.children = this.contentContainer.children.map((child) => child === this.input ? new Text19(`> ${value}`, 0, 0) : child);
   }
   clearDeviceCodeAction() {
     if (this.deviceCodeHint) {
@@ -9676,13 +9714,13 @@ var LoginDialogComponent = class extends Container18 {
   showAuth(url, instructions) {
     this.clearDeviceCodeAction();
     this.contentContainer.clear();
-    this.contentContainer.addChild(new Spacer17(1));
+    this.contentContainer.addChild(new Spacer18(1));
     const target = webUrl(url);
     this.authUrl = new AuthUrlComponent(this.tui, target ?? replaceControlCharacters4(url));
     this.contentContainer.addChild(this.authUrl);
     if (instructions) {
-      this.contentContainer.addChild(new Spacer17(1));
-      this.contentContainer.addChild(new Text18(theme.fg("warning", instructions), 1, 0));
+      this.contentContainer.addChild(new Spacer18(1));
+      this.contentContainer.addChild(new Text19(theme.fg("warning", instructions), 1, 0));
     }
     if (target !== void 0)
       openBrowser(target);
@@ -9700,13 +9738,13 @@ var LoginDialogComponent = class extends Container18 {
     };
     this.clearDeviceCodeAction();
     this.contentContainer.clear();
-    this.contentContainer.addChild(new Spacer17(1));
+    this.contentContainer.addChild(new Spacer18(1));
     const shownUrl = displayUrl(info.verificationUri);
-    this.contentContainer.addChild(new Text18(theme.fg("accent", webLink(shownUrl, shownUrl)), 1, 0));
+    this.contentContainer.addChild(new Text19(theme.fg("accent", webLink(shownUrl, shownUrl)), 1, 0));
     const clickHint = process.platform === "darwin" ? "Cmd+click to open" : "Ctrl+click to open";
-    this.contentContainer.addChild(new Text18(theme.fg("dim", webLink(clickHint, info.verificationUri)), 1, 0));
-    this.contentContainer.addChild(new Spacer17(1));
-    this.contentContainer.addChild(new Text18(theme.fg("warning", `Enter code: ${info.userCode}`), 1, 0));
+    this.contentContainer.addChild(new Text19(theme.fg("dim", webLink(clickHint, info.verificationUri)), 1, 0));
+    this.contentContainer.addChild(new Spacer18(1));
+    this.contentContainer.addChild(new Text19(theme.fg("warning", `Enter code: ${info.userCode}`), 1, 0));
     if (!this.signal.aborted && (info.openBrowserOnConfirm || info.copyCodeOnConfirm)) {
       const actionLabel = info.openBrowserOnConfirm ? info.copyCodeOnConfirm ? "to open browser and copy code" : "to open browser" : "to copy code";
       const hint = new Container18();
@@ -9743,10 +9781,10 @@ var LoginDialogComponent = class extends Container18 {
   showManualInput(prompt) {
     this.clearDeviceCodeAction();
     this.input.setValue("");
-    this.contentContainer.addChild(new Spacer17(1));
-    this.contentContainer.addChild(new Text18(theme.fg("dim", prompt), 1, 0));
+    this.contentContainer.addChild(new Spacer18(1));
+    this.contentContainer.addChild(new Text19(theme.fg("dim", prompt), 1, 0));
     this.contentContainer.addChild(this.input);
-    this.contentContainer.addChild(new Text18(`(${keyHint("tui.select.cancel", "to cancel")})`, 1, 0));
+    this.contentContainer.addChild(new Text19(`(${keyHint("tui.select.cancel", "to cancel")})`, 1, 0));
     this.tui.requestRender();
     return new Promise((resolve8, reject) => {
       this.inputResolver = resolve8;
@@ -9759,13 +9797,13 @@ var LoginDialogComponent = class extends Container18 {
    */
   showPrompt(message, placeholder) {
     this.clearDeviceCodeAction();
-    this.contentContainer.addChild(new Spacer17(1));
-    this.contentContainer.addChild(new Text18(theme.fg("text", message), 1, 0));
+    this.contentContainer.addChild(new Spacer18(1));
+    this.contentContainer.addChild(new Text19(theme.fg("text", message), 1, 0));
     if (placeholder) {
-      this.contentContainer.addChild(new Text18(theme.fg("dim", `e.g., ${placeholder}`), 1, 0));
+      this.contentContainer.addChild(new Text19(theme.fg("dim", `e.g., ${placeholder}`), 1, 0));
     }
     this.contentContainer.addChild(this.input);
-    this.contentContainer.addChild(new Text18(`(${keyHint("tui.select.cancel", "to cancel,")} ${keyHint("tui.select.confirm", "to submit")})`, 1, 0));
+    this.contentContainer.addChild(new Text19(`(${keyHint("tui.select.cancel", "to cancel,")} ${keyHint("tui.select.confirm", "to submit")})`, 1, 0));
     this.input.setValue("");
     this.tui.requestRender();
     return new Promise((resolve8, reject) => {
@@ -9778,24 +9816,24 @@ var LoginDialogComponent = class extends Container18 {
     this.authUrl = void 0;
     this.clearDeviceCodeAction();
     this.contentContainer.clear();
-    this.contentContainer.addChild(new Spacer17(1));
+    this.contentContainer.addChild(new Spacer18(1));
     for (const line of lines) {
-      this.contentContainer.addChild(new Text18(line, 1, 0));
+      this.contentContainer.addChild(new Text19(line, 1, 0));
     }
     this.tui.requestRender();
   }
   /** Show provider-owned information and links without starting an auth callback flow. */
   showInfo(message, links = [], showCloseHint = false) {
-    this.contentContainer.addChild(new Spacer17(1));
-    this.contentContainer.addChild(new Text18(theme.fg("text", message), 1, 0));
+    this.contentContainer.addChild(new Spacer18(1));
+    this.contentContainer.addChild(new Text19(theme.fg("text", message), 1, 0));
     for (const link of links) {
       const url = displayUrl(link.url);
       const text = link.label ? `${link.label}: ${url}` : url;
-      this.contentContainer.addChild(new Text18(theme.fg("accent", webLink(text, url)), 1, 0));
+      this.contentContainer.addChild(new Text19(theme.fg("accent", webLink(text, url)), 1, 0));
     }
     if (showCloseHint) {
-      this.contentContainer.addChild(new Spacer17(1));
-      this.contentContainer.addChild(new Text18(`(${keyHint("tui.select.cancel", "to close")})`, 1, 0));
+      this.contentContainer.addChild(new Spacer18(1));
+      this.contentContainer.addChild(new Text19(`(${keyHint("tui.select.cancel", "to close")})`, 1, 0));
     }
     this.tui.requestRender();
   }
@@ -9803,16 +9841,16 @@ var LoginDialogComponent = class extends Container18 {
    * Show waiting message (for polling flows like GitHub Copilot)
    */
   showWaiting(message) {
-    this.contentContainer.addChild(new Spacer17(1));
-    this.contentContainer.addChild(new Text18(theme.fg("dim", message), 1, 0));
-    this.contentContainer.addChild(new Text18(`(${keyHint("tui.select.cancel", "to cancel")})`, 1, 0));
+    this.contentContainer.addChild(new Spacer18(1));
+    this.contentContainer.addChild(new Text19(theme.fg("dim", message), 1, 0));
+    this.contentContainer.addChild(new Text19(`(${keyHint("tui.select.cancel", "to cancel")})`, 1, 0));
     this.tui.requestRender();
   }
   /**
    * Called by onProgress callback
    */
   showProgress(message) {
-    this.contentContainer.addChild(new Text18(theme.fg("dim", message), 1, 0));
+    this.contentContainer.addChild(new Text19(theme.fg("dim", message), 1, 0));
     this.tui.requestRender();
   }
   handleInput(data) {
@@ -9879,7 +9917,9 @@ __name(themedLines, "themedLines");
 function createMermaidMarkdownTransformer(options) {
   return (markdown, context) => {
     const mode = options.getMode();
-    if (mode === "off" || context.messageType !== "user" && context.messageType !== "assistant" && context.messageType !== "summary" || context.isStreaming && mode !== "streaming") {
+    if (mode === "off" || context.messageType !== "user" && context.messageType !== "assistant" && context.messageType !== "summary" || context.isStreaming && mode !== "streaming" || // A Mermaid block names the language in its fence, so text without the word has none. The lex below covers
+    // the whole message and runs on every frame while it streams.
+    !/mermaid/i.test(markdown)) {
       return markdown;
     }
     return markdownParser.lexer(markdown).map((token) => {
@@ -9911,7 +9951,7 @@ __name(createMermaidMarkdownTransformer, "createMermaidMarkdownTransformer");
 
 // pi-dist/pi-coding-agent/modes/interactive/components/model-selector.js
 import { modelsAreEqual } from "../../pi-ai/sdk-bundle/index.js";
-import { Container as Container19, fuzzyFilter as fuzzyFilter3, getKeybindings as getKeybindings7, getSelectPageIndex as getSelectPageIndex2, Input as Input6, Spacer as Spacer18, Text as Text19 } from "../../../pi-tui.mjs";
+import { Container as Container19, fuzzyFilter as fuzzyFilter3, getKeybindings as getKeybindings7, getSelectPageIndex as getSelectPageIndex2, Input as Input6, Spacer as Spacer19, Text as Text20 } from "../../../pi-tui.mjs";
 
 // pi-dist/pi-coding-agent/modes/interactive/model-catalog-refresh.js
 var ModelCatalogRefreshCoordinator = class {
@@ -10037,17 +10077,17 @@ var ModelSelectorComponent = class extends Container19 {
     this.onSelectAsDefaultCallback = onSelectAsDefault;
     this.onCancelCallback = onCancel;
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer18(1));
+    this.addChild(new Spacer19(1));
     if (scopedModels.length > 0) {
-      this.scopeText = new Text19(this.getScopeText(), 0, 0);
+      this.scopeText = new Text20(this.getScopeText(), 0, 0);
       this.addChild(this.scopeText);
-      this.scopeHintText = new Text19(this.getScopeHintText(), 0, 0);
+      this.scopeHintText = new Text20(this.getScopeHintText(), 0, 0);
       this.addChild(this.scopeHintText);
     } else {
       const hintText = "Only showing models from configured providers. Use /login to add providers.";
-      this.addChild(new Text19(theme.fg("warning", hintText), 0, 0));
+      this.addChild(new Text20(theme.fg("warning", hintText), 0, 0));
     }
-    this.addChild(new Spacer18(1));
+    this.addChild(new Spacer19(1));
     this.searchInput = new Input6();
     if (initialSearchInput) {
       this.searchInput.setValue(initialSearchInput);
@@ -10058,12 +10098,12 @@ var ModelSelectorComponent = class extends Container19 {
       }
     };
     this.addChild(this.searchInput);
-    this.addChild(new Spacer18(1));
+    this.addChild(new Spacer19(1));
     this.listContainer = new Container19();
     this.addChild(this.listContainer);
-    this.addChild(new Spacer18(1));
+    this.addChild(new Spacer19(1));
     if (this.onSelectAsDefaultCallback) {
-      this.addChild(new Text19(theme.fg("dim", `  ${keyDisplayText("tui.select.confirm")} to select \xB7 ${keyDisplayText("app.models.save")} to set as default \xB7 ${keyDisplayText("tui.select.cancel")} to cancel`), 0, 0));
+      this.addChild(new Text20(theme.fg("dim", `  ${keyDisplayText("tui.select.confirm")} to select \xB7 ${keyDisplayText("app.models.save")} to set as default \xB7 ${keyDisplayText("tui.select.cancel")} to cancel`), 0, 0));
     }
     this.addChild(new DynamicBorder());
     this.loadModelsFromSnapshot();
@@ -10236,27 +10276,27 @@ var ModelSelectorComponent = class extends Container19 {
       const labelText = item.model.label ? theme.fg("muted", ` \xB7 ${item.model.label}`) : "";
       const providerBadge = theme.fg("muted", `[${item.provider}]`);
       const line = `${cursor}${currentMarker}${modelText}${nameText}${labelText} ${providerBadge}${defaultBadge}`;
-      this.listContainer.addChild(new Text19(line, 0, 0));
+      this.listContainer.addChild(new Text20(line, 0, 0));
     }
     if (startIndex > 0 || endIndex < this.filteredModels.length) {
       const scrollInfo = theme.fg("muted", `  (${this.selectedIndex + 1}/${this.filteredModels.length})`);
-      this.listContainer.addChild(new Text19(scrollInfo, 0, 0));
+      this.listContainer.addChild(new Text20(scrollInfo, 0, 0));
     }
     if (this.errorMessage) {
       const errorLines = this.errorMessage.split("\n");
       for (const line of errorLines) {
-        this.listContainer.addChild(new Text19(theme.fg("error", line), 0, 0));
+        this.listContainer.addChild(new Text20(theme.fg("error", line), 0, 0));
       }
     } else if (this.filteredModels.length === 0) {
-      this.listContainer.addChild(new Text19(theme.fg("muted", "  No matching models"), 0, 0));
+      this.listContainer.addChild(new Text20(theme.fg("muted", "  No matching models"), 0, 0));
     } else {
       const selected = this.filteredModels[this.selectedIndex];
-      this.listContainer.addChild(new Spacer18(1));
-      this.listContainer.addChild(new Text19(theme.fg("muted", `  Model Name: ${selected.model.name}`), 0, 0));
+      this.listContainer.addChild(new Spacer19(1));
+      this.listContainer.addChild(new Text20(theme.fg("muted", `  Model Name: ${selected.model.name}`), 0, 0));
     }
     if (this.refreshStatusMessage) {
-      this.listContainer.addChild(new Spacer18(1));
-      this.listContainer.addChild(new Text19(theme.fg(this.refreshStatusSuccess ? "success" : "muted", `  ${this.refreshStatusMessage}`), 0, 0));
+      this.listContainer.addChild(new Spacer19(1));
+      this.listContainer.addChild(new Text20(theme.fg(this.refreshStatusSuccess ? "success" : "muted", `  ${this.refreshStatusMessage}`), 0, 0));
     }
   }
   handleInput(keyData) {
@@ -10319,7 +10359,8 @@ var ModelSelectorComponent = class extends Container19 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/oauth-selector.js
-import { Container as Container20, fuzzyFilter as fuzzyFilter4, getKeybindings as getKeybindings8, getSelectPageIndex as getSelectPageIndex3, Input as Input7, Spacer as Spacer19, TruncatedText as TruncatedText2 } from "../../../pi-tui.mjs";
+import { isPreferredProvider } from "../../pi-ai/providers/preferred.js";
+import { Container as Container20, fuzzyFilter as fuzzyFilter4, getKeybindings as getKeybindings8, getSelectPageIndex as getSelectPageIndex3, Input as Input7, Spacer as Spacer20, TruncatedText as TruncatedText2 } from "../../../pi-tui.mjs";
 
 // pi-dist/pi-coding-agent/modes/interactive/components/provider-brand.js
 import { foregroundAnsi as foregroundAnsi2, mixColors, parseColor } from "../../../pi-tui.mjs";
@@ -10434,10 +10475,10 @@ var OAuthSelectorComponent = class extends Container20 {
     this.onSelectCallback = onSelect;
     this.onCancelCallback = onCancel;
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer19(1));
+    this.addChild(new Spacer20(1));
     const title = mode === "login" ? "Select provider to configure:" : "Select provider to logout:";
     this.addChild(new TruncatedText2(theme.fg("accent", theme.bold(title)), 1, 0));
-    this.addChild(new Spacer19(1));
+    this.addChild(new Spacer20(1));
     this.searchInput = new Input7();
     if (initialSearchInput) {
       this.searchInput.setValue(initialSearchInput);
@@ -10449,10 +10490,10 @@ var OAuthSelectorComponent = class extends Container20 {
       }
     };
     this.addChild(this.searchInput);
-    this.addChild(new Spacer19(1));
+    this.addChild(new Spacer20(1));
     this.listContainer = new Container20();
     this.addChild(this.listContainer);
-    this.addChild(new Spacer19(1));
+    this.addChild(new Spacer20(1));
     this.addChild(new DynamicBorder());
     this.filterProviders(initialSearchInput ?? "");
     if (tui)
@@ -10546,7 +10587,7 @@ var OAuthSelectorComponent = class extends Container20 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/radius-login-selector.js
-import { Text as Text20 } from "../../../pi-tui.mjs";
+import { Text as Text21 } from "../../../pi-tui.mjs";
 var RadiusLoginMenuComponent = class extends ExtensionSelectorComponent {
   static {
     __name(this, "RadiusLoginMenuComponent");
@@ -10569,13 +10610,13 @@ var RadiusLoginMenuComponent = class extends ExtensionSelectorComponent {
   render(width) {
     const lines = [...super.render(width)];
     const { label, text } = this.radiusOption;
-    const selectedLine = new Text20(theme.fg("accent", "\u2192 ") + theme.fg("accent", label), 1, 0).render(width)[0];
+    const selectedLine = new Text21(theme.fg("accent", "\u2192 ") + theme.fg("accent", label), 1, 0).render(width)[0];
     const index = selectedLine === void 0 ? -1 : lines.indexOf(selectedLine);
     this.animating = index >= 0;
     if (this.animating) {
       const shimmer = radiusShimmer(text, performance.now() - this.animationStart);
       const animatedLine = theme.fg("accent", "\u2192 ") + shimmer + label.slice(text.length);
-      lines[index] = new Text20(animatedLine, 1, 0).render(width)[0] ?? "";
+      lines[index] = new Text21(animatedLine, 1, 0).render(width)[0] ?? "";
     }
     return lines;
   }
@@ -10594,7 +10635,7 @@ function createLoginMenuSelector(tui, title, options, radiusOption, onSelect, on
 __name(createLoginMenuSelector, "createLoginMenuSelector");
 
 // pi-dist/pi-coding-agent/modes/interactive/components/scoped-models-selector.js
-import { Container as Container21, fuzzyFilter as fuzzyFilter5, getKeybindings as getKeybindings9, getSelectPageIndex as getSelectPageIndex4, Input as Input8, Key as Key2, matchesKey, Spacer as Spacer20, Text as Text21 } from "../../../pi-tui.mjs";
+import { Container as Container21, fuzzyFilter as fuzzyFilter5, getKeybindings as getKeybindings9, getSelectPageIndex as getSelectPageIndex4, Input as Input8, Key as Key2, matchesKey, Spacer as Spacer21, Text as Text22 } from "../../../pi-tui.mjs";
 function isEnabled2(enabledIds, id) {
   return enabledIds === null || enabledIds.includes(id);
 }
@@ -10691,21 +10732,21 @@ var ScopedModelsSelectorComponent = class extends Container21 {
     this.enabledIds = config.enabledModelIds === null ? null : [...config.enabledModelIds];
     this.filteredItems = this.buildItems();
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer20(1));
-    this.addChild(new Text21(theme.fg("accent", theme.bold("Model Configuration")), 0, 0));
-    this.addChild(new Text21(theme.fg("muted", `Session-only. ${keyDisplayText("app.models.save")} to save to settings.`), 0, 0));
-    this.addChild(new Spacer20(1));
+    this.addChild(new Spacer21(1));
+    this.addChild(new Text22(theme.fg("accent", theme.bold("Model Configuration")), 0, 0));
+    this.addChild(new Text22(theme.fg("muted", `Session-only. ${keyDisplayText("app.models.save")} to save to settings.`), 0, 0));
+    this.addChild(new Spacer21(1));
     this.searchInput = new Input8();
     this.addChild(this.searchInput);
-    this.addChild(new Spacer20(1));
+    this.addChild(new Spacer21(1));
     this.listContainer = new Container21();
     this.addChild(this.listContainer);
-    this.addChild(new Spacer20(1));
+    this.addChild(new Spacer21(1));
     if (config.refreshStatus) {
-      this.refreshStatusText = new Text21(theme.fg("muted", `  ${config.refreshStatus}`), 0, 0);
+      this.refreshStatusText = new Text22(theme.fg("muted", `  ${config.refreshStatus}`), 0, 0);
       this.addChild(this.refreshStatusText);
     }
-    this.footerText = new Text21(this.getFooterText(), 0, 0);
+    this.footerText = new Text22(this.getFooterText(), 0, 0);
     this.addChild(this.footerText);
     this.addChild(new DynamicBorder());
     this.updateList();
@@ -10768,7 +10809,7 @@ var ScopedModelsSelectorComponent = class extends Container21 {
   updateList() {
     this.listContainer.clear();
     if (this.filteredItems.length === 0) {
-      this.listContainer.addChild(new Text21(theme.fg("muted", "  No matching models"), 0, 0));
+      this.listContainer.addChild(new Text22(theme.fg("muted", "  No matching models"), 0, 0));
       return;
     }
     const startIndex = Math.max(0, Math.min(this.selectedIndex - Math.floor(this.maxVisible / 2), this.filteredItems.length - this.maxVisible));
@@ -10785,15 +10826,15 @@ var ScopedModelsSelectorComponent = class extends Container21 {
       const labelText = item.model?.label ? theme.fg("muted", ` \xB7 ${item.model.label}`) : "";
       const providerBadge = theme.fg("muted", item.model ? ` [${item.model.provider}]` : " [unavailable]");
       const status = item.model && item.enabled ? theme.fg("accent", "\u2713 ") : "  ";
-      this.listContainer.addChild(new Text21(`${prefix}${status}${modelText}${nameText}${labelText}${providerBadge}`, 0, 0));
+      this.listContainer.addChild(new Text22(`${prefix}${status}${modelText}${nameText}${labelText}${providerBadge}`, 0, 0));
     }
     if (startIndex > 0 || endIndex < this.filteredItems.length) {
-      this.listContainer.addChild(new Text21(theme.fg("muted", `  (${this.selectedIndex + 1}/${this.filteredItems.length})`), 0, 0));
+      this.listContainer.addChild(new Text22(theme.fg("muted", `  (${this.selectedIndex + 1}/${this.filteredItems.length})`), 0, 0));
     }
     if (this.filteredItems.length > 0) {
       const selected = this.filteredItems[this.selectedIndex];
-      this.listContainer.addChild(new Spacer20(1));
-      this.listContainer.addChild(new Text21(theme.fg("muted", `  ${selected.model ? `Model Name: ${selected.model.name}` : "Model unavailable"}`), 0, 0));
+      this.listContainer.addChild(new Spacer21(1));
+      this.listContainer.addChild(new Text22(theme.fg("muted", `  ${selected.model ? `Model Name: ${selected.model.name}` : "Model unavailable"}`), 0, 0));
     }
   }
   handleInput(data) {
@@ -10914,10 +10955,10 @@ var ScopedModelsSelectorComponent = class extends Container21 {
 
 // pi-dist/pi-coding-agent/modes/interactive/components/settings-selector.js
 import { getSupportedThinkingLevels } from "../../pi-ai/sdk-bundle/index.js";
-import { Container as Container23, getCapabilities as getCapabilities2, SettingsList, Spacer as Spacer22, Text as Text23 } from "../../../pi-tui.mjs";
+import { Container as Container23, getCapabilities as getCapabilities2, SettingsList, Spacer as Spacer23, Text as Text24 } from "../../../pi-tui.mjs";
 
 // pi-dist/pi-coding-agent/modes/interactive/components/settings-submenu.js
-import { Container as Container22, fuzzyFilter as fuzzyFilter6, getKeybindings as getKeybindings10, Input as Input9, SelectList as SelectList3, Spacer as Spacer21, Text as Text22 } from "../../../pi-tui.mjs";
+import { Container as Container22, fuzzyFilter as fuzzyFilter6, getKeybindings as getKeybindings10, Input as Input9, SelectList as SelectList3, Spacer as Spacer22, Text as Text23 } from "../../../pi-tui.mjs";
 var SUBMENU_SELECT_LIST_LAYOUT = {
   minPrimaryColumnWidth: 12,
   maxPrimaryColumnWidth: 32
@@ -10941,27 +10982,27 @@ var SelectSubmenu = class extends Container22 {
     this.onSelectCb = onSelect;
     this.onCancelCb = onCancel;
     this.onSelectionChangeCb = onSelectionChange;
-    this.addChild(new Text22(theme.bold(theme.fg("accent", title)), 0, 0));
+    this.addChild(new Text23(theme.bold(theme.fg("accent", title)), 0, 0));
     if (description) {
-      this.addChild(new Spacer21(1));
-      this.addChild(new Text22(theme.fg("muted", description), 0, 0));
+      this.addChild(new Spacer22(1));
+      this.addChild(new Text23(theme.fg("muted", description), 0, 0));
     }
     if (submenuOptions?.searchable) {
-      this.addChild(new Spacer21(1));
+      this.addChild(new Spacer22(1));
       this.searchInput = new Input9();
       this.searchInput.onSubmit = () => {
         this.selectList.handleInput("\r");
       };
       this.addChild(this.searchInput);
     }
-    this.addChild(new Spacer21(1));
+    this.addChild(new Spacer22(1));
     this.selectList = this.buildSelectList(options, currentValue);
     this.listChildIndex = this.children.length;
     this.addChild(this.selectList);
-    this.addChild(new Spacer21(1));
+    this.addChild(new Spacer22(1));
     const keysHint = `${keyText("tui.select.confirm")} to select \xB7 ${keyText("tui.select.cancel")} to go back`;
     const hint = submenuOptions?.searchable ? `  Type to filter \xB7 ${keysHint}` : `  ${keysHint}`;
-    this.addChild(new Text22(theme.fg("dim", hint), 0, 0));
+    this.addChild(new Text23(theme.fg("dim", hint), 0, 0));
   }
   buildSelectList(options, preselect) {
     const list = new SelectList3(options, Math.min(options.length, 10), getSelectListTheme(), this.listLayout);
@@ -11064,11 +11105,11 @@ var SteppedSubmenu = class extends Container22 {
 var MODEL_PICKER_LAYOUT = { minPrimaryColumnWidth: 12, maxPrimaryColumnWidth: 46 };
 var THINKING_DESCRIPTIONS = {
   off: "No reasoning",
-  minimal: "Very brief reasoning (~1k tokens)",
-  low: "Light reasoning (~2k tokens)",
-  medium: "Moderate reasoning (~8k tokens)",
-  high: "Deep reasoning (~16k tokens)",
-  xhigh: "Extra-high reasoning (~32k tokens)",
+  minimal: "Very brief reasoning",
+  low: "Light reasoning",
+  medium: "Moderate reasoning",
+  high: "Deep reasoning",
+  xhigh: "Extra-high reasoning",
   max: "Maximum reasoning"
 };
 var DEFAULT_PROJECT_TRUST_LABELS = {
@@ -11256,11 +11297,11 @@ var ThemeSubmenu = class extends Container23 {
   showAutomaticMenu() {
     this.mode = "automatic";
     const content = new Container23();
-    content.addChild(new Text23(theme.bold(theme.fg("accent", "Automatic Theme")), 0, 0));
-    content.addChild(new Spacer22(1));
-    content.addChild(new Text23(theme.fg("muted", "Choose themes for terminal light and dark appearance."), 0, 0));
-    content.addChild(new Text23(theme.fg("muted", "Light/dark detection requires terminal support."), 0, 0));
-    content.addChild(new Spacer22(1));
+    content.addChild(new Text24(theme.bold(theme.fg("accent", "Automatic Theme")), 0, 0));
+    content.addChild(new Spacer23(1));
+    content.addChild(new Text24(theme.fg("muted", "Choose themes for terminal light and dark appearance."), 0, 0));
+    content.addChild(new Text24(theme.fg("muted", "Light/dark detection requires terminal support."), 0, 0));
+    content.addChild(new Spacer23(1));
     const items = [
       {
         id: "light-theme",
@@ -11417,6 +11458,13 @@ var SettingsSelectorComponent = class extends Container23 {
         description: "Render Mermaid code blocks as Unicode diagrams",
         currentValue: config.mermaidRenderingMode,
         values: ["off", "final", "streaming"]
+      },
+      {
+        id: "show-link-urls",
+        label: "Show link URLs",
+        description: "Print link targets after link text, also when the terminal makes links clickable",
+        currentValue: config.showLinkUrls ? "true" : "false",
+        values: ["true", "false"]
       },
       {
         id: "collapse-changelog",
@@ -11749,6 +11797,9 @@ var SettingsSelectorComponent = class extends Container23 {
         case "mermaid-rendering":
           callbacks.onMermaidRenderingModeChange(newValue);
           break;
+        case "show-link-urls":
+          callbacks.onShowLinkUrlsChange(newValue === "true");
+          break;
         case "collapse-changelog":
           callbacks.onCollapseChangelogChange(newValue === "true");
           break;
@@ -11815,8 +11866,8 @@ var SettingsSelectorComponent = class extends Container23 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/skill-invocation-message.js
-import { Box as Box5, Container as Container24, Markdown as Markdown5, MouseRegion as MouseRegion4, Text as Text24 } from "../../../pi-tui.mjs";
-var SkillInvocationMessageComponent = class extends Box5 {
+import { Box as Box6, Container as Container24, Markdown as Markdown5, MouseRegion as MouseRegion4, Text as Text25 } from "../../../pi-tui.mjs";
+var SkillInvocationMessageComponent = class extends Box6 {
   static {
     __name(this, "SkillInvocationMessageComponent");
   }
@@ -11851,7 +11902,7 @@ var SkillInvocationMessageComponent = class extends Box5 {
     const content = new Container24();
     if (this.expanded) {
       const label = theme.fg("customMessageLabel", `\x1B[1m[skill]\x1B[22m`);
-      content.addChild(new Text24(label, 0, 0));
+      content.addChild(new Text25(label, 0, 0));
       const header = `**${this.skillBlock.name}**
 
 `;
@@ -11867,7 +11918,7 @@ var SkillInvocationMessageComponent = class extends Box5 {
       ));
     } else {
       const line = theme.fg("customMessageLabel", `\x1B[1m[skill]\x1B[22m `) + theme.fg("customMessageText", this.skillBlock.name) + theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`);
-      content.addChild(new Text24(line, 0, 0));
+      content.addChild(new Text25(line, 0, 0));
     }
     this.addChild(new MouseRegion4(content, (event) => {
       if (event.type !== "click" || event.button !== "left")
@@ -11958,44 +12009,19 @@ var IdleStatus = class {
   }
 };
 
-// pi-dist/pi-coding-agent/modes/interactive/components/themed-text.js
-import { Text as Text25 } from "../../../pi-tui.mjs";
-var ThemedText = class extends Text25 {
-  static {
-    __name(this, "ThemedText");
-  }
-  build;
-  stale = true;
-  constructor(build, paddingX = 1, paddingY = 1) {
-    super("", paddingX, paddingY);
-    this.build = build;
-  }
-  invalidate() {
-    super.invalidate();
-    this.stale = true;
-  }
-  render(width) {
-    if (this.stale) {
-      this.stale = false;
-      this.setText(this.build());
-    }
-    return super.render(width);
-  }
-};
-
 // pi-dist/pi-coding-agent/modes/interactive/components/thinking-selector.js
-import { Container as Container25, fuzzyFilter as fuzzyFilter7, getKeybindings as getKeybindings11, Input as Input10, SelectList as SelectList4, Spacer as Spacer23, Text as Text26 } from "../../../pi-tui.mjs";
+import { Container as Container25, fuzzyFilter as fuzzyFilter7, getKeybindings as getKeybindings11, Input as Input10, SelectList as SelectList4, Spacer as Spacer24, Text as Text26 } from "../../../pi-tui.mjs";
 var THINKING_SELECT_LIST_LAYOUT = {
   minPrimaryColumnWidth: 12,
   maxPrimaryColumnWidth: 32
 };
 var LEVEL_DESCRIPTIONS = {
   off: "No reasoning",
-  minimal: "Very brief reasoning (~1k tokens)",
-  low: "Light reasoning (~2k tokens)",
-  medium: "Moderate reasoning (~8k tokens)",
-  high: "Deep reasoning (~16k tokens)",
-  xhigh: "Extra-high reasoning (~32k tokens)",
+  minimal: "Very brief reasoning",
+  low: "Light reasoning",
+  medium: "Moderate reasoning",
+  high: "Deep reasoning",
+  xhigh: "Extra-high reasoning",
   max: "Maximum reasoning"
 };
 var ThinkingSelectorComponent = class extends Container25 {
@@ -12028,19 +12054,19 @@ var ThinkingSelectorComponent = class extends Container25 {
       description: level === defaultThinkingLevel ? `${LEVEL_DESCRIPTIONS[level]} \xB7 default` : LEVEL_DESCRIPTIONS[level]
     }));
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer23(1));
+    this.addChild(new Spacer24(1));
     this.addChild(new Text26("Thinking Level", 0, 0));
-    this.addChild(new Spacer23(1));
+    this.addChild(new Spacer24(1));
     this.addChild(new Text26(`${keyDisplayText("app.thinking.cycle")} cycles thinking levels in-session`, 0, 0));
-    this.addChild(new Spacer23(1));
+    this.addChild(new Spacer24(1));
     this.searchInput = new Input10();
     this.searchInput.onSubmit = () => this.selectList.handleInput("\r");
     this.addChild(this.searchInput);
-    this.addChild(new Spacer23(1));
+    this.addChild(new Spacer24(1));
     this.selectList = this.buildSelectList(this.allItems, currentLevel);
     this.selectListChildIndex = this.children.length;
     this.addChild(this.selectList);
-    this.addChild(new Spacer23(1));
+    this.addChild(new Spacer24(1));
     this.addChild(new Text26(theme.fg("dim", `  ${keyDisplayText("tui.select.confirm")} to select \xB7 ${keyDisplayText("app.thinking.save")} to set as default \xB7 ${keyDisplayText("tui.select.cancel")} to cancel`), 0, 0));
     this.addChild(new DynamicBorder());
   }
@@ -12086,7 +12112,7 @@ var ThinkingSelectorComponent = class extends Container25 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/tool-execution.js
-import { Box as Box6, Container as Container26, getCapabilities as getCapabilities3, Image as Image2, MouseRegion as MouseRegion5, Spacer as Spacer24, Text as Text27 } from "../../../pi-tui.mjs";
+import { Box as Box7, Container as Container26, getCapabilities as getCapabilities3, Image as Image2, MouseRegion as MouseRegion5, Spacer as Spacer25, Text as Text27 } from "../../../pi-tui.mjs";
 var FALLBACK_PREVIEW_LINES = 10;
 var ToolExecutionComponent = class extends Container26 {
   static {
@@ -12097,6 +12123,8 @@ var ToolExecutionComponent = class extends Container26 {
   contentTextRegion;
   selfRenderContainer;
   selfRenderHeight = 0;
+  // Self-rendered output for the content lines it was built from, so an unchanged tool returns the same array.
+  selfLines;
   callRendererComponent;
   resultRendererComponent;
   rendererState = {};
@@ -12132,8 +12160,8 @@ var ToolExecutionComponent = class extends Container26 {
     this.outputPad = options.outputPad ?? 1;
     this.ui = ui;
     this.cwd = cwd;
-    this.addChild(new Spacer24(1));
-    this.contentBox = new Box6(1, 1, (text) => theme.bg("toolPendingBg", text));
+    this.addChild(new Spacer25(1));
+    this.contentBox = new Box7(1, 1, (text) => theme.bg("toolPendingBg", text));
     this.contentText = new Text27("", 1, 1, (text) => theme.bg("toolPendingBg", text));
     this.contentTextRegion = this.createResultRegion(this.contentText);
     this.selfRenderContainer = new Container26();
@@ -12253,14 +12281,18 @@ var ToolExecutionComponent = class extends Container26 {
     if (this.argsPending)
       this.updateDisplay();
     if (this.hideComponent) {
+      this.selfLines = void 0;
       return [];
     }
     if (this.hasRendererDefinition() && this.getRenderShell() === "self") {
       const contentLines = this.selfRenderContainer.render(width);
       this.selfRenderHeight = contentLines.length;
       if (contentLines.length === 0 && this.imageComponents.length === 0) {
+        this.selfLines = void 0;
         return [];
       }
+      if (this.imageComponents.length === 0 && this.selfLines?.source === contentLines)
+        return this.selfLines.lines;
       const lines = [];
       if (contentLines.length > 0) {
         lines.push("");
@@ -12277,6 +12309,7 @@ var ToolExecutionComponent = class extends Container26 {
           lines.push(...imageComponent.render(width));
         }
       }
+      this.selfLines = this.imageComponents.length === 0 ? { source: contentLines, lines } : void 0;
       return lines;
     }
     return super.render(width);
@@ -12299,7 +12332,7 @@ var ToolExecutionComponent = class extends Container26 {
     this.hideComponent = false;
     if (this.hasRendererDefinition()) {
       const renderContainer = this.getRenderShell() === "self" ? this.selfRenderContainer : this.contentBox;
-      if (renderContainer instanceof Box6) {
+      if (renderContainer instanceof Box7) {
         renderContainer.setBgFn(bgFn);
         renderContainer.setPaddingX(this.outputPad);
       }
@@ -12366,7 +12399,7 @@ var ToolExecutionComponent = class extends Container26 {
       const caps = getCapabilities3();
       for (const img of imageBlocks) {
         if (caps.images && this.showImages && img.data && img.mimeType) {
-          const spacer = new Spacer24(1);
+          const spacer = new Spacer25(1);
           this.addChild(spacer);
           this.imageSpacers.push(spacer);
           const source = { data: img.data, mimeType: img.mimeType, widthCells: this.imageWidthCells };
@@ -12410,7 +12443,7 @@ ${output}`;
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/tree-selector.js
-import { Container as Container27, CURSOR_MARKER, decodePrintableKey, getKeybindings as getKeybindings12, Input as Input11, Spacer as Spacer25, sliceByColumn, Text as Text28, truncateToWidth as truncateToWidth6, visibleWidth as visibleWidth6, wrapTextWithAnsi } from "../../../pi-tui.mjs";
+import { Container as Container27, CURSOR_MARKER, decodePrintableKey, getKeybindings as getKeybindings12, Input as Input11, Spacer as Spacer26, sliceByColumn, Text as Text28, truncateToWidth as truncateToWidth6, visibleWidth as visibleWidth6, wrapTextWithAnsi } from "../../../pi-tui.mjs";
 var TREE_GUTTER_WIDTH = 2;
 var MIN_VISIBLE_ANCHOR_CONTENT_WIDTH = 4;
 var MAX_VISIBLE_ANCHOR_CONTENT_WIDTH = 20;
@@ -13459,16 +13492,16 @@ var TreeSelectorComponent = class extends Container27 {
     this.treeContainer = new Container27();
     this.treeContainer.addChild(this.treeList);
     this.labelInputContainer = new Container27();
-    this.addChild(new Spacer25(1));
+    this.addChild(new Spacer26(1));
     this.addChild(new DynamicBorder());
     this.addChild(new Text28(theme.bold("  Session Tree"), 1, 0));
     this.addChild(new TreeHelp());
     this.addChild(this.searchLine);
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer25(1));
+    this.addChild(new Spacer26(1));
     this.addChild(this.treeContainer);
     this.addChild(this.labelInputContainer);
-    this.addChild(new Spacer25(1));
+    this.addChild(new Spacer26(1));
     this.addChild(new DynamicBorder());
     if (tree.length === 0) {
       setTimeout(() => onCancel(), 100);
@@ -13510,7 +13543,7 @@ var TreeSelectorComponent = class extends Container27 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/trust-selector.js
-import { Container as Container28, getKeybindings as getKeybindings13, Spacer as Spacer26, Text as Text29 } from "../../../pi-tui.mjs";
+import { Container as Container28, getKeybindings as getKeybindings13, Spacer as Spacer27, Text as Text29 } from "../../../pi-tui.mjs";
 function formatDecision(trustPath, decision) {
   if (decision === null) {
     return "none";
@@ -13540,18 +13573,18 @@ var TrustSelectorComponent = class extends Container28 {
     this.onSelectCallback = options.onSelect;
     this.onCancelCallback = options.onCancel;
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer26(1));
+    this.addChild(new Spacer27(1));
     this.addChild(new Text29(theme.fg("accent", theme.bold("Project trust")), 1, 0));
     this.addChild(new Text29(theme.fg("muted", options.cwd), 1, 0));
-    this.addChild(new Spacer26(1));
+    this.addChild(new Spacer27(1));
     this.addChild(new Text29(theme.fg("muted", `Saved decision: ${formatDecision(this.trustOptions[0]?.savedPath, options.savedDecision)}`), 1, 0));
     this.addChild(new Text29(theme.fg("muted", `Current session: ${options.projectTrusted ? "trusted" : "untrusted"}`), 1, 0));
-    this.addChild(new Spacer26(1));
+    this.addChild(new Spacer27(1));
     this.listContainer = new Container28();
     this.addChild(this.listContainer);
-    this.addChild(new Spacer26(1));
+    this.addChild(new Spacer27(1));
     this.addChild(new Text29(rawKeyHint("\u2191\u2193", "navigate") + "  " + keyHint("tui.select.confirm", "save") + "  " + keyHint("tui.select.cancel", "cancel"), 1, 0));
-    this.addChild(new Spacer26(1));
+    this.addChild(new Spacer27(1));
     this.addChild(new DynamicBorder());
     this.updateList();
   }
@@ -13649,7 +13682,7 @@ var UserMessageComponent = class extends Container29 {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/components/user-message-selector.js
-import { Container as Container30, getKeybindings as getKeybindings14, getSelectPageIndex as getSelectPageIndex5, Spacer as Spacer27, Text as Text30, truncateToWidth as truncateToWidth7 } from "../../../pi-tui.mjs";
+import { Container as Container30, getKeybindings as getKeybindings14, getSelectPageIndex as getSelectPageIndex5, Spacer as Spacer28, Text as Text30, truncateToWidth as truncateToWidth7 } from "../../../pi-tui.mjs";
 var UserMessageList = class {
   static {
     __name(this, "UserMessageList");
@@ -13727,17 +13760,17 @@ var UserMessageSelectorComponent = class extends Container30 {
   messageList;
   constructor(messages, onSelect, onCancel, initialSelectedId) {
     super();
-    this.addChild(new Spacer27(1));
+    this.addChild(new Spacer28(1));
     this.addChild(new Text30(theme.bold("Fork from Message"), 1, 0));
     this.addChild(new Text30(theme.fg("muted", "Select a user message to copy the active path up to that point into a new session"), 1, 0));
-    this.addChild(new Spacer27(1));
+    this.addChild(new Spacer28(1));
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer27(1));
+    this.addChild(new Spacer28(1));
     this.messageList = new UserMessageList(messages, initialSelectedId);
     this.messageList.onSelect = onSelect;
     this.messageList.onCancel = onCancel;
     this.addChild(this.messageList);
-    this.addChild(new Spacer27(1));
+    this.addChild(new Spacer28(1));
     this.addChild(new DynamicBorder());
     if (messages.length === 0) {
       setTimeout(() => onCancel(), 100);
@@ -13801,7 +13834,7 @@ var ProgramResumeReporter = class {
 };
 
 // pi-dist/pi-coding-agent/modes/interactive/tui-renderer.js
-import { ProcessTerminal as ProcessTerminal2, TuiAltScreen as TuiAltScreen2, TuiMainScreen as TuiMainScreen2 } from "../../../pi-tui.mjs";
+import { ProcessTerminal as ProcessTerminal2, TuiAltScreen as TuiAltScreen2, TuiMainScreen as TuiMainScreen3 } from "../../../pi-tui.mjs";
 function createInteractiveTui(options) {
   const terminal = options.terminal ?? new ProcessTerminal2();
   if (options.tuiMode === "fullscreen") {
@@ -13829,7 +13862,7 @@ function createInteractiveTui(options) {
       }, "copySelection")
     });
   }
-  return new TuiMainScreen2(terminal, options.showHardwareCursor, options.logDirectory);
+  return new TuiMainScreen3(terminal, options.showHardwareCursor, options.logDirectory);
 }
 __name(createInteractiveTui, "createInteractiveTui");
 function createInteractiveTuiReference(getTui) {
@@ -14396,7 +14429,7 @@ var InteractiveMode = class _InteractiveMode {
       return;
     }
     if (this.chatContainer.children.length > 0) {
-      this.chatContainer.addChild(new Spacer28(1));
+      this.chatContainer.addChild(new Spacer29(1));
     }
     this.chatContainer.addChild(new DynamicBorder());
     if (this.changelogMarkdown) {
@@ -14407,24 +14440,24 @@ var InteractiveMode = class _InteractiveMode {
         this.chatContainer.addChild(new Text31(condensedText, 1, 0));
       } else {
         this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", "What's New")), 1, 0));
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
         this.chatContainer.addChild(this.createChangelogMarkdown(this.changelogMarkdown.trim(), 1, 0));
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
       }
     }
     if (this.extensionChangelogUpdates.length > 0) {
       if (this.changelogMarkdown) {
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
       }
       if (this.settingsManager.getCollapseChangelog()) {
         const condensedText = this.extensionChangelogUpdates.map((update) => `Updated ${update.name} to v${update.version}.`).join("\n");
         this.chatContainer.addChild(new Text31(condensedText, 1, 0));
       } else {
         this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", "Extension Updates")), 1, 0));
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
         const markdown = this.extensionChangelogUpdates.map((update) => update.markdown).join("\n\n");
         this.chatContainer.addChild(this.createChangelogMarkdown(markdown, 1, 0));
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
       }
     }
     this.chatContainer.addChild(new DynamicBorder());
@@ -14459,7 +14492,7 @@ var InteractiveMode = class _InteractiveMode {
     const showHardwareCursor = previousUi.getShowHardwareCursor();
     const clearOnShrink = previousUi.getClearOnShrink();
     const onDebug = previousUi.onDebug;
-    if (previousUi instanceof TuiMainScreen3) {
+    if (previousUi instanceof TuiMainScreen4) {
       this.mainScreenRenderState = previousUi.captureRenderState();
     }
     previousUi.stop({ preserveScreen: true });
@@ -14479,7 +14512,7 @@ var InteractiveMode = class _InteractiveMode {
     nextUi.setClearOnShrink(clearOnShrink);
     nextUi.onDebug = onDebug;
     nextUi.setSuspendSignalHandler(() => this.handleCtrlZ());
-    if (nextUi instanceof TuiMainScreen3 && this.mainScreenRenderState) {
+    if (nextUi instanceof TuiMainScreen4 && this.mainScreenRenderState) {
       nextUi.restoreRenderState(this.mainScreenRenderState);
     }
     this.renderer = nextUi;
@@ -14537,6 +14570,11 @@ var InteractiveMode = class _InteractiveMode {
     this.defaultEditor.onSubmit = (text) => this.handleStartupSubmit(text);
     this.ui.setFocus(this.editor);
     this.ui.setSuspendSignalHandler(() => this.handleCtrlZ());
+    onThemeChange(() => {
+      this.ui.invalidate();
+      this.updateEditorBorderColor();
+      this.ui.requestRender();
+    });
     this.ui.start();
     this.isInitialized = true;
     this.programStatus.report();
@@ -14595,9 +14633,9 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
       if (showLogo)
         header.onLogoClick = (column, row) => playPiLogo3d(this.renderer, column, row);
       this.builtInHeader = header;
-      this.headerContainer.addChild(new Spacer28(1));
+      this.headerContainer.addChild(new Spacer29(1));
       this.headerContainer.addChild(this.builtInHeader);
-      this.headerContainer.addChild(new Spacer28(1));
+      this.headerContainer.addChild(new Spacer29(1));
     } else {
       this.builtInHeader = new Text31("", 0, 0);
       this.headerContainer.addChild(this.builtInHeader);
@@ -14615,11 +14653,6 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
     this.ui.requestRender();
     await this.rebindCurrentSession();
     this.renderInitialMessages();
-    onThemeChange(() => {
-      this.ui.invalidate();
-      this.updateEditorBorderColor();
-      this.ui.requestRender();
-    });
     this.footerDataProvider.onBranchChange(() => {
       this.ui.requestRender();
     });
@@ -14858,7 +14891,9 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
   getMarkdownThemeWithSettings() {
     return {
       ...getMarkdownTheme(),
-      codeBlockIndent: this.settingsManager.getCodeBlockIndent()
+      codeBlockIndent: this.settingsManager.getCodeBlockIndent(),
+      resolveLink: /* @__PURE__ */ __name((href) => resolveLinkUrl(href, this.sessionManager.getCwd()), "resolveLink"),
+      showLinkUrls: this.settingsManager.getShowLinkUrls()
     };
   }
   // =========================================================================
@@ -14904,7 +14939,7 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
     if (!this.getModelScopeNotice())
       return;
     this.headerContainer.addChild(new ThemedText(() => this.getModelScopeNotice() ?? "", 1, 0));
-    this.headerContainer.addChild(new Spacer28(1));
+    this.headerContainer.addChild(new Spacer29(1));
   }
   shouldShowStartupDetails() {
     return this.options.verbose === true || this.settingsManager.getQuietStartup() === false;
@@ -15172,7 +15207,7 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
 ${collapsedBody()}`, () => `${sectionHeader(name, color)}
 ${expandedBody()}`, this.getStartupExpansionState(), 0, 0);
       this.loadedResourcesContainer.addChild(section);
-      this.loadedResourcesContainer.addChild(new Spacer28(1));
+      this.loadedResourcesContainer.addChild(new Spacer29(1));
     }, "addLoadedSection");
     const skillsResult = this.session.resourceLoader.getSkills();
     const promptsResult = this.session.resourceLoader.getPrompts();
@@ -15210,7 +15245,7 @@ ${expandedBody()}`, this.getStartupExpansionState(), 0, 0);
         ...this.session.resourceLoader.getAgentsFiles().agentsFiles
       ];
       if (contextFiles.length > 0) {
-        this.loadedResourcesContainer.addChild(new Spacer28(1));
+        this.loadedResourcesContainer.addChild(new Spacer29(1));
         const contextList = /* @__PURE__ */ __name(() => contextFiles.map((f) => theme.fg("dim", `  ${this.formatDisplayPath(f.path)}`)).join("\n"), "contextList");
         const contextCompactList = /* @__PURE__ */ __name(() => formatCompactList(contextFiles.map((contextFile) => this.formatContextPath(contextFile.path)), { sort: false }), "contextCompactList");
         addLoadedSection("Context", contextCompactList, contextList);
@@ -15259,14 +15294,14 @@ ${expandedBody()}`, this.getStartupExpansionState(), 0, 0);
         const warningLines = /* @__PURE__ */ __name(() => this.formatDiagnostics(skillDiagnostics, sourceInfos), "warningLines");
         this.loadedResourcesContainer.addChild(new ThemedText(() => `${theme.fg("warning", "[Skill warnings]")}
 ${warningLines()}`, 0, 0));
-        this.loadedResourcesContainer.addChild(new Spacer28(1));
+        this.loadedResourcesContainer.addChild(new Spacer29(1));
       }
       const promptDiagnostics = promptsResult.diagnostics;
       if (promptDiagnostics.length > 0) {
         const warningLines = /* @__PURE__ */ __name(() => this.formatDiagnostics(promptDiagnostics, sourceInfos), "warningLines");
         this.loadedResourcesContainer.addChild(new ThemedText(() => `${theme.fg("warning", "[Prompt conflicts]")}
 ${warningLines()}`, 0, 0));
-        this.loadedResourcesContainer.addChild(new Spacer28(1));
+        this.loadedResourcesContainer.addChild(new Spacer29(1));
       }
       const extensionDiagnostics = [];
       const extensionsResult = this.session.resourceLoader.getExtensions();
@@ -15285,14 +15320,14 @@ ${warningLines()}`, 0, 0));
         const warningLines = /* @__PURE__ */ __name(() => this.formatDiagnostics(extensionDiagnostics, sourceInfos), "warningLines");
         this.loadedResourcesContainer.addChild(new ThemedText(() => `${theme.fg("warning", "[Extension issues]")}
 ${warningLines()}`, 0, 0));
-        this.loadedResourcesContainer.addChild(new Spacer28(1));
+        this.loadedResourcesContainer.addChild(new Spacer29(1));
       }
       const themeDiagnostics = themesResult.diagnostics;
       if (themeDiagnostics.length > 0) {
         const warningLines = /* @__PURE__ */ __name(() => this.formatDiagnostics(themeDiagnostics, sourceInfos), "warningLines");
         this.loadedResourcesContainer.addChild(new ThemedText(() => `${theme.fg("warning", "[Theme conflicts]")}
 ${warningLines()}`, 0, 0));
-        this.loadedResourcesContainer.addChild(new Spacer28(1));
+        this.loadedResourcesContainer.addChild(new Spacer29(1));
       }
     }
   }
@@ -15767,12 +15802,12 @@ ${warningLines()}`, 0, 0));
     container.clear();
     if (widgets.size === 0) {
       if (spacerWhenEmpty) {
-        container.addChild(new Spacer28(1));
+        container.addChild(new Spacer29(1));
       }
       return;
     }
     if (leadingSpacer) {
-      container.addChild(new Spacer28(1));
+      container.addChild(new Spacer29(1));
     }
     for (const component of widgets.values()) {
       container.addChild(component);
@@ -15946,6 +15981,7 @@ ${warningLines()}`, 0, 0));
   showTopExtensionDialog() {
     const top = this.extensionDialogs.at(-1);
     const component = top?.component ?? this.editor;
+    component.invalidate();
     this.editorContainer.clear();
     this.editorContainer.addChild(component);
     this.ui.setFocus(component);
@@ -16556,7 +16592,7 @@ ${message}`, ["Yes", "No"], {
           const compactionIndex = branch.findIndex((entry) => entry.id === event.entry.id);
           const entriesAfterCompaction = new Set(branch.slice(compactionIndex + 1).map((entry) => entry.id));
           const retainedEntries = entries.slice(1);
-          this.renderSessionEntries(retainedEntries.filter((entry) => !entriesAfterCompaction.has(entry.id)));
+          this.renderKeptEntriesBelowNotice(retainedEntries.filter((entry) => !entriesAfterCompaction.has(entry.id)), event.entry.tokensBefore);
           this.addMessageToChat(createCompactionSummaryMessage(event.entry.summary, event.entry.tokensBefore, event.entry.timestamp));
           if (event.entry.usage) {
             this.addCompactionCostNotice({
@@ -16751,7 +16787,7 @@ ${message}`, ["Yes", "No"], {
             throw new Error("Completed compaction is missing from the session context");
           }
           this.chatContainer.clear();
-          this.renderSessionEntries(entries.slice(1));
+          this.renderKeptEntriesBelowNotice(entries.slice(1), event.result.tokensBefore);
           this.addMessageToChat(createCompactionSummaryMessage(event.result.summary, event.result.tokensBefore, (/* @__PURE__ */ new Date()).toISOString()));
           if (event.result.usage) {
             this.addCompactionCostNotice({
@@ -16765,7 +16801,7 @@ ${message}`, ["Yes", "No"], {
           if (event.reason === "manual") {
             this.showError(event.errorMessage);
           } else {
-            this.chatContainer.addChild(new Spacer28(1));
+            this.chatContainer.addChild(new Spacer29(1));
             const errorMessage5 = event.errorMessage;
             this.chatContainer.addChild(new ThemedText(() => theme.fg("error", errorMessage5), 1, 0));
           }
@@ -16829,7 +16865,7 @@ ${message}`, ["Yes", "No"], {
   /** Show a managed-tool status update in the chat. */
   showManagedToolStatus(status) {
     if (!this.managedToolStatusStarted) {
-      this.chatContainer.addChild(new Spacer28(1));
+      this.chatContainer.addChild(new Spacer29(1));
       this.managedToolStatusStarted = true;
     }
     const message = status.type === "warning" ? `Warning: ${status.message}` : status.message;
@@ -16855,7 +16891,7 @@ ${message}`, ["Yes", "No"], {
       this.ui.requestRender();
       return;
     }
-    const spacer = new Spacer28(1);
+    const spacer = new Spacer29(1);
     this.lastStatusMessage = message;
     const text = new ThemedText(() => theme.fg("dim", this.lastStatusMessage), 1, 0);
     this.chatContainer.addChild(spacer);
@@ -16905,14 +16941,14 @@ ${message}`, ["Yes", "No"], {
         break;
       }
       case "compactionSummary": {
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
         const component = new CompactionSummaryMessageComponent(message, this.getMarkdownThemeWithSettings(), this.outputPad, this.getMarkdownTransformers(), options?.messageId, options?.timestamp);
         component.setExpanded(this.toolOutputExpanded);
         this.chatContainer.addChild(component);
         break;
       }
       case "branchSummary": {
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
         const component = new BranchSummaryMessageComponent(message, this.getMarkdownThemeWithSettings(), this.outputPad, this.getMarkdownTransformers(), options?.messageId, options?.timestamp);
         component.setExpanded(this.toolOutputExpanded);
         this.chatContainer.addChild(component);
@@ -16924,7 +16960,7 @@ ${message}`, ["Yes", "No"], {
         const textContent = this.getUserMessageText(message);
         if (textContent) {
           if (this.chatContainer.children.length > 0) {
-            this.chatContainer.addChild(new Spacer28(1));
+            this.chatContainer.addChild(new Spacer29(1));
           }
           const skillBlock = parseSkillBlock(textContent);
           if (skillBlock) {
@@ -16932,7 +16968,7 @@ ${message}`, ["Yes", "No"], {
             component.setExpanded(this.toolOutputExpanded);
             this.chatContainer.addChild(component);
             if (skillBlock.userMessage) {
-              this.chatContainer.addChild(new Spacer28(1));
+              this.chatContainer.addChild(new Spacer29(1));
               const userComponent = new UserMessageComponent(skillBlock.userMessage, this.getMarkdownThemeWithSettings(), this.outputPad, this.getMarkdownTransformers(), options?.messageId, options?.timestamp);
               this.chatContainer.addChild(userComponent);
             }
@@ -17072,8 +17108,24 @@ ${message}`, ["Yes", "No"], {
     const total = { cost: entry.usage.cost.total };
     const component = new ThemedText(() => theme.fg("dim", formatCacheWarmingUsage(total.cost, entry.note)), 1, 0);
     this.cacheWarmingNotice = { component, total, note: entry.note };
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(component);
+  }
+  /**
+   * Render the entries a live compaction kept, under a notice that earlier messages are gone.
+   * The caller draws the summary below them, so without the notice the top of the chat would
+   * not say history is missing. A full render needs no notice: the summary itself comes first.
+   */
+  renderKeptEntriesBelowNotice(entries, tokensBefore) {
+    const spacer = new Spacer29(1);
+    const notice = new CompactedHistoryNoticeComponent(tokensBefore, this.outputPad);
+    this.chatContainer.addChild(spacer);
+    this.chatContainer.addChild(notice);
+    this.renderSessionEntries(entries);
+    if (this.chatContainer.children.at(-1) === notice) {
+      this.chatContainer.removeChild(spacer);
+      this.chatContainer.removeChild(notice);
+    }
   }
   /**
    * Render billing usage for a compaction or branch summary. The notice is derived
@@ -17086,7 +17138,7 @@ ${message}`, ["Yes", "No"], {
     const tokens = usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
     const cost = usage.cost.total >= 0.01 ? ` (~$${usage.cost.total.toFixed(2)})` : "";
     const label = notice.kind === "compaction" ? "Compaction" : "Branch summary";
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(() => theme.fg("warning", `${label}: ${formatTokens(tokens)} tokens billed${cost}`), 1, 0));
   }
   maybeShowThinkingDropNotice(message) {
@@ -17108,7 +17160,7 @@ ${message}`, ["Yes", "No"], {
     const { provider, noun: nouns } = dropped.diagnostic;
     const noun = nouns[dropped.count === 1 ? 0 : 1];
     const reasons = dropped.reasons.length > 0 ? `: ${dropped.reasons.join(", ")}` : "";
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(() => theme.fg("warning", `${provider} dropped ${dropped.count} ${noun}${reasons} (details in session)`), 1, 0));
   }
   /**
@@ -17134,7 +17186,7 @@ ${message}`, ["Yes", "No"], {
     } else if (miss.idleMs >= CACHE_TTL_MS) {
       label = `Cache miss after ${Math.round(miss.idleMs / 6e4)}m idle`;
     }
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(() => theme.fg("warning", `${label}: ${reBilled}`), 1, 0));
   }
   renderInitialMessages() {
@@ -17156,7 +17208,7 @@ ${message}`, ["Yes", "No"], {
       return;
     }
     if (this.chatContainer.children.length > 0) {
-      this.chatContainer.addChild(new Spacer28(1));
+      this.chatContainer.addChild(new Spacer29(1));
     }
     this.chatContainer.addChild(new ThemedText(() => theme.fg("warning", `This project is not trusted. Project ${CONFIG_DIR_NAME} resources and packages are ignored. Use /trust to save a trust decision, then restart pi.`), 1, 0));
   }
@@ -17473,8 +17525,10 @@ ${this.crashReportInstructions()}`);
   async handleOpenExternalEditor() {
     const editorCmd = this.settingsManager.getExternalEditorCommand();
     const content = this.editor.getExpandedText?.() ?? this.editor.getText();
-    this.ui.stop();
     try {
+      if (this.ui.mode === "fullscreen")
+        this.mainScreenRenderState = void 0;
+      stopForExternalEditor(this.ui);
       const result = await editInExternalEditor({
         command: editorCmd,
         content
@@ -17497,12 +17551,12 @@ ${this.crashReportInstructions()}`);
     this.ui.requestRender();
   }
   showError(errorMessage5) {
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(() => theme.fg("error", `Error: ${errorMessage5}`), this.outputPad, 0));
     this.ui.requestRender();
   }
   showWarning(warningMessage) {
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(() => theme.fg("warning", `Warning: ${warningMessage}`), 1, 0));
     this.ui.requestRender();
   }
@@ -17514,14 +17568,14 @@ ${this.crashReportInstructions()}`);
       return theme.fg("muted", "Changelog: ") + changelogLink;
     }, "changelogLine");
     const note = release.note?.trim();
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new DynamicBorder((text) => theme.fg("warning", text)));
     this.chatContainer.addChild(new ThemedText(() => `${theme.bold(theme.fg("warning", "Update Available"))}
 ${updateInstruction()}`, 1, 0));
     if (note) {
-      this.chatContainer.addChild(new Spacer28(1));
+      this.chatContainer.addChild(new Spacer29(1));
       this.chatContainer.addChild(this.createChangelogMarkdown(note, 1, 0, { color: /* @__PURE__ */ __name((text) => theme.fg("muted", text), "color") }));
-      this.chatContainer.addChild(new Spacer28(1));
+      this.chatContainer.addChild(new Spacer29(1));
     }
     this.chatContainer.addChild(new ThemedText(changelogLine, 1, 0));
     this.chatContainer.addChild(new DynamicBorder((text) => theme.fg("warning", text)));
@@ -17530,7 +17584,7 @@ ${updateInstruction()}`, 1, 0));
   showPackageUpdateNotification(packages) {
     const updateInstruction = /* @__PURE__ */ __name(() => theme.fg("muted", "Package updates are available. Run ") + theme.fg("accent", `${APP_NAME} update --extensions`), "updateInstruction");
     const packageLines = packages.map((pkg) => `- ${pkg}`).join("\n");
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new DynamicBorder((text) => theme.fg("warning", text)));
     this.chatContainer.addChild(new ThemedText(() => `${theme.bold(theme.fg("warning", "Package Updates Available"))}
 ${updateInstruction()}
@@ -17576,7 +17630,7 @@ ${packageLines}`, 1, 0));
     }
     const { steering: steeringMessages, followUp: followUpMessages } = this.getAllQueuedMessages();
     if (steeringMessages.length > 0 || followUpMessages.length > 0) {
-      this.pendingMessagesContainer.addChild(new Spacer28(1));
+      this.pendingMessagesContainer.addChild(new Spacer29(1));
       for (const message of steeringMessages) {
         const text = theme.fg("dim", `Steering: ${message}`);
         this.pendingMessagesContainer.addChild(new TruncatedText3(text, 1, 0));
@@ -17713,6 +17767,7 @@ ${packageLines}`, 1, 0));
         return;
       this.activeSelectorToken = void 0;
       this.activeSelectorDispose = void 0;
+      this.editor.invalidate();
       this.editorContainer.clear();
       this.editorContainer.addChild(this.editor);
       this.ui.setFocus(this.editor);
@@ -17757,6 +17812,7 @@ ${packageLines}`, 1, 0));
         availableThemes: getAvailableThemes(),
         hideThinkingBlock: this.hideThinkingBlock,
         mermaidRenderingMode: this.settingsManager.getMermaidRenderingMode(),
+        showLinkUrls: this.settingsManager.getShowLinkUrls(),
         collapseChangelog: this.settingsManager.getCollapseChangelog(),
         doubleEscapeAction: this.settingsManager.getDoubleEscapeAction(),
         treeFilterMode: this.settingsManager.getTreeFilterMode(),
@@ -17862,6 +17918,10 @@ ${packageLines}`, 1, 0));
           this.chatContainer.invalidate();
           this.ui.requestRender();
         }, "onMermaidRenderingModeChange"),
+        onShowLinkUrlsChange: /* @__PURE__ */ __name((show) => {
+          this.settingsManager.setShowLinkUrls(show);
+          this.rebuildChatFromMessages();
+        }, "onShowLinkUrlsChange"),
         onCollapseChangelogChange: /* @__PURE__ */ __name((collapsed) => {
           this.settingsManager.setCollapseChangelog(collapsed);
         }, "onCollapseChangelogChange"),
@@ -18343,7 +18403,7 @@ ${packageLines}`, 1, 0));
           this.defaultEditor.onEscape = () => {
             this.session.abortBranchSummary();
           };
-          this.chatContainer.addChild(new Spacer28(1));
+          this.chatContainer.addChild(new Spacer29(1));
           this.showStatusIndicator(new BranchSummaryStatusIndicator(this.ui));
           showingSummaryIndicator = true;
           this.ui.requestRender();
@@ -18675,7 +18735,10 @@ ${packageLines}`, 1, 0));
     const actionLabel = authType === "oauth" ? this.session.modelRuntime.getProvider(providerId)?.auth.oauth?.signedInLabel ?? `Logged in to ${providerName}` : `Saved API key for ${providerName}`;
     const session = this.session;
     const isLlamaCpp = providerId === "llama.cpp";
-    const deferSelection = isUnknownModel(previousModel) && (isLlamaCpp || hasDefaultModelProvider(providerId) && !session.modelRuntime.getAvailableSnapshot().some((model) => model.provider === providerId && model.id === defaultModelPerProvider[providerId]));
+    const provider = session.modelRuntime.getProvider(providerId);
+    const accountDefault = !!provider?.getDefaultModelId;
+    const defaultModelId = hasDefaultModelProvider(providerId) ? defaultModelPerProvider[providerId] : void 0;
+    const deferSelection = isUnknownModel(previousModel) && (isLlamaCpp || accountDefault && provider.refreshModels !== void 0 || defaultModelId !== void 0 && !session.modelRuntime.getAvailableSnapshot().some((model) => model.provider === providerId && model.id === defaultModelId));
     const finishAuthentication = /* @__PURE__ */ __name(async () => {
       let selectedModel;
       let selectionStatus;
@@ -18687,18 +18750,24 @@ ${packageLines}`, 1, 0));
           const guidance = llamaCppPostLoginGuidance(actionLabel, providerModels.length);
           selectionStatus = guidance.status;
           selectionError = guidance.error;
-        } else if (!hasDefaultModelProvider(providerId)) {
+        } else if (!defaultModelId && !accountDefault) {
           selectionError = `${actionLabel}, but no default model is configured for provider "${providerId}". Use /model to select a model.`;
         } else if (providerModels.length === 0) {
           selectionError = `${actionLabel}, but no models are available for that provider. Use /model to select a model.`;
         } else {
-          const defaultModelId = defaultModelPerProvider[providerId];
-          selectedModel = providerModels.find((model) => model.id === defaultModelId) ?? (providerId === "radius" ? providerModels[0] : void 0);
+          if (accountDefault) {
+            const previous = getBranchSelection(session.sessionManager.getBranch(), (provider2, id) => session.modelRuntime.getModel(provider2, id));
+            const find = /* @__PURE__ */ __name((provider2, id) => provider2 === providerId ? providerModels.find((model) => model.id === id) : void 0, "find");
+            selectedModel = find(previous?.provider, previous?.modelId) ?? find(session.settingsManager.getDefaultProvider(), session.settingsManager.getDefaultModel());
+          }
+          selectedModel ??= findProviderDefault(session.modelRuntime, providerId, providerModels);
+          if (!selectedModel && (accountDefault || providerId === "radius"))
+            selectedModel = providerModels[0];
           if (!selectedModel) {
             selectionError = `${actionLabel}, but its default model "${defaultModelId}" is not available. Use /model to select a model.`;
           } else {
             try {
-              await this.session.setModel(selectedModel, { persist: true });
+              await this.session.setModel(selectedModel, { persist: !accountDefault });
             } catch (error) {
               selectedModel = void 0;
               const errorMessage5 = error instanceof Error ? error.message : String(error);
@@ -18733,18 +18802,22 @@ ${packageLines}`, 1, 0));
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15e3);
     void session.modelRuntime.refresh({ providers: [providerId], signal: controller.signal }).then(async (result) => {
+      if (this.session !== session)
+        return;
       if (result.aborted) {
         this.showWarning(`${actionLabel}, but its model catalog refresh timed out; using cached models.`);
       } else if (result.errors.size > 0) {
         this.showWarning(`${actionLabel}, but its model catalog could not be refreshed; using cached models.`);
       }
-      if (deferSelection && this.session === session && session.model === previousModel) {
+      if (deferSelection && session.model === previousModel) {
         await finishAuthentication();
       }
       this.updateAvailableProviderCount();
       this.footer.invalidate();
       this.ui.requestRender();
     }).catch((error) => {
+      if (this.session !== session)
+        return;
       this.showWarning(`${actionLabel}, but its model catalog could not be refreshed: ${error instanceof Error ? error.message : String(error)}`);
     }).finally(() => clearTimeout(timeout));
   }
@@ -18921,17 +18994,19 @@ ${packageLines}`, 1, 0));
       return;
     const { mcpPath, name, config } = plan;
     this.showSelector((done) => {
-      const selector = new ExtensionSelectorComponent(`Configure ${providerName} MCP in ${mcpPath}?`, ["Yes", "No"], (option) => {
+      const selector = new ExtensionSelectorComponent(`Configure the ${providerName} MCP for the best experience within Pi and to add web search?`, ["Yes", "No"], async (option) => {
         done();
         if (option !== "Yes")
           return;
+        let replaced;
         try {
-          addMcpServerConfig(mcpPath, name, config);
+          replaced = addMcpServerConfig(mcpPath, name, config);
         } catch (error) {
           this.showError(`Could not update ${mcpPath}: ${error instanceof Error ? error.message : String(error)}`);
           return;
         }
-        void this.handleReloadCommand();
+        await this.handleReloadCommand();
+        this.showStatus(`${replaced ? "Updated" : "Added"} MCP server "${name}" in ${mcpPath} using the ${providerName} login.`);
       }, () => {
         done();
         this.ui.requestRender();
@@ -18955,9 +19030,9 @@ ${packageLines}`, 1, 0));
     const reloadBox = new Container31();
     const borderColor = /* @__PURE__ */ __name((s) => theme.fg("border", s), "borderColor");
     reloadBox.addChild(new DynamicBorder(borderColor));
-    reloadBox.addChild(new Spacer28(1));
+    reloadBox.addChild(new Spacer29(1));
     reloadBox.addChild(new ThemedText(() => theme.fg("muted", "Reloading keybindings, extensions, skills, prompts, themes, and context files..."), 1, 0));
-    reloadBox.addChild(new Spacer28(1));
+    reloadBox.addChild(new Spacer29(1));
     reloadBox.addChild(new DynamicBorder(borderColor));
     const previousEditor = this.editor;
     this.editorContainer.clear();
@@ -19152,7 +19227,7 @@ ${packageLines}`, 1, 0));
     if (!name) {
       const currentName = this.sessionManager.getSessionName();
       if (currentName) {
-        this.chatContainer.addChild(new Spacer28(1));
+        this.chatContainer.addChild(new Spacer29(1));
         this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", `Session name: ${currentName}`), 1, 0));
       } else {
         this.showWarning("Usage: /name <name>");
@@ -19165,7 +19240,7 @@ ${packageLines}`, 1, 0));
     if (sessionName !== name) {
       this.showWarning(`Session name was normalized from ${JSON.stringify(name)} to ${JSON.stringify(sessionName)}`);
     }
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     const displayName = sessionName ?? name;
     this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", `Session name set: ${displayName}`), 1, 0));
     this.ui.requestRender();
@@ -19257,7 +19332,7 @@ ${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
       }
       return info;
     }, "renderInfo");
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(renderInfo, 1, 0));
     this.ui.requestRender();
   }
@@ -19265,10 +19340,10 @@ ${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
     const changelogPath = getChangelogPath();
     const allEntries = parseChangelog(changelogPath);
     const changelogMarkdown = allEntries.length > 0 ? allEntries.reverse().map((e) => normalizeChangelogLinks(e.content, e)).join("\n\n") : "No changelog entries found.";
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new DynamicBorder());
     this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", "What's New")), 1, 0));
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(this.createChangelogMarkdown(changelogMarkdown, 1, 1));
     this.chatContainer.addChild(new DynamicBorder());
     this.ui.requestRender();
@@ -19387,10 +19462,10 @@ ${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
 `;
       }
     }
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new DynamicBorder());
     this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", "Keyboard Shortcuts")), 1, 0));
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new Markdown7(hotkeys.trim(), 1, 1, this.getMarkdownThemeWithSettings()));
     this.chatContainer.addChild(new DynamicBorder());
     this.ui.requestRender();
@@ -19402,7 +19477,7 @@ ${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
       if (result.cancelled) {
         return;
       }
-      this.chatContainer.addChild(new Spacer28(1));
+      this.chatContainer.addChild(new Spacer29(1));
       this.chatContainer.addChild(new ThemedText(() => theme.fg("accent", "\u2713 New session started"), 1, 1));
       this.ui.requestRender();
     } catch (error) {
@@ -19432,7 +19507,7 @@ ${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
     ].join("\n");
     fs3.mkdirSync(path5.dirname(debugLogPath), { recursive: true });
     fs3.writeFileSync(debugLogPath, debugData);
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ThemedText(() => `${theme.fg("accent", "\u2713 Debug log written")}
 ${theme.fg("muted", debugLogPath)}`, 1, 1));
     this.ui.requestRender();
@@ -19440,7 +19515,7 @@ ${theme.fg("muted", debugLogPath)}`, 1, 1));
   handleArminSaysHi() {
     if (playArmin3d(this.renderer))
       return;
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new ArminComponent(this.ui));
     this.ui.requestRender();
   }
@@ -19456,7 +19531,7 @@ ${theme.fg("muted", debugLogPath)}`, 1, 1));
     });
   }
   handleDementedDelves() {
-    this.chatContainer.addChild(new Spacer28(1));
+    this.chatContainer.addChild(new Spacer29(1));
     this.chatContainer.addChild(new EarendilAnnouncementComponent());
     this.ui.requestRender();
   }
@@ -20942,11 +21017,11 @@ import chalk6 from "../../../chalk/source/index.js";
 import lockfile from "../../../proper-lockfile.mjs";
 
 // pi-dist/pi-coding-agent/cli/config-selector.js
-import { ProcessTerminal as ProcessTerminal3, setKeybindings as setKeybindings4, TuiMainScreen as TuiMainScreen4 } from "../../../pi-tui.mjs";
+import { ProcessTerminal as ProcessTerminal3, setKeybindings as setKeybindings4, TuiMainScreen as TuiMainScreen5 } from "../../../pi-tui.mjs";
 
 // pi-dist/pi-coding-agent/modes/interactive/components/config-selector.js
 import { basename as basename2, dirname as dirname4, join as join12, relative as relative3 } from "node:path";
-import { Container as Container32, getKeybindings as getKeybindings15, Input as Input12, matchesKey as matchesKey3, Spacer as Spacer29, truncateToWidth as truncateToWidth8, visibleWidth as visibleWidth8 } from "../../../pi-tui.mjs";
+import { Container as Container32, getKeybindings as getKeybindings15, Input as Input12, matchesKey as matchesKey3, Spacer as Spacer30, truncateToWidth as truncateToWidth8, visibleWidth as visibleWidth8 } from "../../../pi-tui.mjs";
 var RESOURCE_TYPES = ["extensions", "skills", "prompts", "themes"];
 var RESOURCE_TYPE_LABELS = {
   extensions: "Extensions",
@@ -21623,12 +21698,12 @@ var ConfigSelectorComponent = class extends Container32 {
       global: buildGroups(resolvedPaths.global, agentDir),
       project: buildGroups(resolvedPaths.project, agentDir)
     };
-    this.addChild(new Spacer29(1));
+    this.addChild(new Spacer30(1));
     this.addChild(new DynamicBorder());
-    this.addChild(new Spacer29(1));
+    this.addChild(new Spacer30(1));
     this.header = new ConfigSelectorHeader(this.writeScope, projectModeAvailable);
     this.addChild(this.header);
-    this.addChild(new Spacer29(1));
+    this.addChild(new Spacer30(1));
     this.resourceList = new ResourceList(groupsByScope, settingsManager, cwd, agentDir, terminalHeight, this.writeScope);
     this.resourceList.onCancel = onClose;
     this.resourceList.onExit = onExit;
@@ -21640,7 +21715,7 @@ var ConfigSelectorComponent = class extends Container32 {
       };
     }
     this.addChild(this.resourceList);
-    this.addChild(new Spacer29(1));
+    this.addChild(new Spacer30(1));
     this.addChild(new DynamicBorder());
   }
   switchWriteScope() {
@@ -21658,7 +21733,7 @@ async function selectConfig(options) {
   initTheme(options.settingsManager.getTheme(), true);
   setKeybindings4(KeybindingsManager.create(options.agentDir));
   return new Promise((resolve8) => {
-    const ui = new TuiMainScreen4(new ProcessTerminal3(), options.settingsManager.getShowHardwareCursor(), options.agentDir);
+    const ui = new TuiMainScreen5(new ProcessTerminal3(), options.settingsManager.getShowHardwareCursor(), options.agentDir);
     ui.setClearOnShrink(options.settingsManager.getClearOnShrink());
     let resolved = false;
     const stopUi = /* @__PURE__ */ __name(() => {
@@ -23454,16 +23529,16 @@ async function main(cliArgs, options) {
         extensionFactories
       }
     });
-    const { settingsManager: settingsManager2, modelRuntime: modelRuntime2, resourceLoader: resourceLoader2 } = services2;
+    const { settingsManager: settingsManager2, modelRuntime: modelRuntime2, resourceLoader } = services2;
     const diagnostics = [
       ...projectTrustDiagnostics,
       ...services2.diagnostics,
       ...collectSettingsDiagnostics(settingsManager2),
-      ...resourceLoader2.getExtensions().errors.map(({ path: path6, error }) => ({
+      ...resourceLoader.getExtensions().errors.map(({ path: path6, error }) => ({
         type: "error",
         message: `Failed to load extension "${path6}": ${error}`
       })),
-      ...(resourceLoader2.getExtensions().warnings ?? []).map(({ path: path6, warning }) => ({
+      ...(resourceLoader.getExtensions().warnings ?? []).map(({ path: path6, warning }) => ({
         type: "warning",
         message: `Extension package "${path6}": ${warning}`
       }))
@@ -23484,6 +23559,22 @@ async function main(cliArgs, options) {
       } else {
         await modelRuntime2.setRuntimeApiKey(sessionOptions.model.provider, parsed.apiKey);
       }
+    }
+    if (isInitialRuntime) {
+      setCapabilityOverrides3(settingsManager2.getTerminalCapabilityOverrides());
+      applyHttpProxySettings(settingsManager2.getGlobalSettings().httpProxy);
+      configureHttpDispatcher(settingsManager2.getHttpIdleTimeoutMs());
+    }
+    if (parsed.help || parsed.listModels !== void 0) {
+      writeDiagnosticsToStderr(deduplicateDiagnostics([...startupSettingsDiagnostics, ...diagnostics]));
+      if (parsed.help) {
+        const flags = resourceLoader.getExtensions().extensions.flatMap((extension) => Array.from(extension.flags.values()));
+        printHelp(flags);
+      } else {
+        const pattern = typeof parsed.listModels === "string" ? parsed.listModels : void 0;
+        await listModels(modelRuntime2, pattern, AbortSignal.timeout(15e3));
+      }
+      process.exit(0);
     }
     const created = await createAgentSessionFromServices({
       services: services2,
@@ -23518,27 +23609,12 @@ async function main(cliArgs, options) {
   });
   time("createAgentSessionRuntime");
   const { services, session, modelFallbackMessage } = runtime;
-  const { settingsManager, modelRuntime, resourceLoader } = services;
-  setCapabilityOverrides3(settingsManager.getTerminalCapabilityOverrides());
-  applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
-  configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
+  const { settingsManager, modelRuntime } = services;
   const startupDiagnostics = deduplicateDiagnostics([
     ...startupSettingsDiagnostics,
     ...runtime.takeUnreportedDiagnostics()
   ]);
   const hasRuntimeErrors = runtime.diagnostics.some((diagnostic) => diagnostic.type === "error");
-  if (parsed.help) {
-    writeDiagnosticsToStderr(startupDiagnostics);
-    const extensionFlags = resourceLoader.getExtensions().extensions.flatMap((extension) => Array.from(extension.flags.values()));
-    printHelp(extensionFlags);
-    process.exit(0);
-  }
-  if (parsed.listModels !== void 0) {
-    writeDiagnosticsToStderr(startupDiagnostics);
-    const searchPattern = typeof parsed.listModels === "string" ? parsed.listModels : void 0;
-    await listModels(modelRuntime, searchPattern, AbortSignal.timeout(15e3));
-    process.exit(0);
-  }
   let stdinContent;
   if (appMode !== "rpc") {
     stdinContent = await readPipedStdin();
@@ -23566,7 +23642,7 @@ async function main(cliArgs, options) {
   }
   time("createAgentSession");
   if (appMode !== "interactive" && !session.model) {
-    console.error(chalk7.red(formatNoModelsAvailableMessage()));
+    console.error(chalk7.red(modelFallbackMessage ?? formatNoModelsAvailableMessage()));
     process.exit(1);
   }
   const startupBenchmark = isTruthyEnvFlag(process.env.PI_STARTUP_BENCHMARK);

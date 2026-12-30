@@ -53,13 +53,10 @@ func TestCompactionRunOfARealSession(t *testing.T) {
 			policy := Policy{Enabled: false, ReserveTokens: 1000, KeepRecentTokens: 150}
 			plan := PlanSelect(v, &SelectParams{
 				ModelPresent: true, ModelKnown: true, Model: []byte(`{"provider":"faux","modelId":"faux-1"}`),
-				ThinkingLevel: []byte(`"off"`), StreamOptions: []byte(`{"cacheRetention":"none"}`), ModelMaxTokens: 900, Policy: policy,
+				ThinkingLevel: []byte(`"off"`), StreamOptions: []byte(`{"cacheRetention":"none"}`), Policy: policy,
 			})
 			if plan.Outcome != SelectSummarize || plan.FirstKept != ent.head || plan.Tail != tail {
 				t.Fatalf("line %d: plan %+v, the run kept %d with tail %d", n, plan, ent.head, tail)
-			}
-			if plan.Checkpoint.Request.MaxTokens != 800 {
-				t.Fatalf("maxTokens %v", plan.Checkpoint.Request.MaxTokens)
 			}
 
 			// The summarize phase rebuilds the same context at the pinned tail and cuts at firstKept.

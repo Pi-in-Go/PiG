@@ -547,7 +547,9 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 		return "\x1b_G" + strings.Join(params, ",") + ";" + base64Data + "\x1b\\"
 	}
 	ascii := length == len(base64Data)
-	var chunks []string
+	paramStr := strings.Join(params, ",")
+	numChunks := (length + chunkSize - 1) / chunkSize //portlint:allow numbers ceiling integer division for Kitty chunk count
+	buf := make([]byte, 0, len(base64Data)+len(paramStr)+numChunks*14+16)
 	for off := 0; off < length; off += chunkSize {
 		end := min(off+chunkSize, length)
 		var chunk string
@@ -558,14 +560,16 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 		}
 		switch {
 		case off == 0:
-			chunks = append(chunks, "\x1b_G"+strings.Join(params, ",")+",m=1;"+chunk+"\x1b\\")
+			buf = append(buf, "\x1b_G"+paramStr+",m=1;"...)
 		case end == length:
-			chunks = append(chunks, "\x1b_Gm=0;"+chunk+"\x1b\\")
+			buf = append(buf, "\x1b_Gm=0;"...)
 		default:
-			chunks = append(chunks, "\x1b_Gm=1;"+chunk+"\x1b\\")
+			buf = append(buf, "\x1b_Gm=1;"...)
 		}
+		buf = append(buf, chunk...)
+		buf = append(buf, '\x1b', '\\')
 	}
-	return strings.Join(chunks, "")
+	return string(buf)
 }
 
 func DeleteKittyImage(imageID int) string {

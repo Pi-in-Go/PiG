@@ -4,7 +4,7 @@ import { spawn } from "child_process";
 import path from "path";
 import { Type } from "../../../../typebox.mjs";
 import { ensureTool } from "../../utils/tools-manager.js";
-import { resolveToCwd } from "./path-utils.js";
+import { findExisting, isAbsence, localEntry, lookupFailure, readCandidates } from "./path-utils.js";
 import { grepRenderers } from "./renderers/grep.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 import { DEFAULT_MAX_BYTES, formatSize, GREP_MAX_LINE_LENGTH, truncateHead, truncateLine, } from "./truncate.js";
@@ -56,6 +56,13 @@ export function createGrepToolDefinition(cwd, options) {
                         fn();
                     }
                 };
+                // Before each step that asks the file system: an abort since the last one rejects and ends the search.
+                const stoppedByAbort = () => {
+                    if (!signal?.aborted)
+                        return false;
+                    settle(() => reject(new Error("Operation aborted")));
+                    return true;
+                };
                 (async () => {
                     try {
                         const rgPath = await ensureTool("rg");
@@ -63,15 +70,39 @@ export function createGrepToolDefinition(cwd, options) {
                             settle(() => reject(new Error("ripgrep (rg) is not available and could not be downloaded")));
                             return;
                         }
-                        const searchPath = resolveToCwd(searchDir || ".", ctx?.cwd || cwd);
+                        if (stoppedByAbort())
+                            return;
                         const ops = customOps ?? defaultGrepOperations;
-                        let isDirectory;
-                        try {
-                            isDirectory = await ops.isDirectory(searchPath);
-                        }
-                        catch {
+                        // Custom `isDirectory` rejects with ENOENT for a path that names nothing; the lookup keeps its
+                        // answer. Locally the entry is found by lstat and then asked.
+                        const lookup = await findExisting(readCandidates(searchDir || ".", ctx?.cwd || cwd), customOps ? (candidate) => ops.isDirectory(candidate) : localEntry, signal);
+                        if (stoppedByAbort())
+                            return;
+                        const searchPath = lookup.candidate.absolutePath;
+                        if (lookup.kind === "missing") {
                             settle(() => reject(new Error(`Path not found: ${searchPath}`)));
                             return;
+                        }
+                        if (lookup.kind === "failed") {
+                            settle(() => reject(lookupFailure(lookup.candidate, lookup.error)));
+                            return;
+                        }
+                        let isDirectory;
+                        if (lookup.kind === "found" && lookup.answer !== "entry") {
+                            isDirectory = lookup.answer;
+                        }
+                        else {
+                            try {
+                                isDirectory = await ops.isDirectory(searchPath);
+                            }
+                            catch (error) {
+                                settle(() => reject(isAbsence(error)
+                                    ? new Error(`Path not found: ${searchPath}`)
+                                    : lookupFailure(lookup.candidate, error)));
+                                return;
+                            }
+                            if (stoppedByAbort())
+                                return;
                         }
                         // Clamp so String() never yields exponent notation, which rg rejects.
                         const contextValue = context && context > 0 ? Math.min(Math.floor(context), Number.MAX_SAFE_INTEGER) : 0;

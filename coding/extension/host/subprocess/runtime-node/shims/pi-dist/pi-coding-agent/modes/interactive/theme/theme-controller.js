@@ -112,10 +112,10 @@ export class InteractiveThemeController {
         const themeName = resolveThemeSetting(themeSettingOrName, getTerminalTheme()) ?? this.activeThemeName;
         if (!themeName)
             return;
-        if (setTheme(themeName, true).success) {
-            this.ui.invalidate();
-            this.ui.requestRender();
-        }
+        // A failed load installs the system theme, which changes colors too.
+        setTheme(themeName, true);
+        this.ui.invalidate();
+        this.ui.requestRender();
     }
     disableAutoSync() {
         this.setAutoSync(false);

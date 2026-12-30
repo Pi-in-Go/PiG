@@ -394,7 +394,7 @@ func TestAgentToAgentConcurrentWritesRaceFree(t *testing.T) {
 func TestPiRoamAuthCompatibilityRoutes(t *testing.T) {
 	srv, _ := newAgentToAgentTestServer(t)
 
-	for _, prefix := range []string{"/_p4", "/_pi-roam"} {
+	for _, prefix := range []string{"/_pig-roam", "/_pi-roam", "/_p4"} {
 		rec := httptest.NewRecorder()
 		req := newLoopbackRequest(http.MethodGet, prefix+"/signed-in", nil)
 		srv.Handler().ServeHTTP(rec, req)

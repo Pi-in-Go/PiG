@@ -155,14 +155,14 @@ func TestDiscoverExtensionPathsMatchesPisDiscoveryCases(t *testing.T) {
 	}
 }
 
-// upstream: loader.ts:742-797 and pi-manifest.ts readPiManifest: the manifest loses its byte-order mark before parsing, a dangling symbolic link named *.ts is discovered by its directory entry type (its load then reports the error), and a configured path goes through resolvePath(p, cwd, { normalizeUnicodeSpaces: true }) (loader.ts:859).
+// upstream: loader.ts:742-797 and pi-manifest.ts readPiManifest: the manifest loses its byte-order mark before parsing, a dangling symbolic link named *.ts is discovered by its directory entry type (its load then reports the error), and a configured path keeps Unicode spaces as Pi v1.12.0 does (normalizeUnicodeSpaces removed).
 func TestDiscoverExtensionPathsReadsManifestsLinksAndConfiguredPathsAsPi(t *testing.T) {
 	tempDir := t.TempDir()
 	writeExtensionTree(t, tempDir, map[string]string{
 		"extensions/bom/package.json": "\ufeff" + `{"pi":{"extensions":["./main.ts"]}}`,
 		"extensions/bom/main.ts":      discoverCommandExtension,
 		"extensions/bom/index.ts":     discoverCommandExtension,
-		"my ext.ts":                   discoverCommandExtension,
+		"my\u00a0ext.ts":              discoverCommandExtension,
 	})
 	discover := func(t *testing.T, want []string) {
 		t.Helper()
@@ -174,7 +174,7 @@ func TestDiscoverExtensionPathsReadsManifestsLinksAndConfiguredPathsAsPi(t *test
 			t.Fatalf("discovered paths:\n got %q\nwant %q", got, want)
 		}
 	}
-	bom, configured := filepath.Join(tempDir, "extensions", "bom", "main.ts"), filepath.Join(tempDir, "my ext.ts")
+	bom, configured := filepath.Join(tempDir, "extensions", "bom", "main.ts"), filepath.Join(tempDir, "my\u00a0ext.ts")
 	discover(t, []string{bom, configured})
 	t.Run("a dangling link", func(t *testing.T) {
 		testenv.Symlink(t, filepath.Join(tempDir, "missing-target.ts"), filepath.Join(tempDir, "extensions", "dangling.ts"))

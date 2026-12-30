@@ -530,3 +530,37 @@ func TestShellEmitsAReplacementCharacterForACharacterTheStreamEndsInTheMiddleOf(
 		}
 	}
 }
+
+// Ports packages/durable/test/env-node.test.ts (v1.12.0, #11613):
+// "gives the exit code and run time of a process that exited before a timeout its background output reached".
+func TestShellTimeoutReportsExitedCodeAndAfterMsWhenShellExitedBeforeBackgroundTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix only: on Windows the timeout cannot kill background processes left by the shell")
+	}
+	env, _ := newTestEnv(t)
+
+	// Normal timeout has nil Exited.
+	timeoutShort := 0.05
+	_, err := env.Exec(background, "sleep 5", &durableenv.ShellExecOptions{Timeout: &timeoutShort})
+	var execErr *durableenv.ExecutionError
+	if !errors.As(err, &execErr) || execErr.Code != durableenv.ExecutionErrorTimeout {
+		t.Fatalf("sleep 5 err = %v, want timeout ExecutionError", err)
+	}
+	if execErr.Exited != nil {
+		t.Fatalf("normal timeout Exited = %+v, want nil", execErr.Exited)
+	}
+
+	// Shell exits with code 3 after ~200ms while a background process keeps stdout open and writing every 20ms until 1s timeout.
+	timeout := 1.0
+	_, err = env.Exec(background, `perl -e '$|=1; while(1){print "tick\n"; select(undef,undef,undef,0.02)}' & sleep 0.2; exit 3`, &durableenv.ShellExecOptions{Timeout: &timeout})
+	execErr = nil
+	if !errors.As(err, &execErr) || execErr.Code != durableenv.ExecutionErrorTimeout {
+		t.Fatalf("background timeout err = %v, want timeout ExecutionError", err)
+	}
+	if execErr.Exited == nil || execErr.Exited.ExitCode != 3 {
+		t.Fatalf("Exited = %+v, want ExitCode=3", execErr.Exited)
+	}
+	if execErr.Exited.AfterMs < 150 || execErr.Exited.AfterMs >= 1000 {
+		t.Fatalf("Exited.AfterMs = %v, want in [150, 1000)", execErr.Exited.AfterMs)
+	}
+}

@@ -11,8 +11,11 @@ import (
 // Language is a locale to render in: its direction, its fallback chain, the host's catalogs and the reports'
 // destination.
 type Language struct {
-	// Locale is a canonical language tag (`de`, `pt-BR`).
+	// Locale is a canonical language tag (`de`, `pt-BR`): the catalogs' locale.
 	Locale string
+	// Formats is the locale dates and numbers are formatted in: the device's own tag of the same language and script
+	// (`en-IN` for `en`: Indian dates and grouping with the English texts), else Locale.
+	Formats string
 	// Dir is "ltr" or "rtl".
 	Dir string
 	// Chain is the locales tried in order before a namespace's first catalog: `pt-BR`, `pt`.
@@ -53,13 +56,18 @@ type MessagesReport struct {
 }
 
 // CreateLanguage is the language `locale` (canonical) with the host's translations; report gets every report as it
-// happens. It returns the error `new Intl.Locale(locale)` throws for a tag that is none.
-func CreateLanguage(locale string, translations *TranslationIndex, report func(MessagesReport)) (*Language, error) {
+// happens. Dates and numbers are formatted in formats (FormatLocale's), locale when left out. It returns the error
+// `new Intl.Locale(locale)` throws for a tag that is none.
+func CreateLanguage(locale string, translations *TranslationIndex, report func(MessagesReport), formats ...string) (*Language, error) {
 	dir, err := directionOf(locale)
 	if err != nil {
 		return nil, err
 	}
-	return &Language{Locale: locale, Dir: dir, Chain: chainOf(locale), Translations: translations, Report: report}, nil
+	formatTag := locale
+	if len(formats) > 0 && formats[0] != "" {
+		formatTag = formats[0]
+	}
+	return &Language{Locale: locale, Formats: formatTag, Dir: dir, Chain: chainOf(locale), Translations: translations, Report: report}, nil
 }
 
 // ResolveLocale is the locale to use: the user's pick when a catalog offers it (or its base), else the first of the
@@ -84,8 +92,9 @@ func ResolveLocale(pick *string, preferred, offered []string) string {
 }
 
 // MatchLocale is the first of preferred that offered (canonical tags) has: itself, one of its bases (`de-CH` for
-// `de-CH-1996`, then `de`), or another of its language (`de-DE` for `de-AT`); false when none matches. Invalid tags are
-// skipped (the device's list is the platform's data).
+// `de-CH-1996`, then `de`), or another of its language written in the same script (`de-DE` for `de-AT`, `zh-Hant` for
+// `zh-TW`, never `zh-Hans` for it: a reader of one script is not served the other); false when none matches. Invalid
+// tags are skipped (the device's list is the platform's data).
 func MatchLocale(preferred, offered []string) (string, bool) {
 	for _, wanted := range preferred {
 		locale, ok := CanonicalLocale(wanted)
@@ -98,11 +107,28 @@ func MatchLocale(preferred, offered []string) (string, bool) {
 			}
 		}
 		base := baseLanguage(locale)
-		if i := slices.IndexFunc(offered, func(each string) bool { return baseLanguage(each) == base }); i >= 0 {
+		script := scriptOf(locale)
+		if i := slices.IndexFunc(offered, func(each string) bool {
+			return baseLanguage(each) == base && scriptOf(each) == script
+		}); i >= 0 {
 			return offered[i], true
 		}
 	}
 	return "", false
+}
+
+// FormatLocale is the locale to format dates and numbers in for texts in locale: the first of the device's preferred
+// of the same language and script (`en-IN` for `en`, `de-CH` for `de`), else locale (a reader of English texts whose
+// device names no English gets the catalog's own formats). Invalid tags are skipped.
+func FormatLocale(locale string, preferred []string) string {
+	base := baseLanguage(locale)
+	script := scriptOf(locale)
+	for _, wanted := range preferred {
+		if tag, ok := CanonicalLocale(wanted); ok && baseLanguage(tag) == base && scriptOf(tag) == script {
+			return tag
+		}
+	}
+	return locale
 }
 
 // chainOf is locale and its bases, longest first: `zh-Hant-TW`, `zh-Hant`, `zh`.

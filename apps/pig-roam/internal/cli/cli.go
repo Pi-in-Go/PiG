@@ -23,6 +23,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/setup"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 )
 
 const (
@@ -255,11 +256,21 @@ func RunServer(args []string) int {
 	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup (sessions, harnesses, agent dir, data) under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding to non-loopback addresses")
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow non-loopback clients to open integrated PTY terminals (default off; bypasses harness approvals)")
+	laneFlag := fs.String("lane", "", "deployment lane: personal, mainstai, game-ade, or secure-micro (env: PIG_ROAM_LANE)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "pig-roam server: unexpected arguments: %v\n", fs.Args())
+		return 2
+	}
+	rawLane := strings.TrimSpace(*laneFlag)
+	if rawLane == "" {
+		rawLane = strings.TrimSpace(os.Getenv("PIG_ROAM_LANE"))
+	}
+	lane, err := transport.ParseLane(rawLane)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 2
 	}
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
@@ -296,6 +307,12 @@ func RunServer(args []string) int {
 		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 1
 	}
+	piCfg, err := base.ReadConfig(dataDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
+		return 1
+	}
+	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
 	bindPort := keptPortVal
 	if hasPort {
 		bindPort = explicitPort
@@ -335,11 +352,13 @@ func RunServer(args []string) int {
 	}()
 
 	srv, err := server.New(server.Config{
-		Host:                *host,
-		Port:                bindPort,
-		AllowRemote:         *allowRemote,
-		AllowRemoteTerminal: *allowRemoteTerminal,
-		CWD:                 *cwd,
+		Host:                   *host,
+		Port:                   bindPort,
+		AllowRemote:            *allowRemote,
+		AllowRemoteTerminal:    *allowRemoteTerminal,
+		AllowUserCLIExtensions: allowUserCLIExtensions,
+		Lane:                   lane,
+		CWD:                    *cwd,
 		HomeDir:             homeDirOverride,
 		IsolatedRoot:        isolatedRoot,
 		BinDirs:             binDirsOverride,

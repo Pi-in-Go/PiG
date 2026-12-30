@@ -209,6 +209,12 @@ func (c *ToolExecutionComponent) fillDefinitionShell() {
 		c.selfRenderContainer.SetChildren(components...)
 		return
 	}
+	open := c.definitionBgOpenSGR()
+	if !c.definitionBgSet || c.definitionBgOpen != open {
+		c.definitionBgSet = true
+		c.definitionBgOpen = open
+		c.contentBox.SetBgFn(func(text string) string { return open + text + SGRBgReset })
+	}
 	c.contentBox.Clear()
 	for _, component := range components {
 		c.contentBox.AddChild(component)
@@ -267,9 +273,9 @@ func (c *ToolExecutionComponent) definitionComponentsDirty() bool {
 	return false
 }
 
-// definitionBg is the card's lifecycle background: pending while partial,
-// then error or success.
-func (c *ToolExecutionComponent) definitionBg() func(string) string {
+// definitionBgOpenSGR is the card's lifecycle background SGR prefix: pending
+// while partial, then error or success.
+func (c *ToolExecutionComponent) definitionBgOpenSGR() string {
 	theme := ActiveTheme()
 	token := "toolSuccessBg"
 	switch {
@@ -278,8 +284,7 @@ func (c *ToolExecutionComponent) definitionBg() func(string) string {
 	case c.State == ToolStateError:
 		token = "toolErrorBg"
 	}
-	open := theme.GetBgAnsi(token)
-	return func(text string) string { return open + text + SGRBgReset }
+	return theme.GetBgAnsi(token)
 }
 
 // renderSelfShell is upstream render for renderShell "self": the components after one blank row, or nothing when they draw nothing. Images follow.

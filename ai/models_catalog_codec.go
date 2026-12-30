@@ -417,10 +417,159 @@ func unchangedBundledRecord(model AnyModel) (string, bool) {
 		return "", false
 	}
 	view := catalogEntryView(typed.catalogRecord)
-	if view == nil || !reflect.DeepEqual(typed, view) {
+	if view == nil || !equalCatalogModel(typed, view) {
 		return "", false
 	}
 	return typed.catalogRecord, true
+}
+
+// equalCatalogModel reports whether a and b have identical Model fields (preserving nil vs empty slice/map distinction, matching reflect.DeepEqual) without reflection map-iterator allocations.
+func equalCatalogModel(a, b *Model) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	if a.Type != b.Type ||
+		a.ID != b.ID ||
+		a.DisplayName != b.DisplayName ||
+		a.Provider != b.Provider ||
+		a.Rank != b.Rank ||
+		a.Label != b.Label ||
+		a.catalogRecord != b.catalogRecord ||
+		a.catalog != b.catalog {
+		return false
+	}
+	if !equalCapabilities(a.Capabilities, b.Capabilities) ||
+		!equalProviderMetadata(a.ProviderMeta, b.ProviderMeta) ||
+		!equalSlice(a.Input, b.Input) ||
+		!equalThinkingLevelMap(a.ThinkingLevelMap, b.ThinkingLevelMap) ||
+		!equalPromptCache(a.PromptCache, b.PromptCache) ||
+		!equalInputLimits(a.InputLimits, b.InputLimits) ||
+		!equalSlice(a.SamplingParamsOrder, b.SamplingParamsOrder) {
+		return false
+	}
+	if (a.SamplingParams == nil) != (b.SamplingParams == nil) || len(a.SamplingParams) != len(b.SamplingParams) {
+		return false
+	}
+	if len(a.SamplingParams) > 0 && !reflect.DeepEqual(a.SamplingParams, b.SamplingParams) {
+		return false
+	}
+	if (a.SamplingParamsByThinkingLevel == nil) != (b.SamplingParamsByThinkingLevel == nil) || len(a.SamplingParamsByThinkingLevel) != len(b.SamplingParamsByThinkingLevel) {
+		return false
+	}
+	if len(a.SamplingParamsByThinkingLevel) > 0 && !reflect.DeepEqual(a.SamplingParamsByThinkingLevel, b.SamplingParamsByThinkingLevel) {
+		return false
+	}
+	if (a.SamplingParamsByThinkingLevelOrder == nil) != (b.SamplingParamsByThinkingLevelOrder == nil) || len(a.SamplingParamsByThinkingLevelOrder) != len(b.SamplingParamsByThinkingLevelOrder) {
+		return false
+	}
+	if len(a.SamplingParamsByThinkingLevelOrder) > 0 && !reflect.DeepEqual(a.SamplingParamsByThinkingLevelOrder, b.SamplingParamsByThinkingLevelOrder) {
+		return false
+	}
+	return true
+}
+
+func equalSlice[T comparable](a, b []T) bool {
+	return (a == nil) == (b == nil) && slices.Equal(a, b)
+}
+
+func equalCapabilities(a, b ModelCapabilities) bool {
+	if a.MaxThinking != b.MaxThinking ||
+		a.SupportsImages != b.SupportsImages ||
+		a.SupportsToolUse != b.SupportsToolUse ||
+		a.ContextWindow != b.ContextWindow ||
+		a.MaxOutputTokens != b.MaxOutputTokens ||
+		a.InputCostPer1M != b.InputCostPer1M ||
+		a.OutputCostPer1M != b.OutputCostPer1M ||
+		a.CacheReadCostPer1M != b.CacheReadCostPer1M ||
+		a.CacheWriteCostPer1M != b.CacheWriteCostPer1M {
+		return false
+	}
+	if (a.ImageOutputCostPer1M == nil) != (b.ImageOutputCostPer1M == nil) {
+		return false
+	}
+	if a.ImageOutputCostPer1M != nil && *a.ImageOutputCostPer1M != *b.ImageOutputCostPer1M {
+		return false
+	}
+	return equalSlice(a.CostTiers, b.CostTiers)
+}
+
+func equalProviderMetadata(a, b ProviderMetadata) bool {
+	if a.ProviderID != b.ProviderID ||
+		a.API != b.API ||
+		a.BaseURL != b.BaseURL ||
+		a.Reasoning != b.Reasoning {
+		return false
+	}
+	if (a.Headers == nil) != (b.Headers == nil) || len(a.Headers) != len(b.Headers) {
+		return false
+	}
+	for k, v := range a.Headers {
+		bv, ok := b.Headers[k]
+		if !ok || bv != v {
+			return false
+		}
+	}
+	if a.Compat == b.Compat {
+		return true
+	}
+	if a.Compat == nil || b.Compat == nil {
+		return false
+	}
+	return reflect.DeepEqual(a.Compat, b.Compat)
+}
+
+func equalThinkingLevelMap(a, b ThinkingLevelMap) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		bv, ok := b[k]
+		if !ok || (v == nil) != (bv == nil) || (v != nil && *v != *bv) {
+			return false
+		}
+	}
+	return true
+}
+
+func equalPromptCache(a, b ModelPromptCache) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		bv, ok := b[k]
+		if !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
+func equalInputLimits(a, b *ModelInputLimits) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil || a.MaxRequestBytes != b.MaxRequestBytes {
+		return false
+	}
+	if a.Images == b.Images {
+		return true
+	}
+	if a.Images == nil || b.Images == nil {
+		return false
+	}
+	if a.Images.MaxPerMessage != b.Images.MaxPerMessage || a.Images.MaxPerRequest != b.Images.MaxPerRequest {
+		return false
+	}
+	if a.Images.Resize == b.Images.Resize {
+		return true
+	}
+	if a.Images.Resize == nil || b.Images.Resize == nil {
+		return false
+	}
+	return *a.Images.Resize == *b.Images.Resize
 }
 
 // CatalogModelJSON is the JSON object of a model that came from a catalog record, the built-in catalog or a models

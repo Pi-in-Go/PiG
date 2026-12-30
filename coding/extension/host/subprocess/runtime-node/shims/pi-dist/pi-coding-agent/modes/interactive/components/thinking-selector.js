@@ -8,11 +8,11 @@ const THINKING_SELECT_LIST_LAYOUT = {
 };
 const LEVEL_DESCRIPTIONS = {
     off: "No reasoning",
-    minimal: "Very brief reasoning (~1k tokens)",
-    low: "Light reasoning (~2k tokens)",
-    medium: "Moderate reasoning (~8k tokens)",
-    high: "Deep reasoning (~16k tokens)",
-    xhigh: "Extra-high reasoning (~32k tokens)",
+    minimal: "Very brief reasoning",
+    low: "Light reasoning",
+    medium: "Moderate reasoning",
+    high: "Deep reasoning",
+    xhigh: "Extra-high reasoning",
     max: "Maximum reasoning",
 };
 /**

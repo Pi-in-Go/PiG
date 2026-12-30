@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/durable"
@@ -124,8 +123,8 @@ type ConversationTranscript struct {
 	// entries holds every entry, in ID order, as items.
 	entries []TranscriptEntry
 	ids     map[durable.EntryId]struct{}
-	// gaps are in ID order; each is an immutable item, replaced when it shrinks.
-	gaps []TranscriptGap
+	// gaps are in ID order, a held entry between each two; a gap's item is replaced only when its bounds change.
+	gaps []*missingGap
 	// started is whether anything was merged yet.
 	started bool
 	// low is the exclusive lower bound of the known range: entries at or below it are not loaded; -Inf at the start.
@@ -140,7 +139,16 @@ type ConversationTranscript struct {
 	view     *TranscriptView
 	viewItem uint64
 	earlier  *transcriptLoad
-	filling  map[string]*transcriptLoad
+	// filling tracks loads of gaps under way, by the ID the gap starts after.
+	filling map[durable.EntryId]*transcriptLoad
+}
+
+// missingGap is a gap as the transcript keeps it: entries may be missing at IDs in (item.After, last]; the IDs after
+// last and before item.UpTo hold none (a window's Before showed it). item is what Items shows. last drops in place when
+// a window shows that fewer IDs may be missing while the item stays.
+type missingGap struct {
+	item TranscriptGap
+	last float64
 }
 
 type transcriptSource struct {
@@ -163,7 +171,7 @@ func NewConversationTranscript(load EntryLoader, options *ConversationTranscript
 		ids:      map[durable.EntryId]struct{}{},
 		low:      math.Inf(-1),
 		tail:     math.Inf(-1),
-		filling:  map[string]*transcriptLoad{},
+		filling:  map[durable.EntryId]*transcriptLoad{},
 	}, nil
 }
 
@@ -203,17 +211,19 @@ func (transcript *ConversationTranscript) Merge(view ConversationView) *Transcri
 	transcript.mu.Lock()
 	defer transcript.mu.Unlock()
 	transcript.last = &transcriptSource{conversation: view.Conversation, docs: view.Docs}
-	hi := math.Inf(-1)
-	if len(view.Entries) > 0 {
-		hi = float64(view.Entries[len(view.Entries)-1].Id)
-	} else if view.Before != nil {
-		hi = float64(*view.Before)
-	}
 	lo := math.Inf(-1)
 	if view.Before != nil {
 		lo = float64(*view.Before)
 	}
-	transcript.cover(lo, hi, view.Entries)
+	// An empty window only says that entries reach its Before, as of its value: past newest that is news (a gap up to
+	// it); otherwise it may be an older value, after which entries came, so it tells nothing.
+	if len(view.Entries) > 0 || !transcript.started || lo > transcript.tail {
+		hi := lo
+		if len(view.Entries) > 0 {
+			hi = float64(view.Entries[len(view.Entries)-1].Id)
+		}
+		transcript.cover(lo, hi, view.Entries)
+	}
 	return transcript.result()
 }
 
@@ -293,8 +303,8 @@ func (transcript *ConversationTranscript) LoadEarlier(ctx context.Context) (*Tra
 // missing. A gap that has shrunk since loads the gap it became; one that is no longer there returns the current view.
 func (transcript *ConversationTranscript) FillGap(ctx context.Context, gap TranscriptGap) (*TranscriptView, error) {
 	transcript.mu.Lock()
-	current, found := transcript.currentGap(gap)
-	if !found {
+	current := transcript.currentGap(gap)
+	if current == nil {
 		if transcript.last == nil {
 			transcript.mu.Unlock()
 			return nil, errNothingMerged
@@ -303,27 +313,29 @@ func (transcript *ConversationTranscript) FillGap(ctx context.Context, gap Trans
 		transcript.mu.Unlock()
 		return view, nil
 	}
-	// Keyed by the gap the call resolved to, so a stale descriptor and the current one share the load.
-	key := strconv.FormatInt(int64(current.After), 10) + ":" + strconv.FormatInt(int64(current.UpTo), 10)
-	if running := transcript.filling[key]; running != nil {
+	after := current.item.After
+	last := current.last
+	// A load from the same start serves this gap, also once a window shrank or widened it: its page is the gap's first
+	// either way, and what a widened gap misses past it stays a gap to load next.
+	if running := transcript.filling[after]; running != nil {
 		transcript.mu.Unlock()
 		return running.wait(ctx)
 	}
-	filling := &transcriptLoad{done: make(chan struct{})}
-	transcript.filling[key] = filling
+	loading := &transcriptLoad{done: make(chan struct{})}
+	transcript.filling[after] = loading
 	transcript.mu.Unlock()
 
 	query := durable.EntryQuery{
-		MinEntryId: new(current.After + 1),
-		MaxEntryId: new(current.UpTo - 1),
+		MinEntryId: new(after + 1),
+		MaxEntryId: new(durable.EntryId(last)),
 		Order:      new(durable.ScanAscending),
 	}
 	returned := false
 	defer func() {
 		if !returned {
-			transcript.abandon(filling, func() {
-				if transcript.filling[key] == filling {
-					delete(transcript.filling, key)
+			transcript.abandon(loading, func() {
+				if transcript.filling[after] == loading {
+					delete(transcript.filling, after)
 				}
 			})
 		}
@@ -334,32 +346,35 @@ func (transcript *ConversationTranscript) FillGap(ctx context.Context, gap Trans
 	if err == nil {
 		// No next page, or an empty one: nothing else is missing.
 		if page.Next == nil || len(page.Items) == 0 {
-			transcript.cover(float64(current.After), float64(current.UpTo-1), page.Items)
+			transcript.cover(float64(after), last, page.Items)
 		} else {
-			transcript.cover(float64(current.After), float64(page.Items[len(page.Items)-1].Id), page.Items)
+			transcript.cover(float64(after), float64(page.Items[len(page.Items)-1].Id), page.Items)
 		}
-		filling.view = transcript.result()
+		loading.view = transcript.result()
 	}
-	filling.err = err
-	if transcript.filling[key] == filling {
-		delete(transcript.filling, key)
+	loading.err = err
+	if transcript.filling[after] == loading {
+		delete(transcript.filling, after)
 	}
 	transcript.mu.Unlock()
-	close(filling.done)
-	return filling.view, filling.err
+	close(loading.done)
+	return loading.view, loading.err
 }
 
-// currentGap is gap itself when it is still there, else the gap it shrank into, which overlaps it.
-func (transcript *ConversationTranscript) currentGap(gap TranscriptGap) (TranscriptGap, bool) {
-	if index := slices.Index(transcript.gaps, gap); index >= 0 {
-		return transcript.gaps[index], true
-	}
+// currentGap is gap itself when it is still there, else the one whose missing IDs meet those the stale descriptor's
+// query would ask for.
+func (transcript *ConversationTranscript) currentGap(gap TranscriptGap) *missingGap {
 	for _, each := range transcript.gaps {
-		if each.After < gap.UpTo && gap.After < each.UpTo {
-			return each, true
+		if each.item == gap {
+			return each
 		}
 	}
-	return TranscriptGap{}, false
+	for _, each := range transcript.gaps {
+		if math.Max(float64(each.item.After), float64(gap.After))+1 <= math.Min(each.last, float64(gap.UpTo-1)) {
+			return each
+		}
+	}
+	return nil
 }
 
 // cover records that every entry with an ID in (lo, hi] is known, added being those entries in ID order: it holds the new ones,
@@ -375,14 +390,13 @@ func (transcript *ConversationTranscript) cover(lo, hi float64, added []durable.
 		transcript.ids[entry.Id] = struct{}{}
 	}
 	held := transcript.entries
-	// New entries past every held one: the items grow at their end.
-	appended := len(fresh) == 0 || len(held) == 0 || fresh[0].Id > held[len(held)-1].Entry.Id
+	pastHeld := len(fresh) == 0 || len(held) == 0 || fresh[0].Id > held[len(held)-1].Entry.Id
 	items := make([]TranscriptEntry, len(fresh))
 	for index, entry := range fresh {
 		items[index] = TranscriptEntry{Entry: entry}
 	}
 	if len(items) > 0 {
-		if appended {
+		if pastHeld {
 			transcript.entries = slices.Concat(held, items)
 		} else {
 			transcript.entries = mergeById(held, items)
@@ -391,27 +405,34 @@ func (transcript *ConversationTranscript) cover(lo, hi float64, added []durable.
 	rebuild := false
 	switch {
 	case !transcript.started || (len(held) == 0 && len(transcript.gaps) == 0 && lo >= transcript.tail):
-		// The first range, or one after an empty transcript: it is all the client knows.
-		rebuild = !transcript.started || lo != transcript.low
+		// The first range, or one after an empty transcript: it is all the client knows. It rebuilds the items only when
+		// the earlier marker comes or goes; new entries are appended.
+		rebuild = !transcript.started || (math.IsInf(lo, -1) != math.IsInf(transcript.low, -1))
 		transcript.started = true
 		transcript.low = lo
 		transcript.tail = math.Max(transcript.tail, hi)
 	case lo > transcript.tail:
-		// Past the newest known ID: what lies between is missing.
+		// Past the newest known ID: entries up to lo are missing. A gap ending at the newest known ID (an empty window's
+		// Before, no entry held after it) widens: one run of missing entries, one gap.
 		upTo := lo + 1
 		if len(added) > 0 {
 			upTo = float64(added[0].Id)
 		}
-		transcript.gaps = append(slices.Clone(transcript.gaps), gapOf(transcript.tail, upTo))
+		if n := len(transcript.gaps); n > 0 && transcript.gaps[n-1].last == transcript.tail {
+			trailing := transcript.gaps[n-1]
+			transcript.gaps = append(slices.Clone(transcript.gaps[:n-1]), newMissingGap(float64(trailing.item.After), lo, upTo))
+		} else {
+			transcript.gaps = append(slices.Clone(transcript.gaps), newMissingGap(transcript.tail, lo, upTo))
+		}
 		transcript.tail = hi
 		rebuild = true
-	case !math.IsInf(hi, -1) && hi < transcript.low:
-		// Below the oldest known ID: what lies between is missing.
+	case hi < transcript.low:
+		// Below the oldest known ID: entries up to it are missing.
 		upTo := transcript.low + 1
-		if index := slices.IndexFunc(held, func(item TranscriptEntry) bool { return float64(item.Entry.Id) > hi }); index >= 0 {
-			upTo = float64(held[index].Entry.Id)
+		if len(held) > 0 {
+			upTo = float64(held[0].Entry.Id)
 		}
-		transcript.gaps = slices.Concat([]TranscriptGap{gapOf(hi, upTo)}, transcript.gaps)
+		transcript.gaps = slices.Concat([]*missingGap{newMissingGap(hi, transcript.low, upTo)}, transcript.gaps)
 		transcript.low = lo
 		rebuild = true
 	default:
@@ -420,15 +441,19 @@ func (transcript *ConversationTranscript) cover(lo, hi float64, added []durable.
 			rebuild = true
 		}
 		if lo < transcript.low {
+			// A lower start changes the items only at the transcript's start, where the earlier marker goes; new entries
+			// are merged in below.
+			if math.IsInf(lo, -1) {
+				rebuild = true
+			}
 			transcript.low = lo
-			rebuild = true
 		}
 		if hi > transcript.tail {
 			transcript.tail = hi
 		}
 	}
 	switch {
-	case rebuild || !appended:
+	case rebuild || !pastHeld:
 		transcript.items = transcript.build()
 		transcript.itemsRevision++
 	case len(items) > 0:
@@ -442,29 +467,40 @@ func (transcript *ConversationTranscript) cover(lo, hi float64, added []durable.
 	}
 }
 
-// subtract returns the gaps without (lo, hi] and whether any changed, as when the range is empty it is not.
-func (transcript *ConversationTranscript) subtract(lo, hi float64) ([]TranscriptGap, bool) {
+// subtract returns the gaps without (lo, hi] and whether any item changed; a gap whose item stays keeps it, and the
+// slice stays the same when no item changes, as when the range is empty.
+func (transcript *ConversationTranscript) subtract(lo, hi float64) ([]*missingGap, bool) {
 	if hi <= lo {
 		return transcript.gaps, false
 	}
 	changed := false
-	var gaps []TranscriptGap
+	var gaps []*missingGap
 	for _, gap := range transcript.gaps {
-		// Missing: IDs in (after, upTo); known now: IDs in (lo, hi].
-		if hi <= float64(gap.After) || lo+1 >= float64(gap.UpTo) {
+		if hi <= float64(gap.item.After) || lo >= gap.last {
+			gaps = append(gaps, gap)
+			continue
+		}
+		var upTo *float64
+		if lo > float64(gap.item.After) {
+			v := lo + 1
+			if index := slices.IndexFunc(transcript.entries, func(item TranscriptEntry) bool { return float64(item.Entry.Id) > lo }); index >= 0 {
+				v = float64(transcript.entries[index].Entry.Id)
+			}
+			upTo = &v
+		}
+		if upTo != nil && *upTo == float64(gap.item.UpTo) && hi >= gap.last {
+			// The range only shows that the IDs after lo hold none (a window whose Before lies in the gap, its first
+			// entry the one the gap shows up to): fewer IDs may be missing, the item stays.
+			gap.last = lo
 			gaps = append(gaps, gap)
 			continue
 		}
 		changed = true
-		if lo > float64(gap.After) {
-			firstKnown := lo + 1
-			if index := slices.IndexFunc(transcript.entries, func(item TranscriptEntry) bool { return float64(item.Entry.Id) > lo }); index >= 0 {
-				firstKnown = float64(transcript.entries[index].Entry.Id)
-			}
-			gaps = append(gaps, gapOf(float64(gap.After), math.Min(float64(gap.UpTo), firstKnown)))
+		if upTo != nil {
+			gaps = append(gaps, newMissingGap(float64(gap.item.After), lo, *upTo))
 		}
-		if hi+1 < float64(gap.UpTo) {
-			gaps = append(gaps, gapOf(hi, float64(gap.UpTo)))
+		if hi < gap.last {
+			gaps = append(gaps, newMissingGap(hi, gap.last, float64(gap.item.UpTo)))
 		}
 	}
 	if !changed {
@@ -481,16 +517,20 @@ func (transcript *ConversationTranscript) build() []TranscriptItem {
 	}
 	next := 0
 	for _, item := range transcript.entries {
-		for next < len(transcript.gaps) && transcript.gaps[next].After < item.Entry.Id {
-			items = append(items, transcript.gaps[next])
+		for next < len(transcript.gaps) && transcript.gaps[next].item.After < item.Entry.Id {
+			items = append(items, transcript.gaps[next].item)
 			next++
 		}
 		items = append(items, item)
 	}
 	for ; next < len(transcript.gaps); next++ {
-		items = append(items, transcript.gaps[next])
+		items = append(items, transcript.gaps[next].item)
 	}
 	return items
+}
+
+func newMissingGap(after, last, upTo float64) *missingGap {
+	return &missingGap{item: gapOf(after, upTo), last: last}
 }
 
 // result returns the view with the current items; the previous one when nothing changed.

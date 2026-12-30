@@ -251,3 +251,27 @@ func TestModelRuntimeImagesUpstream(t *testing.T) {
 		}
 	})
 }
+
+// Ports packages/coding-agent/test/model-runtime-images.test.ts (v1.12.0+8af3093b):
+// imageModelOverrides vs modelOverrides on the same model id.
+func TestModelRuntimeImagesConfigAndOverridesV112(t *testing.T) {
+	t.Run("overrides a chat model and an image model with the same id separately", func(t *testing.T) {
+		services, _ := nativeCompatServices(t, `{
+			"providers": {
+				"openrouter": {
+					"modelOverrides": {"google/gemini-3-pro-image": {"name": "Renamed chat"}},
+					"imageModelOverrides": {"google/gemini-3-pro-image": {"name": "Renamed image"}}
+				}
+			}
+		}`, nil)
+		runtime := services.ModelRuntime()
+		imgModel, _ := runtime.GetModelOfType(ai.ModelTypeImage, "openrouter", "google/gemini-3-pro-image").(*ai.ImageModel)
+		chatModel := runtime.GetModel("openrouter", "google/gemini-3-pro-image")
+		if imgModel == nil || imgModel.Name != "Renamed image" {
+			t.Fatalf("image model = %+v", imgModel)
+		}
+		if chatModel == nil || chatModel.DisplayName != "Renamed chat" {
+			t.Fatalf("chat model = %+v", chatModel)
+		}
+	})
+}

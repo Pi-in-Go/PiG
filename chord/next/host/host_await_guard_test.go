@@ -66,7 +66,7 @@ var awaitSites = []awaitSite{
 	{"host_object.go", "chordObject.endOld", "awaitEnding", 2, classOwnResult, "the failures of the old attempt's close, and the settled drain"},
 	{"host_object.go", "chordObject.failLive", "awaitEnding", 2, classOwnResult, "the failures of the live attempt's close"},
 	{"host_object.go", "chordObject.failedAttempt", "awaitEnding", 1, classOwnResult, "the failures of the failed attempt's close"},
-	{"host_object.go", "chordObject.retryReloaded", "awaitEnding", 1, classOwnResult, "the failures of the old attempt's close"},
+	{"host_object.go", "chordObject.retryActivating", "awaitEnding", 1, classOwnResult, "the failures of the old attempt's close"},
 	{"host_read_declarations.go", "openReaders", "awaitTail", 1, classTail,
 		"how a reader's opening ended is read in the settling section, where the reader is followed when it is not ready " +
 			"(read-declarations.ts:43-45)"},

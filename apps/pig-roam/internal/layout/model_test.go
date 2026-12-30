@@ -17,7 +17,7 @@ import (
 
 // paneTreeModel is testdata/pane_tree_model.json: the size of the state space
 // and a digest of every transition. The browser's pane tree
-// (p4gui/chrome_shell/pane-splits.model.test.mjs) explores the same space in
+// (roamgui/chrome_shell/pane-splits.model.test.mjs) explores the same space in
 // the same order and must reach the same digest, so the two cannot drift.
 type paneTreeModel struct {
 	Depth       int    `json:"depth"`

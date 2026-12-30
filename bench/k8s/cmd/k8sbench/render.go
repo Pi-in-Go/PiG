@@ -15,6 +15,13 @@ import (
 //go:embed templates/job.yaml
 var jobTemplate string
 
+var jobTmpl = template.Must(template.New("job.yaml").Option("missingkey=error").Funcs(template.FuncMap{
+	"json": func(value any) (string, error) {
+		b, err := marshalPlain(value)
+		return string(b), err
+	},
+}).Parse(jobTemplate))
+
 // Session modes.
 const (
 	modeCompare   = "compare"
@@ -200,17 +207,8 @@ func renderJob(v values, pl *plan, b bundleRef) ([]byte, error) {
 	for _, s := range slices.Sorted(slices.Values(v.ImagePullSecrets)) {
 		data.ImagePullSecrets = append(data.ImagePullSecrets, map[string]string{"name": s})
 	}
-	tmpl, err := template.New("job.yaml").Option("missingkey=error").Funcs(template.FuncMap{
-		"json": func(value any) (string, error) {
-			b, err := marshalPlain(value)
-			return string(b), err
-		},
-	}).Parse(jobTemplate)
-	if err != nil {
-		return nil, err
-	}
 	var out bytes.Buffer
-	if err := tmpl.Execute(&out, data); err != nil {
+	if err := jobTmpl.Execute(&out, data); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

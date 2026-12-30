@@ -16,6 +16,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -24,20 +25,23 @@ import (
 // buildModelFromRef resolves the startup model with resolveStartupModelEntry
 // and builds it with coding.BuildModelFromEntry, the constructor /model uses.
 func buildModelFromRef(ctx context.Context, providerID, modelID string, services *coding.AgentSessionServices) (*ai.Model, error) {
+	return buildModelFromRefWithRuntimeModel(ctx, providerID, modelID, services.ModelRuntime().GetModel(providerID, modelID), services)
+}
+
+func buildModelFromRefWithRuntimeModel(ctx context.Context, providerID, modelID string, runtimeModel *ai.Model, services *coding.AgentSessionServices) (*ai.Model, error) {
 	registry := services.Registry().ModelRegistry
 	// A virtual model is a catalog entry of the model runtime, not of the registry (model-runtime.ts:285-293).
-	if model := services.ModelRuntime().GetModel(providerID, modelID); coding.IsVirtualModel(model) {
-		return model, nil
+	if coding.IsVirtualModel(runtimeModel) {
+		return runtimeModel, nil
 	}
 	if model := coding.BuildNativeModel(registry, providerID, modelID); model != nil {
 		return model, nil
 	}
 	if registry.GetProvider(providerID) != nil {
-		model := services.ModelRuntime().GetModel(providerID, modelID)
-		if model == nil {
+		if runtimeModel == nil {
 			return nil, fmt.Errorf("model not found: %s/%s", providerID, modelID)
 		}
-		return model, nil
+		return runtimeModel, nil
 	}
 	entry := resolveStartupModelEntry(providerID, modelID, registry)
 
@@ -154,7 +158,7 @@ func modelListLines(entries []codingagent.ModelEntry, search string) []string {
 		return []string{`No models matching "` + search + `"`}
 	}
 	entries = slices.Clone(entries)
-	slices.SortFunc(entries, func(a, b codingagent.ModelEntry) int {
+	sortx.Func(entries, func(a, b codingagent.ModelEntry) int {
 		if c := localecompare.Compare(a.ProviderID, b.ProviderID); c != 0 {
 			return c
 		}

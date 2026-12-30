@@ -205,9 +205,7 @@ func TestEditorWrapCacheTransparent(t *testing.T) {
 		cold.cursor = s.cur
 		// Force a true un-cached reference: empty the cache so there is nothing
 		// to reuse this frame regardless of how the reuse gate is computed.
-		cold.wrapCacheWidth = -2
-		cold.wrapCacheLines = nil
-		cold.wrapCacheChunks = nil
+		cold.visualLayout = editorVisualLayout{}
 		got := strings.Join(warm.Render(s.width), "\n")
 		want := strings.Join(cold.Render(s.width), "\n")
 		if got != want {

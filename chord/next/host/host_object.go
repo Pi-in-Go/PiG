@@ -128,13 +128,29 @@ type removal struct {
 	ctx    context.Context
 }
 
-// reloadFate is what a reload does to an object whose type is still served: a live one restarts, any other is retried.
-type reloadFate string
+// reloadStartKind is what a reload's fate did to an object whose type is still served, decided when the fate starts:
+// a live object restarted, one that ended meanwhile had nothing to start, any other was retried.
+type reloadStartKind string
 
 const (
-	reloadRestart reloadFate = "restart"
-	reloadRetry   reloadFate = "retry"
+	reloadStartRestarted reloadStartKind = "restarted"
+	reloadStartRetried   reloadStartKind = "retried"
+	reloadStartEnded     reloadStartKind = "ended"
 )
+
+type reloadStart struct {
+	kind    reloadStartKind
+	attempt *attempt
+}
+
+// handover is holds a reload keeps for an object's next attempt (F-a, M§3.9): a restart's old attempt's references and
+// its readiness bindings, or a replaced parked attempt's references. Released once what they belong to ended (ended)
+// and the object's current attempt took its own requests or the object ended (taken).
+type handover struct {
+	release func()
+	ended   bool
+	taken   bool
+}
 
 // liveFailure is a runtime failure of a live attempt: `broken` or `transient`, with its error.
 type liveFailure struct {
@@ -235,8 +251,9 @@ type chordObject struct {
 	chain []string
 	// documents are its documents and line, across its attempts.
 	documents *documents.Documents
-	// ctx is the context of every attempt: its creator's, without the creator's cancellation.
-	ctx context.Context
+	// ctx is the context of every attempt: its creator's, without the creator's cancellation, until its first activation
+	// ended or it ended; then only the creator's telemetry (creatorContext).
+	ctx *creatorContext
 	// jobs are its job runs by job name, across its attempts, in the order they were declared.
 	jobs     map[string]*jobRecords
 	jobOrder []string
@@ -297,6 +314,10 @@ type chordObject struct {
 	gateWaits map[*chordObject]struct{}
 	// demand tracks holders' demand of followed members (ERNDL-1242); made by the first holder that has some.
 	demand *memberDemand
+	// spared are its sealed attempts whose calls a readmission spared (they committed) and whose answers have not settled.
+	spared map[*attempt]struct{}
+	// handovers are the holds reloads keep for its next attempt until it took its own (handOver).
+	handovers []*handover
 }
 
 var (
@@ -305,6 +326,7 @@ var (
 	_ documents.Clock          = (*objectClock)(nil)
 	_ documents.DocumentsOwner = (*objectDocuments)(nil)
 	_ documents.CancelReporter = (*objectDocuments)(nil)
+	_ documents.CommitObserver = (*objectDocuments)(nil)
 )
 
 // newChordObject makes the object of served for params, in principal's identity (nil for a local one): key is its params'
@@ -315,7 +337,7 @@ func newChordObject(
 ) *chordObject {
 	o := &chordObject{
 		host: host, served: entry, params: params, key: key, principal: principal, identity: identity, chain: chain,
-		ctx: ctx, jobs: map[string]*jobRecords{}, trigger: chordctx.Telemetry(ctx),
+		ctx: newCreatorContext(ctx), jobs: map[string]*jobRecords{}, trigger: chordctx.Telemetry(ctx),
 		allowed: entry.kind != servedRemote || entry.admission == nil,
 	}
 	o.text = entry.contract.Name
@@ -359,6 +381,13 @@ func (d *objectDocuments) Context() context.Context { return d.object.ctx }
 // TransactionCancelled reports a transaction that did not commit while its context was cancelled (`transaction_cancelled`).
 func (d *objectDocuments) TransactionCancelled(cause error) {
 	d.object.host.report(HostError{Kind: ErrTransactionCancelled, Object: d.object.text, Error: cause})
+}
+
+// Committed implements documents.CommitObserver: marks the call chain committed so a readmission spares it.
+func (d *objectDocuments) Committed(ctx context.Context) {
+	if node := chainOf(ctx); node != nil {
+		node.commit()
+	}
 }
 
 // Telemetry is the host's telemetry adapter.
@@ -627,7 +656,10 @@ func (o *chordObject) attempt() *attempt {
 	if st.kind == objectFailed {
 		o.notify()
 	}
-	o.run(next, o.host.endingOf(o.identity))
+	// A holder's callback may have ended it: its end abandoned the attempt, which runs nothing.
+	if o.current(next) {
+		o.run(next, o.host.endingOf(o.identity))
+	}
 	return next
 }
 
@@ -1095,11 +1127,12 @@ func (o *chordObject) failLive(a *attempt, cause liveFailure) {
 	} else {
 		o.host.backoff.delete(o.identity)
 	}
-	failure := o.failedState(cause.kind, cause.err)
+	kept := data.KeptChordError(cause.err)
+	failure := o.failedState(cause.kind, kept)
 	o.phase = objectState{kind: objectFailed, shown: failure}
-	o.failure = cause.err
+	o.failure = kept
 	o.withdraw(a)
-	a.seal(cause.err, cutRestart)
+	a.sealWith(cause.err, kept, cutRestart, everyCall)
 	// Its references follow every member on until the commits admitted before the seal adopted and published once (frames
 	// included), then stop. A retry's factory and hydration wait for both (its ending), so no old commit lands in a new
 	// attempt.
@@ -1257,12 +1290,13 @@ func (o *chordObject) parked(a *attempt, shown *RefState, firstPass bool) {
 		return
 	}
 	if !sameState(st.shown, shown) {
-		o.phase = objectState{kind: objectActivating, attempt: a, shown: shown}
-		if shown.Kind == RefStateFailed {
-			o.failure = shown.Cause.Error
+		kept := keptRefState(shown)
+		o.phase = objectState{kind: objectActivating, attempt: a, shown: kept}
+		if kept.Kind == RefStateFailed {
+			o.failure = kept.Cause.Error
 			// A restart's successor parked on a failure: the old attempt's kept contributions leave (F-c).
 			o.dropKept()
-			if shown.Cause.Kind == data.FailureDenied {
+			if kept.Cause.Kind == data.FailureDenied {
 				o.disallow()
 			}
 		}
@@ -1319,12 +1353,15 @@ func (o *chordObject) stop() func() []*closeFailed {
 // cause (`not_served`), references with their last values, until the next object of its identity binds them (`removal`).
 func (o *chordObject) remove(cause data.FailureCause) {
 	td := o.seal(ending{kind: endingRemoved, err: o.ended(), cause: cause})
+	// Sealed, it owns its teardown whatever dropping its column sets does.
+	defer func() {
+		if td.kind == teardownNone {
+			return
+		}
+		torn := awaitAfter(o.host, td.previous, func() ([]*closeFailed, error) { return o.tearDownAfter(td, closeEnd), nil })
+		o.host.ending(o.identity, o.reported(torn))
+	}()
 	o.unbindSets()
-	if td.kind == teardownNone {
-		return
-	}
-	torn := awaitAfter(o.host, td.previous, func() ([]*closeFailed, error) { return o.tearDownAfter(td, closeEnd), nil })
-	o.host.ending(o.identity, o.reported(torn))
 }
 
 // unbindSets: the column sets its tables exposed are served no more (slice 14 §5): reads over them fail `unavailable`. A
@@ -1343,43 +1380,67 @@ func (o *chordObject) unbindSets() {
 	}
 }
 
-// reloadFate is what a reload does to this object, whose type is still served: a live object restarts, any other is retried.
-func (o *chordObject) reloadFate() reloadFate {
-	if o.phase.kind == objectLive {
-		return reloadRestart
+// reload takes its reload fate with its new served type (after the reload's commit), decided from where it stands now,
+// not at staging: the fates before it may have moved it. A live object restarts with requests; an ended object starts
+// nothing; any other is retried.
+func (o *chordObject) reload(entry *served, requests []request) reloadStart {
+	if o.phase.kind == objectEnded {
+		return reloadStart{kind: reloadStartEnded}
 	}
-	return reloadRetry
-}
-
-// reload takes fate with its new served type (after the reload's commit) and, for a restart, its new factory's requests as
-// staging recorded them; it returns the new attempt, whose first dependency check the reload's report waits for (a retry's).
-func (o *chordObject) reload(entry *served, fate reloadFate, requests []request) *attempt {
 	// Its members per version stay: the previous version's are mapped once the new attempt goes live.
 	o.served = entry
 	o.reloadDemand()
-	var next *attempt
-	if fate == reloadRestart {
-		next = o.restart(requests)
-	} else {
-		next = o.retryReloaded()
+	// New code replaces the code the calls a readmission spared run on: each ends once its sealed attempt's drain is
+	// over (at once when it is), so one that finishes within it still answers.
+	if len(o.spared) > 0 {
+		reloaded := o.reloaded()
+		for a := range o.spared {
+			a.retire(reloaded)
+		}
 	}
-	next.startedByReload()
-	return next
+	start := o.takeFate(requests, o.attempts)
+	if start.kind != reloadStartEnded {
+		start.attempt.startedByReload()
+	}
+	return start
 }
 
-// restart is a restart (decision "Reload restarts every affected object; old work finishes on old code"): its routines stop,
-// new calls wait at the gate, old work runs on the old attempt, and consumers whose version it binds see it live; its
-// contributions stay (until its seal with natives, F-b; until its successor is live without, F-c). It is sealed once its
-// successor's recorded requests are ready and its calls, routed old work included, drained, bounded by the reload drain bound;
-// then its natives close with reason `reload` and the successor, a new instance (D4), runs its factory. Readiness and
-// successor start once every fate of the reload started (`startSuccessor`).
-func (o *chordObject) restart(requests []request) *attempt {
+// takeFate restarts or retries it as it stands now; made is its attempt count when the fate started. App code runs
+// inside (a routine's abort listener, an opener's, a holder's) and may move it; whatever moved it owns what it moved,
+// and the fate is taken again from where it stands.
+func (o *chordObject) takeFate(requests []request, made int) reloadStart {
+	st := o.phase
+	switch st.kind {
+	case objectEnded:
+		return reloadStart{kind: reloadStartEnded}
+	case objectLive:
+		return o.restart(st, requests, made)
+	case objectActivating:
+		if o.attempts > made {
+			return reloadStart{kind: reloadStartRetried, attempt: st.attempt}
+		}
+		return o.retryActivating(st, requests, made)
+	default:
+		o.host.backoff.skip(o.identity)
+		next := o.attempt()
+		if o.current(next) {
+			return reloadStart{kind: reloadStartRetried, attempt: next}
+		}
+		return o.takeFate(requests, made)
+	}
+}
+
+// restart is a restart (decision "Reload restarts every affected object; old work finishes on old code") of its live
+// attempt.
+func (o *chordObject) restart(live objectState, requests []request, made int) reloadStart {
 	host := o.host
-	// A restart starts from a live object (`reloadFate`).
-	old := o.phase.attempt
+	old := live.attempt
+	old.stopRoutines()
+	if o.phase != live {
+		return o.takeFate(requests, made)
+	}
 	o.old = old
 	old.beginDrain()
-	old.stopRoutines()
 	if !old.opensNatives() {
 		o.kept = old
 	}
@@ -1391,8 +1452,74 @@ func (o *chordObject) restart(requests []request) *attempt {
 	ended := o.endOld(old, ready, due)
 	host.ending(o.identity, o.reported(ended))
 	ending := host.endingOf(o.identity)
-	o.startSuccessorFn = func() { o.startRestarted(next, old, ready, ended, ending) }
-	return next
+	o.handOver(ended, func() {
+		old.releaseReferences()
+		ready.release()
+		if o.readiness == ready {
+			o.readiness = nil
+		}
+	})
+	o.startSuccessorFn = func() { o.startRestarted(next, ready, ended, ending) }
+	o.notify()
+	if o.current(next) {
+		return reloadStart{kind: reloadStartRestarted, attempt: next}
+	}
+	return o.takeFate(requests, made)
+}
+
+// current reports whether a is still its current attempt, activating.
+func (o *chordObject) current(a *attempt) bool {
+	return a != nil && o.phase.kind == objectActivating && o.phase.attempt == a
+}
+
+// handOver keeps holds for its next attempt (handover): release runs once ended settled and its current attempt took
+// its own requests (dependenciesTaken) or it ended.
+func (o *chordObject) handOver(ended *keyedPromise[[]*closeFailed], release func()) {
+	h := &handover{release: release}
+	o.handovers = append(o.handovers, h)
+	ended.then(func([]*closeFailed, error) {
+		h.ended = true
+		o.releaseHandovers()
+	})
+}
+
+// dependenciesTaken: its attempt a bound its factory's requests, or it was denied or failed (it takes nothing more):
+// the holds kept for it may go.
+func (o *chordObject) dependenciesTaken(a *attempt) {
+	if !o.current(a) {
+		return
+	}
+	if len(o.handovers) == 0 {
+		return
+	}
+	for _, h := range o.handovers {
+		h.taken = true
+	}
+	o.releaseHandovers()
+}
+
+// releaseHandovers releases the holds kept whose owner ended and whose next attempt took its own.
+func (o *chordObject) releaseHandovers() {
+	if len(o.handovers) == 0 {
+		return
+	}
+	var due []*handover
+	var left []*handover
+	for _, h := range o.handovers {
+		if h.ended && h.taken {
+			due = append(due, h)
+		} else {
+			left = append(left, h)
+		}
+	}
+	if len(due) == 0 {
+		return
+	}
+	o.handovers = left
+	// A release may end a dependency, whose end reaches back here: the list is settled first.
+	for _, h := range due {
+		h.release()
+	}
 }
 
 // endOld ends a restart's old attempt: once its successor's requests are ready and its calls drained (routed old work joins
@@ -1445,8 +1572,7 @@ func (o *chordObject) startSuccessor() {
 // successor runs after ending; once the old attempt ended (ended) and the successor's own requests bound, the old attempt's
 // references and the readiness bindings are released (F-a: a dependency held only by them never ends; a successor a later
 // reload replaces never releases them early).
-func (o *chordObject) startRestarted(next, old *attempt, ready *readiness, ended *keyedPromise[[]*closeFailed], ending *keyedPromise[struct{}]) {
-	loop := o.host.loop()
+func (o *chordObject) startRestarted(next *attempt, ready *readiness, ended *keyedPromise[[]*closeFailed], ending *keyedPromise[struct{}]) {
 	o.showsReadiness = next
 	// Before the successor's own steps (`ending` settles after `ended`): its own checks show what it waits for then.
 	ended.then(func([]*closeFailed, error) {
@@ -1456,13 +1582,6 @@ func (o *chordObject) startRestarted(next, old *attempt, ready *readiness, ended
 	})
 	ready.start()
 	o.run(next, ending)
-	promiseAll2(loop, ended, next.checked()).then(func([]*closeFailed, error) {
-		old.releaseReferences()
-		ready.release()
-		if o.readiness == ready {
-			o.readiness = nil
-		}
-	})
 }
 
 // readinessCause is what a restart's readiness finds now: a failed request the successor waits for, if any (the report's).
@@ -1489,9 +1608,10 @@ func (o *chordObject) readinessShown(next *attempt, cause *data.FailureCause) {
 	if sameState(st.shown, shown) {
 		return
 	}
-	o.phase = objectState{kind: objectActivating, attempt: next, shown: shown}
-	if cause != nil {
-		o.failure = cause.Error
+	kept := keptRefState(shown)
+	o.phase = objectState{kind: objectActivating, attempt: next, shown: kept}
+	if kept.Kind == RefStateFailed {
+		o.failure = kept.Cause.Error
 	}
 	o.notify()
 	o.host.reloadCycles.recheck()
@@ -1505,56 +1625,53 @@ func (o *chordObject) callerOf() caller {
 	return caller{principal: o.host.principal, incarnation: o.host.incarnation}
 }
 
-// retryReloaded: a reload retries an object that is not live (slice 7b §9, decision 1): a parked attempt is replaced in one
-// handover (it opened nothing: the new attempt's requests bind before the old ones are released, M§3.9); an attempt in its
-// own steps is sealed, its natives close with reason `reload`, and the new one activates after that teardown; a failed or
-// waiting one gets an attempt now, its backoff skipped.
-func (o *chordObject) retryReloaded() *attempt {
-	st := o.phase
-	if st.kind != objectActivating {
-		o.host.backoff.skip(o.identity)
-		// Waiting or failed (`reloadFate`): an attempt starts.
-		return o.attempt()
-	}
+// retryActivating: a reload retries an object whose attempt st activates (slice 7b §9, decision 1).
+func (o *chordObject) retryActivating(st objectState, requests []request, made int) reloadStart {
 	host := o.host
 	loop := host.loop()
 	old := st.attempt
 	parked := old.isParked()
-	// A parked attempt's successor waits for no teardown of it (its references are released after it bound).
 	ending := host.endingOf(o.identity)
 	old.seal(o.reloaded(), cutReload)
+	if !o.current(old) {
+		return o.takeFate(requests, made)
+	}
 	next := o.replace()
+	closed := newKeyedPromise[[]*closeFailed](loop)
+	awaitEnding(host, func() ([]*closeFailed, error) { return old.close(closeReload), nil }).then(
+		func(failures []*closeFailed, _ error) {
+			old.detach()
+			closed.resolve(failures)
+		})
+	var closing *keyedPromise[[]*closeFailed]
 	if parked {
-		o.run(next, ending)
-	}
-	closing := newKeyedPromise[[]*closeFailed](loop)
-	closeOld := func(struct{}, error) {
-		awaitEnding(host, func() ([]*closeFailed, error) { return old.close(closeReload), nil }).then(
-			func(failures []*closeFailed, _ error) {
-				old.detach()
-				old.releaseReferences()
-				closing.resolve(failures)
-			})
-	}
-	if parked {
-		next.checked().then(func(*data.FailureCause, error) { closeOld(struct{}{}, nil) })
+		o.handOver(closed, func() { old.releaseReferences() })
+		closing = closed
 	} else {
-		now := newKeyedPromise[struct{}](loop)
-		now.resolve(struct{}{})
-		now.then(closeOld)
+		closing = newKeyedPromise[[]*closeFailed](loop)
+		closed.then(func(failures []*closeFailed, _ error) {
+			old.releaseReferences()
+			closing.resolve(failures)
+		})
 	}
 	host.ending(o.identity, o.reported(closing))
+	before := ending
 	if !parked {
-		o.run(next, host.endingOf(o.identity))
+		before = host.endingOf(o.identity)
 	}
-	return next
+	o.notify()
+	if !o.current(next) {
+		return o.takeFate(requests, made)
+	}
+	o.run(next, before)
+	return reloadStart{kind: reloadStartRetried, attempt: next}
 }
 
-// replace is a new attempt replacing the current one, holders told; its caller starts it (`run`) after what it waits for.
+// replace is a new attempt replacing the current one, its holders not told yet: its caller owns the old attempt's end
+// first, then tells them (notify), then starts it (run) after what it waits for.
 func (o *chordObject) replace() *attempt {
 	next := newAttempt(o, o.ctx)
 	o.phase = objectState{kind: objectActivating, attempt: next, shown: refLoading}
-	o.notify()
 	return next
 }
 
@@ -1571,6 +1688,8 @@ func (o *chordObject) ended() *data.ChordError {
 // run runs a's activation once ending (its predecessors' teardowns, if any; nil when none) finished; takes its outcome.
 func (o *chordObject) run(a *attempt, ending *keyedPromise[struct{}]) {
 	a.activate(ending).then(func(outcome activation, _ error) {
+		// Its first activation was its creator's work; nothing after it is (§8): it keeps no more of its creator.
+		o.ctx.cut()
 		if span := a.activationSpan(); span != nil {
 			o.trigger = span
 		}
@@ -1584,6 +1703,8 @@ func (o *chordObject) run(a *attempt, ending *keyedPromise[struct{}]) {
 			o.wentLive(a)
 			a.activated(outcome, nil)
 		case activationFailed:
+			// Its own: it takes nothing more, also at its ready timeout, so the holds a reload kept for it go.
+			o.dependenciesTaken(a)
 			o.failedAttempt(a, outcome.cause)
 			retryAt, ok := o.host.backoff.until(o.identity)
 			if !ok {
@@ -1747,8 +1868,9 @@ func (o *chordObject) failedAttempt(a *attempt, cause data.FailureCause) {
 	} else {
 		o.host.backoff.delete(o.identity)
 	}
-	o.phase = objectState{kind: objectFailed, shown: o.failedState(cause.Kind, cause.Error)}
-	o.failure = cause.Error
+	kept := data.KeptCause(cause)
+	o.phase = objectState{kind: objectFailed, shown: o.failedState(kept.Kind, kept.Error)}
+	o.failure = kept.Error
 	a.seal(o.ended(), cutRestart)
 	loop := o.host.loop()
 	closing := awaitEnding(o.host, func() ([]*closeFailed, error) { return a.close(closeEnd), nil })
@@ -1874,20 +1996,29 @@ func (o *chordObject) seal(by ending) teardown {
 	if st.kind == objectEnded {
 		return teardown{kind: teardownNone}
 	}
+	kept := data.KeptChordError(err)
 	// A restart's teardown (its old attempt's end) finishes before this one (they share its documents).
 	previous := o.host.endingOf(o.identity)
-	// Its ending rejects the callers of a restart's old attempt too, at once; that attempt's end closes it.
+	// Its ending rejects the callers of a restart's old attempt too, at once, and of calls a readmission spared; that
+	// attempt's end closes it.
 	if o.old != nil {
-		o.old.seal(err, cutRestart)
+		o.old.sealWith(err, kept, cutRestart, everyCall)
 	}
+	o.endSpared(err)
 	o.dropKept()
 	if o.readiness != nil {
 		o.readiness.release()
 	}
+	// Ended: no attempt of it takes anything any more; the holds kept for one go once what they belong to ended.
+	for _, h := range o.handovers {
+		h.taken = true
+	}
+	o.releaseHandovers()
 	o.readiness = nil
 	o.showsReadiness = nil
 	o.startSuccessorFn = nil
-	o.phase = objectState{kind: objectEnded, shown: &RefState{Kind: RefStateEnded, Error: err}}
+	o.phase = objectState{kind: objectEnded, shown: &RefState{Kind: RefStateEnded, Error: kept}}
+	o.ctx.cut()
 	o.wakeGate()
 	for _, records := range o.jobRecordsInOrder() {
 		records.end(err)

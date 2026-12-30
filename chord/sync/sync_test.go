@@ -928,10 +928,14 @@ func TestHostPieces(t *testing.T) {
 		noError(t, syncStore.PutMeta(background, "s1", deltaObject("title", "renamed", "origin", "laptop")))
 		changes, err := syncStore.Sessions(background, nil)
 		noError(t, err)
-		same(t, "sessions", changes.Sessions, []SessionSummary{
-			{ID: "s1", Head: LogStart, Meta: deltaObject("title", "renamed", "origin", "laptop")},
-			{ID: "s2", Head: lastSeq(laptop.store("s2")), Meta: nil},
-		})
+		if len(changes.Sessions) != 2 {
+			t.Fatalf("sessions = %+v, want 2", changes.Sessions)
+		}
+		same(t, "s1", changes.Sessions[0], SessionSummary{ID: "s1", Head: LogStart, Meta: deltaObject("title", "renamed", "origin", "laptop")})
+		if changes.Sessions[1].HeadAt == nil {
+			t.Fatalf("s2 HeadAt = nil, want non-nil")
+		}
+		same(t, "s2", changes.Sessions[1], SessionSummary{ID: "s2", Head: lastSeq(laptop.store("s2")), Meta: nil, HeadDevice: "laptop", HeadAt: changes.Sessions[1].HeadAt})
 		meta, err := syncStore.GetMeta(background, "s1")
 		noError(t, err)
 		same(t, "meta", meta, deltaObject("title", "renamed", "origin", "laptop"))
@@ -1085,8 +1089,8 @@ func TestTheDirectoryRemote(t *testing.T) {
 		noError(t, err)
 		var parsed headFile
 		noError(t, json.Unmarshal(raw, &parsed))
-		if parsed.Head != 9 {
-			t.Fatalf("head.json = %d, want 9", parsed.Head)
+		if parsed.Head != 9 || parsed.Device == nil || *parsed.Device != "laptop" || parsed.At == nil {
+			t.Fatalf("head.json = %+v, want head=9 device=laptop at!=nil", parsed)
 		}
 		// A crash between a slot and the head file: the file names the slot before.
 		noError(t, os.WriteFile(headPath, []byte(`{"head":5}`), 0o644))
@@ -1105,6 +1109,66 @@ func TestTheDirectoryRemote(t *testing.T) {
 		got, err = remote.PutBatch(background, session, 9, 12, "laptop", bytes(), PutBatchOptions{})
 		noError(t, err)
 		same(t, "created", got, PutBatchResult{Type: PutCreated})
+	})
+
+	t.Run("lists each session with its head slot's device and time; a head file without them names the device", func(t *testing.T) {
+		root := t.TempDir()
+		remote := NewFileSystemSyncRemote(osFiles{}, root)
+		before := time.Now().UnixMilli()
+		_, err := remote.PutBatch(background, session, 0, 5, "laptop", bytes(), PutBatchOptions{})
+		noError(t, err)
+		_, err = remote.PutBatch(background, session, 5, 9, "desktop", bytes(), PutBatchOptions{})
+		noError(t, err)
+		changes, err := remote.Sessions(background, nil)
+		noError(t, err)
+		if len(changes.Sessions) != 1 {
+			t.Fatalf("sessions = %+v", changes.Sessions)
+		}
+		listed := changes.Sessions[0]
+		if listed.ID != session || listed.Head != 9 || listed.HeadDevice != "desktop" || listed.HeadAt == nil {
+			t.Fatalf("listed = %+v", listed)
+		}
+		after := time.Now().UnixMilli()
+		if *listed.HeadAt < before || *listed.HeadAt > after {
+			t.Fatalf("headAt = %d, want in [%d, %d]", *listed.HeadAt, before, after)
+		}
+		// A head file from before it named the device and time: the device from the slot that ends the history, no time.
+		headPath := filepath.Join(root, session, "head.json")
+		noError(t, os.WriteFile(headPath, []byte(`{"head":9}`), 0o644))
+		changes, err = remote.Sessions(background, nil)
+		noError(t, err)
+		same(t, "old head file", changes.Sessions, []SessionSummary{
+			{ID: session, Head: 9, Meta: nil, HeadDevice: "desktop"},
+		})
+		// A crash between a slot and the head file: the slot past the file gives its device, and no time.
+		noError(t, os.WriteFile(headPath, []byte(`{"head":5,"device":"laptop","at":1}`), 0o644))
+		changes, err = remote.Sessions(background, nil)
+		noError(t, err)
+		same(t, "stale head file", changes.Sessions, []SessionSummary{
+			{ID: session, Head: 9, Meta: nil, HeadDevice: "desktop"},
+		})
+	})
+
+	t.Run("reads a head file it did not write as missing, and a device of another shape as none", func(t *testing.T) {
+		root := t.TempDir()
+		remote := NewFileSystemSyncRemote(osFiles{}, root)
+		_, err := remote.PutBatch(background, session, 0, 5, "laptop", bytes(), PutBatchOptions{})
+		noError(t, err)
+		headPath := filepath.Join(root, session, "head.json")
+		for _, torn := range []string{"", "{}", `{"head":"5"}`, "[]"} {
+			noError(t, os.WriteFile(headPath, []byte(torn), 0o644))
+			changes, err := remote.Sessions(background, nil)
+			noError(t, err)
+			same(t, "torn "+torn, changes.Sessions, []SessionSummary{
+				{ID: session, Head: 5, Meta: nil, HeadDevice: "laptop"},
+			})
+		}
+		noError(t, os.WriteFile(headPath, []byte(`{"head":5,"device":7,"at":1}`), 0o644))
+		changes, err := remote.Sessions(background, nil)
+		noError(t, err)
+		same(t, "bad device shape", changes.Sessions, []SessionSummary{
+			{ID: session, Head: 5, Meta: nil, HeadDevice: "laptop"},
+		})
 	})
 
 	written := func(directory, name string) []string {

@@ -980,6 +980,28 @@ type StreamOptions struct {
 	ProviderStreamEventWanted func() bool
 }
 
+// ApiOptionsMap maps each built-in API identifier to its concrete stream options type.
+//
+// Ports packages/ai/src/types.ts (ApiOptionsMap).
+type ApiOptionsMap struct {
+	AnthropicMessages     StreamOptions             `json:"anthropic-messages"`
+	OpenAICompletions     StreamOptions             `json:"openai-completions"`
+	OpenAIResponses       StreamOptions             `json:"openai-responses"`
+	OpenAICodexResponses  StreamOptions             `json:"openai-codex-responses"`
+	AzureOpenAIResponses  StreamOptions             `json:"azure-openai-responses"`
+	GoogleGenerativeAI    StreamOptions             `json:"google-generative-ai"`
+	GoogleVertex          StreamOptions             `json:"google-vertex"`
+	GoogleInteractions    GoogleInteractionsOptions `json:"google-interactions"`
+	MistralConversations  StreamOptions             `json:"mistral-conversations"`
+	BedrockConverseStream StreamOptions             `json:"bedrock-converse-stream"`
+	PiMessages            StreamOptions             `json:"pi-messages"`
+}
+
+// ProviderCompat is the union of provider and model compatibility overrides in models.json.
+//
+// Ports packages/ai/src/providers/compat-schema.ts (ProviderCompat).
+type ProviderCompat = ModelCompat
+
 // Provider is the interface implemented by each LLM backend.
 type Provider interface {
 	// ID returns the provider identifier (e.g. "openai", "github-copilot").
@@ -1137,11 +1159,14 @@ func cloneThinkingLevelMap(in ThinkingLevelMap) ThinkingLevelMap {
 	}
 	out := make(ThinkingLevelMap, len(in))
 	// Each copied value is its own element of one array, so the copy costs one allocation for its values rather than one per level.
-	values := make([]string, 0, len(in))
+	var values []string
 	for k, v := range in {
 		if v == nil {
 			out[k] = nil
 			continue
+		}
+		if values == nil {
+			values = make([]string, 0, len(in))
 		}
 		values = append(values, *v)
 		out[k] = &values[len(values)-1]

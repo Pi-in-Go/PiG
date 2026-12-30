@@ -3,6 +3,7 @@ package surfaces
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,20 +33,51 @@ const keptSets = 4
 
 type publishedFile struct {
 	path string
-	file ServedFile
+	file *ServedFile
 }
 
-// published is one plugin's published script: its digest, its file (the registered script, its source map inline), its
-// text for the combined file (without the source map), its stylesheet and assets (kept with the script: a plugin whose
-// next build fails keeps all of them). Made once per digest and stylesheet.
+// published is one plugin's published script: its plugin and digest, its file (the registered script, its source map
+// inline), its text for the combined file (without the source map) and how many lines that is, where its build's output
+// starts on its first line, its stylesheet and assets (kept with the script: a plugin whose next build fails keeps all
+// of them). Made once per digest and stylesheet.
 type published struct {
+	plugin   string
 	digest   string
 	css      string
 	hasCSS   bool
 	script   publishedFile
 	combined string
+	lines    int
+	shift    int
 	style    *publishedFile
 	assets   []publishedFile
+
+	parseOnce    sync.Once
+	parsedMap    *parsedSourceMap
+	parsedStarts []int
+}
+
+func (p *published) parsed() (*parsedSourceMap, []int) {
+	p.parseOnce.Do(func() {
+		p.parsedMap = mapOf(string(p.script.file.Bytes))
+		p.parsedStarts = lineStarts(p.combined)
+	})
+	return p.parsedMap, p.parsedStarts
+}
+
+// keptSet is a kept set: its files by path, its plugins' scripts by their files' paths, and its combined file's path
+// with the line each plugin's part starts at (from 0), in the file's order.
+type keptSet struct {
+	files        map[string]*ServedFile
+	scripts      map[string]*published
+	combinedPath string
+	parts        []combinedPart
+}
+
+// combinedPart is a plugin's part of a combined file: the line it starts at (from 0), and its script.
+type combinedPart struct {
+	from      int
+	published *published
 }
 
 // sourceMap is a script's inline source map comment.
@@ -62,8 +94,8 @@ type PublishedScripts struct {
 	names   []string
 	set     next.ScriptSet
 	hasSet  bool
-	// files are the files of the last keptSets sets, newest last, each by path.
-	files []map[string]ServedFile
+	// sets are the last keptSets sets, newest last.
+	sets []keptSet
 }
 
 // NewPublishedScripts is the published scripts of a surface under prefix, for the base bundle base.
@@ -82,12 +114,50 @@ func (p *PublishedScripts) Set() next.ScriptSet {
 func (p *PublishedScripts) File(path string) *ServedFile {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, v := range slices.Backward(p.files) {
-		if found, ok := v[path]; ok {
-			return &found
+	for _, set := range slices.Backward(p.sets) {
+		if found, ok := set.files[path]; ok {
+			return found
 		}
 	}
 	return nil
+}
+
+// PagePosition is where position line:column (from 1, as a page's stack names them) of the file at rawURL (a kept set's
+// plugin script or combined file, its URL as the page loaded it) is in its plugin's sources; fn, the frame's function
+// as the stack names it, is named by the map too. Returns false for a file of no kept set, a line past every part, or a
+// position the map covers with no source.
+func (p *PublishedScripts) PagePosition(rawURL string, line, column int, fn string) (PagePosition, bool) {
+	path := urlPath(rawURL)
+	p.mu.Lock()
+	sets := slices.Clone(p.sets)
+	p.mu.Unlock()
+	for _, set := range slices.Backward(sets) {
+		if script, ok := set.scripts[path]; ok {
+			return pagePositionOf(script, line-1, column-1, fn)
+		}
+		if set.combinedPath != path {
+			continue
+		}
+		part, ok := partAt(set.parts, line-1)
+		if !ok {
+			return PagePosition{}, false
+		}
+		return pagePositionOf(part.published, line-1-part.from, column-1, fn)
+	}
+	return PagePosition{}, false
+}
+
+func urlPath(raw string) string {
+	if parsed, err := url.Parse(raw); err == nil && parsed.Path != "" {
+		return parsed.Path
+	}
+	if cut, _, ok := strings.Cut(raw, "?"); ok {
+		raw = cut
+	}
+	if cut, _, ok := strings.Cut(raw, "#"); ok {
+		raw = cut
+	}
+	return raw
 }
 
 // Publish takes scripts (the kind's complete set) as the current one: a failed build keeps its plugin's last script.
@@ -150,9 +220,9 @@ func (p *PublishedScripts) Publish(scripts []plugins.PluginScript) Publication {
 	combined := p.combinedFile(nextNames, nextMap)
 	p.current = nextMap
 	p.names = nextNames
-	p.files = append(p.files, filesOf(nextNames, nextMap, combined))
-	if len(p.files) > keptSets {
-		p.files = p.files[1:]
+	p.sets = append(p.sets, makeKeptSet(nextNames, nextMap, combined))
+	if len(p.sets) > keptSets {
+		p.sets = p.sets[1:]
 	}
 	entries := make([]next.ScriptEntry, 0, len(nextNames))
 	for _, name := range nextNames {
@@ -169,34 +239,38 @@ func (p *PublishedScripts) Publish(scripts []plugins.PluginScript) Publication {
 	return Publication{Plugins: pluginsDiff, Failed: failed}
 }
 
-func (p *PublishedScripts) makePublished(name, digest, source, css string, hasCSS bool, assets []model.Asset) *published {
-	text := next.RegisteredSource(name, digest, source)
-	stem := p.prefix + "plugin/" + strings.Replace(name, "/", "~", 1) + "." + digest
+func (p *PublishedScripts) makePublished(plugin, digest, source, css string, hasCSS bool, assets []model.Asset) *published {
+	text := next.RegisteredSource(plugin, digest, source)
+	stem := p.prefix + "plugin/" + strings.ReplaceAll(plugin, "/", "~") + "." + digest
 	script := publishedFile{
 		path: stem + ".js",
-		file: ServedFile{Mime: JavaScript, Bytes: []byte(text)},
+		file: &ServedFile{Mime: JavaScript, Bytes: []byte(text)},
 	}
 	var style *publishedFile
 	if hasCSS {
 		sum := sha256.Sum256([]byte(css))
 		style = &publishedFile{
 			path: stem + "." + hex.EncodeToString(sum[:])[:16] + ".css", //portlint:allow utf16units hex.EncodeToString output is pure ASCII
-			file: ServedFile{Mime: CSS, Bytes: []byte(css)},
+			file: &ServedFile{Mime: CSS, Bytes: []byte(css)},
 		}
 	}
 	files := make([]publishedFile, len(assets))
 	for i, asset := range assets {
 		files[i] = publishedFile{
 			path: p.prefix + "assets/" + asset.Name,
-			file: ServedFile{Mime: MimeOf(asset.Name), Bytes: asset.Bytes},
+			file: &ServedFile{Mime: MimeOf(asset.Name), Bytes: asset.Bytes},
 		}
 	}
+	combined := sourceMap.ReplaceAllString(text, "")
 	return &published{
+		plugin:   plugin,
 		digest:   digest,
 		css:      css,
 		hasCSS:   hasCSS,
 		script:   script,
-		combined: sourceMap.ReplaceAllString(text, ""),
+		combined: combined,
+		lines:    strings.Count(combined, "\n"),
+		shift:    strings.Index(text, source),
 		style:    style,
 		assets:   files,
 	}
@@ -211,24 +285,50 @@ func (p *PublishedScripts) combinedFile(names []string, scripts map[string]*publ
 	sum := sha256.Sum256([]byte(body))
 	return publishedFile{
 		path: p.prefix + "plugins." + hex.EncodeToString(sum[:])[:16] + ".js", //portlint:allow utf16units hex.EncodeToString output is pure ASCII
-		file: ServedFile{Mime: JavaScript, Bytes: []byte(body)},
+		file: &ServedFile{Mime: JavaScript, Bytes: []byte(body)},
 	}
 }
 
-func filesOf(names []string, scripts map[string]*published, combined publishedFile) map[string]ServedFile {
-	files := make(map[string]ServedFile, len(names)*2+1)
+func makeKeptSet(names []string, scripts map[string]*published, combined publishedFile) keptSet {
+	files := make(map[string]*ServedFile, len(names)*2+1)
+	byPath := make(map[string]*published, len(names))
+	parts := make([]combinedPart, 0, len(names))
+	from := 0
 	for _, name := range names {
 		each := scripts[name]
 		files[each.script.path] = each.script.file
+		byPath[each.script.path] = each
 		if each.style != nil {
 			files[each.style.path] = each.style.file
 		}
 		for _, asset := range each.assets {
 			files[asset.path] = asset.file
 		}
+		parts = append(parts, combinedPart{from: from, published: each})
+		from += each.lines
 	}
 	files[combined.path] = combined.file
-	return files
+	return keptSet{files: files, scripts: byPath, combinedPath: combined.path, parts: parts}
+}
+
+func partAt(parts []combinedPart, line int) (combinedPart, bool) {
+	low, high := 0, len(parts)-1
+	if high < 0 || line < 0 {
+		return combinedPart{}, false
+	}
+	for low < high {
+		middle := (low + high + 1) >> 1
+		if parts[middle].from <= line {
+			low = middle
+		} else {
+			high = middle - 1
+		}
+	}
+	part := parts[low]
+	if line < part.from+part.published.lines {
+		return part, true
+	}
+	return combinedPart{}, false
 }
 
 type buildFailureError struct{ text string }

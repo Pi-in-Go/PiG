@@ -38,7 +38,7 @@ func TestReadReturnsAnImageWithinTheLimitsAsOneImageBlock(t *testing.T) {
 	if len(result.Output) != 1 || result.Output[0] != want[0] {
 		t.Fatalf("output = %+v, want %+v", result.Output, want)
 	}
-	if len(result.Diagnostics) != 1 || result.Diagnostics[0] != (durable.ToolDiagnostic{Severity: durable.SeverityInfo, Code: "image", Message: "Read image file [image/png]."}) {
+	if len(result.Diagnostics) != 1 || result.Diagnostics[0] != (durable.ToolDiagnostic{Severity: durable.SeverityInfo, Code: "image", Message: "Read image file image.dat [image/png]."}) {
 		t.Fatalf("diagnostics = %+v", result.Diagnostics)
 	}
 }
@@ -99,7 +99,7 @@ func TestReadNamesAModelThatTakesNoImagesInDetails(t *testing.T) {
 		api := &fakeAPI{env: executionEnv, agent: durable.Agent{Model: &durable.ModelRef{Provider: "p", ModelId: "m"}}, models: anyModel{model: model}}
 		result, err := runWith(CreateReadTool(nil), map[string]any{"path": "image.dat"}, api, background)
 		mustDo(t, err)
-		if result.IsError != nil || len(result.Output) != 1 || len(result.Diagnostics) != 1 || result.Diagnostics[0].Message != "Read image file [image/png]." {
+		if result.IsError != nil || len(result.Output) != 1 || len(result.Diagnostics) != 1 || result.Diagnostics[0].Message != "Read image file image.dat [image/png]." {
 			t.Fatalf("id %q: result = %+v", id, result.ToolExecutionResult)
 		}
 		raw, err := json.Marshal(result.Details)
@@ -159,7 +159,7 @@ func TestReadGivesTheProcessorsImageAndNotesWhatItDid(t *testing.T) {
 	if len(result.Output) != 1 || result.Output[0] != (ai.ImageContent{Data: "AAAA", MimeType: "image/jpeg"}) {
 		t.Fatalf("output = %+v", result.Output)
 	}
-	want := "Read image file [image/jpeg]. Converted from image/png to image/jpeg. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original."
+	want := "Read image file wide.png [image/jpeg]. Converted from image/png to image/jpeg. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original."
 	if len(result.Diagnostics) != 1 || result.Diagnostics[0].Message != want || result.Diagnostics[0].Code != "image" {
 		t.Fatalf("diagnostics = %+v", result.Diagnostics)
 	}

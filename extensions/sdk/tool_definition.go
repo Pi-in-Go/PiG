@@ -94,6 +94,9 @@ type ToolDefinition struct {
 	// PrepareLoadout adjusts how the loadout is presented to the model while this tool is active. The host calls it whenever the active tools change.
 	// upstream: types.ts:607 (prepareLoadout)
 	PrepareLoadout ToolPrepareLoadoutFunc
+	// DirectCallError returns the error text when the model directly calls a tool the turn does not have while this tool is active.
+	// upstream: types.ts:693 (directCallError)
+	DirectCallError ToolDirectCallErrorFunc
 	// ReachesTools is for tools that reach other tools: which tools a call with the given input may reach. Extensions that register tools late use it from their tool_call handler to finish registering the tools a call needs before it runs.
 	// upstream: types.ts:621 (reachesTools)
 	ReachesTools ToolReachesToolsFunc
@@ -130,6 +133,8 @@ func (e *Extension) RegisterTool(def ToolDefinition) {
 		DefaultActive:      def.DefaultActive,
 		PreparesLoadout:    def.PrepareLoadout != nil,
 		prepareLoadout:     def.PrepareLoadout,
+		DirectCallError:    def.DirectCallError != nil,
+		directCallError:    def.DirectCallError,
 		ReachesTools:       def.ReachesTools != nil,
 		reachesTools:       def.ReachesTools,
 		LenientValidation:  def.LenientValidation,
@@ -182,6 +187,11 @@ func (e *Extension) registerTool(decl toolDef, handler ToolFunc, prepare ToolPre
 			e.toolLoadoutFuncs[decl.Name] = decl.prepareLoadout
 		} else {
 			delete(e.toolLoadoutFuncs, decl.Name)
+		}
+		if decl.directCallError != nil {
+			e.toolDirectCallErrorFuncs[decl.Name] = decl.directCallError
+		} else {
+			delete(e.toolDirectCallErrorFuncs, decl.Name)
 		}
 		if decl.reachesTools != nil {
 			e.toolReachFuncs[decl.Name] = decl.reachesTools

@@ -118,6 +118,24 @@ type Submission interface {
 // SettledTask is a task record in the terminal state.
 type SettledTask[R any] = TaskRecord[JsonValue, JsonValue, R]
 
+// WithdrawnInput is a queued input that an abort withdrew: its inbox item as stored, and its conversation.
+type WithdrawnInput struct {
+	Id             SubmissionId   `json:"id"`
+	Mode           string         `json:"mode"`
+	Content        JsonValue      `json:"content,omitempty"`
+	Entry          JsonObject     `json:"entry,omitempty"`
+	OnAbort        OnAbort        `json:"onAbort,omitempty"`
+	ConversationId ConversationId `json:"conversationId"`
+}
+
+// ConversationAbortResult is what Conversation.AbortWithResult() did besides marking tasks.
+type ConversationAbortResult struct {
+	// Withdrawn are the queued inputs it withdrew in its commit, settled unanswered with reason aborted: the
+	// conversation's and those of the other conversations it reached, each conversation's in ID order. A host can hand
+	// them back to their senders.
+	Withdrawn []WithdrawnInput `json:"withdrawn"`
+}
+
 // ConversationAbortOptions holds the options of Conversation.Abort.
 type ConversationAbortOptions struct {
 	// Background crosses background boundaries: mark every live task reached ignoring the background flag when the
@@ -140,6 +158,8 @@ type ConversationHandle interface {
 	// Abort is Conversation.Abort: withdraw queued inputs, abort the ordinary ownership scope, and wait until it is
 	// idle.
 	Abort(ctx context.Context, options *ConversationAbortOptions) error
+	// AbortWithResult is Abort returning the inputs it withdrew.
+	AbortWithResult(ctx context.Context, options *ConversationAbortOptions) (ConversationAbortResult, error)
 	// WaitForIdle returns when the conversation's ordinary ownership scope has no live non-background task.
 	WaitForIdle(ctx context.Context) error
 }
@@ -270,6 +290,9 @@ type ToolExecutionApi interface {
 	TaskId() TaskId
 	ConversationId() ConversationId
 	CallId() string
+	// Caller is who made this call: CallerModel, or CallerTools through ExecuteTool. No program reads the
+	// StructuredOutput of a model's call, so a tool can skip costly work for its value there, never the value itself.
+	Caller() ToolCaller
 	// Wake is why this run started after a park; nil on a fresh call, and in Cancel.
 	Wake() *WakeReason
 	// Checkpoint is what the call last parked with; ok is false on a fresh call or after a park without one.
@@ -377,6 +400,9 @@ type NestedToolExecutionResult struct {
 	// crash downtime, and reruns included; results that never executed have one too. A record written before StartedAt
 	// existed keeps the execution time of the last attempt. Nil when absent.
 	DurationMs *int64
+	// Subject is what the call acted on, as its tool's Subject() says from the call's final arguments, for a caller that
+	// lists its calls (code mode's details.calls). Nil when absent or dropped.
+	Subject JsonObject
 }
 
 // NestedToolCall is a nested call started without waiting for it (ExecuteToolNoWait, upstream's executeTool with wait
@@ -412,6 +438,15 @@ type ToolOutputLimits struct {
 	Retain   ToolOutputRetain
 }
 
+// ToolOutcome is what a nested call that completed without error came to, as its tool's Subject() reads it: its
+// result's StructuredOutput and Details (the last Details() value where the result gave none).
+type ToolOutcome struct {
+	StructuredOutput    JsonValue
+	HasStructuredOutput bool
+	Details             JsonValue
+	HasDetails          bool
+}
+
 // ToolRegistration is an executable tool registered in a registry. Only the pi-ai Tool fields enter the transcript.
 // Arguments are validated against Parameters before Execute; DefineTool types both.
 type ToolRegistration struct {
@@ -431,6 +466,11 @@ type ToolRegistration struct {
 	// StructuredOutputSchema is the JSON schema of StructuredOutput, which programs that call the tool receive. Nil: they
 	// receive the result's bounded output, success or error.
 	StructuredOutputSchema map[string]any
+	// Subject returns what a nested call of this tool acts on, for a caller that lists its nested calls (code mode's
+	// details.calls), kept whole where arguments are cut for display. Called when a nested call that reached intent
+	// settles; outcome is non-nil only when the call completed without error. Compact JSON must be at most 1,024
+	// characters; longer, non-strict-JSON, or failing values are dropped with a subject_dropped warning and report.
+	Subject func(args any, outcome *ToolOutcome) (JsonObject, error)
 	// Callers is who may call the tool: the model, other tools through executeTool(), or both (nil, the default). A
 	// code mode tool is {CallerModel}, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can
 	// be {CallerTools}, so the model is never offered them.

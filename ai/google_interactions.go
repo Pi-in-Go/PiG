@@ -19,6 +19,29 @@ import (
 
 const googleInteractionsSkipThoughtSignature = "skip_thought_signature_validator"
 
+// GoogleInteractionsOptions configures a Google Interactions API stream request.
+//
+// Ports packages/ai/src/api/google-interactions.ts (GoogleInteractionsOptions).
+type GoogleInteractionsOptions struct {
+	StreamOptions
+	// ToolChoice selects "auto", "none", or "any" for generation_config.tool_choice.
+	ToolChoice string `json:"toolChoice,omitempty"`
+	// ThinkingLevel is sent as generation_config.thinking_level; empty means the model default.
+	ThinkingLevel ResolvedGoogleThinkingLevel `json:"thinkingLevel,omitempty"`
+}
+
+// ToStreamOptions converts GoogleInteractionsOptions into StreamOptions for Provider.Stream / StreamGoogleInteractions.
+func (o GoogleInteractionsOptions) ToStreamOptions() StreamOptions {
+	opts := o.StreamOptions
+	if o.ToolChoice != "" {
+		opts.ToolChoice = o.ToolChoice
+	}
+	if o.ThinkingLevel != "" {
+		opts.GoogleThinking = &GoogleThinkingOptions{Enabled: true, Level: GoogleThinkingLevel(o.ThinkingLevel)}
+	}
+	return opts
+}
+
 // GoogleInteractionsConfig configures the Google Interactions API provider.
 type GoogleInteractionsConfig struct {
 	Model         string
@@ -149,6 +172,11 @@ func StreamSimpleGoogleInteractions(ctx context.Context, model *Model, transcrip
 	}
 	base := BuildBaseOptions(model, transcript, options, "")
 	base.ToolChoice = options.ToolChoice
+	base.GoogleThinking = nil
+	giOpts := GoogleInteractionsOptions{StreamOptions: base}
+	if tc, ok := options.ToolChoice.(string); ok {
+		giOpts.ToolChoice = tc
+	}
 	requested := ModelThinkingLevel(options.Thinking)
 	if requested == "" {
 		requested = ThinkingOff
@@ -159,11 +187,9 @@ func StreamSimpleGoogleInteractions(ctx context.Context, model *Model, transcrip
 		if err != nil {
 			return nil, err
 		}
-		base.GoogleThinking = &GoogleThinkingOptions{Enabled: true, Level: GoogleThinkingLevel(resolved)}
-	} else {
-		base.GoogleThinking = nil
+		giOpts.ThinkingLevel = resolved
 	}
-	return StreamGoogleInteractions(ctx, model, transcript, base)
+	return StreamGoogleInteractions(ctx, model, transcript, giOpts.ToStreamOptions())
 }
 
 func (p *googleInteractionsProvider) Stream(ctx context.Context, transcript TranscriptContext, opts StreamOptions) (*AssistantMessageEventStream, error) {

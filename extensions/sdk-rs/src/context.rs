@@ -891,6 +891,13 @@ pub(crate) fn tool_declaration(
                 .then_some(serde_json::Value::Bool(true)),
         ),
         (
+            "direct_call_error",
+            definition
+                .direct_call_error
+                .is_some()
+                .then_some(serde_json::Value::Bool(true)),
+        ),
+        (
             "reaches_tools",
             definition
                 .reaches_tools
@@ -2270,6 +2277,59 @@ pub struct Context {
     pub(crate) replacement: bool,
     /// Set for a before_agent_start request: the prompt its shared options rendered when last read (runner.ts:1430-1433).
     pub(crate) system_prompt: Option<Arc<SystemPromptState>>,
+    /// Set for a session_before_compact request registered with on_session_before_compact.
+    pub(crate) compaction_branch: Option<Arc<CompactionBranchState>>,
+}
+
+/// Shared lazy state for a `session_before_compact` event's `branchEntries`, paged on demand.
+pub(crate) struct CompactionBranchState {
+    cell: Mutex<CompactionBranchCell>,
+}
+
+struct CompactionBranchCell {
+    token: Option<String>,
+    loaded: bool,
+    entries: Vec<serde_json::Value>,
+}
+
+impl CompactionBranchState {
+    pub(crate) fn from_token(token: String) -> Self {
+        Self {
+            cell: Mutex::new(CompactionBranchCell {
+                token: Some(token),
+                loaded: false,
+                entries: Vec::new(),
+            }),
+        }
+    }
+
+    pub(crate) fn from_inline(entries: Vec<serde_json::Value>) -> Self {
+        Self {
+            cell: Mutex::new(CompactionBranchCell {
+                token: None,
+                loaded: true,
+                entries,
+            }),
+        }
+    }
+
+    pub(crate) fn get(&self, ctx: &Context) -> io::Result<Vec<serde_json::Value>> {
+        let token = {
+            let cell = self.cell.lock().unwrap_or_else(|e| e.into_inner());
+            if cell.loaded {
+                return Ok(cell.entries.clone());
+            }
+            cell.token.clone()
+        };
+        let Some(token) = token else {
+            return Ok(Vec::new());
+        };
+        let entries = ctx.load_compaction_branch_entries(&token)?;
+        let mut cell = self.cell.lock().unwrap_or_else(|e| e.into_inner());
+        cell.entries = entries.clone();
+        cell.loaded = true;
+        Ok(entries)
+    }
 }
 
 /// A before_agent_start emission's shared options and the prompt they last rendered to (Pi's one `systemPromptOptions` object, runner.ts:1426-1450). The
@@ -2863,8 +2923,8 @@ impl Context {
         args: Option<A>,
     ) -> io::Result<crate::protocol::CallResultMsg<R>> {
         // An RPC UI effect is no suspension of the handler, as the Node runtime sends it.
-        let reports = !self.request_id.is_empty()
-            && !(self.mode == "rpc" && RPC_SYNCHRONOUS_UI_EFFECTS.contains(&method));
+        let reports = !(self.request_id.is_empty()
+            || (self.mode == "rpc" && RPC_SYNCHRONOUS_UI_EFFECTS.contains(&method)));
         if reports
             && !matches!(
                 method,
@@ -4543,6 +4603,55 @@ impl Context {
         )?;
         state.lock().rendered = (key, prompt.clone());
         Ok(prompt)
+    }
+
+    /// Pages `session_before_compact` `branchEntries` from the host in bounded frames.
+    pub(crate) fn load_compaction_branch_entries(
+        &self,
+        token: &str,
+    ) -> io::Result<Vec<serde_json::Value>> {
+        let mut entries = Vec::new();
+        let mut cursor: usize = 0;
+        loop {
+            let reply = self.host_reply(
+                "compaction.branchPage",
+                Some(serde_json::json!({
+                    "token": token,
+                    "cursor": cursor,
+                })),
+            )?;
+            let Some(obj) = reply.as_object() else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "host reply to compaction.branchPage has invalid result",
+                ));
+            };
+            if let Some(page) = obj.get("entries").and_then(serde_json::Value::as_array) {
+                entries.extend(page.iter().cloned());
+            }
+            if !obj
+                .get("hasMore")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+            {
+                break;
+            }
+            let Some(next) = obj.get("nextCursor").and_then(serde_json::Value::as_u64) else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "host reply to compaction.branchPage missing nextCursor",
+                ));
+            };
+            let next = next as usize;
+            if next <= cursor {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("compaction.branchPage did not advance cursor ({cursor} -> {next})"),
+                ));
+            }
+            cursor = next;
+        }
+        Ok(entries)
     }
 
     /// Get the base inputs pi currently uses to build the system prompt
@@ -6602,6 +6711,7 @@ mod width_change_tests {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         }
     }
 
@@ -6765,6 +6875,7 @@ mod login_call_tests {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         })
     }
 
@@ -7226,6 +7337,7 @@ mod sdk_surface_call_tests {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         })
     }
 

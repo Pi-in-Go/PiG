@@ -391,6 +391,7 @@ class ProjectTrustResult(TypedDict):
 
 
 ProjectTrustHandler: TypeAlias = Callable[["Context", dict[str, Any]], ProjectTrustResult]
+SessionBeforeCompactHandler: TypeAlias = Callable[["Context", "SessionBeforeCompactEvent"], Any]
 ShortcutHandler: TypeAlias = Callable[["Context"], None]
 RendererHandler: TypeAlias = Callable[["Context", dict[str, Any], dict[str, Any], int], list[str]]
 # An event handler of a message view renderer's view: (ctx, message, options, event); see Extension.message_view_event.
@@ -486,6 +487,8 @@ class ToolLoadout:
 
 
 ToolPrepareLoadoutHandler: TypeAlias = Callable[[ToolLoadout], "ToolLoadoutChanges | None"]
+# Upstream ``directCallError``: error text when the model directly calls a tool the turn does not have while this tool is active, or ``None``.
+ToolDirectCallErrorHandler: TypeAlias = Callable[[str, ToolLoadout], "str | None"]
 # Upstream ``reachesTools``: which tools a call with ``input`` may reach, ``"all"`` or the words of the input that may name them.
 ToolReachesToolsHandler: TypeAlias = Callable[[dict[str, Any]], "Literal['all'] | Sequence[str]"]
 
@@ -627,6 +630,7 @@ class ToolDefinition:
     annotations: ToolAnnotations | None = None
     default_active: bool | None = None
     prepare_loadout: ToolPrepareLoadoutHandler | None = None
+    direct_call_error: ToolDirectCallErrorHandler | None = None
     reaches_tools: ToolReachesToolsHandler | None = None
 
 
@@ -2996,6 +3000,134 @@ class _BeforeAgentStartEvent(dict):
         return [self[key] for key in self.keys()]
 
 
+class _CompactionBranchEntries:
+    """Fetches session_before_compact's branchEntries in bounded pages on first read."""
+
+    def __init__(
+        self,
+        ctx: "Context | None",
+        token: str | None,
+        inline_entries: list[Any] | None = None,
+    ) -> None:
+        self._ctx = ctx
+        self._token = token
+        self._lock = threading.Lock()
+        self._loaded = token is None
+        self._entries: list[Any] = list(inline_entries) if inline_entries is not None else []
+
+    def get(self) -> list[Any]:
+        with self._lock:
+            if self._loaded:
+                return self._entries
+            if self._ctx is None or self._token is None:
+                raise RuntimeError("compaction branch lazy loader missing context or token")
+            entries: list[Any] = []
+            cursor = 0
+            while True:
+                reply = self._ctx._call("compaction.branchPage", {"token": self._token, "cursor": cursor})
+                result = reply.get("result")
+                if not isinstance(result, dict):
+                    raise HostCallError("host reply to compaction.branchPage has invalid result", "invalid_reply")
+                page = result.get("entries")
+                if isinstance(page, list):
+                    entries.extend(page)
+                if not result.get("hasMore"):
+                    break
+                next_cursor = result.get("nextCursor")
+                if not isinstance(next_cursor, int) or isinstance(next_cursor, bool) or next_cursor <= cursor:
+                    raise HostCallError(
+                        f"compaction.branchPage did not advance cursor ({cursor} -> {next_cursor!r})",
+                        "invalid_reply",
+                    )
+                cursor = next_cursor
+            self._entries = entries
+            self._loaded = True
+            return self._entries
+
+
+class SessionBeforeCompactEvent:
+    """Pi's ``session_before_compact`` event with lazy, paged ``branchEntries``.
+
+    Handlers registered with :meth:`Extension.on_session_before_compact` that only
+    inspect :attr:`payload` or :attr:`preparation` transfer zero ``branchEntries``
+    pages; calling :meth:`branch_entries` or :meth:`snapshot` pages them from the
+    host in bounded frames and caches the result.
+    """
+
+    def __init__(self, payload: dict[str, Any], branch: _CompactionBranchEntries) -> None:
+        self._payload = {
+            k: v for k, v in payload.items() if k not in ("_pigBranchEntriesToken", "branchEntries")
+        }
+        self._branch = branch
+
+    @property
+    def payload(self) -> dict[str, Any]:
+        """The eager event fields (type, preparation, customInstructions, reason, willRetry), without branchEntries."""
+        return self._payload
+
+    @property
+    def preparation(self) -> dict[str, Any] | None:
+        """Pi's ``event.preparation``."""
+        prep = self._payload.get("preparation")
+        return prep if isinstance(prep, dict) else None
+
+    def branch_entries(self) -> list[Any]:
+        """Pi's ``event.branchEntries``, fetched in bounded pages on first read and cached."""
+        return self._branch.get()
+
+    def snapshot(self) -> dict[str, Any]:
+        """The full event as Pi's event object, including ``branchEntries``."""
+        entries = self.branch_entries()
+        out: dict[str, Any] = {}
+        inserted = False
+        for key, value in self._payload.items():
+            out[key] = value
+            if key == "preparation":
+                out["branchEntries"] = list(entries)
+                inserted = True
+        if not inserted:
+            out["branchEntries"] = list(entries)
+        return out
+
+
+class _SessionBeforeCompactEvent(dict):
+    """A session_before_compact event whose ``"branchEntries"`` pages from the host on demand."""
+
+    def __init__(self, data: dict[str, Any], branch: _CompactionBranchEntries) -> None:
+        rebuilt: dict[str, Any] = {}
+        for key, value in data.items():
+            if key == "_pigBranchEntriesToken":
+                rebuilt["branchEntries"] = None
+            else:
+                rebuilt[key] = value
+        super().__init__(rebuilt)
+        self._branch = branch
+        self._overridden = False
+
+    def _to_lazy_event(self) -> SessionBeforeCompactEvent:
+        raw = {k: v for k, v in dict.items(self) if k != "branchEntries"}
+        return SessionBeforeCompactEvent(raw, self._branch)
+
+    def __getitem__(self, key: Any) -> Any:
+        if key == "branchEntries" and not self._overridden and super().__contains__(key):
+            return self._branch.get()
+        return super().__getitem__(key)
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        if key == "branchEntries":
+            self._overridden = True
+        super().__setitem__(key, value)
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        return self[key] if super().__contains__(key) else default
+
+    def items(self) -> Any:  # json.dumps reads a dict subclass through items()
+        return [(key, self[key]) for key in self.keys()]
+
+    def values(self) -> Any:
+        return [self[key] for key in self.keys()]
+
+
 # The UI calls Pi's RPC mode applies at once, inside the handler's synchronous part (rpc-mode.ts createExtensionUIContext: notify,
 # setStatus, setWidget, setTitle and setEditorText write their request; the rest do nothing). The host applies a handler's calls
 # before it acts on a suspension the handler reports after them, so in RPC mode such a call reports none, as the Node runtime
@@ -5097,6 +5229,7 @@ class Extension:
         self._virtual_model_unregistrations: list[dict[str, str]] = []
         self._virtual_model_routes: dict[tuple[str, str], VirtualModelRouteHandler] = {}
         self._tool_loadout_handlers: dict[str, ToolPrepareLoadoutHandler] = {}
+        self._tool_direct_call_error_handlers: dict[str, ToolDirectCallErrorHandler] = {}
         self._tool_reach_handlers: dict[str, ToolReachesToolsHandler] = {}
         # State the host replicates (StatePayload.settings, mcpServers), guarded by _state_lock. ctx.tools asks the host when it is read.
         self._settings: dict[str, Any] | None = None
@@ -5130,7 +5263,7 @@ class Extension:
             td["source"] = source
         self._register_tool(td, handler, prepare_arguments)
 
-    def _register_tool(self, declaration, handler, prepare=None, render_call=None, render_result=None, prepare_loadout=None, call_view=None, result_view=None, reaches_tools=None):
+    def _register_tool(self, declaration, handler, prepare=None, render_call=None, render_result=None, prepare_loadout=None, call_view=None, result_view=None, reaches_tools=None, direct_call_error=None):
         name = declaration["name"]
         # agent-loop.ts:707-716: the host validates, so it asks the extension for the prepared arguments (tool_prepare_arguments).
         declaration = {key: value for key, value in declaration.items() if key != "prepares_arguments"}
@@ -5144,7 +5277,7 @@ class Extension:
                 else:
                     self._tools[index] = declaration
                 self._tool_handlers[name] = handler
-                for handlers, callback in ((self._tool_prepare_handlers, prepare), (self._tool_call_renderers, render_call), (self._tool_result_renderers, render_result), (self._tool_loadout_handlers, prepare_loadout), (self._tool_reach_handlers, reaches_tools), (self._tool_call_view_renderers, call_view), (self._tool_result_view_renderers, result_view)):
+                for handlers, callback in ((self._tool_prepare_handlers, prepare), (self._tool_call_renderers, render_call), (self._tool_result_renderers, render_result), (self._tool_loadout_handlers, prepare_loadout), (self._tool_direct_call_error_handlers, direct_call_error), (self._tool_reach_handlers, reaches_tools), (self._tool_call_view_renderers, call_view), (self._tool_result_view_renderers, result_view)):
                     if callback is None:
                         handlers.pop(name, None)
                     else:
@@ -5157,7 +5290,7 @@ class Extension:
     def register_tool(self, definition: ToolDefinition) -> None:
         """Replace a tool in place and refresh a running Session before returning."""
         declaration = self._tool_declaration(definition, "tool definition")
-        self._register_tool(declaration, definition.execute, definition.prepare_arguments, definition.render_call, definition.render_result, definition.prepare_loadout, definition.call_view, definition.result_view, definition.reaches_tools)
+        self._register_tool(declaration, definition.execute, definition.prepare_arguments, definition.render_call, definition.render_result, definition.prepare_loadout, definition.call_view, definition.result_view, definition.reaches_tools, definition.direct_call_error)
 
     def _tool_handler(self, req: dict[str, Any], name: str) -> ToolHandler:
         """The execute of a tool_call: a registered tool, or a custom tool of the child session the request names."""
@@ -5194,6 +5327,8 @@ class Extension:
             raise ValueError("exposure must be one of " + ", ".join(repr(e) for e in _TOOL_EXPOSURES))
         if definition.prepare_loadout is not None and not callable(definition.prepare_loadout):
             raise TypeError("prepare_loadout must be callable")
+        if definition.direct_call_error is not None and not callable(definition.direct_call_error):
+            raise TypeError("direct_call_error must be callable")
         if definition.reaches_tools is not None and not callable(definition.reaches_tools):
             raise TypeError("reaches_tools must be callable")
         declaration = {
@@ -5206,6 +5341,7 @@ class Extension:
             "output_schema": definition.output_schema, "exposure": definition.exposure, "namespace": definition.namespace,
             "annotations": definition.annotations, "default_active": definition.default_active,
             "prepares_loadout": True if definition.prepare_loadout is not None else None,
+            "direct_call_error": True if definition.direct_call_error is not None else None,
             "reaches_tools": True if definition.reaches_tools is not None else None,
         }
         declaration = {key: value for key, value in declaration.items() if value is not None}
@@ -5615,6 +5751,12 @@ class Extension:
             if not callable(refresh):
                 raise TypeError("refreshModels must be callable")
             operations["refreshModels"] = refresh
+        # ProviderConfig.getDefaultModelId (types.ts:2078): a callable the host runs with provider_operation kind "getDefaultModelId".
+        get_default_model_id = config.pop("getDefaultModelId", None)
+        if get_default_model_id is not None:
+            if not callable(get_default_model_id):
+                raise TypeError("getDefaultModelId must be callable")
+            operations["getDefaultModelId"] = get_default_model_id
         _ensure_jsonable(config, f"provider config for {name}")
         if callback is not None:
             self._provider_streams[name] = callback
@@ -5630,6 +5772,8 @@ class Extension:
             declaration["stream_simple"] = True
         if refresh is not None:
             declaration["refresh_models"] = True
+        if get_default_model_id is not None:
+            declaration["get_default_model_id"] = True
         if operations.get("images"):
             declaration["image_apis"] = sorted(operations["images"])
         if operations.get("classifiers"):
@@ -5731,11 +5875,12 @@ class Extension:
                 handler = self._tool_handlers[name]
                 prepare = self._tool_prepare_handlers.get(name)
                 prepare_loadout = self._tool_loadout_handlers.get(name)
+                direct_call_error = self._tool_direct_call_error_handlers.get(name)
                 reaches_tools = self._tool_reach_handlers.get(name)
             declaration["render_shell"] = render_shell
             declaration["renders_call"] = render_call is not None or call_view is not None
             declaration["renders_result"] = render_result is not None or result_view is not None
-            self._register_tool(declaration, handler, prepare, render_call, render_result, prepare_loadout, call_view, result_view, reaches_tools)
+            self._register_tool(declaration, handler, prepare, render_call, render_result, prepare_loadout, call_view, result_view, reaches_tools, direct_call_error)
 
     def _render_tool(self, ctx: "Context", name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         """Run the tool's renderer for the request's phase: its lines, or its view when the renderer is a view form
@@ -5953,6 +6098,22 @@ class Extension:
     def on_project_trust(self, handler: ProjectTrustHandler) -> Callable[[], None]:
         """Register an awaited pre-runtime project_trust handler and return its unsubscribe function."""
         return self.on_event("project_trust", handler)
+
+    def on_session_before_compact(self, handler: SessionBeforeCompactHandler) -> Callable[[], None]:
+        """Register a ``session_before_compact`` handler with lazy, on-demand ``branchEntries`` paging."""
+        def _wrapped(ctx: "Context", data: dict[str, Any]) -> Any:
+            if isinstance(data, _SessionBeforeCompactEvent):
+                event = data._to_lazy_event()
+            else:
+                inline = data.get("branchEntries") if isinstance(data, dict) else None
+                entries = inline if isinstance(inline, list) else []
+                event = SessionBeforeCompactEvent(
+                    data if isinstance(data, dict) else {},
+                    _CompactionBranchEntries(None, None, entries),
+                )
+            return handler(ctx, event)
+
+        return self.on_event(EVENT_SESSION_BEFORE_COMPACT, _wrapped)
 
     @property
     def events(self) -> EventBus:
@@ -6723,6 +6884,24 @@ class Extension:
                 if changes is not None and not isinstance(changes, dict):
                     raise TypeError("prepare_loadout must return a mapping or None")
                 self._respond(req_id, changes, None)
+            elif method == "tool_direct_call_error":
+                name = req.get("tool", "")
+                with self._tool_registration_lock:
+                    hook = self._tool_direct_call_error_handlers.get(name)
+                if hook is None:
+                    raise RuntimeError(f"tool {name!r} has no direct_call_error")
+                args = req.get("args") or {}
+                payload = args.get("loadout") or {}
+                loadout = ToolLoadout(
+                    declared=list(payload.get("declared") or []), callable=list(payload.get("callable") or []),
+                    registered=list(payload.get("registered") or []), exposures=dict(payload.get("exposures") or {}),
+                    namespaces=dict(payload.get("namespaces") or {}),
+                    prompt_guidelines={tool: list(items) for tool, items in (payload.get("promptGuidelines") or {}).items()},
+                )
+                msg = hook(str(args.get("toolName") or ""), loadout)
+                if msg is not None and not isinstance(msg, str):
+                    raise TypeError("direct_call_error must return a string or None")
+                self._respond(req_id, msg, None)
             elif method == "builtin_tool_callback":
                 self._respond(req_id, _dispatch_builtin_callback(req.get("args") or {}), None)
             elif method == "builtin_tool_exec_data":
@@ -6984,6 +7163,8 @@ class Extension:
                         error,
                     )
                     return
+                if req.get("event") == "session_before_compact" and isinstance(data, dict) and isinstance(data.get("_pigBranchEntriesToken"), str):
+                    data = _SessionBeforeCompactEvent(data, _CompactionBranchEntries(ctx, data["_pigBranchEntriesToken"]))
                 # message_update, turn_start and agent_start (message_start and agent_end replied above): a member a handler assigns, reassigns or deletes is what the later handlers of the dispatch see (runner.ts emit), so the reply carries the members it left different, also from a handler that raised.
                 if req.get("event") in _MEMBER_EVENTS:
                     result, error = _segment.invoke(ctx, handler, data, notification=True)

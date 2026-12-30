@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -199,5 +202,48 @@ func TestAnAbortDuringThePairingWaitSettlesWhenTheIntervalEnds(t *testing.T) {
 	}
 	if n := len(server.polls()); n != 0 {
 		t.Fatalf("%d polls, want none", n)
+	}
+}
+
+func TestSaveTokenWrites0600AndNeverOverwritesExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "token")
+	if err := saveToken(target, "secret-one"); err != nil {
+		t.Fatalf("saveToken(new): %v", err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "secret-one\n" {
+		t.Fatalf("content = %q, want secret-one\\n", string(got))
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode := info.Mode().Perm(); mode != 0o600 {
+			t.Errorf("mode = %#o, want 0600", mode)
+		}
+	}
+	// Saving again to an existing path must succeed without overwriting.
+	if err := saveToken(target, "secret-two"); err != nil {
+		t.Fatalf("saveToken(existing): %v", err)
+	}
+	got, err = os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "secret-one\n" {
+		t.Fatalf("existing file overwritten: got %q, want secret-one\\n", string(got))
+	}
+	// No leftover temporary files in dir.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "token" {
+		t.Fatalf("unexpected entries in dir: %v", entries)
 	}
 }

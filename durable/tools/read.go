@@ -54,6 +54,28 @@ type ReadToolDetails struct {
 type ReadToolOptions struct {
 	// Images resizes and converts images; without one, images within DEFAULT_IMAGE_LIMITS.MaxBytes pass through as they are.
 	Images ImageProcessor
+	// MaxLines is the most lines of text one read returns; default DEFAULT_MAX_LINES.
+	MaxLines *int
+	// MaxBytes is the most bytes of text one read returns; default DEFAULT_MAX_BYTES.
+	MaxBytes *int
+}
+
+type readLimitValues struct {
+	maxLines int
+	maxBytes int
+}
+
+func resolveReadLimits(options *ReadToolOptions) readLimitValues {
+	limits := readLimitValues{maxLines: durable.DEFAULT_MAX_LINES, maxBytes: durable.DEFAULT_MAX_BYTES}
+	if options != nil {
+		if options.MaxLines != nil {
+			limits.maxLines = *options.MaxLines
+		}
+		if options.MaxBytes != nil {
+			limits.maxBytes = *options.MaxBytes
+		}
+	}
+	return limits
 }
 
 // CreateReadTool creates the read tool. It reads text files and images. Remarks about truncation, continuation, and
@@ -67,12 +89,16 @@ func CreateReadTool(options *ReadToolOptions) *durable.ToolRegistration {
 	if options.Images != nil {
 		formats = "jpg, png, gif, webp, bmp"
 	}
-	description := fmt.Sprintf("Read the contents of a file. Supports text files and images (%s). Images are sent as attachments. For text files, output is truncated to %d lines or %dKB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.", formats, durable.DEFAULT_MAX_LINES, durable.DEFAULT_MAX_BYTES/1024)
+	limits := resolveReadLimits(options)
+	maxLines, maxBytes := limits.maxLines, limits.maxBytes
+	description := fmt.Sprintf("Read the contents of a file. Supports text files and images (%s). Images are sent as attachments. For text files, output is truncated to %d lines or %s (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.", formats, limits.maxLines, durable.FormatLimit(limits.maxBytes))
 	return &durable.ToolRegistration{
 		ToolSchema:             toolSchema("read", description, readParameters),
 		StructuredOutputSchema: readStructuredOutputSchema(),
+		// The Harness bounds the result by the same limits: what the read cut to them passes whole.
+		OutputLimits: &durable.ToolOutputLimits{MaxLines: &maxLines, MaxBytes: &maxBytes},
 		Execute: func(ctx context.Context, args any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
-			return executeRead(ctx, args, api, options.Images)
+			return executeReadWithLimits(ctx, args, api, options.Images, limits)
 		},
 	}
 }
@@ -119,11 +145,12 @@ func decodeText(data []byte) string {
 }
 
 // readHead is the decoded start of bytes [start, end) of the file, decoded as part of the whole file: all of it, or
-// enough for TruncateHeadOf (more than DEFAULT_MAX_BYTES + 1 bytes, or DEFAULT_MAX_LINES newlines).
-func readHead(ctx context.Context, reader env.BinaryReader, start, end int64, skipBom bool) (string, error) {
+// enough for TruncateHeadOf within limits (more than maxBytes + 1 bytes, or maxLines newlines).
+func readHead(ctx context.Context, reader env.BinaryReader, start, end int64, skipBom bool, limits readLimitValues) (string, error) {
 	decoder := env.NewRangeDecoder()
 	var text strings.Builder
 	newlines := 0
+	size := 0
 	position := start
 	if skipBom && start == 0 {
 		position = 3
@@ -139,8 +166,9 @@ func readHead(ctx context.Context, reader env.BinaryReader, start, end int64, sk
 		position += int64(len(bytes))
 		decoded := decoder.Decode(bytes)
 		text.WriteString(decoded)
+		size += durable.Utf8ByteLength(decoded)
 		newlines += strings.Count(decoded, "\n")
-		if newlines >= durable.DEFAULT_MAX_LINES || text.Len() > durable.DEFAULT_MAX_BYTES+1 {
+		if newlines >= limits.maxLines || size > limits.maxBytes+1 {
 			return text.String(), nil
 		}
 	}
@@ -148,6 +176,10 @@ func readHead(ctx context.Context, reader env.BinaryReader, start, end int64, sk
 }
 
 func executeRead(ctx context.Context, args any, api durable.ToolExecutionApi, images ImageProcessor) (durable.ToolExecutionResult, error) {
+	return executeReadWithLimits(ctx, args, api, images, resolveReadLimits(nil))
+}
+
+func executeReadWithLimits(ctx context.Context, args any, api durable.ToolExecutionApi, images ImageProcessor, limits readLimitValues) (durable.ToolExecutionResult, error) {
 	input, err := durable.FromJsonValue[ReadToolInput](args)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
@@ -157,16 +189,22 @@ func executeRead(ctx context.Context, args any, api durable.ToolExecutionApi, im
 		return durable.ToolExecutionResult{}, err
 	}
 	// Pi read.ts awaits imageModel(api, context) only for a file detected as an image, per attempt, after the scan.
-	return readFile(ctx, executionEnv, input, images, func() (imageModel, error) { return imageModelOf(ctx, api) })
+	return readFileWithLimits(ctx, executionEnv, input, images, limits, func() (imageModel, error) { return imageModelOf(ctx, api) })
 }
 
-// readFile reads the file input names through the environment's binary reader.
+// readFile reads the file input names through the environment's binary reader with default limits.
 func readFile(ctx context.Context, executionEnv env.ExecutionEnv, input ReadToolInput, images ImageProcessor, modelOf func() (imageModel, error)) (durable.ToolExecutionResult, error) {
-	absolutePath, err := resolveReadToolPath(ctx, executionEnv, input.Path)
+	return readFileWithLimits(ctx, executionEnv, input, images, resolveReadLimits(nil), modelOf)
+}
+
+func readFileWithLimits(ctx context.Context, executionEnv env.ExecutionEnv, input ReadToolInput, images ImageProcessor, limits readLimitValues, modelOf func() (imageModel, error)) (durable.ToolExecutionResult, error) {
+	resolved, err := resolveReadToolPath(ctx, executionEnv, input.Path)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
 	}
-	reader, err := executionEnv.OpenBinaryReader(ctx, absolutePath, nil)
+	// Messages name the spelling found.
+	input.Path = resolved.Spelling
+	reader, err := executionEnv.OpenBinaryReader(ctx, resolved.AbsolutePath, nil)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
 	}
@@ -186,7 +224,7 @@ func readFile(ctx context.Context, executionEnv env.ExecutionEnv, input ReadTool
 		}
 		var result durable.ToolExecutionResult
 		if mimeType == "" {
-			result, err = readText(ctx, reader, input)
+			result, err = readText(ctx, reader, input, limits)
 		} else {
 			var model imageModel
 			if model, err = modelOf(); err == nil {
@@ -214,7 +252,7 @@ func readFile(ctx context.Context, executionEnv env.ExecutionEnv, input ReadTool
 // readText is the read result for the opened file. It equals decoding the whole file with TextDecoder, splitting it on
 // "\n", and bounding the selected lines with TruncateHead, while reading only one scan's worth of the file plus the
 // head.
-func readText(ctx context.Context, reader env.BinaryReader, input ReadToolInput) (durable.ToolExecutionResult, error) {
+func readText(ctx context.Context, reader env.BinaryReader, input ReadToolInput, limits readLimitValues) (durable.ToolExecutionResult, error) {
 	startLine := 0.0
 	if input.Offset != nil && *input.Offset != 0 && !math.IsNaN(*input.Offset) {
 		startLine = math.Max(0, *input.Offset-1)
@@ -284,12 +322,13 @@ func readText(ctx context.Context, reader env.BinaryReader, input ReadToolInput)
 	}
 	head := ""
 	if !empty {
-		if head, err = readHead(ctx, reader, scan.Start, scan.End, env.StartsWithBom(firstBytes)); err != nil {
+		if head, err = readHead(ctx, reader, scan.Start, scan.End, env.StartsWithBom(firstBytes), limits); err != nil {
 			return durable.ToolExecutionResult{}, err
 		}
 	}
 
-	truncation := durable.TruncateHeadOf(head, totals, durable.TruncationOptions{})
+	maxLines, maxBytes := limits.maxLines, limits.maxBytes
+	truncation := durable.TruncateHeadOf(head, totals, durable.TruncationOptions{MaxLines: &maxLines, MaxBytes: &maxBytes})
 	diagnostics := []durable.ToolDiagnostic{}
 	outputText := truncation.Content
 	var details *ReadToolDetails
@@ -311,13 +350,13 @@ func readText(ctx context.Context, reader env.BinaryReader, input ReadToolInput)
 			lineBytes = []byte(firstLine)
 			lineSize = int(scan.FirstLineBytes)
 		}
-		end := output.CharacterEnd(lineBytes, durable.DEFAULT_MAX_BYTES)
+		end := output.CharacterEnd(lineBytes, limits.maxBytes)
 		outputText = decodeText(lineBytes[:min(end, len(lineBytes))])
 		diagnostics = append(diagnostics, durable.ToolDiagnostic{
 			Severity: durable.SeverityWarn,
 			Code:     "truncated",
 			Message: fmt.Sprintf("Line %s is %s, exceeds the %s limit; showing its first %s. Use bash: sed -n %s%sp%s %s | tail -c +%d",
-				jsnumber.String(startLineDisplay), durable.FormatSize(lineSize), durable.FormatSize(durable.DEFAULT_MAX_BYTES),
+				jsnumber.String(startLineDisplay), durable.FormatSize(lineSize), durable.FormatSize(limits.maxBytes),
 				durable.FormatSize(end), "'", jsnumber.String(startLineDisplay), "'", input.Path, end+1),
 		})
 		shown.OutputBytes, shown.OutputLines = end, 1
@@ -327,7 +366,7 @@ func readText(ctx context.Context, reader env.BinaryReader, input ReadToolInput)
 		nextOffset := endLineDisplay + 1
 		limitText := ""
 		if truncation.TruncatedBy != durable.TruncatedByLines {
-			limitText = fmt.Sprintf(" (%s limit)", durable.FormatSize(durable.DEFAULT_MAX_BYTES))
+			limitText = fmt.Sprintf(" (%s limit)", durable.FormatSize(limits.maxBytes))
 		}
 		diagnostics = append(diagnostics, durable.ToolDiagnostic{
 			Severity: durable.SeverityInfo,

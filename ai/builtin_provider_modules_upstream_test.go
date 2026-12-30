@@ -93,8 +93,14 @@ func readProviderModules(t *testing.T) []providerModule {
 		if match := providerBaseURLRe.FindStringSubmatch(source); match != nil {
 			module.baseURL = match[1]
 		} else if match := providerBaseURLConstRe.FindStringSubmatch(source); match != nil {
-			// Pi 1.2.0 openrouter.ts:13, :66 names the base URL with a module constant.
-			constant := regexp.MustCompile(`(?m)^const ` + match[1] + ` = "([^"]+)";`).FindStringSubmatch(source)
+			// Pi 1.2.0+ names the base URL with a module constant, possibly imported from a sibling module (e.g. openrouter-user-models.ts).
+			constant := regexp.MustCompile(`(?m)^(?:export )?const ` + match[1] + ` = "([^"]+)";`).FindStringSubmatch(source)
+			if constant == nil {
+				if imp := regexp.MustCompile(`(?m)^import \{[^}]*\b` + match[1] + `\b[^}]*\} from "\./([^"]+)";`).FindStringSubmatch(source); imp != nil {
+					sibling := string(readPinnedMirror(t, filepath.ToSlash(filepath.Join(filepath.Dir(file), imp[1]))))
+					constant = regexp.MustCompile(`(?m)^(?:export )?const ` + match[1] + ` = "([^"]+)";`).FindStringSubmatch(sibling)
+				}
+			}
 			if constant == nil {
 				t.Fatalf("%s: baseUrl constant %s is not a string literal", module.file, match[1])
 			}

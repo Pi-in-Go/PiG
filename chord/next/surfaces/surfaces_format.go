@@ -22,7 +22,10 @@ func FormatNumber(lang *Language, value float64, options *NumberOptions) (string
 	}
 	var tag string
 	if lang != nil {
-		tag = lang.Locale
+		tag = lang.Formats
+		if tag == "" {
+			tag = lang.Locale
+		}
 	} else {
 		tag = platformLocale()
 	}

@@ -259,7 +259,7 @@ func TestGoogleAIUltraProviderNotInBuiltinProviders(t *testing.T) {
 		t.Fatalf("oauth = %+v", p.Auth.OAuth)
 	}
 	models, err := p.GetModels()
-	if err != nil || len(models) != 4 {
+	if err != nil || len(models) != 5 {
 		t.Fatalf("models = %d, err = %v", len(models), err)
 	}
 }

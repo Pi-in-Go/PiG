@@ -239,11 +239,27 @@ func (rt *Runtime) SetBeforeSessionInvalidate(fn func()) { rt.beforeSessionInval
 // SettleCredentialWrites waits until the credential modifications of the current Services already in progress finish. An OAuth refresh may already have spent the single-use refresh token, so a process must not exit before the new one is saved. It fails only with ctx's cancellation cause.
 // upstream: packages/coding-agent/src/core/agent-session-runtime.ts:dispose (b2cb62923)
 func (rt *Runtime) SettleCredentialWrites(ctx context.Context) error {
-	services := rt.Services()
-	if services == nil {
-		return nil
+	var errs []error
+	if services := rt.Services(); services != nil {
+		if err := services.ModelRuntime().SettleCredentialWrites(ctx); err != nil {
+			errs = append(errs, err)
+		}
 	}
-	return services.ModelRuntime().SettleCredentialWrites(ctx)
+	rt.replacement.retiredMu.Lock()
+	retired := make([]<-chan struct{}, 0, len(rt.replacement.retiredCredentialWrites))
+	for ch := range rt.replacement.retiredCredentialWrites {
+		retired = append(retired, ch)
+	}
+	rt.replacement.retiredMu.Unlock()
+	for _, ch := range retired {
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			errs = append(errs, context.Cause(ctx))
+			return errors.Join(errs...)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Close releases Runtime-level resources. Services supplied by the caller remain caller-owned and must be closed separately. The Runtime a factory returned (the process's AgentSessionRuntime) then also waits for credential writes in progress, as Pi's dispose does: every mode exits through it, and the refresh it waits for is bounded by the OAuth refresh timeout and the auth lock wait, so it takes no timeout of its own.
