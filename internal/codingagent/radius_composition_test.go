@@ -316,4 +316,3 @@ func TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides(t *testing
 		t.Fatalf("chat headers = %v, want X-Role=chat only", chatAuth.Auth.Headers)
 	}
 }
-
