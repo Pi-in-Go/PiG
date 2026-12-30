@@ -5,7 +5,6 @@ package server
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -161,8 +160,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		ContextSnippets       []chatSnippet    `json:"contextSnippets"`
 		Quote                 *chatQuote       `json:"quote"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 1<<20, &req) {
 		return
 	}
 	owner, ok := s.mayIn(w, r, strings.TrimSpace(req.DurableConversationID), runtime.MaySend)

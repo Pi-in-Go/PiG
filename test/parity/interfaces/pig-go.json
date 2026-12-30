@@ -100520,6 +100520,17 @@
       "shapeHash": "sha256:f27beb514bcd239a449a78b6654b36de49eb119a9342c2d3d6c23dca7d6ca16a"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#decodeProviderBridgeRequest",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "decodeProviderBridgeRequest",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(line []byte) (providerBridgeRequest, error)"
+      },
+      "shapeHash": "sha256:b4b11ebadaaf773f1913b03d5e678274e3d0c4be7c8c1706467bf7f0f6dada32"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#decodeRPCCommand",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "decodeRPCCommand",
@@ -159062,6 +159073,17 @@
       "shapeHash": "sha256:2d4dc38ebe0fbad78762dc2226d94887e6e97cba12b087e8c0c6b84c2b2e1e71"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#checkStrictJSONEOF",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "checkStrictJSONEOF",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(decoder *github.com/Pi-in-Go/PiG/extensions/sdk/json.Decoder) error"
+      },
+      "shapeHash": "sha256:cfca86f3f8aba823fd88ab08be0a50f452978a5190f6001997b2ef8944e5b580"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#childNode",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "childNode",
@@ -167893,6 +167915,17 @@
         "type": "func(extName string, customType string, message github.com/Pi-in-Go/PiG/coding/extension.CustomMessage, options github.com/Pi-in-Go/PiG/coding/extension.MessageRenderOptions, conn *Conn, inactivity time.Duration, invalidate func()) *renderProxyComponent"
       },
       "shapeHash": "sha256:0e44a098465c109b24f7bc8f69257be123684228bb5ce497ea558458f3472c0b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#newStrictJSONDecoder",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "newStrictJSONDecoder",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(data []byte) *github.com/Pi-in-Go/PiG/extensions/sdk/json.Decoder"
+      },
+      "shapeHash": "sha256:29fa0868fc58d382e23460347b1d68698e0be45a3a0ed54ae476bcbb40d5cabe"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#newTuiAltOwner",

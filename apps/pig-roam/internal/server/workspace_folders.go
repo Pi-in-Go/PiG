@@ -4,7 +4,6 @@ package server
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -144,8 +143,7 @@ func (s *Server) handleWorkspaceFolders(w http.ResponseWriter, r *http.Request) 
 		var req struct {
 			Path string `json:"path"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		path, err := typedFolder(req.Path, home)

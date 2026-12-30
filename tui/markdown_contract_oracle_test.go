@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -221,11 +222,15 @@ func markdownContractDifferences(t *testing.T, probes []markdownContractProbe) (
 		md := probe.build(&log)
 		var got []markdownContractRender
 		var exactBg []bool
+		// Pin the last render's memos across a probe's ops so a background GC between two renders
+		// cannot clear memosRef and trigger an extra highlight call while Pi's WeakRef stays live.
+		var pinned *markdownMemos
 		cold, lastWidth := true, -1
 		for _, op := range probe.Ops {
 			switch op.Op {
 			case "render":
 				rows := nonNil(md.Render(op.Width))
+				pinned = md.memos()
 				got = append(got, markdownContractRender{Rows: rows, Log: log.normalized()})
 				exactBg = append(exactBg, cold || op.Width != lastWidth)
 				log = markdownContractLog{}
@@ -234,9 +239,11 @@ func markdownContractDifferences(t *testing.T, probes []markdownContractProbe) (
 				md.SetText(op.Text)
 			case "invalidate":
 				md.Invalidate()
+				pinned = nil
 				cold = true
 			}
 		}
+		runtime.KeepAlive(pinned)
 		reason := ""
 		for j, render := range expected[i] {
 			want := markdownContractRender{Rows: nonNil(render.Rows), Log: render.Log.normalized()}

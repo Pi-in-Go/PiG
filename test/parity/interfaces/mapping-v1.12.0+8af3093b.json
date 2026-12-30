@@ -294109,7 +294109,8 @@
         "call:mcp/jsonrpc.go#JSONRPCMessage.AsResponse"
       ],
       "evidence": [
-        "test:mcp/streamable_http_url_oracle_test.go#TestStreamableHTTPTransportSendsTheWHATWGRequestTarget"
+        "test:mcp/streamable_http_url_oracle_test.go#TestStreamableHTTPTransportSendsTheWHATWGRequestTarget",
+        "test:mcp/jsonrpc_eof_test.go#TestParseJSONRPCMessageRejectsTrailingData"
       ]
     },
     {
@@ -294217,7 +294218,8 @@
         "call:mcp/jsonrpc.go#JSONRPCMessage.AsResponse"
       ],
       "evidence": [
-        "test:mcp/streamable_http_url_oracle_test.go#TestStreamableHTTPTransportSendsTheWHATWGRequestTarget"
+        "test:mcp/streamable_http_url_oracle_test.go#TestStreamableHTTPTransportSendsTheWHATWGRequestTarget",
+        "test:mcp/jsonrpc_eof_test.go#TestParseJSONRPCMessageRejectsTrailingData"
       ]
     },
     {
