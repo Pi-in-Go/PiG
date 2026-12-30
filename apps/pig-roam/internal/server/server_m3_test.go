@@ -123,8 +123,8 @@ func TestM3HealthAndFleetDiscovery(t *testing.T) {
 	if health["instance"] != "m3-health" || health["durableActive"] != true {
 		t.Fatalf("expected runtime fields in /api/health, got %+v", health)
 	}
-	if count, ok := health["harnessCount"].(float64); !ok || int(count) != 2 {
-		t.Fatalf("expected harnessCount=2, got %+v", health["harnessCount"])
+	if count, ok := health["harnessCount"].(float64); !ok || int(count) != 3 {
+		t.Fatalf("expected harnessCount=3 (built-in pig + 2 external stubs), got %+v", health["harnessCount"])
 	}
 
 	// GET /api/fleet returns the discovered harnesses list.
@@ -142,18 +142,18 @@ func TestM3HealthAndFleetDiscovery(t *testing.T) {
 	if err := json.Unmarshal(raw, &fleetResp); err != nil {
 		t.Fatalf("decode /api/fleet: %v", err)
 	}
-	if fleetResp.Count != 2 || len(fleetResp.Harnesses) != 2 {
-		t.Fatalf("expected 2 discovered harnesses, got %+v", fleetResp)
+	if fleetResp.Count != 3 || len(fleetResp.Harnesses) != 3 {
+		t.Fatalf("expected 3 discovered harnesses (built-in pig + 2 external stubs), got %+v", fleetResp)
 	}
 	seen := map[string]bool{}
 	for _, h := range fleetResp.Harnesses {
 		seen[h.ID] = true
-		if h.BinaryPath == "" {
+		if h.ID != "pig" && h.BinaryPath == "" {
 			t.Errorf("harness %q missing binaryPath", h.ID)
 		}
 	}
-	if !seen["pig-codex"] || !seen["pig-dsh"] {
-		t.Fatalf("expected pig-codex and pig-dsh in /api/fleet, got %+v", fleetResp.Harnesses)
+	if !seen["pig"] || !seen["pig-codex"] || !seen["pig-dsh"] {
+		t.Fatalf("expected pig, pig-codex, and pig-dsh in /api/fleet, got %+v", fleetResp.Harnesses)
 	}
 }
 

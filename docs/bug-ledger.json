@@ -14727,6 +14727,30 @@
       ]
     },
     {
+      "id": "BF-3ce18cf",
+      "title": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch…",
+      "symptom": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "rootCause": "clearing stateScratch before reading state.Session zeroed the aliased session pointer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3ce18cf009",
+          "date": "2026-12-30",
+          "pr": "429"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/session_log_size_test.go::TestSessionLogLargerThanAPageReachesExtensionWhole",
+        "coding/extension/host/subprocess/session_replacement_mirror_test.go::TestStatePushRestartsCursorOnSessionReplacement"
+      ]
+    },
+    {
       "id": "BF-3ce6bcb",
       "title": "fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i)",
       "symptom": "fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i)",
@@ -58386,6 +58410,28 @@
       ]
     },
     {
+      "id": "BF-cfb02db",
+      "title": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique…",
+      "symptom": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "rootCause": "deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cfb02dbce1",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "test/ci-images/nightly_release_test.go::TestNightlyReleaseWorkflowSafety"
+      ]
+    },
+    {
       "id": "BF-cfe05f8",
       "title": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as…",
       "symptom": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as Pi does, instead of getting an empty string.",
@@ -61584,6 +61630,30 @@
       ]
     },
     {
+      "id": "BF-da5cff5",
+      "title": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…",
+      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "rootCause": "non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "da5cff57fd",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind"
+      ]
+    },
+    {
       "id": "BF-da5d32b",
       "title": "fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of…",
       "symptom": "fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of ctx.ui.theme",
@@ -64623,6 +64693,28 @@
       "tests": []
     },
     {
+      "id": "BF-de9f86c",
+      "title": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…",
+      "symptom": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de9f86cc60",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "extensions/sdk-py/tests/test_packed_cell.py"
+      ]
+    },
+    {
       "id": "BF-deadeb8",
       "title": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch…",
       "symptom": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch and its context are cached instead of rebuilt from the whole path several times per prompt (630 ms to 50 ms per prompt at 50,000 entries).",
@@ -64962,6 +65054,28 @@
       "tests": [
         "apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation",
         "apps/pig-roam/internal/server/plugin_asset_test.go::TestHandlePluginAssetSetsSandboxCSPAndNosniff"
+      ]
+    },
+    {
+      "id": "BF-e005f96",
+      "title": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom…",
+      "symptom": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "rootCause": "disconnectProvider left oauth and API key secrets in the encrypted vault and auth.json so removed providers reappeared on refresh",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e005f96f6d",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource"
       ]
     },
     {
@@ -67580,6 +67694,30 @@
       "tests": []
     },
     {
+      "id": "BF-ebb1d5a",
+      "title": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs…",
+      "symptom": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS",
+      "rootCause": "desktop main.go omitted Lane from server.Config and gated boot on an external pig binary while scheduled runs bypassed startRun() and chat_turn discarded Runner.Run errors",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ebb1d5a27b",
+          "date": "2026-12-29"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/harness/inprocess_test.go::TestRunInProcessOAuthCredentialFromResolveSecret",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDiscoverHarnessesAlwaysIncludesBuiltInPiG"
+      ]
+    },
+    {
       "id": "BF-ebb4c0e",
       "title": "An `\"m\"` operation whose permutation a Go caller builds as `[]int` validates and applies again, as it did in…",
       "symptom": "`AssertValidOp` reported `m permutation is not an array`.",
@@ -68429,6 +68567,25 @@
         "durable/tools/read_structured_output_test.go::TestReadReturnsAnImageBlockAsStructuredOutput",
         "durable/tools/read_structured_output_test.go::TestReadReturnsTheShownTextAsStructuredOutput"
       ]
+    },
+    {
+      "id": "BF-ed9ea20",
+      "title": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "symptom": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "rootCause": "Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "ed9ea2097f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-eda66dd",
@@ -75288,7 +75445,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 62,
+    "Follow-up to unreleased work": 63,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1
