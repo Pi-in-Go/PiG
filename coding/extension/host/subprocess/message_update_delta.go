@@ -6,7 +6,6 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,9 +33,23 @@ const (
 
 // bigTokenPrefix and bigTokenSuffix frame the JSON token a marked string encodes to.
 var (
-	bigTokenPrefix = []byte(`"\u0000pig-big:`)
-	bigTokenSuffix = []byte(`\u0000"`)
+	bigTokenPrefix  = []byte(`"\u0000pig-big:`)
+	bigTokenSuffix  = []byte(`\u0000"`)
+	bigPlaceholders [32]string
 )
+
+func init() {
+	for i := range bigPlaceholders {
+		bigPlaceholders[i] = bigOpen + strconv.Itoa(i) + bigClose
+	}
+}
+
+func bigPlaceholder(index int) string {
+	if uint(index) < uint(len(bigPlaceholders)) {
+		return bigPlaceholders[index]
+	}
+	return bigOpen + strconv.Itoa(index) + bigClose
+}
 
 type deltaKind uint8
 
@@ -90,7 +103,8 @@ func (next *deltaTree) patch(base *deltaTree) []byte {
 	// Start with room for the message, partial and event field operations.
 	ops := make([]byte, 1, 3*len(appendOpFraming)+2)
 	ops[0] = '['
-	ops = diffDelta(ops, make([]byte, 0, diffPathCap), base.deltaValue, next.deltaValue)
+	var pathBuf [diffPathCap]byte
+	ops = diffDelta(ops, pathBuf[:0], base.deltaValue, next.deltaValue)
 	return append(ops, ']')
 }
 
@@ -126,7 +140,7 @@ func (s *sparse) variable(value string) string {
 		return value
 	}
 	s.table = append(s.table, value)
-	return bigOpen + strconv.Itoa(len(s.table)-1) + bigClose
+	return bigPlaceholder(len(s.table) - 1)
 }
 
 // validUTF8 is utf8.ValidString(value) at the cost of the bytes no validated string covers. A streamed text grows in a buffer whose written bytes never change, so the text of a delta begins with the bytes of the previous delta's text: a validated string whose bytes start value's is a prefix of it, valid and ending on a code point boundary, and only the rest needs checking.
@@ -316,12 +330,188 @@ func reusableMessageShape(event *extension.MessageUpdateEvent) bool {
 	return true
 }
 
+func equalPtr[T comparable](a, b *T) bool {
+	if a == b {
+		return true
+	}
+	return a != nil && b != nil && *a == *b
+}
+
+func equalUsage(a, b ai.Usage) bool {
+	if !equalPtr(a.CacheWrite1h, b.CacheWrite1h) ||
+		!equalPtr(a.Reasoning, b.Reasoning) ||
+		!equalPtr(a.ImageOutput, b.ImageOutput) ||
+		!equalPtr(a.Cost.TotalFromProvider, b.Cost.TotalFromProvider) {
+		return false
+	}
+	a.CacheWrite1h, b.CacheWrite1h = nil, nil
+	a.Reasoning, b.Reasoning = nil, nil
+	a.ImageOutput, b.ImageOutput = nil, nil
+	a.Cost.TotalFromProvider, b.Cost.TotalFromProvider = nil, nil
+	return a == b
+}
+
+func equalUsagePtr(a, b *ai.Usage) bool {
+	if a == b {
+		return true
+	}
+	return a != nil && b != nil && equalUsage(*a, *b)
+}
+
+func (s *sparse) matchStr(value, want string) bool {
+	if len(value) < bigStringBytes {
+		return !strings.Contains(value, bigOpen) && value == want
+	}
+	return s.matchVariable(value, want)
+}
+
+func (s *sparse) matchVariable(value, want string) bool {
+	if !s.validUTF8(value) {
+		return false
+	}
+	s.table = append(s.table, value)
+	return bigPlaceholder(len(s.table)-1) == want
+}
+
+func (s *sparse) matchContent(blocks, want []ai.AssistantContentBlock) bool {
+	if len(blocks) != len(want) || (blocks == nil) != (want == nil) {
+		return false
+	}
+	for i := range blocks {
+		switch b := blocks[i].(type) {
+		case ai.TextContent:
+			wb, ok := want[i].(ai.TextContent)
+			if !ok || !s.matchStr(b.Text, wb.Text) || !s.matchStr(b.TextSignature, wb.TextSignature) {
+				return false
+			}
+		case ai.ThinkingContent:
+			wb, ok := want[i].(ai.ThinkingContent)
+			if !ok || !s.matchStr(b.Thinking, wb.Thinking) || !s.matchStr(b.ThinkingSignature, wb.ThinkingSignature) {
+				return false
+			}
+			b.Thinking, b.ThinkingSignature = wb.Thinking, wb.ThinkingSignature
+			if b != wb {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func (s *sparse) matchAIMessage(m, want *ai.AssistantMessage) bool {
+	if m == nil || want == nil {
+		return m == want
+	}
+	if m.API != want.API ||
+		m.Provider != want.Provider ||
+		m.Model != want.Model ||
+		m.ResponseModel != want.ResponseModel ||
+		m.ResponseID != want.ResponseID ||
+		m.ProviderThinkingLevel != want.ProviderThinkingLevel ||
+		m.StopReason != want.StopReason ||
+		m.RawStopReason != want.RawStopReason ||
+		m.Timestamp != want.Timestamp ||
+		m.ErrorBeforeTimestamp != want.ErrorBeforeTimestamp ||
+		m.ThinkingLevel != want.ThinkingLevel ||
+		m.Deferred != nil || m.FailureResponse != nil || len(m.Diagnostics) != 0 ||
+		!equalPtr(m.EndTurn, want.EndTurn) ||
+		!equalPtr(m.DurationMs, want.DurationMs) ||
+		!equalUsage(m.Usage, want.Usage) {
+		return false
+	}
+	if !s.matchContent(m.Content, want.Content) {
+		return false
+	}
+	return s.matchStr(m.ErrorMessage, want.ErrorMessage)
+}
+
+func (s *sparse) matchAgentMessage(m, want *agent.AssistantMessage) bool {
+	if m == nil || want == nil {
+		return m == want
+	}
+	if m.Role != want.Role ||
+		m.Timestamp != want.Timestamp ||
+		m.API != want.API ||
+		m.Provider != want.Provider ||
+		m.ModelID != want.ModelID ||
+		m.ResponseModel != want.ResponseModel ||
+		m.ResponseID != want.ResponseID ||
+		m.ProviderThinkingLevel != want.ProviderThinkingLevel ||
+		m.ThinkingLevel != want.ThinkingLevel ||
+		m.StopReason != want.StopReason ||
+		m.ErrorBeforeTimestamp != want.ErrorBeforeTimestamp ||
+		m.RawStopReason != want.RawStopReason ||
+		m.Deferred != nil || m.FailureResponse != nil || len(m.Diagnostics) != 0 ||
+		!equalPtr(m.EndTurn, want.EndTurn) ||
+		!equalPtr(m.DurationMs, want.DurationMs) ||
+		!equalUsagePtr(m.Usage, want.Usage) {
+		return false
+	}
+	if !s.matchContent(m.Content, want.Content) {
+		return false
+	}
+	return s.matchStr(m.ErrorMessage, want.ErrorMessage)
+}
+
+// matchReusableShape matches event directly against base.shape without cloning
+// non-live messages, re-boxing content blocks, or using reflect.DeepEqual.
+// Slots are recorded in the exact same traversal order as sparseMessageUpdate.
+func matchReusableShape(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (*deltaTree, bool) {
+	if base == nil || base.shape == nil || base.shape.Type != event.Type {
+		return nil, false
+	}
+	var partial, wantPartial *ai.AssistantMessage
+	var delta, wantDelta string
+	switch cur := event.AssistantMessageEvent.(type) {
+	case ai.TextDeltaEvent:
+		want, ok := base.shape.AssistantMessageEvent.(ai.TextDeltaEvent)
+		if !ok || cur.ContentIndex != want.ContentIndex {
+			return nil, false
+		}
+		partial, wantPartial = cur.Partial, want.Partial
+		delta, wantDelta = cur.Delta, want.Delta
+	case ai.ThinkingDeltaEvent:
+		want, ok := base.shape.AssistantMessageEvent.(ai.ThinkingDeltaEvent)
+		if !ok || cur.ContentIndex != want.ContentIndex {
+			return nil, false
+		}
+		partial, wantPartial = cur.Partial, want.Partial
+		delta, wantDelta = cur.Delta, want.Delta
+	default:
+		return nil, false
+	}
+	if partial != nil {
+		if cell, _ := partial.Publication(); cell != 0 {
+			partial = partial.Observe()
+		}
+	}
+	message := event.Message.Assistant
+	if cell, _ := message.Publication(); cell != 0 {
+		message = message.Observe()
+	}
+	s := sparse{ok: true, validated: validated, table: make([]string, 0, len(base.table))}
+	if !s.matchAIMessage(partial, wantPartial) ||
+		!s.matchVariable(delta, wantDelta) ||
+		!s.matchAgentMessage(message, base.shape.Message.Assistant) ||
+		len(s.table) != len(base.table) {
+		return nil, false
+	}
+	next := *base
+	next.table = s.table
+	return &next, true
+}
+
 // Observe both messages once. The verified tree and its string table are the frozen payload for both keyframes and patches.
 func sparseMessageUpdate(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (*deltaTree, error) {
 	if event.Message.Assistant == nil {
 		return nil, errDeltaUnsupported
 	}
-	s := &sparse{ok: true, validated: validated, table: make([]string, 0, min(len(validated), 8))}
+	if matched, ok := matchReusableShape(event, validated, base); ok {
+		return matched, nil
+	}
+	s := sparse{ok: true, validated: validated, table: make([]string, 0, min(len(validated), 8))}
 	frozen, ok := s.assistantEvent(event.AssistantMessageEvent)
 	if !ok {
 		return nil, errDeltaUnsupported
@@ -335,17 +525,6 @@ func sparseMessageUpdate(event extension.MessageUpdateEvent, validated []string,
 	event.AssistantMessageEvent = frozen
 	if !s.ok {
 		return nil, errDeltaUnsupported
-	}
-	// Compare both freshly observed messages, not identities or a presumed
-	// append. On a hit the validated slot positions and tokens are identical;
-	// only the new table is needed. A metadata change takes the normal path.
-	if base != nil && base.shape != nil && len(base.table) == len(s.table) && base.shape.Type == event.Type &&
-		//perf:ok compares the two observed messages to skip the marshal below, not two marshal results; unchanged strings compare by pointer
-		reflect.DeepEqual(base.shape.Message.Assistant, event.Message.Assistant) &&
-		reflect.DeepEqual(base.shape.AssistantMessageEvent, event.AssistantMessageEvent) {
-		next := *base
-		next.table = s.table
-		return &next, nil
 	}
 	encoded, err := json.Marshal(event)
 	if err != nil {
@@ -909,10 +1088,14 @@ func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated [
 // frame returns the keyframe of event when base is nil and otherwise the patch from base. A nil share prepares the payload for this call alone. An empty frame means to send the event whole, outside the stream.
 func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (messageUpdateFrame, error) {
 	if share == nil {
-		payload, err := prepareMessageUpdatePayload(event, validated, base)
+		next, err := sparseMessageUpdate(event, validated, base)
 		if err != nil {
-			return messageUpdateFrame{}, err
+			if !errors.Is(err, errDeltaUnsupported) {
+				return messageUpdateFrame{}, err
+			}
+			return messageUpdateFrame{}, nil
 		}
+		payload := messageUpdatePayload{next: next}
 		return payload.frame(base), nil
 	}
 	share.mu.Lock()
@@ -982,33 +1165,55 @@ func streamedMessageUpdate(name string, event any, boundary *boundarywire.Cache)
 	return nil
 }
 
-// order returns the send order that fills request with the keyframe or patch for update, sharing the payload through share with the host's other extensions. An event the delta cannot carry is sent whole, outside the stream, and leaves the extension's copy as it is.
-func (m *messageUpdateStream) order(share *messageUpdateShare, conn *Conn, update extension.MessageUpdateEvent, request *RequestPayload, original any, boundary *boundarywire.Cache) *sendOrder {
-	var prepared preparedMessageUpdate
-	return &sendOrder{
-		mu: &m.mu,
-		prepare: func() error {
-			var inStream bool
-			var err error
-			if prepared, inStream, err = m.prepareShared(share, conn, update); err != nil {
-				return fmt.Errorf("marshal event args: %w", err)
-			}
-			if !inStream {
-				request.Stream = nil
-				request.Args, err = json.Marshal(boundaryEventWire(wireEventPayload(original), boundary))
-				if err != nil {
-					return fmt.Errorf("marshal event args: %w", err)
-				}
-				return nil
-			}
-			request.Args, request.Stream = prepared.args, prepared.stream
-			return nil
-		},
-		sent: func(err error) {
-			if prepared.stream != nil {
-				m.sent(conn, prepared, err)
-			}
-		},
+// initOrder populates order to fill request with the keyframe or patch for update, sharing the payload through share with the host's other extensions, without heap-allocating closures or an EventStream.
+func (m *messageUpdateStream) initOrder(order *sendOrder, share *messageUpdateShare, conn *Conn, update extension.MessageUpdateEvent, request *RequestPayload, original any, boundary *boundarywire.Cache) {
+	*order = sendOrder{
+		msgStream:   m,
+		msgShare:    share,
+		msgConn:     conn,
+		msgUpdate:   update,
+		msgRequest:  request,
+		msgOriginal: original,
+		msgBoundary: boundary,
+	}
+}
+
+func (o *sendOrder) prepareMessageUpdate() error {
+	m := o.msgStream
+	base := m.base
+	if m.conn != o.msgConn {
+		base = nil
+	}
+	frame, err := o.msgShare.frame(o.msgUpdate, m.validated, base)
+	if err != nil {
+		return fmt.Errorf("marshal event args: %w", err)
+	}
+	if frame.next == nil {
+		o.msgPrepared = preparedMessageUpdate{}
+		o.msgRequest.Stream = nil
+		o.msgRequest.Args, err = json.Marshal(boundaryEventWire(wireEventPayload(o.msgOriginal), o.msgBoundary))
+		if err != nil {
+			return fmt.Errorf("marshal event args: %w", err)
+		}
+		return nil
+	}
+	m.validated = frame.next.table
+	seq := m.seq + 1
+	if base == nil {
+		o.msgEventStream = EventStream{Seq: seq}
+		o.msgPrepared = preparedMessageUpdate{args: frame.args, stream: &o.msgEventStream, next: frame.next, seq: seq}
+		o.msgRequest.Args, o.msgRequest.Stream = frame.args, &o.msgEventStream
+		return nil
+	}
+	o.msgEventStream = EventStream{Seq: seq, Base: m.seq, Ops: frame.ops}
+	o.msgPrepared = preparedMessageUpdate{stream: &o.msgEventStream, next: frame.next, seq: seq}
+	o.msgRequest.Args, o.msgRequest.Stream = nil, &o.msgEventStream
+	return nil
+}
+
+func (o *sendOrder) sentMessageUpdate(err error) {
+	if o.msgPrepared.stream != nil {
+		o.msgStream.sent(o.msgConn, o.msgPrepared, err)
 	}
 }
 

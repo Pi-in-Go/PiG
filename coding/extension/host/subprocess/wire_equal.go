@@ -1,12 +1,20 @@
 package subprocess
 
-import "reflect"
+import (
+	"bytes"
+	"reflect"
+
+	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
+)
 
 // equalWireValue reports whether a and b encode to the same JSON, for the value shapes the host builds for a state push: nil, booleans, numbers, strings, string-keyed maps and slices of those. It allocates nothing for them, which matters because a push compares its theme and keybinding table with the last pushed copy on every dispatch; any other shape falls back to reflect.DeepEqual. Map order never matters, as encoding sorts keys.
 func equalWireValue(a, b any) bool {
 	switch x := a.(type) {
 	case nil:
 		return b == nil
+	case json.RawMessage:
+		y, ok := b.(json.RawMessage)
+		return ok && bytes.Equal(x, y)
 	case string:
 		y, ok := b.(string)
 		return ok && x == y

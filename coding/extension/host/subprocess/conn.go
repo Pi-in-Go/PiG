@@ -18,7 +18,9 @@ import (
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 
 	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/invocation"
+	"github.com/Pi-in-Go/PiG/internal/boundarywire"
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 )
 
@@ -627,6 +629,17 @@ func (c *Conn) sendOrdered(ctx context.Context, env *Envelope, order *sendOrder)
 	if order == nil {
 		return c.sendAndWait(ctx, env)
 	}
+	if order.msgStream != nil {
+		order.msgStream.mu.Lock()
+		if err := order.prepareMessageUpdate(); err != nil {
+			order.msgStream.mu.Unlock()
+			return err
+		}
+		err := c.sendAndWait(ctx, env)
+		order.sentMessageUpdate(err)
+		order.msgStream.mu.Unlock()
+		return err
+	}
 	order.mu.Lock()
 	if err := order.prepare(); err != nil {
 		order.mu.Unlock()
@@ -789,6 +802,17 @@ type sendOrder struct {
 	mu      *sync.Mutex
 	prepare func() error
 	sent    func(error)
+
+	// Inline message_update stream state avoids per-delta closure and EventStream heap allocations.
+	msgStream      *messageUpdateStream
+	msgShare       *messageUpdateShare
+	msgConn        *Conn
+	msgUpdate      extension.MessageUpdateEvent
+	msgRequest     *RequestPayload
+	msgOriginal    any
+	msgBoundary    *boundarywire.Cache
+	msgPrepared    preparedMessageUpdate
+	msgEventStream EventStream
 }
 
 // requestOrdered is Request for a frame whose contents are computed against the frames queued before it.

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"reflect"
 	"slices"
 	"sync"
 
@@ -53,21 +52,37 @@ func leanStateBody(state *StatePayload) ([]byte, error) {
 }
 
 // Keep the inputs to the last successful lean encoding, not references
-// into getters' scratch buffers. The bridge owns the session and theme
-// list. Rich model scopes, servers and UI abilities can contain mutable
-// graphs; compare their actual wire bytes instead.
+// into getters' scratch buffers. Rich model scopes, servers, UI abilities
+// and active session log pages can contain mutable or transient graphs;
+// compare their actual wire bytes instead.
 func rememberLeanState(state *StatePayload) *StatePayload {
 	if len(state.ScopedModels) != 0 || len(state.McpServers) != 0 || state.UIAbilities != nil {
+		return nil
+	}
+	if state.Session != nil && (len(state.Session.EntriesAppended) != 0 || len(state.Session.MessageEntries) != 0) {
 		return nil
 	}
 	lean := leanState(state).StatePayload
 	if state.Session != nil {
 		session := *state.Session
+		session.Info = slices.Clone(session.Info)
 		lean.Session = &session
 	}
 	lean.Settings = slices.Clone(state.Settings)
 	if model, ok := state.Model.(json.RawMessage); ok {
 		lean.Model = slices.Clone(model)
+	}
+	if len(state.AllThemes) != 0 {
+		lean.AllThemes = slices.Clone(state.AllThemes)
+	} else {
+		lean.AllThemes = nil
+	}
+	if state.Flags != nil {
+		flags := make(map[string]json.RawMessage, len(state.Flags))
+		for k, v := range state.Flags {
+			flags[k] = slices.Clone(v)
+		}
+		lean.Flags = flags
 	}
 	if state.FooterData != nil {
 		footer := *state.FooterData
@@ -77,8 +92,68 @@ func rememberLeanState(state *StatePayload) *StatePayload {
 	return &lean
 }
 
+// equalLeanState reports whether a and b have identical lean StatePayload fields
+// (everything leanState retains), without reflection or heap allocations.
+// A false result only means the caller must fall back to comparing wire bytes.
+func equalLeanState(a, b *StatePayload) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	if len(a.ScopedModels) != 0 || len(b.ScopedModels) != 0 ||
+		len(a.McpServers) != 0 || len(b.McpServers) != 0 ||
+		a.UIAbilities != nil || b.UIAbilities != nil {
+		return false
+	}
+	if a.ThinkingLevel != b.ThinkingLevel ||
+		a.IsIdle != b.IsIdle ||
+		a.ProjectTrusted != b.ProjectTrusted ||
+		a.HasPendingMessages != b.HasPendingMessages ||
+		a.SystemPrompt != b.SystemPrompt ||
+		a.HasUI != b.HasUI ||
+		a.Frontend != b.Frontend ||
+		a.EditorText != b.EditorText ||
+		a.ToolsExpanded != b.ToolsExpanded {
+		return false
+	}
+	if !bytes.Equal(a.Settings, b.Settings) ||
+		!slices.Equal(a.AllThemes, b.AllThemes) ||
+		!equalFlags(a.Flags, b.Flags) ||
+		!equalWireValue(a.Model, b.Model) {
+		return false
+	}
+	if (a.Session == nil) != (b.Session == nil) {
+		return false
+	}
+	if a.Session != nil {
+		as, bs := a.Session, b.Session
+		if len(as.EntriesAppended) != 0 || len(bs.EntriesAppended) != 0 ||
+			len(as.MessageEntries) != 0 || len(bs.MessageEntries) != 0 ||
+			as.SessionID != bs.SessionID ||
+			as.SessionName != bs.SessionName ||
+			as.SessionFile != bs.SessionFile ||
+			as.LeafID != bs.LeafID ||
+			as.EntryCount != bs.EntryCount ||
+			as.EntriesRemaining != bs.EntriesRemaining ||
+			!bytes.Equal(as.Info, bs.Info) {
+			return false
+		}
+	}
+	if (a.FooterData == nil) != (b.FooterData == nil) {
+		return false
+	}
+	if a.FooterData != nil {
+		af, bf := a.FooterData, b.FooterData
+		if af.GitBranch != bf.GitBranch ||
+			af.AvailableProviderCount != bf.AvailableProviderCount ||
+			!maps.Equal(af.ExtensionStatuses, bf.ExtensionStatuses) {
+			return false
+		}
+	}
+	return true
+}
+
 func stateCache(state *StatePayload, lean []byte, gen uint64) *connStatePushCache {
-	return &connStatePushCache{gen: gen, lastPayload: lean, commands: state.Commands, promptOptions: state.SystemPromptOptions, theme: state.Theme, keybindings: state.Keybindings, terminalCapabilities: state.TerminalCapabilities, systemPrompt: state.SystemPrompt, hasSystemPrompt: true}
+	return &connStatePushCache{gen: gen, lastPayload: lean, lastLean: rememberLeanState(state), commands: state.Commands, promptOptions: state.SystemPromptOptions, theme: state.Theme, keybindings: state.Keybindings, terminalCapabilities: state.TerminalCapabilities, systemPrompt: state.SystemPrompt, hasSystemPrompt: true}
 }
 
 // pig additive (D20): one publication sequence per admission, not per process.
@@ -236,7 +311,7 @@ steps:
 	s.partial, heavy = stateDelta(state, shared)
 	// Equal inputs imply identical JSON. The converse need not hold: on
 	// a miss, compare wire bytes before deciding to publish.
-	if heavy || s.last == nil || !reflect.DeepEqual(&s.partial.StatePayload, s.last) { //perf:ok an equal snapshot skips the marshal; no two marshal results are compared
+	if heavy || s.last == nil || !equalLeanState(&s.partial.StatePayload, s.last) {
 		lean, err := leanStateBody(state)
 		if err != nil {
 			return 0, err
