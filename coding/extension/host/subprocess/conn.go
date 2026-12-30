@@ -18,7 +18,9 @@ import (
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 
 	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/invocation"
+	"github.com/Pi-in-Go/PiG/internal/boundarywire"
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 )
 
@@ -627,14 +629,30 @@ func (c *Conn) sendOrdered(ctx context.Context, env *Envelope, order *sendOrder)
 	if order == nil {
 		return c.sendAndWait(ctx, env)
 	}
-	order.mu.Lock()
-	if err := order.prepare(); err != nil {
-		order.mu.Unlock()
+	mu := order.mu
+	if order.msgStream != nil {
+		mu = &order.msgStream.mu
+	}
+	mu.Lock()
+	var err error
+	if order.msgStream != nil {
+		err = order.prepareMessageUpdate()
+	} else {
+		err = order.prepare()
+	}
+	if err != nil {
+		mu.Unlock()
 		return err
 	}
-	err := c.sendAndWait(ctx, env)
-	order.sent(err)
-	order.mu.Unlock()
+	err = c.sendAndWait(ctx, env)
+	if order.msgStream != nil {
+		if order.msgPrepared.stream != nil {
+			order.msgStream.sent(order.msgConn, order.msgPrepared, err)
+		}
+	} else {
+		order.sent(err)
+	}
+	mu.Unlock()
 	return err
 }
 
@@ -789,6 +807,17 @@ type sendOrder struct {
 	mu      *sync.Mutex
 	prepare func() error
 	sent    func(error)
+
+	// Inline message_update stream state avoids per-delta closure and EventStream heap allocations.
+	msgStream      *messageUpdateStream
+	msgShare       *messageUpdateShare
+	msgConn        *Conn
+	msgUpdate      extension.MessageUpdateEvent
+	msgRequest     *RequestPayload
+	msgOriginal    any
+	msgBoundary    *boundarywire.Cache
+	msgPrepared    preparedMessageUpdate
+	msgEventStream EventStream
 }
 
 // requestOrdered is Request for a frame whose contents are computed against the frames queued before it.
@@ -1127,9 +1156,10 @@ func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.
 				inactivityC = inactivityTimer.C()
 			}
 		case <-inactivityC:
+			settled := c.abandon(env.ID)
 			_ = c.Send(&Envelope{Type: MsgCancel, ID: env.ID, Cancel: &CancelPayload{RequestID: env.ID, Reason: "handler inactivity"}})
 			c.cancelHostCalls(env.ID)
-			return nil, &HandlerStalledError{Extension: c.name, Operation: operationName(), HeartbeatHealthy: !c.closed.Load(), Settled: c.abandon(env.ID)}
+			return nil, &HandlerStalledError{Extension: c.name, Operation: operationName(), HeartbeatHealthy: !c.closed.Load(), Settled: settled}
 		case <-cancelled:
 			if c.beforeCancel != nil {
 				c.beforeCancel()
@@ -2517,6 +2547,21 @@ func (c *Conn) abandon(id string) <-chan struct{} {
 		close(done)
 		return done
 	}
+	ch := c.pending[id]
+	delete(c.pending, id)
+	if fence := c.effects[id]; fence != nil && fence.reply != nil {
+		close(done)
+		return done
+	}
+	if ch != nil {
+		select {
+		case late := <-ch:
+			releaseResponse(late)
+			close(done)
+			return done
+		default:
+		}
+	}
 	setLazy(&c.abandoned, id, done)
 	return done
 }
@@ -2548,6 +2593,7 @@ func (c *Conn) deliverResponse(id string, env *Envelope) {
 		arrived()
 	}
 	if !c.sendResponse(id, ch, env) {
+		c.settleAbandoned(id)
 		releaseResponse(env)
 	}
 	// The frames after this response, such as a drain notification, are read after answered ran.

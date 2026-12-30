@@ -334,6 +334,26 @@
       ]
     },
     {
+      "id": "BF-01c6f8a",
+      "title": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving…",
+      "symptom": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "rootCause": "BackupBinary deleted GetTempFileName $0 before renaming to $0.old, so consecutive calls for pig-roam-cli.exe and pig-roam.exe in the same Windows clock tick got the same $0 and the second Rename failed with exit code 3 against the still-running locked $0.old",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "01c6f8a796",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-01c9e0b",
       "title": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not…",
       "symptom": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not before the exit starts.",
@@ -14707,6 +14727,30 @@
       ]
     },
     {
+      "id": "BF-3ce18cf",
+      "title": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch…",
+      "symptom": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "rootCause": "clearing stateScratch before reading state.Session zeroed the aliased session pointer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Cleared per-extension `stateScratch` after `entryCursor` bookkeeping in `Host.pushState` and reset scratch sub-structs in `UIBridge.snapshot` (#429).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3ce18cf009",
+          "date": "2026-12-30",
+          "pr": "429"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/session_log_size_test.go::TestSessionLogLargerThanAPageReachesExtensionWhole",
+        "coding/extension/host/subprocess/session_replacement_mirror_test.go::TestStatePushRestartsCursorOnSessionReplacement"
+      ]
+    },
+    {
       "id": "BF-3ce6bcb",
       "title": "fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i)",
       "symptom": "fix(changelog,source): /i scheme tests fold as JavaScript does, not as RE2's (?i)",
@@ -24973,6 +25017,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-61d33c6",
+      "title": "Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines…",
+      "symptom": "Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines lone members or bisects packed extension groups.",
+      "rootCause": "recoverNodeProcess incremented nodeCrashes and fell into lone-member fault quarantine or group bisection even when attributable was false",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Unattributable Node process heartbeat recovery (such as after host sleep or CPU stalls) no longer quarantines lone members or bisects packed extension groups.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "61d33c68b7",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/node_recovery_test.go::TestNodeUnattributableDoesNotFaultOrBisect"
+      ]
     },
     {
       "id": "BF-61fc01d",
@@ -39800,6 +39866,28 @@
       ]
     },
     {
+      "id": "BF-8f7bb91",
+      "title": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error…",
+      "symptom": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.",
+      "rootCause": "SocketTransport.routed indexed pages and destructured member entries outside the try block without verifying array or object types",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8f7bb91532",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_archive_test.go::TestNodeRuntimeArchiveMatchesSources"
+      ]
+    },
+    {
       "id": "BF-8f81668",
       "title": "The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the…",
       "symptom": "The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the pin froze for its commit, checked against its digest, and no longer a copy of the installed pi-ai package, which carries the post-release fixes: a mirror made after a fix changed a provider list held the fixed list and the tests that read the mirror failed (`make upstream-mirror` now also ends with the check that every recorded fix still applies to the mirror once).",
@@ -44520,6 +44608,28 @@
       "tests": []
     },
     {
+      "id": "BF-9bae9b1",
+      "title": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the…",
+      "symptom": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.",
+      "rootCause": "Example_fromHTTPS requested schema.json from raw.githubusercontent.com over HTTPS during go test, flaking with HTTP 503 on upstream errors",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9bae9b1fe6",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "third_party/jsonschema/example_http_test.go"
+      ]
+    },
+    {
       "id": "BF-9be5765",
       "title": "Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal…",
       "symptom": "Every extension tool call failed at once with \"context canceled\".",
@@ -44931,6 +45041,29 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-9d8e761",
+      "title": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches…",
+      "symptom": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.",
+      "rootCause": "ExtUIContext.GetShowHardwareCursor read m.tuiInst without holding rendererMu.RLock",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9d8e76168d",
+          "date": "2026-12-25",
+          "pr": "683"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/interactive_test.go::TestGetShowHardwareCursorRace"
+      ]
     },
     {
       "id": "BF-9dc3adc",
@@ -49890,6 +50023,29 @@
       ]
     },
     {
+      "id": "BF-ab9690c",
+      "title": "Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past…",
+      "symptom": "Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past it and newer work was queued.",
+      "rootCause": "publishWake recomputed its trailing wake using the initial clock captured when spawned instead of the latest clock observed under s.mu",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Durable task scheduler `OnWake` no longer delivers a stale parked deadline after the clock has advanced past it and newer work was queued.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ab9690cd1d",
+          "date": "2026-12-25",
+          "pr": "687"
+        }
+      ],
+      "tests": [
+        "durable/harness/scheduler_onwake_queue_test.go::TestOnWakeNoStaleParkedAfterAdvance"
+      ]
+    },
+    {
       "id": "BF-ab99da4",
       "title": "fix(chord/delta): the tracker holds its one open change without a weak registration",
       "symptom": "fix(chord/delta): the tracker holds its one open change without a weak registration",
@@ -51342,6 +51498,29 @@
         "test/extension-conformance/extension_runner_signal_test.go::TestPackedSessionGraphRunSignalAcrossSDKs",
         "test/extension-conformance/extension_runner_signal_test.go::TestSessionGraphRunSignalAcrossSDKs",
         "test/extension-conformance/session_graph_gc_test.go::TestSessionGraphRowsUnderAggressiveCollector"
+      ]
+    },
+    {
+      "id": "BF-b29db51",
+      "title": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and…",
+      "symptom": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.",
+      "rootCause": "the sign-out cancellation tests timed out after 3s on a 30s sleep harness, shorter than runner defaultStopGrace (4s plus 250ms pipe drain) under macOS -race CPU contention",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b29db51044",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/people_whomay_signin_test.go::TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns",
+        "apps/pig-roam/internal/server/terminal_test.go::TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns"
       ]
     },
     {
@@ -53005,6 +53184,28 @@
       "tests": []
     },
     {
+      "id": "BF-ba303ed",
+      "title": "Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right…",
+      "symptom": "Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right after inactivity cancellation.",
+      "rootCause": "awaitRequest sent MsgCancel before removing the request from c.pending and registering c.abandoned, letting a fast late response land in c.pending instead of closing Settled",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Abandoned subprocess extension requests no longer miss their settled signal when a late answer arrives right after inactivity cancellation.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ba303ed584",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/render_retry_test.go::TestRenderProxyRendersAgainOnceTheExtensionAnswersAnAbandonedRender"
+      ]
+    },
+    {
       "id": "BF-ba3bf8f",
       "title": "fix(chord): state.Batch.AssertOutside is a section of the host, so a caller's goroutine never reads the…",
       "symptom": "fix(chord): state.Batch.AssertOutside is a section of the host, so a caller's goroutine never reads the loop's flag (the change of on follow/chord-t2); the follower cancel loop runs under -race",
@@ -53979,6 +54180,34 @@
         "ai/assistant_retry_test.go::TestIsRetryableAssistantErrorBedrockThrottling",
         "codemode/sandbox_test.go::TestAllowsLocalToolsAndConsoleDeclarations",
         "codemode/sandbox_test.go::TestEmbeddedSourcesMatchTheirRecordedHashes"
+      ]
+    },
+    {
+      "id": "BF-becc44e",
+      "title": "Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess…",
+      "symptom": "Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess IPC payloads, and the CLI provider bridge, and added an EOF regression guard for MCP JSON-RPC message parsing.",
+      "rootCause": "json.NewDecoder.Decode stopped after the first JSON value without checking for trailing non-whitespace tokens before EOF",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess IPC payloads, and the CLI provider bridge, and added an EOF regression guard for MCP JSON-RPC message parsing.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "becc44eccd",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/counterexample_request_eof_test.go::TestCounterexampleCodeColorsTrailingRequest",
+        "apps/pig-roam/internal/server/counterexample_request_eof_test.go::TestCounterexampleGitStageTrailingRequest",
+        "coding/cli/counterexample_decoder_eof_test.go::TestCounterexampleProviderBridgeDecoderEOF",
+        "coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleEventPayloadDecodersRejectTrailingTokens",
+        "coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleRegisterPayloadRejectsTrailingTokens",
+        "coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleResponsePayloadsRejectTrailingTokens",
+        "mcp/jsonrpc_eof_test.go::TestParseJSONRPCMessageRejectsTrailingData"
       ]
     },
     {
@@ -58344,6 +58573,28 @@
       ]
     },
     {
+      "id": "BF-cfb02db",
+      "title": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique…",
+      "symptom": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "rootCause": "deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cfb02dbce1",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "test/ci-images/nightly_release_test.go::TestNightlyReleaseWorkflowSafety"
+      ]
+    },
+    {
       "id": "BF-cfe05f8",
       "title": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as…",
       "symptom": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as Pi does, instead of getting an empty string.",
@@ -61514,6 +61765,30 @@
       ]
     },
     {
+      "id": "BF-da5cff5",
+      "title": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…",
+      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "rootCause": "non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "da5cff57fd",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind"
+      ]
+    },
+    {
       "id": "BF-da5d32b",
       "title": "fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of…",
       "symptom": "fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of ctx.ui.theme",
@@ -64553,6 +64828,28 @@
       "tests": []
     },
     {
+      "id": "BF-de9f86c",
+      "title": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…",
+      "symptom": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de9f86cc60",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "extensions/sdk-py/tests/test_packed_cell.py"
+      ]
+    },
+    {
       "id": "BF-deadeb8",
       "title": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch…",
       "symptom": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch and its context are cached instead of rebuilt from the whole path several times per prompt (630 ms to 50 ms per prompt at 50,000 entries).",
@@ -64892,6 +65189,28 @@
       "tests": [
         "apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation",
         "apps/pig-roam/internal/server/plugin_asset_test.go::TestHandlePluginAssetSetsSandboxCSPAndNosniff"
+      ]
+    },
+    {
+      "id": "BF-e005f96",
+      "title": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom…",
+      "symptom": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "rootCause": "disconnectProvider left oauth and API key secrets in the encrypted vault and auth.json so removed providers reappeared on refresh",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam provider disconnect now deletes stored vault keys and `auth.json` entries alongside custom `SetupStore` entries, and reports an actionable error naming the active environment variable(s) when a provider is configured via `source == \"env\"`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e005f96f6d",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource"
       ]
     },
     {
@@ -67510,6 +67829,30 @@
       "tests": []
     },
     {
+      "id": "BF-ebb1d5a",
+      "title": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs…",
+      "symptom": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS",
+      "rootCause": "desktop main.go omitted Lane from server.Config and gated boot on an external pig binary while scheduled runs bypassed startRun() and chat_turn discarded Runner.Run errors",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam desktop \u0026 server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ebb1d5a27b",
+          "date": "2026-12-29"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/harness/inprocess_test.go::TestRunInProcessOAuthCredentialFromResolveSecret",
+        "apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDiscoverHarnessesAlwaysIncludesBuiltInPiG"
+      ]
+    },
+    {
       "id": "BF-ebb4c0e",
       "title": "An `\"m\"` operation whose permutation a Go caller builds as `[]int` validates and applies again, as it did in…",
       "symptom": "`AssertValidOp` reported `m permutation is not an array`.",
@@ -68359,6 +68702,25 @@
         "durable/tools/read_structured_output_test.go::TestReadReturnsAnImageBlockAsStructuredOutput",
         "durable/tools/read_structured_output_test.go::TestReadReturnsTheShownTextAsStructuredOutput"
       ]
+    },
+    {
+      "id": "BF-ed9ea20",
+      "title": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "symptom": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "rootCause": "Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "ed9ea2097f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-eda66dd",
@@ -71899,6 +72261,30 @@
       ]
     },
     {
+      "id": "BF-f7bffc4",
+      "title": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)…",
+      "symptom": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).",
+      "rootCause": "upstream Pi advanced 12 commits past 8af3093b",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f7bffc4824",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/roamthings/workspace_changes_test.go::TestWorkspaceChangesRunnerStillHoldingAndOrder",
+        "apps/pig-roam/internal/transport/radius_backoff_test.go::TestRadiusRetryAfter",
+        "durable/env/node/filesystem_pi_test.go::TestWriteFileFinishesWhenAbortedAfterTruncate"
+      ]
+    },
+    {
       "id": "BF-f7c4b01",
       "title": "`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the…",
       "symptom": "`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the current SDK.",
@@ -75218,9 +75604,10 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 62,
+    "Follow-up to unreleased work": 64,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
+    "lint": 1,
     "test-only": 1
   }
 }

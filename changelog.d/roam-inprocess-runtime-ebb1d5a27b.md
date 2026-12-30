@@ -1,0 +1,5 @@
+### Changed
+- PiG Roam: built-in model discovery and chat turns now run in-process via `PiG/ai` using the encrypted Secrets vault directly, removing the `auth.json` dual-write mirror and the requirement for an external `pig` CLI binary.
+
+### Fixed
+- PiG Roam desktop & server: forwarded `--lane` / `pi.json` `lane` into `server.New`, guarded scheduled runs with `startRun()` and `s.life` to prevent `WaitGroup` races during shutdown, surfaced `Runner.Run` startup errors to SSE clients, and scoped `TrafficLightPosition` to macOS <!-- fix: ebb1d5a27b --> <!-- cause: desktop main.go omitted Lane from server.Config and gated boot on an external pig binary while scheduled runs bypassed startRun() and chat_turn discarded Runner.Run errors --> <!-- tests: apps/pig-roam/internal/harness/inprocess_test.go::TestRunInProcessOAuthCredentialFromResolveSecret, apps/pig-roam/internal/server/providers_oauth_api_test.go::TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery, apps/pig-roam/internal/server/providers_setup_api_test.go::TestDiscoverHarnessesAlwaysIncludesBuiltInPiG -->

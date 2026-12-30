@@ -1,3 +1,5 @@
+// pi: packages/durable/src/harness/namespaces.ts
+
 package harness
 
 import (

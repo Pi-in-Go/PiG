@@ -5,7 +5,6 @@ package server
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -161,8 +160,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		ContextSnippets       []chatSnippet    `json:"contextSnippets"`
 		Quote                 *chatQuote       `json:"quote"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 1<<20, &req) {
 		return
 	}
 	owner, ok := s.mayIn(w, r, strings.TrimSpace(req.DurableConversationID), runtime.MaySend)
@@ -411,7 +409,13 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 	answer := newTurnAnswer(h, func(raw string) {
 		s.recordLog("error", "chat", fmt.Sprintf("run %s error: %s", run.id, providers.ScrubPublicAuthError(raw)))
 	})
-	emit := func(ev harness.StreamEvent) { run.log.add(answer.take(ev)) }
+	var doneEmitted bool
+	emit := func(ev harness.StreamEvent) {
+		if ev.Type == "done" {
+			doneEmitted = true
+		}
+		run.log.add(answer.take(ev))
+	}
 	fail := func(why, cause string) {
 		if why != "" {
 			emit(harness.StreamEvent{Type: "error", RunID: run.id, Harness: h.ID, Error: why})
@@ -446,24 +450,44 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 	if harness.SupportsFileArgs(h.ID, h.BinaryPath) {
 		images = turn.images
 	}
-	_ = s.runner.Run(ctx, harness.RunRequest{
-		RunID:          run.id,
-		ConversationID: turn.conversation,
-		HarnessID:      h.ID,
-		BinaryPath:     h.BinaryPath,
-		Prompt:         turn.prompt,
-		CWD:            turn.cwd,
-		SessionPath:    sessionPath,
-		Model:          turn.model,
-		ThinkingLevel:  thinkingLevelFor(h, turn.thinkingLevel),
-		ExtraArgs:      h.Args,
-		Env:            s.agentKeys(),
-		ToolsOff:       s.toolsOff(),
+	var resolveSecret func(key string) (string, bool, error)
+	var saveSecret func(key, value string) error
+	if s.cfg.Runtime != nil {
+		rt := s.cfg.Runtime
+		resolveSecret = rt.ResolveSecret
+		saveSecret = func(key, value string) error {
+			_, err := rt.SetSecret(key, value)
+			return err
+		}
+	}
+	if err := s.runner.Run(ctx, harness.RunRequest{
+		RunID:                  run.id,
+		ConversationID:         turn.conversation,
+		HarnessID:              h.ID,
+		BinaryPath:             h.BinaryPath,
+		InProcess:              h.ID == "pig" && strings.TrimSpace(h.BinaryPath) == "",
+		AgentDir:               s.agentDir(),
+		ResolveSecret:          resolveSecret,
+		SaveSecret:             saveSecret,
+		Prompt:                 turn.prompt,
+		CWD:                    turn.cwd,
+		SessionPath:            sessionPath,
+		Model:                  turn.model,
+		ThinkingLevel:          thinkingLevelFor(h, turn.thinkingLevel),
+		ExtraArgs:              h.Args,
+		Env:                    s.agentKeys(),
+		ToolsOff:               s.toolsOff(),
 		PromptArgs:             promptArgs,
 		FileArgs:               images,
 		Interactive:            turn.interactive,
 		AllowUserCLIExtensions: s.cfg.AllowUserCLIExtensions,
-	}, emit)
+	}, emit); err != nil {
+		scrubbed := providers.ScrubPublicAuthError(err.Error())
+		s.recordLog("error", "chat", fmt.Sprintf("run %s: %s", run.id, scrubbed))
+		if !doneEmitted {
+			fail(scrubbed, "failed")
+		}
+	}
 	if turn.conversation == "" {
 		return
 	}
@@ -473,7 +497,9 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 	}
 	saveCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if entry, err := s.cfg.Runtime.AppendDurableAssistantTurn(saveCtx, turn.conversation, saved); err == nil {
+	if entry, err := s.cfg.Runtime.AppendDurableAssistantTurn(saveCtx, turn.conversation, saved); err != nil {
+		s.recordLog("error", "chat", fmt.Sprintf("run %s: append durable assistant turn: %v", run.id, err))
+	} else {
 		last = entry
 	}
 }

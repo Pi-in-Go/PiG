@@ -756,7 +756,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/codemode/src/declarations.ts` | `codemode/declarations.go (SchemaToType, RenderToolSignature, RenderToolSample, RenderDeclarations; resolveSchemaRef: the segment walk is internal/schemaref, which tool search shares so a pig_strip_codemode build links neither codemode nor wazero for it; a $ref with malformed percent-encoding renders as `unknown`); TestSchemaToTypeMatchesPi, TestToolSignatureAndSampleMatchPi and TestRenderDeclarationsMatchesPi compare Pi's declarations.js on a deterministic corpus and seeded-random schemas (codemode/testdata/upstream-oracle.mjs), and every declarations.test.ts case is ported (test-mapping-v1.0.4.json)` | ✅ |
 | `packages/codemode/src/discovery.ts` | `codemode/discovery.go` | ✅ |
 | `packages/codemode/src/ranking.ts` | `codemode/ranking.go`, `internal/toolcatalog/ranking.go` | ✅ |
-| `packages/codemode/src/names.ts` | `codemode/names.go`, `codemode/identifier.go` | 🟡 |
+| `packages/codemode/src/names.ts` | `codemode/names.go`, `codemode/identifier.go` | ✅ |
 | `packages/codemode/src/index.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |
 | `packages/codemode/src/portable.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |
 | `packages/codemode/src/runtime/execution.ts` | `codemode/execution.go (Execution, the host's deadline and result handling); codemode/vmlauncher.go (VmLauncher, VmChannel, VmEvents); codemode/sandbox.go (CodemodeSandboxBase); codemode/run.go (CodemodeSandboxBase.start); codemode/remote.go (RemoteCodemodeSandbox.close)` | ✅ |
@@ -1210,7 +1210,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/durable/src/harness/submissions.ts` | `durable/harness/submissions.go` | ✅ |
 | `packages/durable/src/harness/task-graph.ts` | `durable/harness/task_graph.go` | ✅ |
 | `packages/durable/src/harness/tool.ts` | `durable/harness/tool.go`, `durable/harness/tool_nested.go` | 🟡 |
-| `packages/durable/src/harness/namespaces.ts` | `(partial: pending durable harness namespaces)` | 🟡 |
+| `packages/durable/src/harness/namespaces.ts` | `durable/harness/namespaces.go` | ✅ |
 | `packages/durable/src/harness/transcript.ts` | `durable/harness/transcript.go` | ✅ |
 | `packages/durable/src/harness/types.ts` | `durable/harness/types.go`, `durable/harness_types.go`, `durable/harness/agent.go`, `durable/tasks.go`, `durable/signals.go`, `durable/harness/registry.go; Pi 5e24c6b1: ToolNamespace and Extension.Namespace (durable/harness_types.go)` | 🟡 |
 | `packages/durable/src/harness/usage.ts` | `durable/harness/usage.go` | 🟡 |
@@ -1309,7 +1309,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/env/src/file-search.ts` | `env/file_search.go` | ✅ |
 | `packages/env/src/errors.ts` | `env/errors.go` | ✅ |
 | `packages/env/src/index.ts` | `(re-export barrel: the exports are the Go package surface)` | n/a |
-| `packages/env/src/paths.ts` | `(partial: platform paths shared with p4)` | 🟡 |
+| `packages/env/src/paths.ts` | `env/platform_paths.go` | ✅ |
 | `packages/env/src/remote-env.ts` | `env/remote_env.go + env/paths.go` | ✅ |
 | `packages/env/src/ssh.ts` | `env/ssh.go` | 🟡 |
 | `packages/env/src/terminal.ts` | `env/terminal.go` | ✅ |

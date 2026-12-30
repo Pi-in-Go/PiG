@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -83,7 +82,9 @@ func (s *Server) initV2Transport(cfg Config) error {
 
 	bridge := cfg.TransportBridge
 	if bridge == nil {
-		bridge, err = transport.NewLoopbackBridge(s.mux)
+		bridge, err = transport.NewLoopbackBridge(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.Handler().ServeHTTP(w, r)
+		}))
 		if err != nil {
 			return fmt.Errorf("init loopback bridge: %w", err)
 		}
@@ -392,7 +393,7 @@ func (s *Server) handleV2TransportPair(w http.ResponseWriter, r *http.Request) {
 	var req v2PairRequest
 	if r.Body != nil {
 		dec := json.NewDecoder(io.LimitReader(r.Body, 16<<10))
-		if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		if err := decodeSingleJSON(dec, &req, true); err != nil {
 			writeJSONError(w, http.StatusBadRequest, "invalid JSON body")
 			return
 		}

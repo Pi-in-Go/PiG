@@ -434,11 +434,8 @@ func (s *Server) handleChatBackground(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		RunID string `json:"runId"`
 	}
-	if r.Body != nil && r.ContentLength != 0 {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeDecodeError(w, err)
-			return
-		}
+	if !decodeOptional(w, r, 64*1024, &req) {
+		return
 	}
 	info, err := s.runner.Background(req.RunID)
 	if err != nil {
@@ -593,8 +590,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		Scope   string `json:"scope"`
 		CWD     string `json:"cwd"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 16*1024, &req) {
 		return
 	}
 	if req.CWD != "" {
@@ -851,8 +847,7 @@ func (s *Server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 			OnError    *bool   `json:"onError"`
 			Locale     *string `json:"locale"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 32*1024, &req) {
 			return
 		}
 		cur := load()
@@ -934,8 +929,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 			Rating         string `json:"rating"`
 			Comment        string `json:"comment"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 32*1024, &req) {
 			return
 		}
 		msgID := strings.TrimSpace(req.MessageID)
@@ -1030,8 +1024,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				Model   string `json:"model"`
 				Enabled *bool  `json:"enabled"`
 			}
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-				writeDecodeError(w, err)
+			if !decodeJSON(w, r, 64*1024, &req) {
 				return
 			}
 			name := strings.TrimSpace(req.Name)
@@ -1184,6 +1177,10 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				chosen = h
 			}
 		}
+		if !s.startRun() {
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		runID := s.runner.NextRunID()
 		cwd := s.resolveRequestCWD(task.CWD)
 		now := time.Now().UTC().Format(time.RFC3339)
@@ -1203,9 +1200,8 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 		_ = writeJSONFileAtomic(schedPath, list)
 		b.schedulesMu.Unlock()
 
-		runCtx, cancelRun := context.WithCancel(context.Background())
+		runCtx, cancelRun := context.WithCancel(s.life)
 		s.registerRunCancel(runID, "", cancelRun)
-		s.bgRunsWg.Add(1)
 		go func() {
 			defer s.bgRunsWg.Done()
 			defer s.unregisterRunCancel(runID)
@@ -1362,8 +1358,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			Content string         `json:"content"`
 			Parsed  map[string]any `json:"parsed"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBatchBodyBytes)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, maxBatchBodyBytes, &req) {
 			return
 		}
 		var obj map[string]any
@@ -1411,8 +1406,7 @@ func (s *Server) handleDurableConversationRewind(w http.ResponseWriter, r *http.
 		EntryID string `json:"entryId"`
 		Text    string `json:"text"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 1<<20, &req) {
 		return
 	}
 	if strings.TrimSpace(req.EntryID) == "" {
