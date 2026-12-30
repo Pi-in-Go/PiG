@@ -4362,6 +4362,28 @@
       ]
     },
     {
+      "id": "BF-1261fbf",
+      "title": "PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and…",
+      "symptom": "PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and started/stopped native plugin reloads into `ApplyResult`, returned error, `recordApplyOutcomeWithFailures`, and `applyRecords` when Chord is active.",
+      "rootCause": "Runtime.Apply only surfaced goPlugins.Apply failures on the inactive-Chord branch and discarded goErr and goRes.Failed when Chord was active.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and started/stopped native plugin reloads into `ApplyResult`, returned error, `recordApplyOutcomeWithFailures`, and `applyRecords` when Chord is active.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1261fbf2db",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestApplyReportsNativePluginBuildFailureWhenChordIsActive"
+      ]
+    },
+    {
       "id": "BF-1268115",
       "title": "fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not…",
       "symptom": "fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not a setup error",
