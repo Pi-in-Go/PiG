@@ -142,10 +142,14 @@ func orFallback(value any, fallback float64) float64 {
 }
 
 func contextLength(model *Obj) float64 {
-	if length := orFallback(objectOf(model.member("top_provider")).member("context_length"), 0); length != 0 {
-		return length
+	// OpenRouter's top_provider reflects a single (often cheapest) endpoint whose context window can be
+	// much smaller than the model-level context_length served by other endpoints (issue #566).
+	topLength := orFallback(objectOf(model.member("top_provider")).member("context_length"), 0)
+	modelLength := orFallback(model.member("context_length"), 0)
+	if best := max(topLength, modelLength); best > 0 {
+		return best
 	}
-	return orFallback(model.member("context_length"), 4096)
+	return 4096
 }
 
 func setDefined(object *Obj, key string, value any) {

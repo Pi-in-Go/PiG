@@ -174,6 +174,49 @@ func TestBuildOpenRouterCatalogChatEntries(t *testing.T) {
 	}
 }
 
+// Regression test for issue #566: BuildOpenRouterCatalog must not adopt a smaller top_provider.context_length
+// over a larger model-level context_length.
+func TestBuildOpenRouterCatalogContextWindowSelection(t *testing.T) {
+	cases := []struct {
+		name        string
+		raw         string
+		wantContext float64
+	}{
+		{
+			name:        "cheapest top_provider does not shrink model context_length",
+			raw:         `{"id":"xiaomi/mimo-v2.6-flash","supported_parameters":["tools"],"context_length":1048576,"top_provider":{"context_length":32768,"max_completion_tokens":29491}}`,
+			wantContext: 1048576,
+		},
+		{
+			name:        "larger top_provider context_length still wins",
+			raw:         `{"id":"vendor/wide-top","supported_parameters":["tools"],"context_length":100,"top_provider":{"context_length":200000,"max_completion_tokens":8000}}`,
+			wantContext: 200000,
+		},
+		{
+			name:        "missing top_provider falls back to model context_length",
+			raw:         `{"id":"vendor/model-only","supported_parameters":["tools"],"context_length":50000}`,
+			wantContext: 50000,
+		},
+		{
+			name:        "missing both falls back to 4096",
+			raw:         `{"id":"vendor/none","supported_parameters":["tools"],"context_length":0,"top_provider":{"context_length":null}}`,
+			wantContext: 4096,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog := BuildOpenRouterCatalog(list(tc.raw), nil, nil)
+			if len(catalog.Chat) != 1 {
+				t.Fatalf("len(catalog.Chat) = %d, want 1", len(catalog.Chat))
+			}
+			if got := catalog.Chat[0].Num("contextWindow"); got != tc.wantContext {
+				t.Fatalf("contextWindow = %v, want %v", got, tc.wantContext)
+			}
+		})
+	}
+}
+
 // modalities(): only text and image survive, each once, in order; no input modality falls back to text.
 func TestOpenRouterModalitiesFilterAndDeduplicate(t *testing.T) {
 	catalog := BuildOpenRouterCatalog(nil, list(`{"id":"fallback","name":"Fallback","architecture":{"input_modalities":["audio"],"output_modalities":["image","image","text","video","text"]}}`), nil)
