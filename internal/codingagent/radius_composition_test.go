@@ -22,7 +22,7 @@ func TestRadiusModelsJSONComposition(t *testing.T) {
 	}}}`, nil)
 	config, _ := ai.GetRadiusCredentialConfig(&ai.Credential{GatewayConfig: json.RawMessage(radiusTestConfigJSON("https://catalog.example/v1"))})
 	models := ai.GetRadiusModelsFromConfig("radius-dev", config)
-	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Models: []ai.AnyModel{models[0]}}); err != nil {
+	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Models: []ai.AnyModel{models[0]}, Source: "https://configured.example"}); err != nil {
 		t.Fatal(err)
 	}
 	registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})
@@ -82,7 +82,11 @@ func TestRadiusCompositionPreservesCatalogURLUnlessPlainOverride(t *testing.T) {
 		}
 		config += `}}}`
 		registry, _, store := radiusTestRegistry(t, config, nil)
-		if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{json.RawMessage(`{"id":"balanced","name":"Cached","provider":"radius","api":"pi-messages","baseUrl":"https://catalog.example/v1","input":["text"],"cost":{"input":1},"contextWindow":1000,"maxTokens":50}`)})}); err != nil {
+		source := ai.DefaultRadiusGateway
+		if oauth {
+			source = "https://configured.example"
+		}
+		if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{json.RawMessage(`{"id":"balanced","name":"Cached","provider":"radius","api":"pi-messages","baseUrl":"https://catalog.example/v1","input":["text"],"cost":{"input":1},"contextWindow":1000,"maxTokens":50}`)}), Source: source}); err != nil {
 			t.Fatal(err)
 		}
 		registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})
@@ -135,7 +139,7 @@ func TestRadiusCatalogEntryCarriesSamplingParamsByThinkingLevel(t *testing.T) {
 	registry, _, store := radiusTestRegistry(t, `{"providers":{"radius-dev":{"oauth":"radius","baseUrl":"https://configured.example/v1","apiKey":"configured-key"}}}`, nil)
 	document := `{"baseUrl":"https://catalog.example/v1","models":[{"id":"auto","name":"Radius Auto","reasoning":true,"input":["text"],"cost":{"input":1,"output":2,"cacheRead":0,"cacheWrite":0},"contextWindow":1000,"maxTokens":100,"samplingParamsByThinkingLevel":{"high":{"temperature":0.2}}}]}`
 	config, _ := ai.GetRadiusCredentialConfig(&ai.Credential{GatewayConfig: json.RawMessage(document)})
-	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Models: []ai.AnyModel{ai.GetRadiusModelsFromConfig("radius-dev", config)[0]}}); err != nil {
+	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Source: "https://configured.example", Models: []ai.AnyModel{ai.GetRadiusModelsFromConfig("radius-dev", config)[0]}}); err != nil {
 		t.Fatal(err)
 	}
 	registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})
@@ -161,7 +165,7 @@ func TestRadiusModelsJSONModelWithoutAnAPIIsRejectedUntilTheCatalogProvidesOne(t
 	}
 
 	config, _ := ai.GetRadiusCredentialConfig(&ai.Credential{GatewayConfig: json.RawMessage(radiusTestConfigJSON("https://catalog.example/v1"))})
-	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Models: []ai.AnyModel{ai.GetRadiusModelsFromConfig("radius-dev", config)[0]}}); err != nil {
+	if err := store.Write(t.Context(), "radius-dev", ai.ModelsStoreEntry{Source: "https://configured.example", Models: []ai.AnyModel{ai.GetRadiusModelsFromConfig("radius-dev", config)[0]}}); err != nil {
 		t.Fatal(err)
 	}
 	registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})

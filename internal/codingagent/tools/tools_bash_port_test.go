@@ -202,7 +202,7 @@ func TestToolsBashPort(t *testing.T) {
 	t.Run("should handle process spawn errors", func(t *testing.T) {
 		cfg := posixShellConfig(t, "bash", "bash")
 		cfg.operations = &LocalShellOperations{ShellName: "bash", ResolveShell: func() (ShellConfig, error) {
-			return ShellConfig{Path: "/nonexistent-shell-path-xyz123", Args: []string{"-c"}}, nil
+			return ShellConfig{Shell: "/nonexistent-shell-path-xyz123", Args: []string{"-c"}}, nil
 		}}
 		result := runShell(t, t.Context(), t.TempDir(), cfg, bashParams{Command: "echo test"})
 		assertBashPortError(t, result, `ENOENT`)
@@ -235,7 +235,7 @@ func TestToolsBashPort(t *testing.T) {
 			t.Fatal(err)
 		}
 		ops := &LocalShellOperations{ShellName: "bash", ResolveShell: func() (ShellConfig, error) {
-			return ShellConfig{Path: node, Args: []string{"-e", `let input = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", (chunk) => { input += chunk; }); process.stdin.on("end", () => { process.stdout.write(input); });`}, CommandTransport: "stdin"}, nil
+			return ShellConfig{Shell: node, Args: []string{"-e", `let input = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", (chunk) => { input += chunk; }); process.stdin.on("end", () => { process.stdout.write(input); });`}, CommandTransport: "stdin"}, nil
 		}}
 		command := `name='World'; echo "Hello, ${name}!"; count=3; for i in $(seq 1 ${count}); do echo "Iteration ${i} of ${count}"; done`
 		var output strings.Builder

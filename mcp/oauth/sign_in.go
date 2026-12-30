@@ -145,7 +145,7 @@ func refreshBeforeSignIn(ctx context.Context, options McpSignInOptions) (OAuthFl
 				return nil
 			}
 			// A refresh the server answered may have rotated the refresh token, so its answer must be saved.
-			result, err = RefreshStoredTokens(lockCtx, options.McpOAuthClientOptions, *state, RefreshStoredTokensOptions{Challenge: options.Challenge, RedirectURL: options.RedirectURL})
+			result, err = RefreshStoredTokens(lockCtx, options.McpOAuthClientOptions, *state, RefreshStoredTokensOptions{Fetch: options.Fetch, Challenge: options.Challenge, RedirectURL: options.RedirectURL})
 			return err
 		})
 		done <- outcome{result, err}

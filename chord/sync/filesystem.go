@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	stdsync "sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
@@ -79,9 +81,13 @@ type slotFile struct {
 	Folded  bool   `json:"folded,omitempty"`
 }
 
-// headFile is the session's head file, written after each slot.
+// headFile is a session's head file: where its history ends, and the device and creation time (milliseconds since the
+// epoch, by the clock of the host writing the directory) of the slot that ends it; a file from before they were kept
+// has neither.
 type headFile struct {
-	Head Seq `json:"head"`
+	Head   Seq     `json:"head"`
+	Device *string `json:"device,omitempty"`
+	At     *int64  `json:"at,omitempty"`
 }
 
 func (remote *FileSystemSyncRemote) queued(sessionID string) func() {
@@ -126,9 +132,9 @@ func (remote *FileSystemSyncRemote) create(ctx context.Context, sessionID string
 	}
 	start := LogStart
 	if filed != nil {
-		start = *filed
+		start = filed.Head
 	}
-	head, err := remote.chainEnd(ctx, sessionID, start)
+	head, _, err := remote.chainEnd(ctx, sessionID, start)
 	if err != nil {
 		return PutBatchResult{}, err
 	}
@@ -147,7 +153,9 @@ func (remote *FileSystemSyncRemote) create(ctx context.Context, sessionID string
 	if err := remote.writeSlot(ctx, sessionID, BatchInfo{After: after, To: to, Device: device, Archive: options.Archive}); err != nil {
 		return PutBatchResult{}, err
 	}
-	headBytes, err := json.Marshal(headFile{Head: to})
+	now := time.Now().UnixMilli()
+	dev := device
+	headBytes, err := json.Marshal(headFile{Head: to, Device: &dev, At: &now})
 	if err != nil {
 		return PutBatchResult{}, err
 	}
@@ -159,41 +167,118 @@ func (remote *FileSystemSyncRemote) create(ctx context.Context, sessionID string
 
 // head is where the session's history ends: the head file, then the chain of slots after it. A crash between a slot and
 // the head file leaves the file behind by that slot; a directory written before head files walks the chain once.
-func (remote *FileSystemSyncRemote) head(ctx context.Context, sessionID string) (Seq, error) {
+func (remote *FileSystemSyncRemote) head(ctx context.Context, sessionID string) (headFile, error) {
 	filed, err := remote.headFile(ctx, sessionID)
 	if err != nil {
-		return 0, err
+		return headFile{}, err
 	}
 	start := LogStart
 	if filed != nil {
-		start = *filed
+		start = filed.Head
 	}
-	return remote.chainEnd(ctx, sessionID, start)
+	head, last, err := remote.chainEnd(ctx, sessionID, start)
+	if err != nil {
+		return headFile{}, err
+	}
+	// Past the file: the last slot's device, and no time (the file was to keep it).
+	if last != nil {
+		dev := last.Device
+		return headFile{Head: head, Device: &dev}, nil
+	}
+	if (filed != nil && filed.Device != nil) || head == LogStart {
+		if filed != nil {
+			return *filed, nil
+		}
+		return headFile{Head: head}, nil
+	}
+	// A head file from before it named the device: the slot that ends the history, the one starting last below the
+	// head (its name only read for each slot; a slot created since is past the head and left out).
+	names, err := remote.names(ctx, sessionID, "slots")
+	if err != nil {
+		return headFile{}, err
+	}
+	var startSlot *Seq
+	for _, name := range names {
+		match := slotName.FindStringSubmatch(name)
+		if match == nil {
+			continue
+		}
+		//portlint:allow numbers match[1] is regex-validated ASCII digits
+		after, err := strconv.ParseInt(match[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		if after < head && (startSlot == nil || after > *startSlot) {
+			v := after
+			startSlot = &v
+		}
+	}
+	if startSlot != nil {
+		end, err := remote.slot(ctx, sessionID, *startSlot)
+		if err != nil {
+			return headFile{}, err
+		}
+		if end != nil && end.To == head {
+			dev := end.Device
+			return headFile{Head: head, Device: &dev}, nil
+		}
+	}
+	return headFile{Head: head}, nil
 }
 
-// headFile is the head the session's head file names; nil before its first slot.
-func (remote *FileSystemSyncRemote) headFile(ctx context.Context, sessionID string) (*Seq, error) {
+// headFile is what the session's head file holds; nil before its first slot, or for a file this code did not write (the
+// chain from the start finds the head then). A device or time of another shape is left out.
+func (remote *FileSystemSyncRemote) headFile(ctx context.Context, sessionID string) (*headFile, error) {
 	bytes, err := remote.read(ctx, sessionID, "head.json")
 	if err != nil || bytes == nil {
 		return nil, err
 	}
-	var file headFile
-	if err := json.Unmarshal(bytes, &file); err != nil {
-		return nil, fmt.Errorf("sync: head of session %s: %w", sessionID, err)
+	var parsed struct {
+		Head   json.RawMessage `json:"head"`
+		Device json.RawMessage `json:"device"`
+		At     json.RawMessage `json:"at"`
 	}
-	return &file.Head, nil
+	if err := json.Unmarshal(bytes, &parsed); err != nil || len(parsed.Head) == 0 || parsed.Head[0] < '0' || parsed.Head[0] > '9' {
+		return nil, nil
+	}
+	var headRaw float64
+	if err := json.Unmarshal(parsed.Head, &headRaw); err != nil || math.IsNaN(headRaw) || math.IsInf(headRaw, 0) || math.Trunc(headRaw) != headRaw || headRaw < 0 || headRaw > 9007199254740991 {
+		return nil, nil
+	}
+	//portlint:allow numbers validated as non-negative safe integer above
+	file := &headFile{Head: Seq(headRaw)}
+	if len(parsed.Device) > 0 && parsed.Device[0] == '"' {
+		var device string
+		if err := json.Unmarshal(parsed.Device, &device); err == nil {
+			file.Device = &device
+			if len(parsed.At) > 0 && (parsed.At[0] == '-' || (parsed.At[0] >= '0' && parsed.At[0] <= '9')) {
+				var atRaw float64
+				if err := json.Unmarshal(parsed.At, &atRaw); err == nil && !math.IsNaN(atRaw) && !math.IsInf(atRaw, 0) {
+					//portlint:allow numbers validated finite float64 timestamp
+					at := int64(atRaw)
+					file.At = &at
+				}
+			}
+		}
+	}
+	return file, nil
 }
 
-// chainEnd is where the chain of slots from at ends.
-func (remote *FileSystemSyncRemote) chainEnd(ctx context.Context, sessionID string, at Seq) (Seq, error) {
+// chainEnd is where the chain of slots from at ends, and its last slot past at (nil when nothing follows at).
+func (remote *FileSystemSyncRemote) chainEnd(ctx context.Context, sessionID string, at Seq) (Seq, *BatchInfo, error) {
+	var last *BatchInfo
 	for {
 		next, err := remote.slot(ctx, sessionID, at)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if next == nil {
-			return at, nil
+			if last == nil {
+				return at, nil, nil
+			}
+			return last.To, last, nil
 		}
+		last = next
 		at = next.To
 	}
 }
@@ -360,7 +445,11 @@ func (remote *FileSystemSyncRemote) Sessions(ctx context.Context, _ *string) (Se
 		if err != nil {
 			return SessionChanges{}, err
 		}
-		sessions = append(sessions, SessionSummary{ID: id, Head: head, Meta: meta})
+		summary := SessionSummary{ID: id, Head: head.Head, Meta: meta, HeadAt: head.At}
+		if head.Device != nil {
+			summary.HeadDevice = *head.Device
+		}
+		sessions = append(sessions, summary)
 	}
 	return SessionChanges{Sessions: sessions, Cursor: "", More: false}, nil
 }

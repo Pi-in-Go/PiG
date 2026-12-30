@@ -151,13 +151,13 @@ func TestTerminalForegroundOfANameCutInsideACharacterHasNoName(t *testing.T) {
 		terminal.Write("echo READY\n")
 		output.waitFor(t, "READY")
 		terminal.Write("'" + program + "' 100\n")
-		var job *TerminalForeground
+		var job TerminalForeground
 		eventually(t, "the job coming to the foreground", func() bool {
 			job, err = terminal.Foreground(background)
 			if err != nil {
 				t.Fatal(err)
 			}
-			return job != nil
+			return job.Kind == TerminalForegroundJob
 		})
 		// The shell's child takes the terminal (tcsetpgrp) before it execs the program, so for a moment the job's group
 		// still carries the shell's own comm and is named after it. Wait for the group leader to finish its exec: its
@@ -174,7 +174,7 @@ func TestTerminalForegroundOfANameCutInsideACharacterHasNoName(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if foreground == nil || foreground.Pid != job.Pid {
+		if foreground.Kind != TerminalForegroundJob || foreground.Pid != job.Pid {
 			t.Fatalf("foreground changed from %+v to %+v", job, foreground)
 		}
 		if foreground.Name != "" {

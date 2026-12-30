@@ -102,6 +102,7 @@ type ToolEffect struct {
 	ConversationID int64           `json:"conversationId"`
 	ToolName       string          `json:"toolName"`
 	CallID         string          `json:"callId"`
+	Caller         string          `json:"caller,omitempty"`
 	Arguments      json.RawMessage `json:"arguments"`
 	OutputWindow   json.RawMessage `json:"outputWindow,omitempty"`
 	Replay         string          `json:"replay"`

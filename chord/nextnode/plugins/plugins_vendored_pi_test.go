@@ -56,15 +56,17 @@ func TestNodeHostSnapshotSchemaRefusesSymbolKeysAccessorsAndCyclesNamingThePath(
 	runVendored(t, func(pi func(string) string) string {
 		return strings.Join([]string{
 			fmt.Sprintf(`const { snapshotSchema } = await import(%s);`, pi("contracts/snapshot.ts")),
+			// A snapshot's walk runs at its first read (snapshot.test.ts: `read(snapshotSchema(...))`).
+			`const read = (snapshot) => snapshot.normal;`,
 			// vitest's toThrow(string) is a substring match.
 			`const refuses = (fn, text) => assert.throws(fn, (error) => error instanceof Error && error.message.includes(text));`,
-			`refuses(() => snapshotSchema({ type: "string", [Symbol("x")]: 1 }, "s"), "s: symbol keys are not supported");`,
+			`refuses(() => read(snapshotSchema({ type: "string", [Symbol("x")]: 1 }, "s")), "s: symbol keys are not supported");`,
 			`const accessor = Object.defineProperty({ type: "object" }, "properties", { get: () => ({}), enumerable: true });`,
-			`refuses(() => snapshotSchema(accessor, "s"), "s.properties: accessors are not supported");`,
+			`refuses(() => read(snapshotSchema(accessor, "s")), "s.properties: accessors are not supported");`,
 			`const cyclic = { type: "array" };`,
 			`cyclic.items = cyclic;`,
-			`refuses(() => snapshotSchema(cyclic, "s"), "s.items: cyclic schema");`,
-			`refuses(() => snapshotSchema({ type: "object", properties: { a: { type: 1 } } }, "s"), "s.properties.a.type: unsupported type 1");`,
+			`refuses(() => read(snapshotSchema(cyclic, "s")), "s.items: cyclic schema");`,
+			`refuses(() => read(snapshotSchema({ type: "object", properties: { a: { type: 1 } } }, "s")), "s.properties.a.type: unsupported type 1");`,
 		}, "\n")
 	})
 }

@@ -4339,6 +4339,9 @@ func (h *Host) buildExtension(me *managedExt, reg *RegisterPayload) *extension.E
 		if tool.PreparesLoadout {
 			definition.PrepareLoadout = h.makeToolPrepareLoadout(me, tool.Name)
 		}
+		if tool.DirectCallError {
+			definition.DirectCallError = h.makeToolDirectCallError(me, tool.Name)
+		}
 		if tool.ReachesTools {
 			definition.ReachesTools = h.makeToolReachesTools(me, tool.Name)
 		}
@@ -5067,9 +5070,19 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		if eventWire != nil && len(args) > 0 {
 			argsJSON, encoded = eventWire.Args()
 		}
+		var payload any
+		if len(args) > 0 {
+			payload = args[0]
+			if event == "session_before_compact" && me.host != nil && me.host.uiBridge != nil {
+				if token, paged := me.host.uiBridge.prepareCompactionBranch(eventwire.CompactionBranchFromContext(parent), payload); token != "" {
+					payload = paged
+					defer me.host.uiBridge.unregisterCompactionBranch(token)
+				}
+			}
+		}
 		if len(args) > 0 && !streamed && !encoded {
 			var err error
-			argsJSON, err = marshalEventWireIn(parent, boundaryEventWire(wireEventPayload(args[0]), boundaryWire))
+			argsJSON, err = marshalEventWireIn(parent, boundaryEventWire(wireEventPayload(payload), boundaryWire))
 			if err != nil {
 				return nil, fmt.Errorf("marshal event args: %w", err)
 			}

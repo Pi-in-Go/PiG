@@ -507,12 +507,12 @@
     {
       "id": "apps/p4/plugins/auth/sign-in-form.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/sign_in_form.ts, internal/runtime/p4_gui_auth_providers.go, internal/runtime/plugins_p4_platform.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/sign_in_form.ts, internal/runtime/roam_gui_auth_providers.go, internal/runtime/plugins_roam_platform.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/auth/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/web.ts, internal/runtime/p4_gui_auth_providers.go, internal/runtime/plugins_p4_platform.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/web.ts, internal/runtime/roam_gui_auth_providers.go, internal/runtime/plugins_roam_platform.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/backup/backup-settings.tsx",
@@ -647,7 +647,7 @@
     {
       "id": "apps/p4/plugins/backup/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/backup-panel.ts, internal/runtime/p4gui/mcp_ssh_backup/web.ts, internal/runtime/p4_gui_mcp_ssh_backup.go, internal/runtime/plugins_p4_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/backup-panel.ts, internal/runtime/roamgui/mcp_ssh_backup/web.ts, internal/runtime/roam_gui_mcp_ssh_backup.go, internal/runtime/plugins_roam_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/backup/worker.ts",
@@ -832,7 +832,7 @@
     {
       "id": "apps/p4/plugins/chrome/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/chrome_shell/web.ts, internal/runtime/p4_gui_chrome_shell.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/chrome_shell/web.ts, internal/runtime/roam_gui_chrome_shell.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/coding/app-frame.tsx",
@@ -857,7 +857,7 @@
     {
       "id": "apps/p4/plugins/coding/coding-app.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/coding/coding-app.ts, internal/runtime/p4_gui_coding.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/coding/coding-app.ts, internal/runtime/roam_gui_coding.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/coding/contract.ts",
@@ -1072,7 +1072,7 @@
     {
       "id": "apps/p4/plugins/coding/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/coding/web.ts, internal/runtime/p4_gui_coding.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/coding/web.ts, internal/runtime/roam_gui_coding.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/coding/worker.ts",
@@ -1137,7 +1137,7 @@
     {
       "id": "apps/p4/plugins/control/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/subagents_ops/web.ts, internal/runtime/p4_gui_subagents_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/subagents_ops/web.ts, internal/runtime/roam_gui_subagents_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/control/worker.ts",
@@ -1227,7 +1227,7 @@
     {
       "id": "apps/p4/plugins/environments/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/subagents_ops/environments-panel.ts, internal/runtime/p4gui/subagents_ops/web.ts, internal/runtime/p4_gui_subagents_ops.go, internal/runtime/plugins_p4_platform.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/subagents_ops/environments-panel.ts, internal/runtime/roamgui/subagents_ops/web.ts, internal/runtime/roam_gui_subagents_ops.go, internal/runtime/plugins_roam_platform.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/environments/worker.ts",
@@ -1312,7 +1312,7 @@
     {
       "id": "apps/p4/plugins/files/file-mention-web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/mentions.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/mentions.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/files/file-mention.ts",
@@ -1398,7 +1398,7 @@
     {
       "id": "apps/p4/plugins/files/media-viewer.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/viewers.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/web_entry.go, internal/server/files_download.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/viewers.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/web_entry.go, internal/server/files_download.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/files/messages.ts",
@@ -1413,12 +1413,12 @@
     {
       "id": "apps/p4/plugins/files/page-viewer.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/viewers.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/viewers.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/files/pdf-viewer.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/viewers.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/viewers.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/files/picker.tsx",
@@ -1534,7 +1534,7 @@
     {
       "id": "apps/p4/plugins/files/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/web.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/plugins_p4_workspace.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/web.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/plugins_roam_workspace.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/files/worker.ts",
@@ -1729,7 +1729,7 @@
     {
       "id": "apps/p4/plugins/harness/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/subagents_ops/web.ts, internal/runtime/p4_gui_subagents_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/subagents_ops/web.ts, internal/runtime/roam_gui_subagents_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/harness/worker.ts",
@@ -1879,7 +1879,7 @@
     {
       "id": "apps/p4/plugins/host-bridge/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/subagents_ops/host-bridge-panel.ts, internal/runtime/p4gui/subagents_ops/web.ts, internal/runtime/p4_gui_subagents_ops.go, internal/runtime/plugins_p4_workspace.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/subagents_ops/host-bridge-panel.ts, internal/runtime/roamgui/subagents_ops/web.ts, internal/runtime/roam_gui_subagents_ops.go, internal/runtime/plugins_roam_workspace.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/layout/contract.web.ts",
@@ -1934,7 +1934,7 @@
     {
       "id": "apps/p4/plugins/layout/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/chrome_shell/web.ts, internal/runtime/p4_gui_chrome_shell.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/chrome_shell/web.ts, internal/runtime/roam_gui_chrome_shell.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/login-import/contract.ts",
@@ -1964,7 +1964,7 @@
     {
       "id": "apps/p4/plugins/login-import/import-logins.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/login_import.ts, internal/runtime/p4_gui_auth_providers.go, internal/runtime/plugins_p4_platform.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/login_import.ts, internal/runtime/roam_gui_auth_providers.go, internal/runtime/plugins_roam_platform.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/login-import/messages.ts",
@@ -1999,7 +1999,7 @@
     {
       "id": "apps/p4/plugins/login-import/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/web.ts, internal/runtime/p4_gui_auth_providers.go, internal/runtime/plugins_p4_platform.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/web.ts, internal/runtime/roam_gui_auth_providers.go, internal/runtime/plugins_roam_platform.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mcp/code-mode-tools.ts",
@@ -2069,7 +2069,7 @@
     {
       "id": "apps/p4/plugins/mcp/files-settings.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/mcp-files-settings.ts, internal/runtime/p4_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/mcp-files-settings.ts, internal/runtime/roam_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mcp/files-store.ts",
@@ -2109,12 +2109,12 @@
     {
       "id": "apps/p4/plugins/mcp/server-make.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/mcp-server-make.ts, internal/runtime/p4_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/mcp-server-make.ts, internal/runtime/roam_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mcp/server-settings.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/mcp-server-settings.ts, internal/runtime/p4_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/mcp-server-settings.ts, internal/runtime/roam_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mcp/server.ts",
@@ -2154,7 +2154,7 @@
     {
       "id": "apps/p4/plugins/mcp/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/mcp-panel.ts, internal/runtime/p4gui/mcp_ssh_backup/web.ts, internal/runtime/p4_gui_mcp_ssh_backup.go, internal/runtime/plugins_p4_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/mcp-panel.ts, internal/runtime/roamgui/mcp_ssh_backup/web.ts, internal/runtime/roam_gui_mcp_ssh_backup.go, internal/runtime/plugins_roam_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mcp/worker.ts",
@@ -2204,7 +2204,7 @@
     {
       "id": "apps/p4/plugins/mentions/party-web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/mentions.ts, internal/runtime/p4_gui_files_prompt.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/mentions.ts, internal/runtime/roam_gui_files_prompt.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mentions/party.ts",
@@ -2249,7 +2249,7 @@
     {
       "id": "apps/p4/plugins/mentions/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/mentions.ts, internal/runtime/p4gui/files_prompt/web.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/web_entry.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/mentions.ts, internal/runtime/roamgui/files_prompt/web.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/web_entry.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/mentions/worker.ts",
@@ -2304,7 +2304,7 @@
     {
       "id": "apps/p4/plugins/notes/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/sessions_notes_tools/web.ts, internal/runtime/p4_gui_sessions_notes_tools.go, internal/runtime/plugins_p4_workspace.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/sessions_notes_tools/web.ts, internal/runtime/roam_gui_sessions_notes_tools.go, internal/runtime/plugins_roam_workspace.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/notes/worker.ts",
@@ -2349,7 +2349,7 @@
     {
       "id": "apps/p4/plugins/preferences/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/preferences.ts, internal/runtime/p4gui/auth_providers/web.ts, internal/runtime/p4_gui_auth_providers.go, internal/preferences/contract_web.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/preferences.ts, internal/runtime/roamgui/auth_providers/web.ts, internal/runtime/roam_gui_auth_providers.go, internal/preferences/contract_web.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/prompt/agents-files-form.tsx",
@@ -2469,7 +2469,7 @@
     {
       "id": "apps/p4/plugins/prompt/skill-mention-web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/prompt_forms.ts, internal/runtime/p4_gui_files_prompt.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/prompt_forms.ts, internal/runtime/roam_gui_files_prompt.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/prompt/skill-mention.ts",
@@ -2564,7 +2564,7 @@
     {
       "id": "apps/p4/plugins/prompt/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/files_prompt/web.ts, internal/runtime/p4_gui_files_prompt.go, internal/runtime/web_entry.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/files_prompt/web.ts, internal/runtime/roam_gui_files_prompt.go, internal/runtime/web_entry.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/prompt/worker.ts",
@@ -2631,7 +2631,7 @@
       "status": "PORTED",
       "code": [
         {
-          "file": "internal/p4providers/model_list.go",
+          "file": "internal/roamproviders/model_list.go",
           "symbol": "RankedModels"
         },
         {
@@ -2641,11 +2641,11 @@
       ],
       "unitTests": [
         {
-          "file": "internal/p4providers/model_list_offer_test.go",
+          "file": "internal/roamproviders/model_list_offer_test.go",
           "symbol": "TestModelList"
         },
         {
-          "file": "internal/runtime/plugins_p4_test.go",
+          "file": "internal/runtime/plugins_roam_test.go",
           "symbol": "TestSlice2WebEntryAndRuntimeHelpers"
         }
       ]
@@ -2743,7 +2743,7 @@
     {
       "id": "apps/p4/plugins/providers/sign-in-make.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/sign_in_make.ts, internal/runtime/p4_gui_auth_providers.go, internal/runtime/plugins_p4_platform.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/sign_in_make.ts, internal/runtime/roam_gui_auth_providers.go, internal/runtime/plugins_roam_platform.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/providers/tools.ts",
@@ -2758,7 +2758,7 @@
     {
       "id": "apps/p4/plugins/providers/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/auth_providers/web.ts, internal/runtime/p4_gui_auth_providers.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/auth_providers/web.ts, internal/runtime/roam_gui_auth_providers.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/providers/worker.ts",
@@ -3385,7 +3385,7 @@
     {
       "id": "apps/p4/plugins/sessions/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/sessions_notes_tools/web.ts, internal/runtime/p4_gui_sessions_notes_tools.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/sessions_notes_tools/web.ts, internal/runtime/roam_gui_sessions_notes_tools.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/sessions/worker.ts",
@@ -3399,8 +3399,39 @@
     },
     {
       "id": "apps/p4/plugins/shell-env/env-watch.ts",
-      "status": "GAP",
-      "why": "Marked ported in PORT_MAP.md but lacks explicit implementation and unit test evidence."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "internal/shellenv/env_watch.go",
+          "symbol": "EnvWatch"
+        },
+        {
+          "file": "internal/shellenv/env_watch.go",
+          "symbol": "WatchFolderOS"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "internal/shellenv/shellenv_test.go",
+          "symbol": "TestEnvWatchBehavior"
+        },
+        {
+          "file": "internal/shellenv/shellenv_test.go",
+          "symbol": "TestWatchFolderOS"
+        },
+        {
+          "file": "internal/shellenv/env_watch_lifecycle_test.go",
+          "symbol": "TestEnvWatchCloseTellsNothingOfAReadUnderWay"
+        },
+        {
+          "file": "internal/shellenv/env_watch_lifecycle_test.go",
+          "symbol": "TestEnvWatchKeepsFollowingAfterALaterReadFails"
+        },
+        {
+          "file": "internal/shellenv/env_watch_model_test.go",
+          "symbol": "TestEnvWatchModel"
+        }
+      ]
     },
     {
       "id": "apps/p4/plugins/shell-env/login-shell-env.ts",
@@ -3605,7 +3636,7 @@
     {
       "id": "apps/p4/plugins/ssh/sign-in-fields.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/ssh-sign-in-fields.ts, internal/runtime/p4_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/ssh-sign-in-fields.ts, internal/runtime/roam_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/ssh/ssh-connection.ts",
@@ -3615,12 +3646,12 @@
     {
       "id": "apps/p4/plugins/ssh/ssh-host-make.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/ssh-host-make.ts, internal/runtime/p4_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/ssh-host-make.ts, internal/runtime/roam_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/ssh/ssh-host-settings.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/ssh-host-settings.ts, internal/runtime/p4_gui_mcp_ssh_backup.go, internal/runtime/plugins_p4_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/ssh-host-settings.ts, internal/runtime/roam_gui_mcp_ssh_backup.go, internal/runtime/plugins_roam_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/ssh/ssh-host.ts",
@@ -3665,7 +3696,7 @@
     {
       "id": "apps/p4/plugins/ssh/test-panel.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/ssh-test-panel.ts, internal/runtime/p4_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/ssh-test-panel.ts, internal/runtime/roam_gui_mcp_ssh_backup.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/ssh/tester.ts",
@@ -3675,7 +3706,7 @@
     {
       "id": "apps/p4/plugins/ssh/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/mcp_ssh_backup/ssh-panel.ts, internal/runtime/p4gui/mcp_ssh_backup/web.ts, internal/runtime/p4_gui_mcp_ssh_backup.go, internal/runtime/plugins_p4_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/mcp_ssh_backup/ssh-panel.ts, internal/runtime/roamgui/mcp_ssh_backup/web.ts, internal/runtime/roam_gui_mcp_ssh_backup.go, internal/runtime/plugins_roam_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/ssh/worker.ts",
@@ -3770,7 +3801,7 @@
     {
       "id": "apps/p4/plugins/subagents/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/subagents_ops/web.ts, internal/runtime/p4_gui_subagents_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/subagents_ops/web.ts, internal/runtime/roam_gui_subagents_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/subagents/worker.ts",
@@ -4197,7 +4228,7 @@
     {
       "id": "apps/p4/plugins/terminals/terminal-view.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/terminals_ui/terminal-view.ts, internal/runtime/p4_gui_terminals_ui.go, internal/runtime/plugins_p4_ops.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/terminals_ui/terminal-view.ts, internal/runtime/roam_gui_terminals_ui.go, internal/runtime/plugins_roam_ops.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/terminals/terminals-object.ts",
@@ -4207,7 +4238,7 @@
     {
       "id": "apps/p4/plugins/terminals/terminals-pane.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/terminals_ui/terminals-pane.ts, internal/runtime/p4_gui_terminals_ui.go, internal/runtime/plugins_p4_ops.go, internal/runtime/web_entry.go, skins/dsh/terminal.ts, skins/hermes/terminal.ts, skins/opencode/terminal.ts; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/terminals_ui/terminals-pane.ts, internal/runtime/roam_gui_terminals_ui.go, internal/runtime/plugins_roam_ops.go, internal/runtime/web_entry.go, skins/dsh/terminal.ts, skins/hermes/terminal.ts, skins/opencode/terminal.ts; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/terminals/tool-answers.ts",
@@ -4273,7 +4304,7 @@
     {
       "id": "apps/p4/plugins/terminals/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/terminals_ui/web.ts, internal/runtime/p4_gui_terminals_ui.go, internal/runtime/plugins_p4_ops.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/terminals_ui/web.ts, internal/runtime/roam_gui_terminals_ui.go, internal/runtime/plugins_roam_ops.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/terminals/worker.ts",
@@ -4328,7 +4359,7 @@
     {
       "id": "apps/p4/plugins/things/hosted-view.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/things/boundaries.ts, internal/runtime/p4_gui_things.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/things/boundaries.ts, internal/runtime/roam_gui_things.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/things/invite-dialog.tsx",
@@ -4388,7 +4419,7 @@
     {
       "id": "apps/p4/plugins/things/page-view.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/things/boundaries.ts, internal/runtime/p4_gui_things.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/things/boundaries.ts, internal/runtime/roam_gui_things.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/things/party-label.ts",
@@ -4453,7 +4484,7 @@
     {
       "id": "apps/p4/plugins/things/private-switch.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/things/privacy-share.ts, internal/runtime/p4_gui_things.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/things/privacy-share.ts, internal/runtime/roam_gui_things.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/things/row-sheet.tsx",
@@ -4533,7 +4564,7 @@
     {
       "id": "apps/p4/plugins/things/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/things/panel.ts, internal/runtime/p4gui/things/web.ts, internal/runtime/p4_gui_things.go, internal/runtime/plugins_p4_workspace.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/things/panel.ts, internal/runtime/roamgui/things/web.ts, internal/runtime/roam_gui_things.go, internal/runtime/plugins_roam_workspace.go, internal/runtime/web_entry.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/things/workspace-settings.tsx",
@@ -4583,7 +4614,7 @@
     {
       "id": "apps/p4/plugins/tools/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/sessions_notes_tools/web.ts, internal/runtime/p4_gui_sessions_notes_tools.go, internal/runtime/plugins_p4_workspace.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/sessions_notes_tools/web.ts, internal/runtime/roam_gui_sessions_notes_tools.go, internal/runtime/plugins_roam_workspace.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/tools/worker.ts",
@@ -4673,7 +4704,7 @@
     {
       "id": "apps/p4/plugins/transcript/contract.web.ts",
       "status": "GAP",
-      "why": "Partially ported in internal/transcript/contract_web.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/transcript/contract_web.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/transcript/conversation-figures.ts",
@@ -4814,7 +4845,7 @@
           "symbol": "PlainText"
         },
         {
-          "file": "internal/runtime/plugins_p4.go",
+          "file": "internal/runtime/plugins_roam.go",
           "symbol": "p4TranscriptWebTS"
         }
       ],
@@ -4824,7 +4855,7 @@
           "symbol": "TestPlainTextLinearTimeCases"
         },
         {
-          "file": "internal/runtime/plugins_p4_test.go",
+          "file": "internal/runtime/plugins_roam_test.go",
           "symbol": "TestSeedCoreP4Plugins"
         }
       ]
@@ -4937,7 +4968,7 @@
     {
       "id": "apps/p4/plugins/transcript/session-composer.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/transcript/session-composer.ts, internal/runtime/p4_gui_transcript.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/transcript/session-composer.ts, internal/runtime/roam_gui_transcript.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/transcript/session-parts.ts",
@@ -4947,7 +4978,7 @@
     {
       "id": "apps/p4/plugins/transcript/session-view.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/transcript/session-view.ts, internal/runtime/p4_gui_transcript.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/transcript/session-view.ts, internal/runtime/roam_gui_transcript.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/transcript/shown.ts",
@@ -4957,7 +4988,7 @@
     {
       "id": "apps/p4/plugins/transcript/stand-ins/timeline.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/transcript/stand-ins/timeline.ts, internal/runtime/p4_gui_transcript.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/transcript/stand-ins/timeline.ts, internal/runtime/roam_gui_transcript.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/transcript/steps-route.ts",
@@ -5012,7 +5043,7 @@
     {
       "id": "apps/p4/plugins/transcript/web.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/transcript/web.ts, internal/runtime/p4_gui_transcript.go, internal/runtime/plugins_p4.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/transcript/web.ts, internal/runtime/roam_gui_transcript.go, internal/runtime/plugins_roam.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/plugins/transcript/written-in.tsx",
@@ -6262,12 +6293,12 @@
     {
       "id": "apps/p4/src/web/page.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/chrome_shell/page.ts, internal/runtime/p4_gui_chrome_shell.go, internal/runtime/web_entry.go, internal/server/server.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/chrome_shell/page.ts, internal/runtime/roam_gui_chrome_shell.go, internal/runtime/web_entry.go, internal/server/server.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/src/web/signed-out.tsx",
       "status": "GAP",
-      "why": "Partially ported in internal/runtime/p4gui/chrome_shell/signed-out.ts, internal/runtime/p4_gui_chrome_shell.go, internal/signin/link_page.go, internal/runtime/plugins_p4_workspace.go; see docs/parity/inventory/ for remaining scope."
+      "why": "Partially ported in internal/runtime/roamgui/chrome_shell/signed-out.ts, internal/runtime/roam_gui_chrome_shell.go, internal/signin/link_page.go, internal/runtime/plugins_roam_workspace.go; see docs/parity/inventory/ for remaining scope."
     },
     {
       "id": "apps/p4/src/web/too-old.tsx",

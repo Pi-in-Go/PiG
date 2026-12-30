@@ -65,16 +65,22 @@ type provided struct {
 	provider RegistryProvider[any, any]
 }
 
-// composition is where a composition stands: its last good value (with the contributions it was built from) and its
-// failure while `compose` fails. A nil *composition is "never composed".
-type composition struct {
-	good    *goodComposition
-	failure *compositionFailure
+// Built is a table as built: its entries and its inputs: the provider it was built for, the contributions of its
+// entries, and the inputs of the other registries' tables its registry-value entries were read from. Whatever is
+// derived from it (its composition, a mapping, another registry's entry) is retired when one of its inputs leaves;
+// flat, so one test answers at every depth.
+type Built struct {
+	Table  []*RegistryEntry[any]
+	inputs map[any]struct{}
 }
 
+// Retired reports whether something derived from a table used an input that left.
+type Retired func(built *Built) bool
+
+// goodComposition is a good composition: its value and the table it was composed from.
 type goodComposition struct {
 	value any
-	from  []*RegistryContribution
+	table *Built
 }
 
 type compositionFailure struct{ err error }
@@ -101,10 +107,17 @@ type RegistryRecord struct {
 	// contributions are those of live contributors, sorted by plugin, then type (a facet's first); replaced whole on
 	// every change, so a composition keeps the list it was built from.
 	contributions []*RegistryContribution
-	// table is the last table composed, kept so an unchanged table composes nothing; nil before the first.
-	table       []*RegistryEntry[any]
-	dirty       bool
-	composition *composition
+	// table is the last table composed, kept so an unchanged table composes nothing; nil once an entry of it left, and
+	// then the record is dirty.
+	table *Built
+	dirty bool
+	// good is the last good composition, kept while `compose` throws until a contribution it was built from leaves or the
+	// provider changes.
+	good *goodComposition
+	// failure is the failure of composing table (an inert copy): dropped with the table.
+	failure *compositionFailure
+	// failing is whether a failure episode is open (reported once): kept apart from failure, which goes with its inputs.
+	failing bool
 	// composing is set while its table is built and composed: a read then is a cycle of registries.
 	composing bool
 	// conflicts are the keys of the conflicts the last good composition reported: a conflict is reported once per
@@ -177,6 +190,14 @@ func (r *RegistryRecord) ProvidedVersion() (int, bool) {
 	return r.provider.version, true
 }
 
+// ComposedTable is the table the good composition was composed from: what a value read from it was derived from.
+func (r *RegistryRecord) ComposedTable() *Built {
+	if r.good == nil {
+		return nil
+	}
+	return r.good.table
+}
+
 // Value is the value readers of version follow; made by the first reader of a version.
 func (r *RegistryRecord) Value(version int) *RegistryValueSource {
 	value, ok := r.values[version]
@@ -198,25 +219,22 @@ func CheckProvider(name string, provider RegistryProvider[any, any]) error {
 }
 
 // Serve serves the registry with provider at version (the defining plugin's facet, checked by CheckProvider when its
-// setup ran), replacing the provider a reload changed, inside a batch: the table composes again (lazily). A provider of
-// another version keeps no last good composition of the one before: its value has the other version's type, which no
-// reader of this version may get when this version's first compose throws.
+// setup ran), replacing the provider a reload changed, inside a batch: the table composes again (lazily). What the
+// provider before computed goes, at any version: its composition (no fallback to it when the new compose throws first),
+// its readers' mappings and its adaptations of contributions, and what other registries built from them.
 func (r *RegistryRecord) Serve(version int, provider RegistryProvider[any, any]) {
-	if r.provider == nil || r.provider.version != version {
-		r.composition = nil
-	}
+	before := r.provider
 	r.provider = &provided{version: version, provider: provider}
-	r.table = nil
-	r.availabilityChanged()
+	r.providerChanged(before)
 }
 
 // Unserve is a reload removing the defining plugin, inside a batch: no provider serves it; its readers' values fail
-// `unavailable/undeclared` (a reader parked on it waits `not_served`), its contributions stay in the table.
+// `unavailable/undeclared` (a reader parked on it waits `not_served`), its contributions stay in the table; what the
+// provider computed goes as with Serve.
 func (r *RegistryRecord) Unserve() {
+	before := r.provider
 	r.provider = nil
-	r.table = nil
-	r.composition = nil
-	r.availabilityChanged()
+	r.providerChanged(before)
 }
 
 // ComposeServed is the first composition of a served registry, at `load`'s publication or a reload's commit, inside
@@ -243,7 +261,8 @@ func (r *RegistryRecord) Add(contribution *RegistryContribution) {
 	r.invalidate()
 }
 
-// Remove removes an ending contributor's contribution, inside a batch: the table changes.
+// Remove removes an ending contributor's contribution, inside a batch: the table changes, and everything derived from a
+// table it was an input of goes now, here and in the registries it reached (Retire).
 func (r *RegistryRecord) Remove(contribution *RegistryContribution) {
 	at := slices.Index(r.contributions, contribution)
 	if at < 0 {
@@ -251,7 +270,37 @@ func (r *RegistryRecord) Remove(contribution *RegistryContribution) {
 	}
 	r.contributions = slices.Concat(r.contributions[:at], r.contributions[at+1:])
 	contribution.Unfollow()
+	r.Retire(func(built *Built) bool { _, ok := built.inputs[contribution]; return ok }, map[*RegistryRecord]struct{}{})
 	r.invalidate()
+}
+
+// Retire is an input leaving, inside a batch: what this registry keeps derived from a table that used it (retired) goes:
+// the table with the failure composed from it, the good composition, its values' mappings and mapping failures, and the
+// entries other registries made of its values, whose registries are walked on. Each registry is walked once (visited),
+// so a ring ends; one that dropped something is marked, composing again when read or followed.
+func (r *RegistryRecord) Retire(retired Retired, visited map[*RegistryRecord]struct{}) {
+	if _, seen := visited[r]; seen {
+		return
+	}
+	visited[r] = struct{}{}
+	dropped := false
+	if r.table != nil && retired(r.table) {
+		r.table = nil
+		r.failure = nil
+		dropped = true
+	}
+	if r.good != nil && retired(r.good.table) {
+		r.good = nil
+		dropped = true
+	}
+	for _, version := range r.valueVersions {
+		if r.values[version].Retire(retired, visited) {
+			dropped = true
+		}
+	}
+	if dropped {
+		r.invalidate()
+	}
 }
 
 // ContributionChanged is a followed contribution changing, inside a batch: the table is marked, composed when read or
@@ -276,48 +325,24 @@ func (r *RegistryRecord) Start() (state.NativeStart[any], error) {
 	if r.dirty {
 		r.recompose(r.provider)
 	}
-	current := r.composition
-	if current == nil {
-		// Closed before its first composition (upstream reads an absent value there: a TypeError).
-		err := data.NewChordError(data.ChordErrorInit{
+	if r.failure != nil {
+		start := state.NativeStart[any]{Kind: state.StartFailed, Error: r.failure.err}
+		if r.good != nil {
+			start.HasLast, start.Last = true, r.good.value
+		}
+		return start, nil
+	}
+	if r.good == nil {
+		// Closed before its first composition or after retirement.
+		err := data.Stackless(data.ChordErrorInit{
 			Code:    data.CodeReleased,
 			Reason:  data.ReasonClosed,
 			Message: fmt.Sprintf("registry %s: closed", r.Name),
 		}, nil)
 		return state.NativeStart[any]{Kind: state.StartFailed, Error: err}, nil
 	}
-	if current.failure != nil {
-		start := state.NativeStart[any]{Kind: state.StartFailed, Error: current.failure.err}
-		if current.good != nil {
-			start.HasLast, start.Last = true, current.good.value
-		}
-		return start, nil
-	}
-	// A composition without a failure has a value.
-	return state.NativeStart[any]{Kind: state.StartValue, Value: current.good.value}, nil
-}
-
-// ComposedFrom is the contributions the current good composition was built from; false while there is none.
-func (r *RegistryRecord) ComposedFrom() ([]*RegistryContribution, bool) {
-	if r.composition == nil || r.composition.good == nil {
-		return nil, false
-	}
-	return r.composition.good.from, true
-}
-
-// InTable is whether every contribution of from (what a composition, or a mapping of it, was built from) is still in
-// the table (decision 5: one that left may have closed the native its entry held).
-func (r *RegistryRecord) InTable(from []*RegistryContribution) bool {
-	current := r.contributions
-	if slices.Equal(from, current) {
-		return true
-	}
-	for _, each := range from {
-		if !slices.Contains(current, each) {
-			return false
-		}
-	}
-	return true
+	// A composed table without a failure has a good value (a dropped one leaves the record dirty).
+	return state.NativeStart[any]{Kind: state.StartValue, Value: r.good.value}, nil
 }
 
 // valueAdapter is the adapter mapping the composed value back for readers of version (nil when there is none), with the
@@ -347,16 +372,23 @@ func (r *RegistryRecord) ReportContribution(err RegistryError) { r.report(err) }
 
 // Failed reports a failure of `compose` or of a value adapter (`registry_failed`; the caller keeps the episode).
 func (r *RegistryRecord) Failed(err error) {
-	r.report(RegistryError{Kind: ErrorRegistryFailed, Registry: r.Name, Error: state.HandedOut(err)})
+	r.report(RegistryError{Kind: ErrorRegistryFailed, Registry: r.Name, Error: err})
 }
 
 // Close is the host closing: the contributions stop following their sources, the values end (a value kept by a reader
-// still reads the last composition).
+// still reads the last composition, or `released/closed` when it was retired and nothing composes any more).
 func (r *RegistryRecord) Close() {
 	for _, contribution := range r.contributions {
 		contribution.Unfollow()
 	}
 	r.contributions = nil
+	if r.good == nil && r.failure == nil {
+		r.failure = &compositionFailure{err: data.Stackless(data.ChordErrorInit{
+			Code:    data.CodeReleased,
+			Reason:  data.ReasonClosed,
+			Message: fmt.Sprintf("registry %s: closed", r.Name),
+		}, nil)}
+	}
 	r.table = nil
 	r.dirty = false
 	values := r.valueVersions
@@ -367,13 +399,23 @@ func (r *RegistryRecord) Close() {
 	r.valueVersions = nil
 }
 
-// availabilityChanged is a provider coming, going or changing its version: every version's value is marked, whether or
-// not its dependents read it since the last change. A read that found no provider, or one of another version, composed
-// nothing, so the table may still be dirty, and a dirty table only lists (invalidate): its readers would never learn of it.
-func (r *RegistryRecord) availabilityChanged() {
+// providerChanged is a provider coming, going or being replaced, inside a batch: what the one before computed goes (the
+// table, whose entries it may have adapted, the composition and its failure, the contributions' adaptations, the
+// readers' mappings and what other registries built from them), and every version's value is marked.
+func (r *RegistryRecord) providerChanged(before *provided) {
 	r.dirty = true
+	r.table = nil
+	r.good = nil
+	r.failure = nil
+	r.failing = false
+	for _, contribution := range r.contributions {
+		contribution.ProviderChanged()
+	}
 	for _, version := range r.valueVersions {
-		r.values[version].Recomposed()
+		r.values[version].ProviderChanged()
+	}
+	if before != nil {
+		r.Retire(func(built *Built) bool { _, ok := built.inputs[before]; return ok }, map[*RegistryRecord]struct{}{})
 	}
 }
 
@@ -400,17 +442,17 @@ func (r *RegistryRecord) recompose(served *provided) {
 	r.dirty = false
 	r.composing = true
 	defer func() { r.composing = false }()
-	table, same := r.build(served)
-	if same && r.composition != nil {
+	built := r.build(served)
+	if built == r.table {
 		return
 	}
-	r.table = table
+	r.table = built
 	conflicts := conflictSet{items: map[string]RegistryConflict{}}
 	context := ComposeContext{Report: func(conflict RegistryConflict) {
 		conflicts.put(conflict.Message+"\x00"+strings.Join(conflict.Plugins, "\x00"), conflict)
 	}}
-	entries := make(RegistryTable[any], len(table))
-	for i, entry := range table {
+	entries := make(RegistryTable[any], len(built.Table))
+	for i, entry := range built.Table {
 		entries[i] = *entry
 	}
 	r.batch.Count(state.CounterRegistryComposes)
@@ -421,18 +463,17 @@ func (r *RegistryRecord) recompose(served *provided) {
 		return err
 	})
 	if err != nil {
-		previous := r.composition
-		if previous == nil || previous.failure == nil {
-			r.Failed(err)
+		// Kept as its failure: an inert copy (a provider's error keeps its code); the report gets the error itself.
+		r.failure = &compositionFailure{err: data.KeptError(err)}
+		if !r.failing {
+			r.Failed(data.HandedOut(err))
 		}
-		var good *goodComposition
-		if previous != nil && previous.good != nil && r.InTable(previous.good.from) {
-			good = previous.good
-		}
-		r.composition = &composition{good: good, failure: &compositionFailure{err: err}}
+		r.failing = true
 		return
 	}
-	r.composition = &composition{good: &goodComposition{value: value, from: r.contributions}}
+	r.good = &goodComposition{value: value, table: built}
+	r.failure = nil
+	r.failing = false
 	for _, key := range conflicts.keys {
 		if _, seen := r.conflicts[key]; seen {
 			continue
@@ -446,25 +487,38 @@ func (r *RegistryRecord) recompose(served *provided) {
 	}
 }
 
-// build is the table of the live contributions now; the last one itself (same) when every entry is the same object.
-func (r *RegistryRecord) build(served *provided) (table []*RegistryEntry[any], same bool) {
+// build is the table of the live contributions now for served; the last one itself when every entry is the same object
+// (its inputs are then the same too: a registry-value entry is made once per value it read).
+func (r *RegistryRecord) build(served *provided) *Built {
 	previous := r.table
-	table = make([]*RegistryEntry[any], 0, len(r.contributions))
-	same = previous != nil
+	table := make([]*RegistryEntry[any], 0, len(r.contributions))
+	from := make([]*RegistryContribution, 0, len(r.contributions))
+	same := previous != nil
 	for _, contribution := range r.contributions {
 		entry := contribution.entryFor(served)
 		if entry == nil {
 			continue
 		}
-		if same && (len(table) >= len(previous) || previous[len(table)] != entry) {
+		if same && (len(table) >= len(previous.Table) || previous.Table[len(table)] != entry) {
 			same = false
 		}
 		table = append(table, entry)
+		from = append(from, contribution)
 	}
-	if same && len(previous) == len(table) {
-		return previous, true
+	if same && len(previous.Table) == len(table) {
+		return previous
 	}
-	return table, false
+	inputs := make(map[any]struct{}, 1+len(from))
+	inputs[served] = struct{}{}
+	for _, contribution := range from {
+		inputs[contribution] = struct{}{}
+		if read := contribution.EntrySource(); read != nil {
+			for input := range read.inputs {
+				inputs[input] = struct{}{}
+			}
+		}
+	}
+	return &Built{Table: table, inputs: inputs}
 }
 
 // compareContributors is table order: by plugin name, then type, a facet (no type) first; never load order. Names and

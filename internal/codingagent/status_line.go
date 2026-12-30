@@ -60,6 +60,8 @@ type FooterComponent struct {
 	routedModel func() *RoutedModelSelection
 	// subscriptionFor decides the "(sub)" marker for a newly bound model.
 	subscriptionFor func(*ai.Model) bool
+	// billingLabelFor resolves the current model's billing label ("(sub)", "(payg)", or "") on each render.
+	billingLabelFor func(*ai.Model) string
 
 	// FooterDataProvider holds the cwd, git branch, extension statuses and provider count the footer reads on each render
 	// (footer.ts footerData; footer-data-provider.ts).
@@ -164,6 +166,13 @@ func (s *FooterComponent) SetModel(m *ai.Model) {
 func (s *FooterComponent) SetSubscriptionResolver(resolve func(*ai.Model) bool) {
 	s.mu.Lock()
 	s.subscriptionFor = resolve
+	s.mu.Unlock()
+}
+
+// SetBillingLabelResolver installs the per-render billing label resolver ("(sub)", "(payg)", or "").
+func (s *FooterComponent) SetBillingLabelResolver(resolve func(*ai.Model) string) {
+	s.mu.Lock()
+	s.billingLabelFor = resolve
 	s.mu.Unlock()
 }
 
@@ -367,8 +376,16 @@ func (s *FooterComponent) footerDataLocked(totals footerUsageTotals, routed *Rou
 		autoCompactEnabled:      s.autoCompactEnabled,
 		providerCount:           snap.providerCount,
 		usingSubscription:       s.usingSubscription,
+		billingLabel:            s.resolveBillingLabelLocked(),
 		extensionStatuses:       snap.extensionStatuses,
 	}
+}
+
+func (s *FooterComponent) resolveBillingLabelLocked() string {
+	if s.billingLabelFor != nil {
+		return s.billingLabelFor(s.model)
+	}
+	return ""
 }
 
 // footerData is the snapshot of all data needed to render the footer.
@@ -398,6 +415,8 @@ type footerData struct {
 	// subscription pricing (e.g. GitHub Copilot). Shows "(sub)" in cost.
 	// Mirrors upstream footer.ts:128.
 	usingSubscription bool
+	// billingLabel overrides usingSubscription when non-empty (e.g. "(sub)" or "(payg)").
+	billingLabel string
 	// extensionStatuses: keyed status text set by extensions via setStatus.
 	// Rendered as a third footer line (sorted by key). Mirrors upstream
 	// footer.ts:205-215.
@@ -416,6 +435,14 @@ type footerUsageTotals struct {
 // Kimi Coding and OAuth subscription logins show the cost even at zero, with
 // "(sub)"; otherwise a zero total shows no cost segment.
 func footerUsageParts(u footerUsageTotals, usingSubscription bool) []string {
+	label := ""
+	if usingSubscription {
+		label = "(sub)"
+	}
+	return footerUsagePartsWithLabel(u, label)
+}
+
+func footerUsagePartsWithLabel(u footerUsageTotals, billingLabel string) []string {
 	var parts []string
 	if u.input != 0 {
 		parts = append(parts, "↑"+formatTokens(u.input))
@@ -432,12 +459,11 @@ func footerUsageParts(u footerUsageTotals, usingSubscription bool) []string {
 	if (u.cacheRead > 0 || u.cacheWrite > 0) && u.latestCacheHitRate != nil {
 		parts = append(parts, "CH"+jsstring.ToFixed(*u.latestCacheHitRate, 1)+"%")
 	}
-	if (u.cost != 0 && !math.IsNaN(u.cost)) || usingSubscription {
-		costStr := "$" + jsstring.ToFixed(u.cost, 3)
-		if usingSubscription {
-			costStr += " (sub)"
-		}
-		parts = append(parts, costStr)
+	if (u.cost != 0 && !math.IsNaN(u.cost)) || billingLabel != "" {
+		parts = append(parts, "$"+jsstring.ToFixed(u.cost, 3))
+	}
+	if billingLabel != "" {
+		parts = append(parts, billingLabel)
 	}
 	return parts
 }
@@ -491,7 +517,11 @@ func renderFooter(d footerData, width int) []string {
 
 	// ── Line 2: stats (left) + model (right) ─────────────────────────
 	// Left side: ↑in ↓out [Rcache] [Wcache] $cost context%/window (auto)
-	leftParts := footerUsageParts(d.usage, d.usingSubscription)
+	label := d.billingLabel
+	if label == "" && d.usingSubscription {
+		label = "(sub)"
+	}
+	leftParts := footerUsagePartsWithLabel(d.usage, label)
 
 	// Context usage: context%/window (auto)
 	contextWindow, pct := footerContextUsage(d)

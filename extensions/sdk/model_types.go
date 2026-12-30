@@ -181,6 +181,9 @@ type ProviderImagesFunc func(model, request map[string]any, options ProviderOper
 // maps. A catalog that should persist is published through context.Publish while the callback runs; context.Signal is the refresh's cancellation.
 type ProviderRefreshModelsFunc func(context RefreshModelsContext) ([]map[string]any, error)
 
+// ProviderGetDefaultModelIDFunc is ProviderConfig.getDefaultModelId (types.ts:2078): it returns this provider's recommended default chat model id, or "" for none.
+type ProviderGetDefaultModelIDFunc func() string
+
 // ProviderClassifyFunc classifies for one classifier API.
 type ProviderClassifyFunc func(model map[string]any, request ClassifierContext, options ProviderOperationOptions) (ClassifierResult, error)
 
@@ -340,12 +343,13 @@ func (r ModelRegistry) UnregisterVirtualModel(provider, id string) {
 
 // providerOperations are the image and classifier implementations of one provider config, by API.
 type providerOperations struct {
-	images      map[string]ProviderImagesFunc
-	classifiers map[string]ProviderClassifyFunc
-	refresh     ProviderRefreshModelsFunc
+	images          map[string]ProviderImagesFunc
+	classifiers     map[string]ProviderClassifyFunc
+	refresh         ProviderRefreshModelsFunc
+	getDefaultModel ProviderGetDefaultModelIDFunc
 }
 
-// takeProviderOperations removes the images, classifiers and refreshModels callbacks of a provider config, which cannot cross the wire, and returns them with the API names the register payload declares. It panics on a value of another type, as it does for streamSimple.
+// takeProviderOperations removes the images, classifiers, refreshModels and getDefaultModelId callbacks of a provider config, which cannot cross the wire, and returns them with the API names the register payload declares. It panics on a value of another type, as it does for streamSimple.
 func takeProviderOperations(config ProviderConfig) (providerOperations, []string, []string) {
 	var ops providerOperations
 	if raw, exists := config["refreshModels"]; exists {
@@ -355,6 +359,14 @@ func takeProviderOperations(config ProviderConfig) (providerOperations, []string
 		}
 		ops.refresh = refresh
 		delete(config, "refreshModels")
+	}
+	if raw, exists := config["getDefaultModelId"]; exists {
+		getDefault, ok := raw.(ProviderGetDefaultModelIDFunc)
+		if !ok {
+			panic("provider getDefaultModelId has an invalid Go callback signature")
+		}
+		ops.getDefaultModel = getDefault
+		delete(config, "getDefaultModelId")
 	}
 	if raw, exists := config["images"]; exists {
 		images, ok := raw.(map[string]ProviderImagesFunc)
@@ -421,6 +433,14 @@ func (e *Extension) dispatchProviderOperation(ctx Context, req *requestMsg) (any
 			return nil, nil
 		}
 		return models, err
+	case "getDefaultModelId":
+		if ops.getDefaultModel == nil {
+			return nil, fmt.Errorf("Provider %s has no getDefaultModelId", req.Tool)
+		}
+		if id := ops.getDefaultModel(); id != "" {
+			return id, nil
+		}
+		return nil, nil
 	case "images":
 		callback := ops.images[request.API]
 		if callback == nil {

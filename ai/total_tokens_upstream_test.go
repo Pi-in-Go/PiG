@@ -46,7 +46,7 @@ func TestTotalTokensUpstream(t *testing.T) {
 		// .upstream/v0.87.1/packages/ai/test/total-tokens.test.ts:403
 		{"baseten", "zai-org/GLM-5.2", "", false, false, "high"},
 		// .upstream/v0.87.1/packages/ai/test/total-tokens.test.ts:425
-		{"zai", "glm-5.2", "", false, false, ""},
+		{"zai", "glm-5.3", "", false, false, ""},
 		// .upstream/v0.87.1/packages/ai/test/total-tokens.test.ts:444
 		{"mistral", "mistral-medium-latest", "", false, false, ""},
 		// .upstream/v0.87.1/packages/ai/test/total-tokens.test.ts:467

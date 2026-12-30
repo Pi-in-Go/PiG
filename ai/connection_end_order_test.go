@@ -112,8 +112,8 @@ func sdkConnectionError(detail string) string { return "Connection error.: " + d
 
 func connectionEndShapes() []connectionEndShape {
 	shapes := []connectionEndShape{
-		{"anthropic API key", AnthropicMessagesAPI, APIAnthropicMessages, "anthropic", "claude-sonnet-4-20250514", "test-key", "", sdkConnectionError},
-		{"anthropic OAuth token", AnthropicMessagesAPI, APIAnthropicMessages, "anthropic", "claude-sonnet-4-20250514", "sk-ant-oat-test-token", "", sdkConnectionError},
+		{"anthropic API key", func() *ProviderStreams { return AnthropicMessagesAPI() }, APIAnthropicMessages, "anthropic", "claude-sonnet-4-20250514", "test-key", "", sdkConnectionError},
+		{"anthropic OAuth token", func() *ProviderStreams { return AnthropicMessagesAPI() }, APIAnthropicMessages, "anthropic", "claude-sonnet-4-20250514", "sk-ant-oat-test-token", "", sdkConnectionError},
 		{"openai-completions custom base URL", OpenAICompletionsAPI, APIOpenAICompletions, "my-gateway", "gateway-model", "test-key", "/v1", sdkConnectionError},
 		{"openai-responses API key", OpenAIResponsesAPI, APIOpenAIResponses, "openai", "gpt-test", "test-key", "/v1", sdkConnectionError},
 		{"openai-responses custom base URL", OpenAIResponsesAPI, APIOpenAIResponses, "my-gateway", "gateway-model", "test-key", "/v1", sdkConnectionError},

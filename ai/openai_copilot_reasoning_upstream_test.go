@@ -87,7 +87,7 @@ func TestOpenAICompletionsTopLevelReasoningTokensUpstream(t *testing.T) {
 	models := map[string]func() *Model{
 		// Pi's own case (:1790) names this catalog model; the others are fixture records of the shapes a built-in provider, a Moonshot-style provider and a custom model give.
 		"github-copilot/gemini-4-carbon": func() *Model { return toolChoiceModel(t, "github-copilot", "gemini-4-carbon", false) },
-		"fixture openai without compat": func() *Model { return zzEffortFixture("openai", "zz-fixture-plain", nil, nil) },
+		"fixture openai without compat":  func() *Model { return zzEffortFixture("openai", "zz-fixture-plain", nil, nil) },
 		"fixture moonshotai": func() *Model {
 			return zzEffortFixture("moonshotai", "zz-fixture-moonshot", &ModelCompat{SupportsReasoningEffort: new(true), SupportsStore: new(false), SupportsDeveloperRole: new(false), MaxTokensField: "max_tokens", ThinkingFormat: "openai"}, zzLowHighMax)
 		},

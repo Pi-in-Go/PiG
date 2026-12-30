@@ -4,7 +4,7 @@ import { Minimatch } from "../../../../minimatch/dist/esm/index.js";
 import path from "path";
 import { Type } from "../../../../typebox.mjs";
 import { ensureTool } from "../../utils/tools-manager.js";
-import { pathExists, resolveToCwd } from "./path-utils.js";
+import { existing, findExisting, localEntry, lookupFailure, pathExists, readCandidates } from "./path-utils.js";
 import { findRenderers } from "./renderers/find.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 import { DEFAULT_MAX_BYTES, formatSize, truncateHead } from "./truncate.js";
@@ -63,13 +63,23 @@ export function createFindToolDefinition(cwd, options) {
                 signal?.addEventListener("abort", onAbort, { once: true });
                 (async () => {
                     try {
-                        const searchPath = resolveToCwd(searchDir || ".", ctx?.cwd || cwd);
+                        const ops = customOps ?? defaultFindOperations;
+                        const lookup = await findExisting(readCandidates(searchDir || ".", ctx?.cwd || cwd), customOps ? existing((candidate) => ops.exists(candidate)) : localEntry, signal);
+                        if (signal?.aborted) {
+                            settle(() => reject(new Error("Operation aborted")));
+                            return;
+                        }
+                        if (lookup.kind === "failed") {
+                            settle(() => reject(lookupFailure(lookup.candidate, lookup.error)));
+                            return;
+                        }
+                        const searchPath = lookup.candidate.absolutePath;
                         // fd treats --max-results 0 as unlimited, so a limit below 1 means 1.
                         const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
-                        const ops = customOps ?? defaultFindOperations;
                         // If custom operations provide glob(), use that instead of fd.
                         if (customOps?.glob) {
-                            if (!(await ops.exists(searchPath))) {
+                            const checked = lookup.kind === "found" && lookup.answer === "exists";
+                            if (lookup.kind === "missing" || (!checked && !(await ops.exists(searchPath)))) {
                                 settle(() => reject(new Error(`Path not found: ${searchPath}`)));
                                 return;
                             }

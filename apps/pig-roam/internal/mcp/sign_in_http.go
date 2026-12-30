@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
@@ -41,7 +41,7 @@ func WithBrowserOrigin(ctx context.Context, origin string) context.Context {
 //   - GET /x/pi.mcp/oauth/callback (public cross-site browser navigation)
 //
 // Upstream: apps/p4/plugins/mcp/sign-in-http.ts:45-99.
-func ServeMcpOAuth(self host.FacetSelf, returns func() p4auth.OAuthReturnHandler) error {
+func ServeMcpOAuth(self host.FacetSelf, returns func() roamauth.OAuthReturnHandler) error {
 	startHandler := func(request chordhttp.HttpRequest, ctx host.Ctx) (chordhttp.HttpResponse, error) {
 		principal, ok := base.ParsePrincipal(ctx.Principal())
 		if !ok || principal.Kind != "person" || !strings.HasPrefix(request.Origin(), "https://") {
@@ -91,7 +91,7 @@ func ServeMcpOAuth(self host.FacetSelf, returns func() p4auth.OAuthReturnHandler
 	}
 
 	callbackHandler := func(request chordhttp.HttpRequest, _ host.Ctx) (chordhttp.HttpResponse, error) {
-		result := p4auth.OAuthReturnInvalid
+		result := roamauth.OAuthReturnInvalid
 		if request.Method() == http.MethodGet && returns != nil {
 			if r := returns(); r != nil {
 				values := make(url.Values)
@@ -100,7 +100,7 @@ func ServeMcpOAuth(self host.FacetSelf, returns func() p4auth.OAuthReturnHandler
 						values.Add(pair.Name, pair.Value)
 					}
 				}
-				result = r.Receive(p4auth.OAuthReturnRequest{
+				result = r.Receive(roamauth.OAuthReturnRequest{
 					Origin: request.Origin(),
 					Path:   request.Path(),
 					Query:  values,
@@ -127,13 +127,13 @@ func ServeMcpOAuth(self host.FacetSelf, returns func() p4auth.OAuthReturnHandler
 	)
 }
 
-func oauthCallbackPage(result p4auth.OAuthReturnStatus) chordhttp.HttpResponse {
+func oauthCallbackPage(result roamauth.OAuthReturnStatus) chordhttp.HttpResponse {
 	msg := "PiG Roam couldn't finish signing in. Return to PiG Roam’s Settings to try again."
 	status := http.StatusOK
 	switch result {
-	case p4auth.OAuthReturnReceived:
+	case roamauth.OAuthReturnReceived:
 		msg = "PiG Roam has the server's answer. Return to PiG Roam’s Settings to finish signing in."
-	case p4auth.OAuthReturnInvalid:
+	case roamauth.OAuthReturnInvalid:
 		status = http.StatusBadRequest
 	}
 	return chordhttp.HttpResponse{

@@ -27,6 +27,24 @@ type Publication struct {
 	Stored []Change
 	// Created is the tasks the commit created, whose documents the Session then knows (taskdocs.go).
 	Created []ID
+	// Notes are the run ends noted in this commit for onRunEnd hooks (run-ends.ts).
+	Notes []RunEndNote
+}
+
+// RunEndNote is a run end noted in the commit that ended a run, with the conversation's extensions selection then.
+type RunEndNote struct {
+	ConversationID ID
+	TaskID         ID
+	Kind           string // "answered" or "unanswered"
+	Answer         ID
+	Reason         string
+	Detail         string
+	HasDetail      bool
+	First          ID
+	HasFirst       bool
+	Last           ID
+	HasLast        bool
+	Extensions     any
 }
 
 // StoredChanges is what the Storage transaction of the publication stored.
@@ -578,7 +596,7 @@ func (s *Session) adoptPart(tx *Tx, writes []Write, seq Seq, part *Part) error {
 	}
 	tables := len(changes)
 	changes = append(changes, docs...)
-	pub := Publication{Seq: seq, Changes: changes, Span: tx.scope.Span, Created: tx.createdTasks()}
+	pub := Publication{Seq: seq, Changes: changes, Span: tx.scope.Span, Created: tx.createdTasks(), Notes: tx.notes}
 	if storedDocs != nil {
 		pub.Stored = append(append([]Change(nil), changes[:tables]...), storedDocs...)
 		docs = storedDocs

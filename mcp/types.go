@@ -34,6 +34,17 @@ const (
 // LoggingLevel is an MCP logging severity level (RFC 5424).
 type LoggingLevel string
 
+const (
+	LoggingLevelDebug     LoggingLevel = "debug"
+	LoggingLevelInfo      LoggingLevel = "info"
+	LoggingLevelNotice    LoggingLevel = "notice"
+	LoggingLevelWarning   LoggingLevel = "warning"
+	LoggingLevelError     LoggingLevel = "error"
+	LoggingLevelCritical  LoggingLevel = "critical"
+	LoggingLevelAlert     LoggingLevel = "alert"
+	LoggingLevelEmergency LoggingLevel = "emergency"
+)
+
 // Implementation names a client or server implementation.
 type Implementation struct {
 	Name    string `json:"name"`

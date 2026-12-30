@@ -7,8 +7,8 @@ package tools
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -91,7 +91,7 @@ func TestGrepToolUsesTheConfiguredOperations(t *testing.T) {
 		IsDirectory: func(path string) (bool, error) {
 			dirs = append(dirs, path)
 			if path == missingPath {
-				return false, errors.New("no such file")
+				return false, os.ErrNotExist
 			}
 			return false, nil
 		},

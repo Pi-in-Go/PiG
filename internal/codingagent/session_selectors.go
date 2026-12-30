@@ -157,6 +157,8 @@ func (m *InteractiveMode) showModelSelector(ms *tui.ModelSelectorComponent) (don
 		}
 		m.activeSelectorToken, m.activeSelectorDispose = nil, nil
 		if m.layout != nil {
+			// The editor missed invalidations while the selector replaced it, such as a theme change.
+			m.editor.Invalidate()
 			m.editorContainer.SetChildren(m.editor)
 			m.tuiInst.SetFocus(m.editor)
 		}

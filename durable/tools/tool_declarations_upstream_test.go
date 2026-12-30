@@ -47,7 +47,7 @@ func declaredParametersText(t *testing.T, tool *durable.ToolRegistration, want s
 // their output (`outputLimits: { retain: "tail" }`).
 // mutation-checked: a changed word in every description, a moved schema member (pi-schema's obj() order: type, properties, then required; no additionalProperties because the tools' objects are open), a dropped `required` member, a changed property type or description, a renamed tool and the retain mode each fail it.
 func TestWriteEditAndShellToolDeclarationsMatchUpstream(t *testing.T) {
-	const shellTail = "Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds."
+	const shellTail = "Returns combined stdout and stderr. The output you see is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds."
 	for _, test := range []struct {
 		tool        *durable.ToolRegistration
 		name        string

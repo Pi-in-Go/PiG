@@ -244,6 +244,8 @@ type admDocCode struct {
 	// WriteIn: what `write` does before it answers, given the handler's ctx: a handler that waits for another goroutine's work
 	// (Pi `await h.root(...)`) suspends first (chordctx.Suspend), as every wait of a Go handler does.
 	WriteIn func(text string, ctx context.Context) error
+	// After: what `write` does after its own text.Change, before it answers, under its call's ctx.
+	After func(ctx context.Context) error
 }
 
 // admDocFacet is a facet serving Doc (as contract) and Share, Panel.
@@ -309,6 +311,11 @@ func admDocFacet(code admDocCode, contract *contracts.Contract, shares *admLog) 
 				}
 				if _, err := text.Change(ctx, func(draft *delta.Object) (any, error) { return nil, draft.Set("text", next) }); err != nil {
 					return nil, err
+				}
+				if code.After != nil {
+					if err := code.After(ctx); err != nil {
+						return nil, err
+					}
 				}
 				return mode + ":" + next, nil
 			}
@@ -2169,7 +2176,7 @@ func TestAdmissionACommitInFlightAtTheCut(t *testing.T) {
 					return nil, err
 				}
 				return journal.Call("append", text, root)
-			}, context.WithoutCancel(ctx), RootOptions{})
+			}, chordctx.WithValue[callNode](context.WithoutCancel(ctx), callChainKey, nil), RootOptions{})
 			return err
 		}
 		journal := DefineFacet(func(host FacetHost, _ FacetSelf) error { return admJournalServe(host) })
@@ -2387,4 +2394,186 @@ func admReports(errs *hostErrors) []string {
 		out = append(out, string(e.Kind))
 	}
 	return out
+}
+
+// Ports packages/chord/test/host/admission.test.ts (v1.12.0):
+// committed calls answering through readmission, denial, and over a link; no-op transaction is no commit.
+func TestAdmissionCommittedCallAnswersThroughReadmissionAndDenial(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a call that committed answers with its result through another allowed value; the next call meets the new one", func(t *testing.T) {
+		var built admLog
+		var s *admServer
+		s = admServed(t, admDocCode{
+			Built: &built,
+			After: func(ctx context.Context) error {
+				access, err := s.h.Get(ctx, admAccess, jsonObject(), GetOptions{})
+				if err != nil {
+					return err
+				}
+				defer access.Release()
+				_, err = access.Call("set", jsonObject("who", "server", "mode", "read"), ctx)
+				return err
+			},
+		}, admOptions{Mode: "write"})
+		defer closeHosts(t, s.h)
+
+		doc := mustGet(t, s.h, admDoc, jsonObject("id", "a"))
+		defer doc.Release()
+		res, err := doc.Call("write", "x", background)
+		must(t, err)
+		if res != "write:x" {
+			t.Fatalf("write(x) = %v, want write:x", res)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && admVariant(doc) != "reader" {
+			time.Sleep(2 * time.Millisecond)
+		}
+		if got := admVariant(doc); got != "reader" {
+			t.Fatalf("variant = %q, want reader", got)
+		}
+		if got, err := admValue(doc, "text"); err != nil || got != "x" {
+			t.Fatalf("text = %v (%v), want x", got, err)
+		}
+		if got := built.Items(); !slices.Equal(got, []string{"a:write", "a:read"}) {
+			t.Fatalf("built = %v, want [a:write a:read]", got)
+		}
+		_, err = doc.Call("write", "y", background)
+		if got := told(err); got[0] != "forbidden" {
+			t.Fatalf("second write err = %v, want forbidden", got)
+		}
+		if got := s.errors.All(); len(got) != 0 {
+			t.Fatalf("errors = %+v, want none", got)
+		}
+	})
+
+	t.Run("a transaction that changed nothing is no commit: its call is still rejected unavailable", func(t *testing.T) {
+		never := make(chan struct{})
+		s := admServed(t, admDocCode{
+			Built: &admLog{},
+			After: func(ctx context.Context) error {
+				_, err := chordctx.Receive(ctx, never)
+				return err
+			},
+		}, admOptions{Mode: "write"})
+		defer closeHosts(t, s.h)
+
+		doc := mustGet(t, s.h, admDoc, jsonObject("id", "a"))
+		defer doc.Release()
+		// "t" is the initial text of admText: its transaction adopts nothing.
+		writing := admStart(t, doc, "write", "t")
+		flushed(s.h)
+		s.set("read", "server")
+		err := admRejection(t, writing)
+		if got := told(err); got[0] != "unavailable" || !strings.Contains(got[2], "its admission changed") {
+			t.Fatalf("err = %v, want unavailable/its admission changed", got)
+		}
+		if got := s.errors.All(); len(got) != 0 {
+			t.Fatalf("errors = %+v, want none", got)
+		}
+	})
+
+	t.Run("a call that committed answers with its result through a denial; the next call meets the denial", func(t *testing.T) {
+		var s *admServer
+		s = admServed(t, admDocCode{
+			Built: &admLog{},
+			After: func(ctx context.Context) error {
+				access, err := s.h.Get(ctx, admAccess, jsonObject(), GetOptions{})
+				if err != nil {
+					return err
+				}
+				defer access.Release()
+				_, err = access.Call("set", jsonObject("who", "server", "mode", "none"), ctx)
+				return err
+			},
+		}, admOptions{Mode: "write"})
+		defer closeHosts(t, s.h)
+
+		doc := mustGet(t, s.h, admDoc, jsonObject("id", "a"))
+		defer doc.Release()
+		res, err := doc.Call("write", "x", background)
+		must(t, err)
+		if res != "write:x" {
+			t.Fatalf("write(x) = %v, want write:x", res)
+		}
+		st := doc.State().Value()
+		admDenied(t, st, "no access")
+		_, err = doc.Call("write", "y", background)
+		if got := told(err); got[0] != "forbidden" || got[2] != "no access" {
+			t.Fatalf("second write err = %v, want forbidden/no access", got)
+		}
+	})
+
+	t.Run("a call that committed answers its caller over the link through another allowed value", func(t *testing.T) {
+		var link *admOverLink
+		link = admLinked(t, admDocCode{
+			Built: &admLog{},
+			After: func(ctx context.Context) error {
+				access, err := link.Server.Get(ctx, admAccess, jsonObject(), GetOptions{})
+				if err != nil {
+					return err
+				}
+				defer access.Release()
+				_, err = access.Call("set", jsonObject("who", "owner", "mode", "read"), ctx)
+				return err
+			},
+		})
+		defer closeHosts(t, link.Client, link.Server)
+		link.set("write")
+		doc := mustGet(t, link.Client, admDoc, jsonObject("id", "a"))
+		defer doc.Release()
+
+		res, err := doc.Call("write", "x", background)
+		must(t, err)
+		if res != "write:x" {
+			t.Fatalf("write(x) = %v, want write:x", res)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if admVariant(doc) == "reader" {
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		if got := admVariant(doc); got != "reader" {
+			t.Fatalf("variant over link = %q, want reader", got)
+		}
+	})
+
+	t.Run("a call that committed answers its caller over the link through a denial, as on its host", func(t *testing.T) {
+		var link *admOverLink
+		link = admLinked(t, admDocCode{
+			Built: &admLog{},
+			After: func(ctx context.Context) error {
+				access, err := link.Server.Get(ctx, admAccess, jsonObject(), GetOptions{})
+				if err != nil {
+					return err
+				}
+				defer access.Release()
+				_, err = access.Call("set", jsonObject("who", "owner", "mode", "none"), ctx)
+				return err
+			},
+		})
+		defer closeHosts(t, link.Client, link.Server)
+		link.set("write")
+		doc := mustGet(t, link.Client, admDoc, jsonObject("id", "a"))
+		defer doc.Release()
+
+		res, err := doc.Call("write", "x", background)
+		must(t, err)
+		if res != "write:x" {
+			t.Fatalf("write(x) = %v, want write:x", res)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		var st *RefState
+		for time.Now().Before(deadline) {
+			v := doc.State().Value()
+			if v != nil && v.Kind == RefStateFailed {
+				st = v
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		admDenied(t, st, "no access")
+	})
 }

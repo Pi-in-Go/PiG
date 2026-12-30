@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -430,6 +431,87 @@ func TestCredentialRuntimePostCommitSynchronizationErrorsUpstream(t *testing.T) 
 				}
 				requireStoredRuntimeKey(t, store, id, id+"-key")
 			})
+		})
+	}
+}
+
+// Ports packages/coding-agent/test/model-runtime-credential-sync.test.ts (v1.12.0+8af3093b):
+// "preserves another credential's model filter during refresh/cancel/login"
+func TestCredentialRuntimePreservesOtherProviderFilterUpstream(t *testing.T) {
+	for _, op := range []string{"refresh", "cancel", "login"} {
+		t.Run(op, func(t *testing.T) {
+			store := ai.NewInMemoryAuthStorage(map[string]ai.Credential{
+				"target":     {Type: ai.CredentialAPIKey, Key: "target-key"},
+				"restricted": {Type: ai.CredentialAPIKey, Key: "limited"},
+			})
+			restricted := credentialTestProvider("restricted")
+			restricted.GetModels = func() ([]*ai.Model, error) {
+				base := &ai.Model{ID: "dynamic", DisplayName: "Dynamic", Input: []string{"text"}, ProviderMeta: ai.ProviderMetadata{ProviderID: "restricted", API: ai.APIOpenAICompletions, BaseURL: "https://example.test/v1"}, Capabilities: ai.ModelCapabilities{ContextWindow: 1000, MaxOutputTokens: 100}}
+				excluded := new(*base)
+				excluded.ID = "excluded"
+				return []*ai.Model{base, excluded}, nil
+			}
+			restricted.FilterModels = func(models []*ai.Model, cred *ai.Credential) []*ai.Model {
+				if cred != nil && cred.Type == ai.CredentialAPIKey && cred.Key == "limited" {
+					return models[:1]
+				}
+				return models
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var r *ModelRegistry
+			var duringRefresh []string
+			visibleIDs := func() []string {
+				models, err := r.GetAvailableModelDataContext(t.Context(), "restricted")
+				if err != nil {
+					t.Fatalf("GetAvailableModelDataContext: %v", err)
+				}
+				var ids []string
+				for _, m := range models {
+					if m.ProviderMeta.ProviderID == "restricted" {
+						ids = append(ids, m.ID)
+					}
+				}
+				return ids
+			}
+
+			target := credentialTestProvider("target")
+			target.RefreshModels = func(c ai.RefreshModelsContext) error {
+				if !c.AllowNetwork {
+					return nil
+				}
+				duringRefresh = visibleIDs()
+				if op == "cancel" {
+					cancel()
+				}
+				return nil
+			}
+			r = credentialTestRuntime(t, store, restricted, target)
+			r.RefreshModelRuntime(t.Context(), ai.ModelsRefreshOptions{AllowNetwork: new(false)})
+			if got := visibleIDs(); !slices.Equal(got, []string{"dynamic"}) {
+				t.Fatalf("initial visibleIDs = %v, want [dynamic]", got)
+			}
+
+			if op == "login" {
+				if _, err := r.LoginNativeProvider(t.Context(), "target", ai.CredentialAPIKey, ai.AuthInteraction{}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				res := r.RefreshModelRuntime(ctx, ai.ModelsRefreshOptions{
+					Providers:    []string{"target"},
+					AllowNetwork: new(true),
+				})
+				if res.Aborted != (op == "cancel") {
+					t.Fatalf("aborted = %v, want %v", res.Aborted, op == "cancel")
+				}
+				if !slices.Equal(duringRefresh, []string{"dynamic"}) {
+					t.Fatalf("duringRefresh = %v, want [dynamic]", duringRefresh)
+				}
+			}
+			if got := visibleIDs(); !slices.Equal(got, []string{"dynamic"}) {
+				t.Fatalf("final visibleIDs = %v, want [dynamic]", got)
+			}
 		})
 	}
 }

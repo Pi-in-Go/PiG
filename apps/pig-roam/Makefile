@@ -23,10 +23,11 @@ build-all:
 		goos=$${target%/*}; \
 		goarch=$${target#*/}; \
 		ext=""; \
-		if [ "$$goos" = "windows" ]; then ext=".exe"; fi; \
+		desktop_ldflags=""; \
+		if [ "$$goos" = "windows" ]; then ext=".exe"; desktop_ldflags="-H=windowsgui"; fi; \
 		echo "Building $$goos/$$goarch..."; \
 		CGO_ENABLED=0 GOOS="$$goos" GOARCH="$$goarch" go build -trimpath -o "$(DIST_DIR)/pig-roam-cli-$$goos-$$goarch$$ext" ./cmd/pig-roam; \
-		(cd cmd/pig-roam-desktop && CGO_ENABLED=0 GOOS="$$goos" GOARCH="$$goarch" go build -trimpath -o "../../$(DIST_DIR)/pig-roam-$$goos-$$goarch$$ext" .); \
+		(cd cmd/pig-roam-desktop && CGO_ENABLED=0 GOOS="$$goos" GOARCH="$$goarch" go build -trimpath -ldflags "$$desktop_ldflags" -o "../../$(DIST_DIR)/pig-roam-$$goos-$$goarch$$ext" .); \
 	done
 
 # Mobile only: MyGo links with Xcode or the Android NDK via cgo.
@@ -78,7 +79,7 @@ test-e2e:
 	export CHROME_BIN="$$CHROME"; \
 	bun internal/server/testdata/move_drag_transcript_e2e.mjs; \
 	bun internal/server/testdata/things_views_e2e.mjs; \
-	bun internal/server/testdata/p4gui_plugins_e2e.mjs; \
+	bun internal/server/testdata/roamgui_plugins_e2e.mjs; \
 	bun internal/server/testdata/remote_browser_e2e.mjs
 
 install:

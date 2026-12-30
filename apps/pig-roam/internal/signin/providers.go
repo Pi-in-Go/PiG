@@ -24,8 +24,9 @@ import (
 )
 
 // ProviderRegistry tracks registered sign-in providers with first-by-plugin-name
-// conflict resolution and dynamic HTTP dispatch under /_p4/sign-in/<name>/*.
-// Upstream: apps/p4/plugins/sign-in/providers.ts.
+// conflict resolution and dynamic HTTP dispatch under /_pig-roam/sign-in/<name>/*
+// (and compat aliases /_pi-roam/* and /_p4/*).
+// Upstream: apps/roam/plugins/sign-in/providers.ts.
 type ProviderRegistry struct {
 	mu        sync.RWMutex
 	providers map[string]SignInProvider
@@ -99,23 +100,74 @@ func (r *ProviderRegistry) Conflicts() []string {
 	return out
 }
 
-// ServeHTTP dispatches public GET/POST requests under /_p4/sign-in/<name>/*.
-// Upstream: apps/p4/plugins/sign-in/providers.ts:27-43.
+// AsRequestedPath returns canonical (under BasePrefix) rewritten to the prefix
+// that reqPath was requested under (/_pi-roam/ or /_p4/), or canonical itself.
+// Upstream: apps/roam/plugins/sign-in/base-routes.ts asRequested.
+func AsRequestedPath(canonical, reqPath string) string {
+	for _, basePrefix := range []string{BasePrefix, PiRoamBasePrefix, LegacyBasePrefix} {
+		if !strings.HasPrefix(reqPath, basePrefix) {
+			continue
+		}
+		if canonical == InvitePath {
+			legacyInvite := basePrefix + "sign-in/" + InviteProvider + "/"
+			if strings.HasPrefix(reqPath, legacyInvite) {
+				return legacyInvite
+			}
+		}
+		if basePrefix == BasePrefix {
+			return canonical
+		}
+		return basePrefix + strings.TrimPrefix(canonical, BasePrefix)
+	}
+	return canonical
+}
+
+// IsOwnerPath reports whether reqPath targets the owner sign-in route under
+// the canonical /_pig-roam/ prefix or either compatibility alias.
+func IsOwnerPath(reqPath string) bool {
+	for _, prefix := range []string{SignInPrefix, PiRoamSignInPrefix, LegacySignInPrefix} {
+		if strings.HasPrefix(reqPath, prefix+OwnerProvider+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func parseSignInRoute(reqPath string) (name, subPath string, ok bool) {
+	for _, prefix := range []string{SignInPrefix, PiRoamSignInPrefix, LegacySignInPrefix} {
+		if strings.HasPrefix(reqPath, prefix) {
+			rest := strings.TrimPrefix(reqPath, prefix)
+			name = rest
+			subPath = "/"
+			if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+				name = rest[:slash]
+				subPath = "/" + rest[slash+1:]
+			}
+			return name, subPath, name != ""
+		}
+	}
+	for _, basePrefix := range []string{BasePrefix, PiRoamBasePrefix, LegacyBasePrefix} {
+		invitePrefix := basePrefix + InviteProvider + "/"
+		if strings.HasPrefix(reqPath, invitePrefix) {
+			rest := strings.TrimPrefix(reqPath, invitePrefix)
+			return InviteProvider, "/" + rest, true
+		}
+	}
+	return "", "", false
+}
+
+// ServeHTTP dispatches public GET/POST requests under /_pig-roam/sign-in/<name>/*,
+// /_pig-roam/invite/*, and their /_pi-roam/ and /_p4/ backwards-compatible aliases.
+// Upstream: apps/roam/plugins/sign-in/providers.ts.
 func (r *ProviderRegistry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet && req.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !strings.HasPrefix(req.URL.Path, SignInPrefix) {
+	name, subPath, ok := parseSignInRoute(req.URL.Path)
+	if !ok {
 		http.NotFound(w, req)
 		return
-	}
-	rest := strings.TrimPrefix(req.URL.Path, SignInPrefix)
-	name := rest
-	subPath := "/"
-	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-		name = rest[:slash]
-		subPath = "/" + rest[slash+1:]
 	}
 	prov, ok := r.Get(name)
 	if !ok {
@@ -238,10 +290,10 @@ func OwnerServerCommandWithOrigin(ownerLink *OwnerLink, listeningOrigin func() (
 }
 
 const (
-	// maxSignInBodyBytes caps JSON/raw request bodies on all /_p4/sign-in/* routes.
+	// maxSignInBodyBytes caps JSON/raw request bodies on all sign-in/invite routes.
 	maxSignInBodyBytes = 8 * 1024
 
-	// ownerSignInMaxAttempts limits POST /_p4/sign-in/owner/ attempts per remote host
+	// ownerSignInMaxAttempts limits POST sign-in/owner/ attempts per remote host
 	// within ownerSignInWindow to bound log noise and CPU/store work.
 	ownerSignInMaxAttempts = 10
 	ownerSignInWindow      = time.Minute
@@ -337,7 +389,7 @@ func NewOwnerProvider(ownerLink *OwnerLink, ownerFn MachineOwnerProvider, flow *
 			"GET /": func(_ context.Context, req chordhttp.HttpRequest) (chordhttp.HttpResponse, error) {
 				return chordhttp.HttpResponse{
 					Kind: chordhttp.KindHTML,
-					Body: LinkPage(OwnerPath, req.Nonce()),
+					Body: LinkPage(AsRequestedPath(OwnerPath, req.Path()), req.Nonce()),
 				}, nil
 			},
 			"GET /link.css": func(_ context.Context, _ chordhttp.HttpRequest) (chordhttp.HttpResponse, error) {
@@ -429,7 +481,7 @@ func NewInviteProvider(world InviteWorld, flow *FlowClient, signIns *SignInsClie
 			"GET /": func(_ context.Context, req chordhttp.HttpRequest) (chordhttp.HttpResponse, error) {
 				return chordhttp.HttpResponse{
 					Kind: chordhttp.KindHTML,
-					Body: InviteLinkPage(InvitePath, req.Nonce()),
+					Body: InviteLinkPage(AsRequestedPath(InvitePath, req.Path()), req.Nonce()),
 				}, nil
 			},
 			"GET /link.css": func(_ context.Context, _ chordhttp.HttpRequest) (chordhttp.HttpResponse, error) {
@@ -687,7 +739,7 @@ func (m *MySignInsSession) Revoke(ctx context.Context, signIn base.SignInId) (bo
 	return m.svc.signIns.Revoke(ctx, m.person, signIn)
 }
 
-// HandleSignOut implements authenticated POST /_p4/sign-out.
+// HandleSignOut implements authenticated POST /_pig-roam/sign-out (and compat aliases).
 // Requires an authenticated principal marked with IssuedHere (403 otherwise;
 // 401 when unauthenticated), revokes the sign-in via SignIns.Revoke, and returns 204.
 // Upstream: apps/p4/plugins/sign-in/sign-out.ts:16-42.
@@ -712,7 +764,7 @@ func HandleSignOut(
 	return http.StatusNoContent, ""
 }
 
-// SignOutHTTPHandler returns an http.Handler for POST /_p4/sign-out using ctrl and optional signIns.
+// SignOutHTTPHandler returns an http.Handler for POST /_pig-roam/sign-out (and compat aliases) using ctrl and optional signIns.
 func SignOutHTTPHandler(ctrl *SignInsController, signIns *SignInsClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -778,6 +830,7 @@ func (a *httpRequestAdapter) Provenance() chordhttp.Provenance {
 	return chordhttp.Provenance{Kind: "loopback"}
 }
 func (a *httpRequestAdapter) Nonce() string         { return a.nonce }
+func (a *httpRequestAdapter) Framer() string        { return "" }
 func (a *httpRequestAdapter) RemoteAddress() string { return a.req.RemoteAddr }
 
 func (a *httpRequestAdapter) readAllBytes(limit int) ([]byte, error) {

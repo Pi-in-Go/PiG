@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/extensions/sdk/frontend"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 )
 
 // ModelScope discriminates the two views of the picker.
@@ -135,12 +136,8 @@ func NewStaticModelSelectorComponent(title string, scoped, allReachable []ModelS
 // caller's order. Mirrors upstream's sortModels() (model-selector.ts), which
 // sorts the all-models list only; scoped models keep their configured order.
 func sortModelItems(items []ModelSelectorItem, current, defaultModel string) []ModelSelectorItem {
-	// Pointers are sorted: their sort is linked already, one over the items is 13 KB of the binary.
-	ranked := make([]*ModelSelectorItem, len(items))
-	for i := range items {
-		ranked[i] = &items[i]
-	}
-	slices.SortStableFunc(ranked, func(a, b *ModelSelectorItem) int {
+	out := slices.Clone(items)
+	sortx.Stable(out, func(a, b ModelSelectorItem) int {
 		aCurrent := a.FQ() == current
 		bCurrent := b.FQ() == current
 		if aCurrent != bCurrent {
@@ -159,10 +156,6 @@ func sortModelItems(items []ModelSelectorItem, current, defaultModel string) []M
 		}
 		return localecompare.Compare(a.Provider, b.Provider)
 	})
-	out := slices.Clone(items)
-	for i, item := range ranked {
-		out[i] = *item
-	}
 	return out
 }
 

@@ -90,6 +90,7 @@ type sourceShownKind uint8
 const (
 	shownNothing sourceShownKind = iota
 	shownTold
+	shownToldNoLast
 	shownValue
 )
 
@@ -207,6 +208,24 @@ func (s *referenceSource) availabilityChanged() {
 // unseen: its reference has not seen the member until seen says so: until then a failure of the member it follows shows
 // no last value (as a fresh failed snapshot), in reads, watches, holds and vanishings alike.
 func (s *referenceSource) unseen(seen func() bool) { s.unseen_ = seen }
+
+// Ended reports whether its reference ended, or the reference's member it forwards to directly did (a re-exposure of
+// an ended reference, chains too): nothing reaches a watch of it from there, so a watch waiting to open rejects.
+func (s *referenceSource) Ended() bool { return s.endErr() != nil }
+
+// endErr is the end's error of its reference, or of the reference it forwards to directly (Ended): what a watch with
+// nothing to open at rejects with, never the member's failure a read keeps.
+func (s *referenceSource) endErr() error {
+	if s.state.kind == sourceEnded {
+		return s.state.err
+	}
+	if s.state.kind == sourceBound {
+		if inner, ok := s.state.source.(*referenceSource); ok {
+			return inner.endErr()
+		}
+	}
+	return nil
+}
 
 // unbound is whether it never had a value (a watch waits for its reference's values first).
 func (s *referenceSource) unbound() bool { return s.state.kind == sourceUnbound }
@@ -329,13 +348,16 @@ func (s *referenceSource) OpenWatch(ctx context.Context) (*chord.Watch[delta.Jso
 		return nil, s.Unreadable()
 	}
 	if start.Kind == state.StartFailed && !start.HasLast {
+		if end := s.endErr(); end != nil {
+			return nil, end
+		}
 		return nil, start.Error
 	}
 	if ctx.Done() != nil {
 		watch.ObserveAbort(ctx)
 	}
 	if start.Kind == state.StartFailed {
-		watch.Fail(ctx, state.HandedOut(start.Error))
+		watch.Fail(ctx, data.KeptError(start.Error))
 	}
 	return watch, nil
 }
@@ -416,22 +438,21 @@ func (s *referenceSource) hold() {
 // fail: its target failed (err: its cause's, a refused version's, a removed type's), inside a batch: it keeps its last
 // value, its watches and subscribers get one failure call (once per failure) and stay open.
 func (s *referenceSource) fail(err *data.ChordError, ctx context.Context) {
-	// Pi makes the error's stack text now (`handedOut`), so it keeps none of the failed instance's frames: a Go error keeps
-	// no frames.
+	kept := data.KeptChordError(err)
 	switch s.state.kind {
 	case sourceHeld:
 		if s.state.failure != nil {
 			return
 		}
-		s.state = sourceState{kind: sourceHeld, value: s.state.value, failure: err, told: true}
+		s.state = sourceState{kind: sourceHeld, value: s.state.value, failure: kept, told: true}
 	case sourceBound:
-		if !s.keep(err) {
+		if !s.keep(kept) {
 			return
 		}
 	default:
 		return
 	}
-	s.call(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: err}, ctx)
+	s.call(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: kept}, ctx)
 }
 
 // vanish: its target's live variant lacks the member, inside a batch: reads fail with err; watches and subscribers get
@@ -451,8 +472,9 @@ func (s *referenceSource) vanish(err *data.ChordError, ctx context.Context) {
 // failWith fails with err, keeping last as its last good value: one failure call, and its dependents marked.
 func (s *referenceSource) failWith(err *data.ChordError, last delta.JsonValue, hasLast bool, ctx context.Context) {
 	s.leave()
-	s.state = sourceState{kind: sourceFailed, err: state.HandedOut(err), last: last, hasLast: hasLast}
-	s.call(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: err}, ctx)
+	kept := data.KeptChordError(err)
+	s.state = sourceState{kind: sourceFailed, err: kept, last: last, hasLast: hasLast}
+	s.call(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: kept}, ctx)
 	s.Changed()
 }
 
@@ -462,12 +484,13 @@ func (s *referenceSource) failWith(err *data.ChordError, last delta.JsonValue, h
 func (s *referenceSource) end(err *data.ChordError, kept *keptState) {
 	s.leave()
 	// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
-	s.state = sourceState{kind: sourceEnded, err: err, kept: kept}
+	s.state = sourceState{kind: sourceEnded, err: data.KeptChordError(err), kept: kept}
 	s.framed = nil
-	// A copy: an ending watch unsubscribes itself.
+	// A copy: an ending watch unsubscribes itself. Each subscriber dropped is a follow let go of.
 	passed := slices.Clone(s.passed)
 	s.passed = nil
 	for _, subscriber := range passed {
+		s.Unfollow()
 		subscriber.End(sourceEndedWatch)
 	}
 	for _, dependent := range s.DependentSet().Snapshot() {
@@ -487,8 +510,15 @@ func (s *referenceSource) Deliver(ctx context.Context) error {
 		return nil
 	}
 	if start.Kind == state.StartFailed {
-		if framed.kind != shownTold {
-			s.call(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: state.HandedOut(start.Error)}, ctx)
+		// Told a failure with nothing to start at, a move to a member failed with a last good value, or onto an ended
+		// reference's member (a re-exposure), is what a watch waiting to open checks again (ERNDL-1797); no second
+		// failure call.
+		if framed.kind == shownToldNoLast {
+			if start.HasLast || s.Ended() {
+				s.TellRecheck()
+			}
+		} else if framed.kind != shownTold {
+			s.call(chord.WatchCall[delta.JsonValue]{Kind: chord.WatchCallFailed, Error: data.KeptError(start.Error)}, ctx)
 		}
 		return nil
 	}
@@ -536,7 +566,7 @@ func (s *referenceSource) keep(failure error) bool {
 		s.state = sourceState{kind: sourceHeld, value: start.Value, failure: failure, told: failure != nil}
 		return true
 	case state.StartFailed:
-		s.state = sourceState{kind: sourceFailed, err: state.HandedOut(start.Error), last: start.Last, hasLast: start.HasLast}
+		s.state = sourceState{kind: sourceFailed, err: data.KeptError(start.Error), last: start.Last, hasLast: start.HasLast}
 		return false
 	default:
 		s.state = sourceState{kind: sourceUnbound}
@@ -583,9 +613,21 @@ func (s *referenceSource) shown() (sourceShownKind, delta.JsonValue) {
 	case state.StartValue:
 		return shownValue, start.Value
 	case state.StartFailed:
+		if !start.HasLast {
+			return shownToldNoLast, nil
+		}
 		return shownTold, nil
 	default:
 		return shownNothing, nil
+	}
+}
+
+// TellRecheck tells its watches and subscribers, which it holds itself, to check it again (ERNDL-1797).
+func (s *referenceSource) TellRecheck() {
+	for _, subscriber := range slices.Clone(s.passed) {
+		if recheck, ok := subscriber.(state.RecheckSubscriber); ok {
+			recheck.Recheck()
+		}
 	}
 }
 

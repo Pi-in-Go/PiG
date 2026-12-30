@@ -80,8 +80,8 @@ def darwin_app(arch, version, stamps):
 
 def windows_app(arch, version, stamps):
     with tempfile.TemporaryDirectory(dir=STAGE) as out:
-        # The app is a command too (pig-roam owner-link), so it keeps its console.
-        built = package("windows", arch, version, f"-H=windows {stamps}", out, "-skip-installer")
+        # CLI invocations go through pig-roam-cli.exe (via bin/pig-roam.cmd), so the desktop binary is a pure GUI app with no console window.
+        built = package("windows", arch, version, f"-H=windowsgui {stamps}", out, "-skip-installer")
         exe = built / "PiG Roam.exe"
         if "VS_VERSION_INFO".encode("utf-16-le") not in exe.read_bytes():
             raise SystemExit("The Windows app has no version information")

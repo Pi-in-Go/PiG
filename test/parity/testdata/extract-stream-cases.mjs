@@ -1,5 +1,5 @@
 import ts from '../../../extensions/sdk-ts/node_modules/typescript/lib/typescript.js';
-import {getModel} from '../../../extensions/sdk-ts/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai/dist/compat.js';
+import {getModel,getModels} from '../../../extensions/sdk-ts/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai/dist/compat.js';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -40,7 +40,7 @@ const require=specifier=>{
  if(specifier==='child_process')return{execSync:()=>'',spawn:()=>({kill(){}})};
  if(specifier==='typebox')return{Type:{Object:properties=>({type:'object',properties,required:Object.keys(properties)}),Number:options=>({type:'number',...options})}};
  if(specifier.includes('string-enum'))return{StringEnum:(values,options)=>({type:'string',enum:values,...options})};
- if(specifier.includes('compat.ts'))return{getModel,stream(){throw new Error('unexpected raw stream in extractor');},complete:async(model,request,options)=>{record('bedrockSpecial',model,options,request);options?.onPayload?.({additionalModelRequestFields:{thinking:{type:'adaptive',display:'summarized'},output_config:{effort:'max'}},...(options.requestMetadata?{requestMetadata:options.requestMetadata}:{})});return{stopReason:'stop'};}};
+ if(specifier.includes('compat.ts'))return{getModel,getModels,stream(){throw new Error('unexpected raw stream in extractor');},complete:async(model,request,options)=>{record('bedrockSpecial',model,options,request);options?.onPayload?.({additionalModelRequestFields:{thinking:{type:'adaptive',display:'summarized'},output_config:{effort:'max'}},...(options.requestMetadata?{requestMetadata:options.requestMetadata}:{})});return{stopReason:'stop'};}};
  if(specifier.includes('azure-utils'))return{hasAzureOpenAICredentials:()=>true,resolveAzureDeploymentName:()=>undefined};
  if(specifier.includes('bedrock-utils'))return{hasBedrockCredentials:()=>true};
  if(specifier.includes('cloudflare-utils'))return{hasCloudflareAiGatewayCredentials:()=>true,hasCloudflareWorkersAICredentials:()=>true};

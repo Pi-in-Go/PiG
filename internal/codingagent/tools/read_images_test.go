@@ -47,7 +47,7 @@ func TestReadImageModelProfileOverridesFallback(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Pi 4be4cb4f5e9c packages/coding-agent/test/tools.test.ts:240: the text says nothing of the model's image support.
-			if !strings.Contains(got.Text(), "Read image file [image/png]") || strings.Contains(got.Text(), "does not support images") {
+			if !strings.Contains(got.Text(), "Read image file image.png [image/png]") || strings.Contains(got.Text(), "does not support images") {
 				t.Fatalf("content=%q", got.Text())
 			}
 			if tc.omit {

@@ -1,3 +1,4 @@
+import { formatUserAgent } from "../../pi-ai/sdk-bundle/index.js";
 import { spawnSync } from "child_process";
 import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "fs";
 import { arch, platform } from "os";
@@ -6,7 +7,6 @@ import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { getBinDir, VERSION } from "../config.js";
 import { fetchWithRetry } from "./management-http.js";
-import { getPiUserAgent } from "./pi-user-agent.js";
 const NETWORK_TIMEOUT_MS = 10_000;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 function isOfflineModeEnabled() {
@@ -86,7 +86,8 @@ export function getToolPath(tool) {
 // and lives on the same origin as the binary download itself.
 export async function getLatestVersion(repo) {
     const response = await fetchWithRetry(`https://github.com/${repo}/releases/latest`, {
-        headers: { "User-Agent": getPiUserAgent(VERSION) },
+        // GitHub gets pi's version and platform, not the client token only pi.dev requests carry.
+        headers: { "User-Agent": formatUserAgent({ userAgent: "detailed", version: VERSION, client: "" }) },
         redirect: "manual",
     }, { timeoutMs: NETWORK_TIMEOUT_MS });
     // Only the status and headers matter here. Discard the body so the

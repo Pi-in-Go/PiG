@@ -189,6 +189,24 @@ func (runtime *ModelRuntime) GetAvailableSnapshot() []*ai.Model {
 	return runtime.virtuals.overlayAvailable(available, runtime.HasConfiguredAuth, runtime.providerOrder())
 }
 
+// AvailableRuntimeModelsSnapshot returns GetAvailableSnapshot as selection metadata directly, without materializing the full composed catalog.
+func (runtime *ModelRuntime) AvailableRuntimeModelsSnapshot() []icodingagent.RuntimeModel {
+	available := runtime.GetAvailableSnapshot()
+	out := make([]icodingagent.RuntimeModel, len(available))
+	for i, model := range available {
+		out[i] = icodingagent.RuntimeModel{
+			Provider:  model.ProviderMeta.ProviderID,
+			ID:        model.ID,
+			Name:      model.DisplayName,
+			Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "",
+			Headers:   ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers),
+			Rank:      model.Rank,
+			Label:     model.Label,
+		}
+	}
+	return out
+}
+
 // AvailableRuntimeModels is GetAvailableSnapshot as selection metadata: the entries of models, a RuntimeModels listing, that the published availability lists, in the order of that availability. Selection reads it where Pi reads getAvailableSnapshot (model-resolver.ts findInitialModel): a provider's configured auth does not make every model of it available, because a provider may narrow its models per credential (filterModels, as GitHub Copilot does with the account's availableModelIds).
 //
 // upstream: packages/coding-agent/src/core/model-resolver.ts:findInitialModel, model-runtime.ts:getAvailableSnapshot

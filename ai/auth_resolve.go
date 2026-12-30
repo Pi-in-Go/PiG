@@ -286,9 +286,21 @@ func CheckProviderAuth(ctx context.Context, providerID string, auth ProviderAuth
 		}
 		return check, nil
 	}
-	resolution, err := ResolveProviderAuth(ctx, providerID, auth, credentials, authContext, AuthResolutionOverrides{})
-	if err != nil || resolution == nil {
-		return nil, err
+	// Resolve with the credential read above. Reading it again could find an expired OAuth
+	// credential written meanwhile and refresh it, which checking auth must never do (#11692).
+	if auth.APIKey.Resolve == nil {
+		return nil, nil
+	}
+	input := APIKeyAuthInput{Ctx: authContext}
+	if credential != nil && credential.Type == CredentialAPIKey {
+		input.Credential = credential
+	}
+	resolution, err := auth.APIKey.Resolve(ctx, input)
+	if err != nil {
+		return nil, NewModelsError(ModelsErrorAuth, fmt.Sprintf("API key auth failed for provider %s", providerID), err)
+	}
+	if resolution == nil {
+		return nil, nil
 	}
 	return &AuthCheck{Source: resolution.Source, Type: CredentialAPIKey}, nil
 }
@@ -484,9 +496,11 @@ func readProviderCredential(ctx context.Context, credentials CredentialStore, pr
 	return credential, nil
 }
 
-// MergeProviderHeaders overlays override onto base, replacing headers
-// case-insensitively. Mirrors upstream mergeHeaders in models.ts.
-func MergeProviderHeaders(base, override ProviderHeaders) ProviderHeaders {
+// MergeHeaders overlays override's headers onto base's, comparing header names case-insensitively:
+// an override replaces every base header of its name in any case. Returns nil when both are nil.
+//
+// Ports packages/ai/src/models.ts (mergeHeaders).
+func MergeHeaders(base, override ProviderHeaders) ProviderHeaders {
 	if base == nil && override == nil {
 		return nil
 	}
@@ -502,4 +516,10 @@ func MergeProviderHeaders(base, override ProviderHeaders) ProviderHeaders {
 		merged[name] = value
 	}
 	return merged
+}
+
+// MergeProviderHeaders overlays override onto base, replacing headers
+// case-insensitively. Mirrors upstream mergeHeaders in models.ts.
+func MergeProviderHeaders(base, override ProviderHeaders) ProviderHeaders {
+	return MergeHeaders(base, override)
 }

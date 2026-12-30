@@ -222,7 +222,8 @@ func (c *Container) handleMouse(event TuiMouseEvent, held bool) *TuiMouseDispatc
 		c.mu.RLock()
 	}
 	var result *TuiMouseDispatchResult
-	if c.layoutValid && c.layoutWidth == event.Width {
+	switch {
+	case c.layoutValid && c.layoutWidth == event.Width:
 		// The heights of the last render are in the window (builtEnds): find the child under the row and release the lock, copying nothing
 		// (tui.ts dispatchMouseToChildLines reads the cached heights the same way).
 		var target Component
@@ -243,11 +244,22 @@ func (c *Container) handleMouse(event TuiMouseEvent, held bool) *TuiMouseDispatc
 			event.Height = height
 			result = DispatchMouseEvent(target, event)
 		}
-	} else {
-		components := append([]Component(nil), c.children...)
-		if !held {
-			c.mu.RUnlock()
+	case !held:
+		c.mu.RUnlock()
+		layout := c.RenderChildLines(event.Width)
+		childY := 0
+		for i, child := range layout.Children {
+			childHeight := layout.entries[i].height()
+			if event.Y >= childY && event.Y < childY+childHeight {
+				event.Y -= childY
+				event.Height = childHeight
+				result = DispatchMouseEvent(child, event)
+				break
+			}
+			childY += childHeight
 		}
+	default:
+		components := append([]Component(nil), c.children...)
 		result = dispatchToStackedChild(measureMouseChildren(components, event.Width), event, event.X, event.Y, event.Width)
 	}
 	if result != nil {

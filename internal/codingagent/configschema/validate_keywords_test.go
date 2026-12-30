@@ -18,7 +18,7 @@ func TestModelsConfigSchemaUsesOnlyKeywordsTheValidatorChecks(t *testing.T) {
 		for _, o := range s.kv {
 			at := path + "/" + o.K
 			switch o.K {
-			case "type", "properties", "required", "anyOf", "items", "minLength", "minimum", "maximum", "exclusiveMinimum", "maxItems":
+			case "type", "properties", "required", "anyOf", "items", "contains", "minLength", "minimum", "maximum", "exclusiveMinimum", "maxItems":
 			case "enum":
 				for _, value := range o.V.([]any) {
 					if _, ok := value.(string); !ok {

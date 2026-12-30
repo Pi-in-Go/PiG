@@ -169,6 +169,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ArminComponent.invalidate" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ArminComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: AssistantMessageComponent" = { go = "kit:AssistantMessage", rust = "kit:AssistantMessage", python = "kit:AssistantMessage", lisp = "kit:pig:kit-assistant-message" }
+"pi-coding-agent: AssistantMessageComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-coding-agent: AssistantMessageComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: AssistantMessageComponent.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: AssistantMessageComponent.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: AssistantMessageComponent.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -181,6 +183,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: AssistantMessageComponent.setOutputPad" = { go = "kit:AssistantMessage", rust = "kit:AssistantMessage", python = "kit:AssistantMessage", lisp = "kit:pig:kit-assistant-message" }
 "pi-coding-agent: AssistantMessageComponent.updateContent" = { go = "kit:AssistantMessage", rust = "kit:AssistantMessage", python = "kit:AssistantMessage", lisp = "kit:pig:kit-assistant-message" }
 "pi-coding-agent: BashExecutionComponent" = { go = "kit:BashExecution", rust = "kit:BashExecution", python = "kit:BashExecution", lisp = "kit:pig:kit-bash-execution" }
+"pi-coding-agent: BashExecutionComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-coding-agent: BashExecutionComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: BashExecutionComponent.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: BashExecutionComponent.appendOutput" = { go = "kit:BashExecution", rust = "kit:BashExecution", python = "kit:BashExecution", lisp = "kit:pig:kit-bash-execution" }
 "pi-coding-agent: BashExecutionComponent.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -195,6 +199,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: BashExecutionComponent.setExpanded" = { go = "kit:BashExecution", rust = "kit:BashExecution", python = "kit:BashExecution", lisp = "kit:pig:kit-bash-execution" }
 "pi-coding-agent: BashExecutionComponent.setOutputPad" = { go = "kit:BashExecution", rust = "kit:BashExecution", python = "kit:BashExecution", lisp = "kit:pig:kit-bash-execution" }
 "pi-coding-agent: BorderedLoader" = { go = "kit:BorderedLoader", rust = "kit:BorderedLoader", python = "kit:BorderedLoader", lisp = "kit:pig:kit-bordered-loader" }
+"pi-coding-agent: BorderedLoader.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-coding-agent: BorderedLoader.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: BorderedLoader.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: BorderedLoader.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: BorderedLoader.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -273,6 +279,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: CustomEditor.setText" = { go = "native:EditorComponent.SetText", rust = "native:EditorComponent::set_text", python = "native:EditorComponent.set_text", lisp = "native:pig:editor-component-set-text" }
 "pi-coding-agent: CustomEditor.setWorkingStatusIndicator" = { go = "native:Editor.SetWorkingStatusIndicator", rust = "native:EditorComponent::set_working_status_indicator", python = "native:EditorComponent.set_working_status_indicator", lisp = "native:pig:editor-component-set-working-status-indicator" }
 "pi-coding-agent: CustomMessageComponent" = { go = "kit:CustomMessage", rust = "kit:CustomMessage", python = "kit:CustomMessage", lisp = "kit:pig:kit-custom-message" }
+"pi-coding-agent: CustomMessageComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-coding-agent: CustomMessageComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: CustomMessageComponent.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: CustomMessageComponent.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: CustomMessageComponent.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -316,6 +324,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: DynamicBorder.invalidate" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: DynamicBorder.render" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: ExtensionEditorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ExtensionEditorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ExtensionEditorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionEditorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionEditorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionEditorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -326,6 +336,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ExtensionEditorComponent.removeChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionEditorComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionInputComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ExtensionInputComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ExtensionInputComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionInputComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionInputComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionInputComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -382,6 +394,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ExtensionRunner.setUIContext" = { go = "native:ExtensionRunner.SetUIContext", rust = "native:ExtensionRunner::set_ui_context", python = "native:ExtensionRunner.set_ui_context", lisp = "native:pig:runner-set-ui-context" }
 "pi-coding-agent: ExtensionRunner.shutdown" = { go = "native:ExtensionRunner.Shutdown", rust = "native:ExtensionRunner::shutdown", python = "native:ExtensionRunner.shutdown", lisp = "native:pig:runner-shutdown" }
 "pi-coding-agent: ExtensionSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ExtensionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ExtensionSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ExtensionSelectorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -420,6 +434,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: KeybindingsManager.reload" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: KeybindingsManager.setUserBindings" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: LoginDialogComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: LoginDialogComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: LoginDialogComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: LoginDialogComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: LoginDialogComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: LoginDialogComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -474,6 +490,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ModelRuntime.classify" = { go = "native:ModelRuntime.Classify", rust = "native:ModelRuntime::classify", python = "native:ModelRuntime.classify", lisp = "native:pig:runtime-classify" }
 "pi-coding-agent: ModelRuntime.complete" = { go = "native:ModelRuntime.Complete", rust = "native:ModelRuntime::complete", python = "native:ModelRuntime.complete", lisp = "native:pig:runtime-complete" }
 "pi-coding-agent: ModelRuntime.completeSimple" = { go = "native:ModelRuntime.CompleteSimple", rust = "native:ModelRuntime::complete_simple", python = "native:ModelRuntime.complete_simple", lisp = "native:pig:runtime-complete-simple" }
+"pi-coding-agent: ModelRuntime.dispose" = { go = "gap:SdkSessionGraph", rust = "gap:SdkSessionGraph", python = "gap:SdkSessionGraph", lisp = "gap:SdkSessionGraph" }
 "pi-coding-agent: ModelRuntime.fetchDeferred" = { go = "gap:SdkSessionGraph", rust = "gap:SdkSessionGraph", python = "gap:SdkSessionGraph", lisp = "gap:SdkSessionGraph" }
 "pi-coding-agent: ModelRuntime.generateImages" = { go = "native:ModelRuntime.GenerateImages", rust = "native:ModelRuntime::generate_images", python = "native:ModelRuntime.generate_images", lisp = "native:pig:runtime-generate-images" }
 "pi-coding-agent: ModelRuntime.getAllAvailable" = { go = "native:ModelRuntime.GetAllAvailable", rust = "native:ModelRuntime::get_all_available", python = "native:ModelRuntime.get_all_available", lisp = "native:pig:runtime-get-all-available" }
@@ -515,6 +532,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ModelRuntime.unregisterProvider" = { go = "native:ModelRuntime.UnregisterProvider", rust = "native:ModelRuntime::unregister_provider", python = "native:ModelRuntime.unregister_provider", lisp = "native:pig:runtime-unregister-provider" }
 "pi-coding-agent: ModelRuntime.unregisterVirtualModel" = { go = "native:ModelRuntime.UnregisterVirtualModel", rust = "native:ModelRuntime::unregister_virtual_model", python = "native:ModelRuntime.unregister_virtual_model", lisp = "native:pig:runtime-unregister-virtual-model" }
 "pi-coding-agent: ModelSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ModelSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ModelSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ModelSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ModelSelectorComponent.capturesViewportInput" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ModelSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -528,6 +547,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ModelSelectorComponent.removeChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ModelSelectorComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: OAuthSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: OAuthSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: OAuthSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: OAuthSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: OAuthSelectorComponent.capturesViewportInput" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: OAuthSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -626,6 +647,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: SessionManager.setSessionFile" = { go = "native:SessionManager.SetSessionFile", rust = "native:SessionManager::set_session_file", python = "native:SessionManager.set_session_file", lisp = "native:pig:sm-set-session-file" }
 "pi-coding-agent: SessionManager.usesDefaultSessionDir" = { go = "native:SessionManager.UsesDefaultSessionDir", rust = "native:SessionManager::uses_default_session_dir", python = "native:SessionManager.uses_default_session_dir", lisp = "native:pig:sm-uses-default-session-dir" }
 "pi-coding-agent: SessionSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: SessionSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: SessionSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SessionSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SessionSelectorComponent.capturesViewportInput" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SessionSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -699,6 +722,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: SettingsManager.getShellPath" = { go = "native:SettingsManager.GetShellPath", rust = "native:SettingsManager::get_shell_path", python = "native:SettingsManager.get_shell_path", lisp = "native:pig:settings-get-shell-path" }
 "pi-coding-agent: SettingsManager.getShowHardwareCursor" = { go = "native:SettingsManager.GetShowHardwareCursor", rust = "native:SettingsManager::get_show_hardware_cursor", python = "native:SettingsManager.get_show_hardware_cursor", lisp = "native:pig:settings-get-show-hardware-cursor" }
 "pi-coding-agent: SettingsManager.getShowImages" = { go = "native:SettingsManager.GetShowImages", rust = "native:SettingsManager::get_show_images", python = "native:SettingsManager.get_show_images", lisp = "native:pig:settings-get-show-images" }
+"pi-coding-agent: SettingsManager.getShowLinkUrls" = { go = "gap:SdkSessionGraph", rust = "gap:SdkSessionGraph", python = "gap:SdkSessionGraph", lisp = "gap:SdkSessionGraph" }
 "pi-coding-agent: SettingsManager.getShowTerminalProgress" = { go = "native:SettingsManager.GetShowTerminalProgress", rust = "native:SettingsManager::get_show_terminal_progress", python = "native:SettingsManager.get_show_terminal_progress", lisp = "native:pig:settings-get-show-terminal-progress" }
 "pi-coding-agent: SettingsManager.getSkillPaths" = { go = "native:SettingsManager.GetSkillPaths", rust = "native:SettingsManager::get_skill_paths", python = "native:SettingsManager.get_skill_paths", lisp = "native:pig:settings-get-skill-paths" }
 "pi-coding-agent: SettingsManager.getSteeringMode" = { go = "native:SettingsManager.GetSteeringMode", rust = "native:SettingsManager::get_steering_mode", python = "native:SettingsManager.get_steering_mode", lisp = "native:pig:settings-get-steering-mode" }
@@ -765,6 +789,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: SettingsManager.setShellPath" = { go = "native:SettingsManager.SetShellPath", rust = "native:SettingsManager::set_shell_path", python = "native:SettingsManager.set_shell_path", lisp = "native:pig:settings-set-shell-path" }
 "pi-coding-agent: SettingsManager.setShowHardwareCursor" = { go = "native:SettingsManager.SetShowHardwareCursor", rust = "native:SettingsManager::set_show_hardware_cursor", python = "native:SettingsManager.set_show_hardware_cursor", lisp = "native:pig:settings-set-show-hardware-cursor" }
 "pi-coding-agent: SettingsManager.setShowImages" = { go = "native:SettingsManager.SetShowImages", rust = "native:SettingsManager::set_show_images", python = "native:SettingsManager.set_show_images", lisp = "native:pig:settings-set-show-images" }
+"pi-coding-agent: SettingsManager.setShowLinkUrls" = { go = "gap:SdkSessionGraph", rust = "gap:SdkSessionGraph", python = "gap:SdkSessionGraph", lisp = "gap:SdkSessionGraph" }
 "pi-coding-agent: SettingsManager.setShowTerminalProgress" = { go = "native:SettingsManager.SetShowTerminalProgress", rust = "native:SettingsManager::set_show_terminal_progress", python = "native:SettingsManager.set_show_terminal_progress", lisp = "native:pig:settings-set-show-terminal-progress" }
 "pi-coding-agent: SettingsManager.setSkillPaths" = { go = "native:SettingsManager.SetSkillPaths", rust = "native:SettingsManager::set_skill_paths", python = "native:SettingsManager.set_skill_paths", lisp = "native:pig:settings-set-skill-paths" }
 "pi-coding-agent: SettingsManager.setSteeringMode" = { go = "native:SettingsManager.SetSteeringMode", rust = "native:SettingsManager::set_steering_mode", python = "native:SettingsManager.set_steering_mode", lisp = "native:pig:settings-set-steering-mode" }
@@ -775,6 +800,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: SettingsManager.setTuiMode" = { go = "native:SettingsManager.SetTuiMode", rust = "native:SettingsManager::set_tui_mode", python = "native:SettingsManager.set_tui_mode", lisp = "native:pig:settings-set-tui-mode" }
 "pi-coding-agent: SettingsManager.setWarnings" = { go = "native:SettingsManager.SetWarnings", rust = "native:SettingsManager::set_warnings", python = "native:SettingsManager.set_warnings", lisp = "native:pig:settings-set-warnings" }
 "pi-coding-agent: SettingsSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: SettingsSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: SettingsSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SettingsSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SettingsSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SettingsSelectorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -784,6 +811,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: SettingsSelectorComponent.removeChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: SettingsSelectorComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ShowImagesSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ShowImagesSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ShowImagesSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ShowImagesSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ShowImagesSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ShowImagesSelectorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -824,6 +853,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: Theme.style" = { go = "native:UITheme.Style", rust = "native:Theme::style", python = "native:Theme.style", lisp = "native:pig:theme-style" }
 "pi-coding-agent: Theme.underline" = { go = "native:UITheme.Underline", rust = "native:Theme::underline", python = "native:Theme.underline", lisp = "native:pig:theme-underline" }
 "pi-coding-agent: ThemeSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ThemeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ThemeSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThemeSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThemeSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThemeSelectorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -833,6 +864,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ThemeSelectorComponent.removeChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThemeSelectorComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThinkingSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ThinkingSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: ThinkingSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThinkingSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThinkingSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThinkingSelectorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -844,6 +877,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ThinkingSelectorComponent.removeChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ThinkingSelectorComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: ToolExecutionComponent" = { go = "kit:ToolExecution", rust = "kit:ToolExecution", python = "kit:ToolExecution", lisp = "kit:pig:kit-tool-execution" }
+"pi-coding-agent: ToolExecutionComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-coding-agent: ToolExecutionComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: ToolExecutionComponent.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: ToolExecutionComponent.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: ToolExecutionComponent.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -860,6 +895,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: ToolExecutionComponent.updateArgs" = { go = "kit:ToolExecution", rust = "kit:ToolExecution", python = "kit:ToolExecution", lisp = "kit:pig:kit-tool-execution" }
 "pi-coding-agent: ToolExecutionComponent.updateResult" = { go = "kit:ToolExecution", rust = "kit:ToolExecution", python = "kit:ToolExecution", lisp = "kit:pig:kit-tool-execution" }
 "pi-coding-agent: TreeSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: TreeSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: TreeSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: TreeSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: TreeSelectorComponent.capturesViewportInput" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: TreeSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -873,6 +910,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: TreeSelectorComponent.removeChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: TreeSelectorComponent.render" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: UserMessageComponent" = { go = "kit:UserMessage", rust = "kit:UserMessage", python = "kit:UserMessage", lisp = "kit:pig:kit-user-message" }
+"pi-coding-agent: UserMessageComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-coding-agent: UserMessageComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: UserMessageComponent.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: UserMessageComponent.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: UserMessageComponent.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -882,6 +921,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: UserMessageComponent.render" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-coding-agent: UserMessageComponent.setOutputPad" = { go = "kit:UserMessage", rust = "kit:UserMessage", python = "kit:UserMessage", lisp = "kit:pig:kit-user-message" }
 "pi-coding-agent: UserMessageSelectorComponent" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: UserMessageSelectorComponent.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-coding-agent: UserMessageSelectorComponent.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: UserMessageSelectorComponent.addChild" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: UserMessageSelectorComponent.children" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-coding-agent: UserMessageSelectorComponent.clear" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -1033,6 +1074,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-tui: CombinedAutocompleteProvider.getSuggestions" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: CombinedAutocompleteProvider.shouldTriggerFileCompletion" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: Container" = { go = "kit:Container", rust = "kit:Container", python = "kit:Container", lisp = "kit:pig:kit-container" }
+"pi-tui: Container.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: Container.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: Container.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: Container.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: Container.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -1066,6 +1109,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-tui: Editor.setText" = { go = "native:Editor.SetText", rust = "native:EditorBase::set_text", python = "native:EditorBase.set_text", lisp = "native:pig:editor-base-set-text" }
 "pi-tui: HStack" = { go = "kit:HStack", rust = "kit:HStack", python = "kit:HStack", lisp = "kit:pig:kit-hstack" }
 "pi-tui: HStack.[Symbol.LAYOUT_NODE]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: HStack.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: HStack.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: HStack.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: HStack.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: HStack.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -1136,6 +1181,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-tui: ProcessTerminal.write" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-tui: ScrollView" = { go = "kit:ScrollView", rust = "kit:ScrollView", python = "kit:ScrollView", lisp = "kit:pig:kit-scroll-view" }
 "pi-tui: ScrollView.[Symbol.LAYOUT_NODE]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: ScrollView.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: ScrollView.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: ScrollView.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: ScrollView.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: ScrollView.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -1219,6 +1266,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-tui: TruncatedText.invalidate" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: TruncatedText.render" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: TuiAltScreen" = { go = "native:TuiAltScreen", rust = "native:TuiAltScreen", python = "native:TuiAltScreen", lisp = "native:pig:make-tui-alt-screen" }
+"pi-tui: TuiAltScreen.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: TuiAltScreen.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: TuiAltScreen.[Symbol.VIEWPORT_TUI]" = { go = "native:TuiAltScreen.ViewportTui", rust = "native:TuiAltScreen::viewport_tui", python = "native:TuiAltScreen.viewport_tui", lisp = "native:pig:tui-alt-screen-viewport-tui-p" }
 "pi-tui: TuiAltScreen.addChild" = { go = "native:TuiAltScreen.AddChild", rust = "native:TuiAltScreen::add_child", python = "native:TuiAltScreen.add_child", lisp = "native:pig:tui-alt-screen-add-child" }
 "pi-tui: TuiAltScreen.addInputListener" = { go = "native:TuiAltScreen.AddInputListener", rust = "native:TuiAltScreen::add_input_listener", python = "native:TuiAltScreen.add_input_listener", lisp = "native:pig:tui-alt-screen-add-input-listener" }
@@ -1266,6 +1315,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-tui: TuiAltScreen.terminal" = { go = "native:TuiAltScreen.Terminal", rust = "native:TuiAltScreen::terminal", python = "native:TuiAltScreen.terminal", lisp = "native:pig:tui-alt-screen-terminal" }
 "pi-tui: TuiAltScreen.viewportTop" = { go = "native:TuiAltScreen.ViewportTop", rust = "native:TuiAltScreen::viewport_top", python = "native:TuiAltScreen.viewport_top", lisp = "native:pig:tui-alt-screen-viewport-top" }
 "pi-tui: TuiMainScreen" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
+"pi-tui: TuiMainScreen.[Symbol.RENDERED_CHILD_LINES]" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
+"pi-tui: TuiMainScreen.[Symbol.RENDER_CHILD_LINES]" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
 "pi-tui: TuiMainScreen.addChild" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
 "pi-tui: TuiMainScreen.addInputListener" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
 "pi-tui: TuiMainScreen.captureRenderState" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
@@ -1301,6 +1352,8 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-tui: TuiMainScreen.terminal" = { go = "gap:SdkTuiHelpers", rust = "gap:SdkTuiHelpers", python = "gap:SdkTuiHelpers", lisp = "gap:SdkTuiHelpers" }
 "pi-tui: VStack" = { go = "kit:VStack", rust = "kit:VStack", python = "kit:VStack", lisp = "kit:pig:kit-vstack" }
 "pi-tui: VStack.[Symbol.LAYOUT_NODE]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: VStack.[Symbol.RENDERED_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
+"pi-tui: VStack.[Symbol.RENDER_CHILD_LINES]" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: VStack.addChild" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: VStack.children" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
 "pi-tui: VStack.clear" = { go = "divergence:D107", rust = "divergence:D107", python = "divergence:D107", lisp = "divergence:D107" }
@@ -1474,6 +1527,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-ai: lazyOAuth" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai: lazyStream" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai: mergeClientIdentity" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-ai: mergeHeaders" = { go = "gap:SdkPiAiHelpers", rust = "gap:SdkPiAiHelpers", python = "gap:SdkPiAiHelpers", lisp = "gap:SdkPiAiHelpers" }
 "pi-ai: modelsAreEqual" = { go = "native:ModelsAreEqual", rust = "native:models_are_equal", python = "native:models_are_equal", lisp = "native:pig:models-are-equal-p" }
 "pi-ai: normalizeContext" = { go = "native:NormalizeContext", rust = "native:normalize_context", python = "native:normalize_context", lisp = "native:pig:normalize-context" }
 "pi-ai: parseJsonWithRepair" = { go = "gap:SdkPiAiHelpers", rust = "gap:SdkPiAiHelpers", python = "gap:SdkPiAiHelpers", lisp = "gap:SdkPiAiHelpers" }
@@ -1581,6 +1635,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-ai/compat: getAttributionHeaders" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: getCacheWarmingDelayMs" = { go = "gap:SdkPiAiHelpers", rust = "gap:SdkPiAiHelpers", python = "gap:SdkPiAiHelpers", lisp = "gap:SdkPiAiHelpers" }
 "pi-ai/compat: getCacheWarmingRequestOptions" = { go = "gap:SdkPiAiHelpers", rust = "gap:SdkPiAiHelpers", python = "gap:SdkPiAiHelpers", lisp = "gap:SdkPiAiHelpers" }
+"pi-ai/compat: getClassifierApiProvider" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: getClientVersion" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: getCurrentSystemMessage" = { go = "native:GetCurrentSystemMessage", rust = "native:get_current_system_message", python = "native:get_current_system_message", lisp = "native:pig:get-current-system-message" }
 "pi-ai/compat: getCurrentSystemPrompt" = { go = "native:GetCurrentSystemPrompt", rust = "native:get_current_system_prompt", python = "native:get_current_system_prompt", lisp = "native:pig:get-current-system-prompt" }
@@ -1618,6 +1673,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-ai/compat: lazyOAuth" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: lazyStream" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: mergeClientIdentity" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-ai/compat: mergeHeaders" = { go = "gap:SdkPiAiHelpers", rust = "gap:SdkPiAiHelpers", python = "gap:SdkPiAiHelpers", lisp = "gap:SdkPiAiHelpers" }
 "pi-ai/compat: mistralConversationsApi" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: modelsAreEqual" = { go = "native:ModelsAreEqual", rust = "native:models_are_equal", python = "native:models_are_equal", lisp = "native:pig:models-are-equal-p" }
 "pi-ai/compat: normalizeContext" = { go = "native:NormalizeContext", rust = "native:normalize_context", python = "native:normalize_context", lisp = "native:pig:normalize-context" }
@@ -1630,7 +1686,9 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-ai/compat: piMessagesApi" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: registerApiProvider" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: registerBuiltInApiProviders" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-ai/compat: registerBuiltInClassifierApiProviders" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: registerBuiltInImagesApiProviders" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-ai/compat: registerClassifierApiProvider" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: registerFauxProvider" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: registerImagesApiProvider" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: registerSessionResourceCleanup" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
@@ -1684,6 +1742,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-agent-core: Agent.hasQueuedMessages" = { go = "gap:C2AgentLoop", rust = "gap:C2AgentLoop", python = "gap:C2AgentLoop", lisp = "gap:C2AgentLoop" }
 "pi-agent-core: Agent.identity" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-agent-core: Agent.maxRetryDelayMs" = { go = "gap:C2AgentLoop", rust = "gap:C2AgentLoop", python = "gap:C2AgentLoop", lisp = "gap:C2AgentLoop" }
+"pi-agent-core: Agent.missingToolError" = { go = "gap:C2AgentLoop", rust = "gap:C2AgentLoop", python = "gap:C2AgentLoop", lisp = "gap:C2AgentLoop" }
 "pi-agent-core: Agent.onPayload" = { go = "gap:C2AgentLoop", rust = "gap:C2AgentLoop", python = "gap:C2AgentLoop", lisp = "gap:C2AgentLoop" }
 "pi-agent-core: Agent.onProviderStreamEvent" = { go = "gap:C2AgentLoop", rust = "gap:C2AgentLoop", python = "gap:C2AgentLoop", lisp = "gap:C2AgentLoop" }
 "pi-agent-core: Agent.onResponse" = { go = "gap:C2AgentLoop", rust = "gap:C2AgentLoop", python = "gap:C2AgentLoop", lisp = "gap:C2AgentLoop" }

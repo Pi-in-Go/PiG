@@ -231,6 +231,30 @@ func TestRuleDependsOn(t *testing.T) {
 	}
 }
 
+func TestRuleNoConflicts(t *testing.T) {
+	base := func(mergeable *bool) *data {
+		d := &data{}
+		d.Pull.Mergeable, d.Pull.Base.Ref = mergeable, "main"
+		return d
+	}
+	for _, tc := range []struct {
+		name   string
+		d      *data
+		result string
+		reason string
+	}{
+		{"clean", base(new(true)), resultPass, "merges cleanly into main"},
+		{"conflict", base(new(false)), resultFail, "conflicts with main"},
+		{"pending", base(nil), resultPending, "the next run decides it"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if o := ruleNoConflicts(tc.d, nil, nil); o.result != tc.result || !strings.Contains(o.reason, tc.reason) {
+				t.Fatalf("outcome %+v", o)
+			}
+		})
+	}
+}
+
 func TestRuleUpToDate(t *testing.T) {
 	base := func(behind int, mergeable *bool) *data {
 		d := &data{CompareMain: comparison{BehindBy: behind}}

@@ -192,7 +192,7 @@ func evalAs[T any](r *reloadTab, expression string) T {
 // signIn opens the owner link (signed in) and waits until the page shows its views and is connected.
 func (r *reloadTab) signIn(s started, views ...string) {
 	r.t.Helper()
-	r.browser.Open(s.app.OwnerLink())
+	navigateOwnerLink(r.t, r.browser, s.app.OwnerLink())
 	// Connected, and rendered (the probe holds the page's host from the render on).
 	r.browser.Wait(`globalThis.page?.connection === "connected" && globalThis.reload?.host !== undefined`)
 	for _, view := range views {

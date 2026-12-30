@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/durable"
 )
 
@@ -23,7 +24,20 @@ type WriteToolInput struct {
 func CreateWriteTool() *durable.ToolRegistration {
 	return &durable.ToolRegistration{
 		ToolSchema: toolSchema("write", "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.", writeParameters),
-		Execute:    executeWrite,
+		// A caller listing its calls (code mode) keeps the file, which its cut arguments may lose behind the content.
+		Subject: pathSubject,
+		Execute: executeWrite,
+	}
+}
+
+func pathSubject(args any, _ *durable.ToolOutcome) (durable.JsonObject, error) {
+	switch typed := args.(type) {
+	case map[string]any:
+		return delta.JsonObjectOf("path", typed["path"]), nil
+	case durable.JsonObject:
+		return delta.JsonObjectOf("path", typed.Value("path")), nil
+	default:
+		return delta.JsonObjectOf(), nil
 	}
 }
 
@@ -36,7 +50,7 @@ func executeWrite(ctx context.Context, args any, api durable.ToolExecutionApi) (
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
 	}
-	absolutePath, err := resolveToolPath(ctx, executionEnv, input.Path)
+	absolutePath, err := resolveWriteToolPath(ctx, executionEnv, input.Path)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
 	}

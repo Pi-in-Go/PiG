@@ -3,6 +3,8 @@ package surfaces
 import (
 	"slices"
 	"strings"
+
+	"golang.org/x/text/language"
 )
 
 // Locale tags as Node's Intl treats them (Pi's canonicalLocale is `Intl.getCanonicalLocales(locale)[0]`, its direction `new
@@ -471,6 +473,28 @@ func directionOf(locale string) (string, error) {
 		return "rtl", nil
 	}
 	return "ltr", nil
+}
+
+// scriptOf is the script a canonical tag is likely written in (`Hant` for `zh-TW`, `Hans` for `zh`), as
+// `Intl.Locale` maximizes it.
+func scriptOf(locale string) string {
+	parsed, ok := parseLocaleTag(locale)
+	if !ok {
+		return ""
+	}
+	tag := parsed.canonicalize()
+	if tag.script != "" {
+		return tag.script
+	}
+	t, err := language.Parse(tag.String())
+	if err != nil {
+		return ""
+	}
+	script, conf := t.Script()
+	if conf == language.No {
+		return ""
+	}
+	return script.String()
 }
 
 // localeError is the error of a text that is no language tag.

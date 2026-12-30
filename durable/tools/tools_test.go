@@ -440,7 +440,7 @@ func TestReadReturnsImagesByContentAsOneImageBlock(t *testing.T) {
 	if result.IsError != nil {
 		t.Fatalf("isError = %v, want undefined", *result.IsError)
 	}
-	if got := diagnosticText(result.ToolExecutionResult); got != "Read image file [image/png]." {
+	if got := diagnosticText(result.ToolExecutionResult); got != "Read image file image.txt [image/png]." {
 		t.Fatalf("diagnostics = %q", got)
 	}
 }

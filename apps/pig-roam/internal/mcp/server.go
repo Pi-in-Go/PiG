@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/p4auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -31,7 +31,7 @@ type ServerFacetOptions struct {
 	// RegisterOAuthRoutes registers the HTTPS OAuth start & callback routes when true.
 	RegisterOAuthRoutes bool
 	// OAuthReturns optionally supplies a fixed OAuthReturnHandler for tests.
-	OAuthReturns func() p4auth.OAuthReturnHandler
+	OAuthReturns func() roamauth.OAuthReturnHandler
 }
 
 // ServeServerFacet serves all server-side mcp plugin registries, local stores,
@@ -93,7 +93,7 @@ func ServeServerFacet(h host.FacetHost, self host.FacetSelf, opts ServerFacetOpt
 
 	returnsFn := opts.OAuthReturns
 	if returnsFn == nil {
-		returnsFn = func() p4auth.OAuthReturnHandler {
+		returnsFn = func() roamauth.OAuthReturnHandler {
 			hh := getHost()
 			if hh == nil {
 				return nil
@@ -102,7 +102,7 @@ func ServeServerFacet(h host.FacetHost, self host.FacetSelf, opts ServerFacetOpt
 			if err != nil || src == nil {
 				return nil
 			}
-			v, _ := src.Value().(p4auth.OAuthReturnHandler)
+			v, _ := src.Value().(roamauth.OAuthReturnHandler)
 			return v
 		}
 	}
@@ -118,7 +118,7 @@ func ServeServerFacet(h host.FacetHost, self host.FacetSelf, opts ServerFacetOpt
 				return err
 			}
 		} else if self != nil {
-			if err := self.Contribute(base.EraseRegistry(AuthCredentialFlowsRegistry), []*p4auth.CredentialFlow{flow}); err != nil {
+			if err := self.Contribute(base.EraseRegistry(AuthCredentialFlowsRegistry), []*roamauth.CredentialFlow{flow}); err != nil {
 				return err
 			}
 		}

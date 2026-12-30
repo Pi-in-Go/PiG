@@ -83,16 +83,17 @@ export function mouseRegions(component, width, height) {
   // at is where the component's event coordinates start (x, y) and the width dispatch hands it (w), with the cells that reach it as the rectangle
   // [x0, x1) x [y0, y1) in the root's coordinates; the height dispatch hands a component is the rows its parent's layout gave it, which the reach
   // already holds. It is undefined when no cell needs to be found there: none reaches the component, or a MouseRegion above answers for all of them.
-  // layoutOf is the layout Pi's Container and Box dispatch through: the childLines record the component's own render left ({ width, children, parts },
-  // part i being child i's rows, the height of a child its part's length) when it is for this width, and otherwise the children rendered again, as
-  // Pi's renderChildLines(children, width, undefined) does for dispatch.
+  // layoutOf is the layout Pi's Container and Box dispatch through: the ChildLines record the component's own render left ({ width, children, entries },
+  // entry i being { kind: "lines", lines } or { kind: "nested", childLines }, the height of a child its lines' length or nested childLines.height)
+  // when it is for this width, and otherwise the children rendered again, as Pi's renderChildLines(children, width, undefined) does for dispatch.
   const layoutOf = (c, contentWidth) =>
-    c.childLines?.width === contentWidth ? c.childLines : { children: [...c.children], parts: c.children.map((child) => child.render(contentWidth)) };
+    c.childLines?.width === contentWidth ? c.childLines : { children: [...c.children], entries: c.children.map((child) => ({ kind: "lines", lines: child.render(contentWidth) })) };
+  const entryHeight = (entry) => (entry.kind === "lines" ? entry.lines.length : entry.childLines.height);
   const walkLayout = (c, layout, at, depth) => {
     let childY = at.y;
     for (let i = 0; i < layout.children.length; i++) {
       const child = layout.children[i];
-      const childHeight = layout.parts[i].length;
+      const childHeight = entryHeight(layout.entries[i]);
       const y0 = Math.max(at.y0, childY);
       const y1 = Math.min(at.y1, childY + childHeight);
       walk(child, y0 < y1 && at.x0 < at.x1 ? { x: at.x, y: childY, w: at.w, x0: at.x0, x1: at.x1, y0, y1 } : undefined, depth + 1);

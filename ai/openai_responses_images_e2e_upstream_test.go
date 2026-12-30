@@ -32,8 +32,8 @@ type imageRequestTool struct {
 
 func responsesImageCases() []responsesImageTestCase {
 	return []responsesImageTestCase{
-		// .upstream/v0.87.1/packages/ai/test/openai-responses-tool-result-images.test.ts:150
-		{"openai", "gpt-5-mini", "PIG_LIVE_OPENAI_API_KEY"},
+		// .upstream/current/packages/ai/test/openai-responses-tool-result-images.test.ts:148
+		{"openai", "gpt-5.4-mini", "PIG_LIVE_OPENAI_API_KEY"},
 		// .upstream/v0.87.1/packages/ai/test/openai-responses-tool-result-images.test.ts:160
 		{"azure", "gpt-4o-mini", "PIG_LIVE_AZURE_OPENAI_API_KEY"},
 		// .upstream/v0.87.1/packages/ai/test/openai-responses-tool-result-images.test.ts:168

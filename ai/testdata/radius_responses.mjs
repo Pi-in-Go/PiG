@@ -34,10 +34,10 @@ for (const probe of JSON.parse(input)) {
 		let value;
 		if (probe.flow === "discovery") value = await fns.loadRadiusOAuthDiscovery(gateway, signal);
 		else if (probe.flow === "token") value = await fns.requestOAuthToken(gateway, new URLSearchParams(), signal);
-		else if (probe.flow === "device") value = await fns.requestDeviceAuthorization(gateway, signal);
+		else if (probe.flow === "device") value = await fns.requestDeviceAuthorization(gateway, undefined, signal);
 		else {
 			const notified = [];
-			value = await fns.loginWithDeviceCode(gateway, { signal, notify: (info) => notified.push(info) });
+			value = await fns.loginWithDeviceCode(gateway, undefined, { signal, notify: (info) => notified.push(info) });
 			value = { poll: value };
 		}
 		results.push({ ok: value === undefined ? null : value });

@@ -27,7 +27,7 @@ func TestScopedModelsRefreshUpstream7153(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			registry, _, store := radiusTestRegistry(t, `{"providers":{"radius":{"baseUrl":"https://catalog.example.test","oauth":"radius"}}}`, map[string]ai.Credential{"radius": {Type: ai.CredentialAPIKey, Key: "test-key"}})
-			if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{storedPickerModel("cached", "Cached")})}); err != nil {
+			if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Source: "https://catalog.example.test", Models: mustStoredModels([]json.RawMessage{storedPickerModel("cached", "Cached")})}); err != nil {
 				t.Fatal(err)
 			}
 			registry.RefreshCatalogs(t.Context(), CatalogRefreshOptions{})
@@ -50,7 +50,7 @@ func TestScopedModelsRefreshUpstream7153(t *testing.T) {
 				}
 				input, _ := m.modalRoute()
 				if !tc.cancel {
-					if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Models: mustStoredModels([]json.RawMessage{storedPickerModel("cached", "Cached"), storedPickerModel("refreshed", "Refreshed")})}); err != nil {
+					if err := store.Write(t.Context(), "radius", ai.ModelsStoreEntry{Source: "https://catalog.example.test", Models: mustStoredModels([]json.RawMessage{storedPickerModel("cached", "Cached"), storedPickerModel("refreshed", "Refreshed")})}); err != nil {
 						t.Fatal(err)
 					}
 					close(blocked.release)

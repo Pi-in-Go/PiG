@@ -278,3 +278,25 @@ func TestRuntimeCloseSettlesCredentialWritesBeforeItRetiresTheFactoryResources(t
 		t.Fatalf("retirements after Close = %v, want [retire:quit]", order)
 	}
 }
+
+// Ports packages/coding-agent/test/suite/regressions/11692-dispose-waits-for-oauth-refresh.test.ts (v1.12.0+8af3093b):
+// "a retired model runtime starts no new OAuth refresh"
+func TestRetiredModelRuntimeStartsNoNewOAuthRefresh(t *testing.T) {
+	_, services, refreshStarted, respond := rotatingOAuthRuntime(t)
+	defer respond()
+	rt := services.ModelRuntime()
+	<-rt.Dispose()
+
+	res := rt.Refresh(t.Context(), ai.ModelsRefreshOptions{AllowNetwork: new(true), Providers: []string{"rotating-oauth"}})
+	if !res.Aborted {
+		t.Fatalf("Refresh on retired runtime: Aborted = %v, want true", res.Aborted)
+	}
+	select {
+	case <-refreshStarted:
+		t.Fatal("retired runtime started a new OAuth token refresh")
+	default:
+	}
+	if got := storedOAuth(t, services); got.Refresh != "old-refresh" {
+		t.Fatalf("stored refresh = %q, want old-refresh", got.Refresh)
+	}
+}

@@ -139,6 +139,8 @@ pub struct ToolDefinition {
     pub default_active: Option<bool>,
     /// Adjusts how the loadout is presented to the model while this tool is active (upstream `prepareLoadout`, `types.ts:607`).
     pub prepare_loadout: Option<crate::ToolPrepareLoadout>,
+    /// Error text when the model directly calls a tool the turn does not have while this tool is active (upstream `directCallError`, `types.ts:693`).
+    pub direct_call_error: Option<crate::ToolDirectCallError>,
     /// Which tools a call with the given input may reach, for tools that reach other tools (upstream `reachesTools`, `types.ts:621`).
     pub reaches_tools: Option<crate::ToolReachesTools>,
 }
@@ -175,6 +177,7 @@ impl ToolDefinition {
             annotations: None,
             default_active: None,
             prepare_loadout: None,
+            direct_call_error: None,
             reaches_tools: None,
         }
     }
@@ -195,6 +198,7 @@ pub type EventHandler =
 struct EventRegistryState {
     handlers: Vec<HandlerDef>,
     fns: HashMap<u32, Arc<EventHandler>>,
+    lazy_compaction_branch: std::collections::HashSet<u32>,
     next_id: u32,
     conn: Option<Arc<Connection>>,
 }
@@ -261,9 +265,40 @@ impl EventSubscriber {
         )
     }
 
+    /// Register a `session_before_compact` handler that receives a [`crate::SessionBeforeCompactEvent`]
+    /// whose `branch_entries()` pages entries from the host only on demand.
+    pub fn on_session_before_compact(
+        &self,
+        handler: impl Fn(&Context, &crate::SessionBeforeCompactEvent) -> Result<Option<Value>, String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> EventSubscription {
+        self.register_inner(
+            crate::EVENT_SESSION_BEFORE_COMPACT.to_string(),
+            true,
+            move |ctx, data| {
+                let state = ctx.compaction_branch.clone().ok_or_else(|| {
+                    "session_before_compact handler ran without its branch state".to_string()
+                })?;
+                let event = crate::SessionBeforeCompactEvent::new(ctx, std::mem::take(data), state);
+                handler(ctx, &event)
+            },
+        )
+    }
+
     fn register(
         &self,
         event: String,
+        handler: impl Fn(&Context, &mut Value) -> Result<Option<Value>, String> + Send + Sync + 'static,
+    ) -> EventSubscription {
+        self.register_inner(event, false, handler)
+    }
+
+    fn register_inner(
+        &self,
+        event: String,
+        lazy_compaction_branch: bool,
         handler: impl Fn(&Context, &mut Value) -> Result<Option<Value>, String> + Send + Sync + 'static,
     ) -> EventSubscription {
         let (handler_id, conn) = {
@@ -278,6 +313,9 @@ impl EventSubscriber {
                 handler_id,
             });
             state.fns.insert(handler_id, Arc::new(Box::new(handler)));
+            if lazy_compaction_branch {
+                state.lazy_compaction_branch.insert(handler_id);
+            }
             (handler_id, state.conn.clone())
         };
         if let Some(conn) = conn {
@@ -324,13 +362,16 @@ impl EventSubscriber {
             .clone()
     }
 
-    fn handler(&self, handler_id: u32) -> Option<Arc<EventHandler>> {
-        self.state
+    fn handler(&self, handler_id: u32) -> Option<(Arc<EventHandler>, bool)> {
+        let state = self
+            .state
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state
             .fns
             .get(&handler_id)
             .cloned()
+            .map(|h| (h, state.lazy_compaction_branch.contains(&handler_id)))
     }
 
     fn connect(&self, conn: &Arc<Connection>) {
@@ -359,6 +400,7 @@ impl EventSubscription {
                     .handlers
                     .retain(|declaration| declaration.handler_id != self.handler_id);
                 state.fns.remove(&self.handler_id);
+                state.lazy_compaction_branch.remove(&self.handler_id);
             }
             state.conn.clone()
         };
@@ -792,6 +834,7 @@ impl Context {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         }
     }
 
@@ -839,6 +882,7 @@ impl Context {
             surfaces: self.surfaces.clone(),
             replacement: self.replacement,
             system_prompt: None,
+            compaction_branch: None,
         }
     }
 }
@@ -907,6 +951,7 @@ pub struct Extension {
     tool_renderers: ToolRenderers,
     command_completion_fns: HashMap<String, CommandCompletionHandler>,
     tool_prepare_loadout_fns: HashMap<String, crate::ToolPrepareLoadout>,
+    tool_direct_call_error_fns: HashMap<String, crate::ToolDirectCallError>,
     tool_reaches_tools_fns: HashMap<String, crate::ToolReachesTools>,
     mcp_servers: Vec<McpServerDecl>,
     virtual_models: Vec<Arc<crate::VirtualModel>>,
@@ -948,6 +993,7 @@ impl Extension {
             tool_renderers: ToolRenderers::default(),
             command_completion_fns: HashMap::new(),
             tool_prepare_loadout_fns: HashMap::new(),
+            tool_direct_call_error_fns: HashMap::new(),
             tool_reaches_tools_fns: HashMap::new(),
             mcp_servers: Vec::new(),
             virtual_models: Vec::new(),
@@ -1164,6 +1210,7 @@ impl Extension {
             annotations,
             default_active,
             prepare_loadout,
+            direct_call_error,
             reaches_tools,
         } = definition;
         let decl = ToolDef {
@@ -1185,6 +1232,7 @@ impl Extension {
             annotations,
             default_active,
             prepares_loadout: prepare_loadout.is_some(),
+            direct_call_error: direct_call_error.is_some(),
             reaches_tools: reaches_tools.is_some(),
             prepares_arguments: prepare_arguments.is_some(),
         };
@@ -1216,6 +1264,12 @@ impl Extension {
         match reaches_tools {
             Some(reaches) => self.tool_reaches_tools_fns.insert(name.clone(), reaches),
             None => self.tool_reaches_tools_fns.remove(&name),
+        };
+        match direct_call_error {
+            Some(handler) => self
+                .tool_direct_call_error_fns
+                .insert(name.clone(), handler),
+            None => self.tool_direct_call_error_fns.remove(&name),
         };
         match prepare_loadout {
             Some(prepare) => self.tool_prepare_loadout_fns.insert(name, prepare),
@@ -1537,6 +1591,7 @@ impl Extension {
             image_apis: Vec::new(),
             classifier_apis: Vec::new(),
             refresh_models: false,
+            get_default_model_id: false,
         });
         self.oauth_fns.insert(name, provider);
     }
@@ -1739,6 +1794,17 @@ impl Extension {
         + 'static,
     ) -> EventSubscription {
         self.events.on_before_agent_start(handler)
+    }
+
+    /// Register a `session_before_compact` handler with lazy, on-demand `branchEntries` paging.
+    pub fn on_session_before_compact(
+        &mut self,
+        handler: impl Fn(&Context, &crate::SessionBeforeCompactEvent) -> Result<Option<Value>, String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> EventSubscription {
+        self.events.on_session_before_compact(handler)
     }
 
     /// A clonable handle on this extension's event registrations, usable after `run` has consumed the extension: a handler
@@ -2051,6 +2117,7 @@ impl Extension {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         };
         let ext = Arc::new(self);
         for index in 0..ext.view_abilities_fns.len() {
@@ -3037,6 +3104,22 @@ impl Extension {
                         })
                         .map_err(|_| format!("provider {provider} refreshModels panicked"))?;
                     }
+                    if kind == "getDefaultModelId" {
+                        let get_default = self
+                            .provider_callbacks
+                            .get_default_model_id(provider)
+                            .ok_or_else(|| {
+                                format!("Provider {provider} has no getDefaultModelId")
+                            })?;
+                        let model_id =
+                            crate::diagnostic::recover(|| get_default()).map_err(|_| {
+                                format!("provider {provider} getDefaultModelId panicked")
+                            })?;
+                        return Ok(match model_id {
+                            Some(id) => Value::String(id),
+                            None => Value::Null,
+                        });
+                    }
                     let (images, label) = match kind {
                         "images" => (true, "image"),
                         "classifiers" => (false, "classifier"),
@@ -3260,6 +3343,49 @@ impl Extension {
                 match outcome {
                     Ok(changes) => {
                         let _ = conn.respond(id, Some(changes), None);
+                    }
+                    Err(message) => {
+                        let _ = conn.respond(
+                            id,
+                            None,
+                            Some(ErrorInfo {
+                                code: None,
+                                message,
+                                shell_exit: None,
+                            }),
+                        );
+                    }
+                }
+            }
+            "tool_direct_call_error" => {
+                // upstream: agent-session.ts:750-768
+                let name = req.tool.as_deref().unwrap_or("");
+                let registered = conn.registered_tools.lock().unwrap().get(name).cloned();
+                let hook = match &registered {
+                    Some(tool) => tool.direct_call_error.as_ref(),
+                    None => self.tool_direct_call_error_fns.get(name),
+                };
+                let outcome = match hook {
+                    None => Err(format!("tool {name} has no directCallError")),
+                    Some(hook) => {
+                        serde_json::from_value::<crate::extension_api::DirectCallErrorArgs>(
+                            req.args.clone().unwrap_or(Value::Null),
+                        )
+                        .map_err(|err| format!("decode tool_direct_call_error: {err}"))
+                        .and_then(|args| {
+                            let loadout = crate::ToolLoadout::from(args.loadout);
+                            crate::diagnostic::recover(|| hook(&args.tool_name, &loadout))
+                                .map_err(|_| format!("directCallError of {name} panicked"))
+                        })
+                        .map(|msg| match msg {
+                            Some(text) => Value::String(text),
+                            None => Value::Null,
+                        })
+                    }
+                };
+                match outcome {
+                    Ok(result) => {
+                        let _ = conn.respond(id, Some(result), None);
                     }
                     Err(message) => {
                         let _ = conn.respond(
@@ -3612,7 +3738,7 @@ impl Extension {
                 });
                 // The emission's shared options: a before_agent_start handler edits them through its event, and the reply carries them.
                 let mut prompt_state: Option<Arc<crate::context::SystemPromptState>> = None;
-                let result = if let Some(handler) = self.events.handler(handler_id) {
+                let result = if let Some((handler, lazy_branch)) = self.events.handler(handler_id) {
                     let mut ctx = base_ctx.clone_for_request(cancel.clone(), None, id.to_string());
                     if req.event.as_deref() == Some("before_agent_start") {
                         prompt_state =
@@ -3622,7 +3748,55 @@ impl Extension {
                     if let Some(request_start) = request_start {
                         request_start.begin();
                     }
-                    call_event_handler(&handler, &ctx, &mut data)
+                    if req.event.as_deref() == Some("session_before_compact") {
+                        if lazy_branch {
+                            let state = if let Some(token) = data
+                                .get("_pigBranchEntriesToken")
+                                .and_then(Value::as_str)
+                                .map(str::to_string)
+                            {
+                                crate::context::CompactionBranchState::from_token(token)
+                            } else {
+                                let inline = data
+                                    .get("branchEntries")
+                                    .and_then(Value::as_array)
+                                    .cloned()
+                                    .unwrap_or_default();
+                                crate::context::CompactionBranchState::from_inline(inline)
+                            };
+                            ctx.compaction_branch = Some(Arc::new(state));
+                            call_event_handler(&handler, &ctx, &mut data)
+                        } else if let Some(token) = data
+                            .get("_pigBranchEntriesToken")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                        {
+                            match ctx.load_compaction_branch_entries(&token) {
+                                Ok(entries) => {
+                                    if let Some(obj) = data.as_object() {
+                                        let mut rebuilt = serde_json::Map::with_capacity(obj.len());
+                                        for (k, v) in obj {
+                                            if k == "_pigBranchEntriesToken" {
+                                                rebuilt.insert(
+                                                    "branchEntries".to_string(),
+                                                    Value::Array(entries.clone()),
+                                                );
+                                            } else {
+                                                rebuilt.insert(k.clone(), v.clone());
+                                            }
+                                        }
+                                        data = Value::Object(rebuilt);
+                                    }
+                                    call_event_handler(&handler, &ctx, &mut data)
+                                }
+                                Err(err) => Err(err.to_string()),
+                            }
+                        } else {
+                            call_event_handler(&handler, &ctx, &mut data)
+                        }
+                    } else {
+                        call_event_handler(&handler, &ctx, &mut data)
+                    }
                 } else {
                     Err(format!(
                         "unknown event handler {} for {}",

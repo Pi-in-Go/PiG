@@ -76,6 +76,10 @@ type TestPluginOptions struct {
 	Principal data.Principal
 	// Address is the plugin host's address, as the kind's production host has one.
 	Address *contracts.Address
+	// Cache is a test harness's facet build cache (build.FacetCache): the plugin's facet taken from it while a kept one fits.
+	Cache model.FacetCacheLookup
+	// HostExports is the host packages' names its build checks ES imports against; nil: unchecked.
+	HostExports model.HostExportLookup
 	// Node are the Node subprocess's options (its CacheDir, ...); its OnError also gets what the host reports.
 	Node NodeOptions
 }
@@ -163,9 +167,16 @@ func TestPlugin(dir string, options TestPluginOptions, ctx context.Context) (*Te
 	}
 	mappings := newMappingEvaluator(NodeOptions{})
 	defer mappings.close()
-	built, err := options.Build(found, options.Kind, model.BuildOptions{
+	buildOpts := model.BuildOptions{
 		HostPackages: modules, Platform: platform, Kinds: kinds, Plugins: others, Api: options.Api, Mappings: mappings,
-	}, ctx)
+		HostExports: options.HostExports,
+	}
+	var built model.BuiltFacet
+	if options.Cache != nil {
+		built, err = options.Cache.Facet(found, options.Kind, buildOpts, ctx)
+	} else {
+		built, err = options.Build(found, options.Kind, buildOpts, ctx)
+	}
 	if err != nil {
 		return nil, err
 	}

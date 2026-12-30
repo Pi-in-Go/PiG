@@ -7,7 +7,7 @@ const { stream: completions } = await import(new URL("dist/api/openai-completion
 const { stream: responses } = await import(new URL("dist/api/openai-responses.js", root));
 const { getModel, normalizeContext } = await import(new URL("dist/compat.js", root));
 const cases = JSON.parse(readFileSync(new URL("openai-cache-affinity.json", import.meta.url), "utf8"));
-for (const [api, stream, id] of [["completions", completions, "gpt-4o-mini"], ["responses", responses, "gpt-5-mini"]]) {
+for (const [api, stream, id] of [["completions", completions, "gpt-4o-mini"], ["responses", responses, "gpt-5.4-pro"]]) {
  for (const test of cases) {
   let captured;
   const server = createServer(async (req, res) => {

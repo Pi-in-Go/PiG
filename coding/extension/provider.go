@@ -30,6 +30,10 @@ type ProviderConfig struct {
 	// callback publishes a persisted catalog through context.Publish. Ports ProviderConfig.refreshModels
 	// (core/extensions/types.ts:1930).
 	RefreshModels func(context RefreshModelsContext) ([]ProviderModelConfig, error) `json:"-"`
+	// GetDefaultModelID optionally returns this provider's recommended default chat model id.
+	// Dynamic providers typically populate this in memory during RefreshModels().
+	// upstream: types.ts (ProviderConfig.getDefaultModelId)
+	GetDefaultModelID func() string `json:"-"`
 	// Images are the image-generation implementations keyed by image API.
 	// upstream: types.ts:1896 (ProviderConfig.images)
 	Images map[ai.ImageAPI]*ai.ProviderImages `json:"-"`

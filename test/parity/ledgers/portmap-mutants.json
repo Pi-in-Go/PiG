@@ -3236,8 +3236,8 @@
  "packages/chord/test/examples/04-watches.ts": [
   {
    "file": "chord/next/state/derive.go",
-   "new": "\t\tif beforeKind != framedTold && d.kind == deriveFailed {\n\t\t\t_ = err\n\t\t}",
-   "old": "\t\tif beforeKind != framedTold && d.kind == deriveFailed {\n\t\t\td.FailWatches(err, ctx)\n\t\t}"
+   "new": "\t\t\t_ = d.err",
+   "old": "\t\t\td.FailWatches(d.err, ctx)"
   }
  ],
  "packages/chord/test/examples/05-errors.ts": [
@@ -6012,8 +6012,8 @@
  "packages/durable/src/tools/path-utils.ts": [
   {
    "file": "durable/tools/path_utils.go",
-   "new": "normalized",
-   "old": "strings.TrimPrefix(normalized, \"@\")"
+   "new": "\treturn writtenPath, nil\n\tif len(candidates) == 1 {",
+   "old": "\tif len(candidates) == 1 {"
   }
  ],
  "packages/durable/src/truncate.ts": [

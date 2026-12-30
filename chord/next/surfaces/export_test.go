@@ -4,6 +4,9 @@ package surfaces
 // test that holds a retry's timer open waits for a newer set to reach the client's watch with it.
 func (c *Client) NewestDigest(plugin string) string {
 	u := c.updates
+	if u == nil {
+		return ""
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.latest == nil {
@@ -32,6 +35,9 @@ func (c *Client) Following() <-chan struct{} {
 // Holding is whether the client's updates hold the scripts object: its release is recorded.
 func (c *Client) Holding() bool {
 	u := c.updates
+	if u == nil {
+		return false
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.release != nil
@@ -40,6 +46,9 @@ func (c *Client) Holding() bool {
 // Watching is whether the client's updates have their watch of the scripts object.
 func (c *Client) Watching() bool {
 	u := c.updates
+	if u == nil {
+		return false
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.watch != nil

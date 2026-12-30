@@ -57,8 +57,11 @@ func (r CheckRead) Facts(target Viewable) (map[string]*CacheView, error) {
 	return m, nil
 }
 
+// CheckResult is the synchronous outcome of a step check (upstream store/cache-check.ts CheckResult).
+type CheckResult = error
+
 // CheckFunc is a synchronous step check function passed to tx.Check.
-type CheckFunc func(read CheckRead) error
+type CheckFunc func(read CheckRead) CheckResult
 
 type stagedCheck struct {
 	check   CheckFunc

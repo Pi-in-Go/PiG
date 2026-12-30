@@ -5,8 +5,8 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../../.." && pwd)
-out=$(realpath -m "${1:?output .wasm}")
-mkdir -p "$(dirname "$out")"
+mkdir -p "$(dirname "${1:?output .wasm}")"
+out="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 tinygo=${TINYGO:-tinygo}
 command -v "$tinygo" >/dev/null 2>&1 || { echo "build-codemode-wasm.sh: tinygo not found; set TINYGO=/path/to/tinygo" >&2; exit 127; }
 export GOTOOLCHAIN=${GOTOOLCHAIN:-go$(tr -d '\r\n' <"$root/.go-version")}

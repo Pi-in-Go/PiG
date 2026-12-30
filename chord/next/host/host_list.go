@@ -181,7 +181,7 @@ func (l *list) openTarget(target store.LiveTarget, ctx context.Context) (load fu
 	// `if (this.detached) return Promise.resolve(); this.#next?.close(); ... this.#next = tiling` (list.ts:57-61): the check of
 	// `detached` and the installation of the tiling are one turn.
 	l.site.Batch.CheckAct(func() func() {
-		if l.Detached() {
+		if l.Ended() {
 			return nil
 		}
 		return func() {
@@ -208,7 +208,7 @@ func (l *list) openTarget(target store.LiveTarget, ctx context.Context) (load fu
 // last rows. Its pages close: neither the previous target's pages nor a pending tiling may publish or heal the failure; the
 // next `read` does.
 func (l *list) Fail(err error, ctx context.Context) {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	l.mu.Lock()
@@ -231,7 +231,7 @@ func (l *list) Retire() {
 // Pause is: nothing follows it (ERNDL-1242; list design D3): its tilings close, waiting `more` calls return, its
 // object forgets the kept end while its attempt still serves, and its value goes.
 func (l *list) Pause() {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	l.mu.Lock()
@@ -337,7 +337,7 @@ func (l *list) rebound(tiling *tiling) {
 // target's pages close: they may not heal that failure. The current tiling's run makes the list's value, and its bookmarks
 // are what the object keeps.
 func (l *list) adopted(tiling *tiling) {
-	if l.Detached() {
+	if l.Ended() {
 		return
 	}
 	l.mu.Lock()

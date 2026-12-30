@@ -822,7 +822,7 @@ func TestImportOfAnArchiveWrittenBeforeSchema3(t *testing.T) {
 		}
 		imported := importedStore(t, SlicePartSource(values), false)
 		got := partTexts(t, exported(t, imported, chordctx.Background()))
-		want := append([]string{strings.Replace(lines[0], `"schema":2`, `"schema":3`, 1)}, lines[1:]...)
+		want := append([]string{strings.Replace(lines[0], `"schema":2`, `"schema":4`, 1)}, lines[1:]...)
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("exported parts differ from the archive:\n got %v\nwant %v", got, want)
 		}

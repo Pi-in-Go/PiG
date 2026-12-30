@@ -182,13 +182,40 @@ type call struct {
 	replayCalls   int
 	pendingResult *cm.Result
 
+	// outstanding tracks live tool calls whose result the script has not got yet, admitted under their keys: VM call ID to task.
+	outstanding map[int]durable.TaskId
+	// idle is the VM's last report that it waits: having processed result seq, it had issued issued calls.
+	idle *ack
+	// parked is set once the call decided to park (the first decision wins).
+	parked *durable.ToolPark
+	// statuses follows pi.live nested slot statuses and posts checkPark when one may have parked.
+	statuses *nestedStatusWatch
+	// unverified are the calls of outstanding not seen parked since they were admitted, in call order.
+	unverified []int
+	// parkable is whether this attempt may park: a timed script only with a live deadline timer to wake it.
+	parkable bool
+	// deadline is the deadline task an earlier park of this call created; a commit that decides the outcome disarms it.
+	deadline *durable.TaskId
+
 	finished bool
 	out      durable.ToolExecutionResult
 	outErr   error
 }
 
 func newCall(options ToolOptions, api durable.ToolExecutionApi, ctx context.Context) *call {
-	return &call{options: options, api: api, ctx: ctx, events: newEvents(), replayIndex: map[int]int{}, ready: map[int]cm.Outcome{}, rows: map[int]*NestedCall{}}
+	c := &call{
+		options:     options,
+		api:         api,
+		ctx:         ctx,
+		events:      newEvents(),
+		replayIndex: map[int]int{},
+		ready:       map[int]cm.Outcome{},
+		rows:        map[int]*NestedCall{},
+		outstanding: map[int]durable.TaskId{},
+		parkable:    true,
+	}
+	c.statuses = newNestedStatusWatch(api, func() { c.post(c.checkPark) })
+	return c
 }
 
 // spawn runs f on its own goroutine, which the call waits for before it returns.
@@ -239,6 +266,7 @@ func (c *call) finish(result durable.ToolExecutionResult, err error) {
 }
 
 func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
+	defer c.statuses.stop()
 	parsed, err := cm.ParseCodemodeSource(source)
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
@@ -276,6 +304,8 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 	maxOutputTokens := DefaultMaxOutputTokens
 	if parsed.Options.MaxOutputTokens != nil {
 		maxOutputTokens = int(*parsed.Options.MaxOutputTokens)
+	} else if c.options.MaxOutputTokens != nil {
+		maxOutputTokens = *c.options.MaxOutputTokens
 	}
 	now := c.api.Now()
 	var seedBytes [4]byte
@@ -365,6 +395,12 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 		}
 	}
 
+	if c.start.Deadline != nil {
+		if err := c.findDeadline(*c.start.Deadline); err != nil {
+			return durable.ToolExecutionResult{}, err
+		}
+	}
+
 	if c.start.Version != ModuleVersion {
 		return c.decideNow(errorResult(fmt.Sprintf("The script cannot resume: it started under code mode version %d, this is %d.", c.start.Version, ModuleVersion)))
 	}
@@ -373,7 +409,7 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 		left := *c.start.Deadline - c.api.Now()
 		remaining = &left
 		if left <= 0 {
-			return c.decideNow(errorResult("Script timed out: its deadline passed while it was interrupted."))
+			return c.timedOut()
 		}
 	}
 
@@ -435,6 +471,10 @@ func (c *call) onResult(result cm.Result) {
 	}
 	if c.ctx.Err() != nil {
 		c.finish(durable.ToolExecutionResult{}, context.Cause(c.ctx))
+		return
+	}
+	if c.parked != nil {
+		c.finishPark(*c.parked)
 		return
 	}
 	// Aborted, but not by this call: the host closed the sandbox, for example while shutting down before closing the
@@ -531,9 +571,253 @@ func (c *call) resultWithDetails(decided storedResult) (storedResult, error) {
 	return decided, nil
 }
 
+// findDeadline reads the deadline task an earlier park created and decides whether this attempt may park.
+func (c *call) findDeadline(until float64) error {
+	nested, err := durable.Snapshot[harness.NestedCallState](c.ctx, c.api, harness.NestedCallDoc, c.api.TaskId(), DeadlineKey)
+	if err != nil {
+		return err
+	}
+	if nested != nil && nested.TaskId != nil {
+		id := *nested.TaskId
+		c.deadline = &id
+	}
+	if c.api.Registry().Task(CodemodeDeadlineTask.AnyDefinition().Name).Definition == nil {
+		c.parkable = false
+		return nil
+	}
+	if c.deadline == nil {
+		return nil
+	}
+	record, err := c.api.GetTask(c.ctx, *c.deadline)
+	if err != nil {
+		return err
+	}
+	if record != nil && record.State.Status == durable.TaskTerminal && c.api.Now() < until {
+		c.parkable = false
+	}
+	return nil
+}
+
+// timedOut ends a call whose deadline passed while no VM ran with the timeout, as the script's own failure: the calls
+// it made are listed from their nested calls' records, with their truncation notices and generated images.
+func (c *call) timedOut() (durable.ToolExecutionResult, error) {
+	var ids []int
+	for id := 1; id <= c.durableIssued; id++ {
+		nested, err := durable.Snapshot[harness.NestedCallState](c.ctx, c.api, harness.NestedCallDoc, c.api.TaskId(), fmt.Sprintf("c%d", id))
+		if err != nil {
+			return durable.ToolExecutionResult{}, err
+		}
+		if nested != nil && nested.TaskId != nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > 0 {
+		if _, err := c.api.Commit(c.ctx, func(tx durable.Tx) (any, error) {
+			for _, id := range ids {
+				doc, err := durable.TxDoc[harness.NestedCallState](tx, harness.NestedCallDoc, c.api.TaskId(), fmt.Sprintf("c%d", id), nil)
+				if err != nil {
+					return nil, err
+				}
+				member, err := durable.FromJsonValue[harness.NestedCallState](doc.Snapshot())
+				if err != nil {
+					return nil, err
+				}
+				if member.TaskId == nil {
+					continue
+				}
+				task, err := tx.Task(*member.TaskId)
+				if err != nil {
+					return nil, err
+				}
+				if task == nil {
+					continue
+				}
+				input, err := durable.FromJsonValue[harness.ToolTaskInput](task.Input)
+				if err != nil || input.Call == nil {
+					continue
+				}
+				argsJSON, err := input.Call.ArgumentsJSON()
+				if err != nil {
+					return nil, err
+				}
+				hostCall := cm.HostCall{ID: id, Target: "tool", Name: input.Call.Name, Args: argsJSON}
+				c.started(hostCall)
+				if member.Result != nil {
+					done := c.recordResult(hostCall, *member.Result)
+					if !done.structured && len(done.toolDiagnostics) > 0 {
+						c.noteTruncation(hostCall, done.toolDiagnostics)
+					}
+					c.finishRow(hostCall.ID, done)
+				}
+			}
+			return nil, nil
+		}); err != nil {
+			return durable.ToolExecutionResult{}, err
+		}
+	}
+	details := c.details()
+	options := formatOptions{
+		generatedImages: int(c.generatedImages.Load()),
+		wallMs:          c.api.Now() - c.start.StartedAt,
+		maxOutputTokens: c.start.MaxOutputTokens,
+		calls:           details.Calls,
+		limits:          toolOutputLimits,
+		write:           c.outputFiles(),
+	}
+	var diagnostics []durable.ToolDiagnostic
+	for _, tr := range c.truncations {
+		diagnostics = append(diagnostics, durable.ToolDiagnostic{
+			Severity: "warn",
+			Code:     "nested_output_truncated",
+			Message:  tr.message,
+		})
+	}
+	if omitted := c.truncatedCalls - len(diagnostics); omitted > 0 {
+		diagnostics = append(diagnostics, durable.ToolDiagnostic{
+			Severity: "warn",
+			Code:     "nested_output_truncated",
+			Message:  fmt.Sprintf("Additional nested calls with truncated output: %d.", omitted),
+		})
+	}
+	stored, err := c.formatAndStore(cm.Result{
+		OK:    false,
+		Error: &cm.Error{Kind: "timeout", Message: "its deadline passed while it was not running."},
+	}, details, options, nil, diagnostics)
+	if err != nil {
+		return durable.ToolExecutionResult{}, err
+	}
+	return stored.result(), nil
+}
+
+// checkPark parks when the script waits on nothing but parked nested calls.
+func (c *call) checkPark() {
+	if !c.mayPark() {
+		return
+	}
+	if !c.statuses.armed() {
+		c.spawn(func() {
+			err := c.statuses.arm(c.ctx)
+			c.post(func() {
+				if err != nil {
+					if !c.stopped() {
+						c.fail(err)
+					}
+					return
+				}
+				c.checkPark()
+			})
+		})
+		return
+	}
+	if !c.allParked() {
+		return
+	}
+	on := make([]durable.TaskId, 0, len(c.outstanding))
+	for _, id := range sortedOutstandingKeys(c.outstanding) {
+		on = append(on, c.outstanding[id])
+	}
+	c.parked = &durable.ToolPark{Kind: durable.ToolParkWait, On: on, Policy: durable.JoinAny}
+	c.markStopped()
+	c.abort(errors.New("The script parked"))
+}
+
+func sortedOutstandingKeys(m map[int]durable.TaskId) []int {
+	keys := make([]int, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+	return keys
+}
+
+func (c *call) mayPark() bool {
+	return c.parkable &&
+		!c.stopped() &&
+		c.ctx.Err() == nil &&
+		c.released &&
+		!c.replaying &&
+		c.idle != nil && c.idle.seq == c.journalLength &&
+		!c.committing &&
+		len(c.queue) == 0 &&
+		len(c.acks) == 0 &&
+		len(c.outstanding) > 0 &&
+		len(c.outstanding) == c.issued-c.journalLength
+}
+
+func (c *call) allParked() bool {
+	for len(c.unverified) > 0 {
+		id := c.unverified[0]
+		task, ok := c.outstanding[id]
+		if ok && !parkedStatus(c.statuses.status(task)) {
+			return false
+		}
+		c.unverified = c.unverified[1:]
+	}
+	for _, id := range sortedOutstandingKeys(c.outstanding) {
+		task := c.outstanding[id]
+		if !parkedStatus(c.statuses.status(task)) {
+			c.addUnverified(id)
+			return false
+		}
+	}
+	return true
+}
+
+func (c *call) addUnverified(id int) {
+	if !slices.Contains(c.unverified, id) {
+		c.unverified = append(c.unverified, id)
+	}
+}
+
+func (c *call) removeUnverified(id int) {
+	if idx := slices.Index(c.unverified, id); idx >= 0 {
+		c.unverified = slices.Delete(c.unverified, idx, idx+1)
+	}
+}
+
+func (c *call) finishPark(parked durable.ToolPark) {
+	if c.start.Deadline == nil {
+		c.finish(durable.ToolExecutionResult{Park: &parked}, nil)
+		return
+	}
+	until := *c.start.Deadline
+	c.spawn(func() {
+		var deadlineId durable.TaskId
+		var err error
+		if c.deadline != nil {
+			deadlineId = *c.deadline
+		} else {
+			key := DeadlineKey
+			input, encErr := durable.ToJsonValue(DeadlineInput{Until: until})
+			if encErr != nil {
+				c.post(func() { c.finish(durable.ToolExecutionResult{}, encErr) })
+				return
+			}
+			deadlineId, err = c.api.CreateTaskErased(c.ctx, CodemodeDeadlineTask.Erased(), input, durable.ToolTaskOptions{
+				Ownership: durable.TaskOwnership{Kind: durable.TaskOwnedByTask, TaskId: c.api.TaskId()},
+				Key:       &key,
+			})
+			if err != nil {
+				c.post(func() { c.finish(durable.ToolExecutionResult{}, err) })
+				return
+			}
+		}
+		c.post(func() {
+			c.deadline = &deadlineId
+			parked.On = append(slices.Clone(parked.On), deadlineId)
+			c.finish(durable.ToolExecutionResult{Park: &parked}, nil)
+		})
+	})
+}
+
 // storeDecided commits the outcome the call decided; the first outcome stays.
 func (c *call) storeDecided(result storedResult) error {
 	_, err := c.api.Commit(c.ctx, func(tx durable.Tx) (any, error) {
+		if c.deadline != nil {
+			if err := disarmDeadline(tx, *c.deadline); err != nil {
+				return nil, err
+			}
+		}
 		run, err := durable.TxDoc[runState](tx, RunDoc, c.api.TaskId())
 		if err != nil {
 			return nil, err
@@ -669,6 +953,12 @@ func (c *call) formatAndStore(result cm.Result, details ToolDetails, options for
 	tool := storedResult{Output: contentOf(content), IsError: !result.OK, Diagnostics: diagnostics, Details: encodedDetails}
 	{
 		value, err := c.api.Commit(c.ctx, func(tx durable.Tx) (any, error) {
+			// First: a signal comes before the commit's table writes.
+			if c.deadline != nil {
+				if err := disarmDeadline(tx, *c.deadline); err != nil {
+					return nil, err
+				}
+			}
 			run, err := durable.TxDoc[runState](tx, RunDoc, c.api.TaskId())
 			if err != nil {
 				return nil, err
@@ -969,6 +1259,7 @@ func (c *call) onIdle(seq, issued int) {
 			return
 		}
 	}
+	c.idle = &ack{seq: seq, issued: issued}
 	c.setAck(seq, issued)
 	if !c.replaying {
 		// A rerun without a journal: every call an earlier attempt could have admitted is made by now.
@@ -1015,6 +1306,21 @@ func (c *call) setAck(seq, issued int) {
 // journaled result, or after its first run without a journal) its counts matched every recorded one, so it has made every
 // call an earlier attempt could have admitted. All held calls are checked first, whatever their target, and a divergence
 // launches none. Calls made after this are new.
+type earlierKind int
+
+const (
+	earlierNone earlierKind = iota
+	earlierSame
+	earlierEnded
+	earlierOther
+)
+
+type earlierResult struct {
+	kind    earlierKind
+	endedAt float64
+	made    string
+}
+
 func (c *call) release() {
 	c.afterGate(func() {
 		if c.stopped() || c.released {
@@ -1027,23 +1333,99 @@ func (c *call) release() {
 			return
 		}
 		c.spawn(func() {
-			for _, hostCall := range calls {
-				other, err := c.earlier(hostCall)
-				if err != nil {
-					c.post(func() { c.fail(err) })
+			found, err := c.earlierAll(calls)
+			if err != nil {
+				c.post(func() { c.fail(err) })
+				return
+			}
+			if c.stopped() {
+				return
+			}
+			var launched []cm.HostCall
+			type endedCall struct {
+				call cm.HostCall
+				at   float64
+			}
+			var ended []endedCall
+			for i, hostCall := range calls {
+				made := found[i]
+				if made.kind == earlierOther {
+					other := made.made
+					c.post(func() { c.diverge(fmt.Sprintf("call %d is %s, but was %s", hostCall.ID, describe(hostCall), other)) })
+					return
+				}
+				if made.kind == earlierEnded {
+					ended = append(ended, endedCall{call: hostCall, at: made.endedAt})
+				} else {
+					launched = append(launched, hostCall)
+				}
+			}
+			if len(ended) > 0 {
+				sort.Slice(ended, func(i, j int) bool {
+					if ended[i].at != ended[j].at {
+						return ended[i].at < ended[j].at
+					}
+					return ended[i].call.ID < ended[j].call.ID
+				})
+				endedCalls := make([]cm.HostCall, len(ended))
+				for i, e := range ended {
+					endedCalls[i] = e.call
+				}
+				dones, failedCall, failErr := c.fetchEnded(endedCalls)
+				if failErr != nil {
+					c.post(func() { c.handleCallError(failedCall, failErr) })
 					return
 				}
 				if c.stopped() {
 					return
 				}
-				if other != "" {
-					c.post(func() { c.diverge(fmt.Sprintf("call %d is %s, but was %s", hostCall.ID, describe(hostCall), other)) })
-					return
-				}
+				c.post(func() {
+					if c.stopped() {
+						return
+					}
+					at := c.api.Now()
+					for i, hostCall := range endedCalls {
+						done := dones[i]
+						if !done.structured && len(done.toolDiagnostics) > 0 {
+							c.noteTruncation(hostCall, done.toolDiagnostics)
+						}
+						c.finishRow(hostCall.ID, done)
+						c.queue = append(c.queue, queued{id: hostCall.ID, at: at, outcome: done.outcome})
+					}
+					c.pump()
+					c.releaseCalls(launched)
+				})
+				return
 			}
-			c.post(func() { c.releaseCalls(calls) })
+			c.post(func() { c.releaseCalls(launched) })
 		})
 	})
+}
+
+func (c *call) fetchEnded(calls []cm.HostCall) ([]nestedDone, cm.HostCall, error) {
+	dones := make([]nestedDone, len(calls))
+	for i, hostCall := range calls {
+		done, err := c.callTool(hostCall, nil)
+		if err != nil {
+			return nil, hostCall, err
+		}
+		if c.stopped() {
+			return nil, cm.HostCall{}, nil
+		}
+		dones[i] = done
+	}
+	return dones, cm.HostCall{}, nil
+}
+
+func (c *call) handleCallError(hostCall cm.HostCall, err error) {
+	if c.stopped() {
+		return
+	}
+	if c.ctx.Err() != nil {
+		c.fail(err)
+	} else {
+		c.diverge(fmt.Sprintf("call %d is %s: %s", hostCall.ID, describe(hostCall), err.Error()))
+	}
 }
 
 func (c *call) releaseCalls(calls []cm.HostCall) {
@@ -1076,29 +1458,73 @@ func (c *call) launchCovered() {
 	}
 }
 
-// earlier is the call an earlier attempt made under this call's key, when it is another one: another target, tool, or
-// arguments. Empty when there is none or it is the same.
-func (c *call) earlier(hostCall cm.HostCall) (string, error) {
-	nested, err := durable.Snapshot[harness.NestedCallState](c.work, c.api, harness.NestedCallDoc, c.api.TaskId(), fmt.Sprintf("c%d", hostCall.ID))
-	if err != nil || nested == nil || nested.TaskId == nil {
-		return "", err
+// earlierAll checks what an earlier attempt made under each call's key: nothing, this same call (with the time its
+// nested call ended, once it did), or another call. The keys' tasks are found first; their records are then read
+// together in one transaction.
+func (c *call) earlierAll(calls []cm.HostCall) ([]earlierResult, error) {
+	keyed := make([]*durable.TaskId, len(calls))
+	hasAny := false
+	for i, hostCall := range calls {
+		nested, err := durable.Snapshot[harness.NestedCallState](c.work, c.api, harness.NestedCallDoc, c.api.TaskId(), fmt.Sprintf("c%d", hostCall.ID))
+		if err != nil {
+			return nil, err
+		}
+		if nested != nil && nested.TaskId != nil {
+			id := *nested.TaskId
+			keyed[i] = &id
+			hasAny = true
+		}
 	}
-	task, err := c.api.GetTask(c.work, *nested.TaskId)
-	if err != nil || task == nil {
-		return "", err
+	results := make([]earlierResult, len(calls))
+	if !hasAny {
+		return results, nil
 	}
-	input, err := durable.FromJsonValue[harness.ToolTaskInput](task.Input)
-	if err != nil || input.Kind != harness.ToolTaskNested || input.Call == nil {
-		return "", nil
-	}
-	madeArguments, err := input.Call.ArgumentsJSON()
+	raw, err := c.api.Commit(c.work, func(tx durable.Tx) (any, error) {
+		records := make([]*durable.TaskRecord[durable.JsonValue, durable.JsonValue, durable.JsonValue], len(calls))
+		for i, taskId := range keyed {
+			if taskId == nil {
+				continue
+			}
+			record, err := tx.Task(*taskId)
+			if err != nil {
+				return nil, err
+			}
+			records[i] = record
+		}
+		return records, nil
+	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if hostCall.Target == "tool" && input.Call.Name == hostCall.Name && sameJSON(madeArguments, orEmptyObject(hostCall.Args)) {
-		return "", nil
+	records := raw.([]*durable.TaskRecord[durable.JsonValue, durable.JsonValue, durable.JsonValue])
+	for i, hostCall := range calls {
+		record := records[i]
+		if record == nil {
+			continue
+		}
+		input, err := durable.FromJsonValue[harness.ToolTaskInput](record.Input)
+		if err != nil || input.Kind != harness.ToolTaskNested || input.Call == nil {
+			continue
+		}
+		madeArguments, err := input.Call.ArgumentsJSON()
+		if err != nil {
+			return nil, err
+		}
+		if hostCall.Target != "tool" || input.Call.Name != hostCall.Name || !sameJSON(madeArguments, orEmptyObject(hostCall.Args)) {
+			results[i] = earlierResult{kind: earlierOther, made: "tools." + input.Call.Name + "(" + string(compact(madeArguments)) + ")"}
+			continue
+		}
+		if record.State.Status == durable.TaskTerminal {
+			endedAt := 0.0
+			if record.EndedAt != nil {
+				endedAt = *record.EndedAt
+			}
+			results[i] = earlierResult{kind: earlierEnded, endedAt: endedAt}
+		} else {
+			results[i] = earlierResult{kind: earlierSame}
+		}
 	}
-	return "tools." + input.Call.Name + "(" + string(compact(madeArguments)) + ")", nil
+	return results, nil
 }
 
 func orEmptyObject(args json.RawMessage) json.RawMessage {
@@ -1166,6 +1592,7 @@ type nestedDone struct {
 	diagnostics     string
 	structured      bool
 	toolDiagnostics []durable.ToolDiagnostic
+	subject         durable.JsonObject
 }
 
 // modelSlot is a model call's place in line for one of the maxConcurrentModelCalls slots.
@@ -1251,10 +1678,45 @@ func (c *call) callTool(hostCall cm.HostCall, slot *modelSlot) (nestedDone, erro
 		namespace, _ = cm.PendingNamespaceOf(hostCall.Name, c.start.PendingNamespaces)
 	}
 	// The script's member order, which a Go map loses: the stored call, its slot and events, and models.* requests keep it.
-	result, err := c.api.ExecuteTool(c.work, hostCall.Name, args, durable.NestedCallOptions{Key: &key, Namespace: namespace, ArgumentsJSON: hostCall.Args})
+	nested, err := c.api.ExecuteToolNoWait(c.work, hostCall.Name, args, durable.NestedCallOptions{Key: &key, Namespace: namespace, ArgumentsJSON: hostCall.Args})
 	if err != nil {
 		return nestedDone{}, err
 	}
+	_, replayed := c.replayIndex[hostCall.ID]
+	live := !replayed
+	if live {
+		registered := make(chan struct{})
+		c.post(func() {
+			c.outstanding[hostCall.ID] = nested.TaskId
+			c.addUnverified(hostCall.ID)
+			c.checkPark()
+			close(registered)
+		})
+		select {
+		case <-registered:
+		case <-c.work.Done():
+		}
+		defer func() {
+			removed := make(chan struct{})
+			c.post(func() {
+				delete(c.outstanding, hostCall.ID)
+				c.removeUnverified(hostCall.ID)
+				close(removed)
+			})
+			select {
+			case <-removed:
+			case <-c.work.Done():
+			}
+		}()
+	}
+	result, err := nested.Result(c.work)
+	if err != nil {
+		return nestedDone{}, err
+	}
+	return c.recordResult(hostCall, result), nil
+}
+
+func (c *call) recordResult(hostCall cm.HostCall, result durable.NestedToolExecutionResult) nestedDone {
 	if hostCall.Name == GenerateImagesTool {
 		c.generatedImages.Add(int64(countImages(result)))
 	}
@@ -1265,7 +1727,23 @@ func (c *call) callTool(hostCall cm.HostCall, slot *modelSlot) (nestedDone, erro
 			diagnostics = append(diagnostics, diagnostic.Message)
 		}
 	}
-	return nestedDone{outcome: outcomeOf(hostCall.Name, structured, result), isError: result.IsError, duration: result.DurationMs, diagnostics: strings.Join(diagnostics, "\n"), structured: structured, toolDiagnostics: result.Diagnostics}, nil
+	var subject durable.JsonObject
+	if result.Subject != nil {
+		if copied, err := durable.CopyJson(result.Subject); err == nil {
+			if obj, ok := copied.(durable.JsonObject); ok {
+				subject = obj
+			}
+		}
+	}
+	return nestedDone{
+		outcome:         outcomeOf(hostCall.Name, structured, result),
+		isError:         result.IsError,
+		duration:        result.DurationMs,
+		diagnostics:     strings.Join(diagnostics, "\n"),
+		structured:      structured,
+		toolDiagnostics: result.Diagnostics,
+		subject:         subject,
+	}
 }
 
 // countImages is the image blocks in a `models.generateImages()` result.
@@ -1417,6 +1895,9 @@ func (c *call) finishRow(id int, done nestedDone) {
 	if done.duration != nil {
 		row.DurationMs = done.duration
 	}
+	if done.subject != nil {
+		row.Subject = done.subject
+	}
 	message := done.diagnostics
 	if !done.outcome.OK {
 		message = done.outcome.Message
@@ -1532,9 +2013,11 @@ func (c *call) commit(batch []queued, acks []ack) {
 			// on it. The VM here reports on its own goroutine, so with nothing queued to journal, the acknowledgments wait for the
 			// VM's report of the batch's last result (onIdle), which does not come when the script ends.
 			if delivered && len(c.queue) == 0 {
+				c.checkPark()
 				return
 			}
 			c.pump()
+			c.checkPark()
 		})
 	})
 }

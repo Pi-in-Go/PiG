@@ -14,12 +14,17 @@ func (p *nativeProviderProxy) objectCall(ctx context.Context, method string, par
 	return p.call(ctx, map[string]any{"method": method, "params": params}, nil, callback)
 }
 
+func (p *nativeProviderProxy) objectCallInto(ctx context.Context, method string, params any, callback nativeProviderCallback, dst any) error {
+	data, err := p.objectCall(ctx, method, params, callback)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, dst)
+}
+
 func nativeObjectValue[T any](p *nativeProviderProxy, ctx context.Context, method string, params any, callback nativeProviderCallback) (T, error) {
 	var value T
-	data, err := p.objectCall(ctx, method, params, callback)
-	if err == nil {
-		err = json.Unmarshal(data, &value)
-	}
+	err := p.objectCallInto(ctx, method, params, callback, &value)
 	return value, err
 }
 

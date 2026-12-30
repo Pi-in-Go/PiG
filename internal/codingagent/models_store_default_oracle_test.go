@@ -58,26 +58,33 @@ emit({ files: readdirSync(dir), text: readFileSync(join(dir, "models-store.json"
 	if err != nil {
 		t.Fatal(err)
 	}
-	// checkedAt is the clock of the write; the stored values must equal Pi's. Pi lists a model's api, provider and baseUrl after its
-	// configured fields where PiG's model encoder lists them first, so the order of keys inside a model is not compared.
-	checkedAt := regexp.MustCompile(`"checkedAt": ([0-9.e+]+)`)
-	if checkedAt.FindString(string(got)) == "" || checkedAt.FindString(want.Text) == "" {
-		t.Fatalf("checkedAt missing: PiG %s, Pi %s", got, want.Text)
-	}
-	decode := func(text string) any {
-		var value any
-		if err := json.Unmarshal([]byte(checkedAt.ReplaceAllString(text, `"checkedAt": 0`)), &value); err != nil {
-			t.Fatal(err)
+	// Pi v1.12.0 discards a legacy credential's gatewayConfig when it names no gateway, so both sides write "{}" (no trailing newline).
+	if want.Text == "{}" {
+		if string(got) != "{}" {
+			t.Fatalf("models-store.json = %q, Pi wrote %q", got, want.Text)
 		}
-		return value
-	}
-	if gotValue, wantValue := decode(string(got)), decode(want.Text); !reflect.DeepEqual(gotValue, wantValue) {
-		t.Fatalf("models-store.json = %s\nPi wrote %s", got, want.Text)
-	}
-	// The layout is JSON.stringify(entries, null, 2): two-space indent, no trailing newline.
-	layout := "{\n  \"radius\": {\n    \"models\": [\n      {\n        \"id\": \"auto\","
-	if !strings.HasPrefix(string(got), layout) || !strings.HasPrefix(want.Text, layout) || strings.HasSuffix(string(got), "\n") || strings.HasSuffix(want.Text, "\n") {
-		t.Fatalf("layout differs from JSON.stringify(entries, null, 2): PiG %q, Pi %q", got, want.Text)
+	} else {
+		// checkedAt is the clock of the write; the stored values must equal Pi's. Pi lists a model's api, provider and baseUrl after its
+		// configured fields where PiG's model encoder lists them first, so the order of keys inside a model is not compared.
+		checkedAt := regexp.MustCompile(`"checkedAt": ([0-9.e+]+)`)
+		if checkedAt.FindString(string(got)) == "" || checkedAt.FindString(want.Text) == "" {
+			t.Fatalf("checkedAt missing: PiG %s, Pi %s", got, want.Text)
+		}
+		decode := func(text string) any {
+			var value any
+			if err := json.Unmarshal([]byte(checkedAt.ReplaceAllString(text, `"checkedAt": 0`)), &value); err != nil {
+				t.Fatal(err)
+			}
+			return value
+		}
+		if gotValue, wantValue := decode(string(got)), decode(want.Text); !reflect.DeepEqual(gotValue, wantValue) {
+			t.Fatalf("models-store.json = %s\nPi wrote %s", got, want.Text)
+		}
+		// The layout is JSON.stringify(entries, null, 2): two-space indent, no trailing newline.
+		layout := "{\n  \"radius\": {\n    \"models\": [\n      {\n        \"id\": \"auto\","
+		if !strings.HasPrefix(string(got), layout) || !strings.HasPrefix(want.Text, layout) || strings.HasSuffix(string(got), "\n") || strings.HasSuffix(want.Text, "\n") {
+			t.Fatalf("layout differs from JSON.stringify(entries, null, 2): PiG %q, Pi %q", got, want.Text)
+		}
 	}
 
 	// Without a models.json path the store is in memory: nothing is written anywhere.

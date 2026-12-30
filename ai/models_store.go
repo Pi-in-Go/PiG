@@ -36,6 +36,9 @@ type ModelsStoreEntry struct {
 	CheckedAt *float64
 	// ETag is the remote catalog's opaque validator, stored verbatim.
 	ETag string
+	// Source is where the provider fetched the catalog from, for a provider whose source can change
+	// between runs (Radius: its gateway's origin). Stored verbatim; the provider ignores a catalog of another source.
+	Source string
 
 	unknown []unknownCatalogModel
 	// members is the order of the members in the object the entry was decoded from; a rewrite keeps it, and an entry built in memory has Pi's order.
@@ -53,11 +56,12 @@ type modelsStoreEntryWire struct {
 	CheckedAt    *float64          `json:"checkedAt,omitempty"`
 	LastModified *float64          `json:"lastModified,omitempty"`
 	ETag         string            `json:"etag,omitempty"`
+	Source       string            `json:"source,omitempty"`
 }
 
 // MarshalJSON writes the entry as the persisted object: every model through its catalog record, unknown-type records at their positions.
 func (entry ModelsStoreEntry) MarshalJSON() ([]byte, error) {
-	wire := modelsStoreEntryWire{Models: make([]json.RawMessage, 0, len(entry.Models)+len(entry.unknown)), LastModified: entry.LastModified, CheckedAt: entry.CheckedAt, ETag: entry.ETag}
+	wire := modelsStoreEntryWire{Models: make([]json.RawMessage, 0, len(entry.Models)+len(entry.unknown)), LastModified: entry.LastModified, CheckedAt: entry.CheckedAt, ETag: entry.ETag, Source: entry.Source}
 	next := 0
 	insertUnknown := func(limit int) {
 		for next < len(entry.unknown) && entry.unknown[next].index <= limit {
@@ -87,7 +91,7 @@ func (entry *ModelsStoreEntry) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
 	}
-	*entry = ModelsStoreEntry{Models: make([]AnyModel, 0, len(wire.Models)), LastModified: wire.LastModified, CheckedAt: wire.CheckedAt, ETag: wire.ETag}
+	*entry = ModelsStoreEntry{Models: make([]AnyModel, 0, len(wire.Models)), LastModified: wire.LastModified, CheckedAt: wire.CheckedAt, ETag: wire.ETag, Source: wire.Source}
 	entry.members, _ = authStorageObjectKeys(data)
 	for index, raw := range wire.Models {
 		model, known, err := decodeCatalogModel(raw)

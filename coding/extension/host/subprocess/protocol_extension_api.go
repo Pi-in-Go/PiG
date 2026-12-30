@@ -274,6 +274,15 @@ type ToolReachesToolsArgs struct {
 // RequestPrepareLoadout (host→ext) runs a tool's prepareLoadout. RequestPayload.Tool names the tool and Args is a ToolLoadoutPayload; the response is an extension.ToolLoadoutChanges, or null for no changes.
 const RequestPrepareLoadout = "tool_prepare_loadout"
 
+// RequestDirectCallError (host→ext) runs a tool's directCallError. RequestPayload.Tool names the tool and Args is a DirectCallErrorArgs; the response is a string, or null for undefined.
+const RequestDirectCallError = "tool_direct_call_error"
+
+// DirectCallErrorArgs is the argument of RequestDirectCallError.
+type DirectCallErrorArgs struct {
+	ToolName string             `json:"toolName"`
+	Loadout  ToolLoadoutPayload `json:"loadout"`
+}
+
 // ToolLoadoutPayload is upstream's ToolLoadout as JSON. Exposures, Namespaces and PromptGuidelines answer getExposure, getNamespace and getPromptGuidelines for every registered tool.
 type ToolLoadoutPayload struct {
 	Declared   []extension.AgentTool               `json:"declared"`

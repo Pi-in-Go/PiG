@@ -79,7 +79,7 @@ func TestUserAgentVersionFieldFollowsPi(t *testing.T) {
 		want := pi[i].UserAgent
 		switch {
 		case c.Short:
-			if want != "pi" || got != pigidentity.UserAgentProduct {
+			if want != "pi "+defaultClient || got != pigidentity.UserAgentProduct+" "+defaultClient {
 				t.Errorf("%s: short form PiG %q, Pi %q", c.Name, got, want)
 			}
 		case c.Custom != nil:

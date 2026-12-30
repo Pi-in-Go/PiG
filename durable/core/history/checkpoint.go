@@ -5,7 +5,7 @@ package history
 // The pi.compaction task checkpoint (src/harness/compaction.ts CompactionCheckpoint, spec section 8.7):
 //
 //	{"phase":"select"}
-//	{"phase":"summarize","attempt","model","thinkingLevel","streamOptions","maxTokens","tail","firstKept"}
+//	{"phase":"summarize","attempt","model","thinkingLevel","streamOptions","tail","firstKept"}
 //	{"phase":"retry","attempt",...,"firstKept","until"}
 //
 // The pinned model, thinking level and stream options are carried as the JSON they were stored as.
@@ -27,7 +27,6 @@ type SummaryRequest struct {
 	Model         []byte
 	ThinkingLevel []byte
 	StreamOptions []byte
-	MaxTokens     float64
 	// Tail is the newest entry of the context the range was selected from; FirstKept is the summary's head.
 	Tail      int64
 	FirstKept int64
@@ -60,17 +59,13 @@ func AppendCheckpoint(dst []byte, c *Checkpoint) ([]byte, error) {
 	dst = append(dst, r.ThinkingLevel...)
 	dst = append(dst, `,"streamOptions":`...)
 	dst = append(dst, r.StreamOptions...)
-	dst = append(dst, `,"maxTokens":`...)
-	var err error
-	if dst, err = AppendNumber(dst, r.MaxTokens); err != nil {
-		return dst, err
-	}
 	dst = append(dst, `,"tail":`...)
 	dst = appendInt(dst, r.Tail)
 	dst = append(dst, `,"firstKept":`...)
 	dst = appendInt(dst, r.FirstKept)
 	if c.Phase == PhaseRetry {
 		dst = append(dst, `,"until":`...)
+		var err error
 		if dst, err = AppendNumber(dst, c.Until); err != nil {
 			return dst, err
 		}
@@ -102,8 +97,6 @@ func ParseCheckpoint(b []byte) (Checkpoint, error) {
 			c.Request.ThinkingLevel = append([]byte(nil), v...)
 		case it.keyIs("streamOptions"):
 			c.Request.StreamOptions = append([]byte(nil), v...)
-		case it.keyIs("maxTokens"):
-			c.Request.MaxTokens = numberField(v)
 		case it.keyIs("tail"):
 			c.Request.Tail, _ = intValue(v)
 		case it.keyIs("firstKept"):

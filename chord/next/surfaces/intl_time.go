@@ -154,7 +154,10 @@ func formatClock(lang *Language, at time.Time, options *TimeOptions) (string, er
 	}
 	var tag string
 	if lang != nil {
-		tag = lang.Locale
+		tag = lang.Formats
+		if tag == "" {
+			tag = lang.Locale
+		}
 	} else {
 		tag = platformLocale()
 	}

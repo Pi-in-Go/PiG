@@ -197,9 +197,8 @@ func (theme presentationTheme) previewTheme(setting string) {
 	if name == "" {
 		return
 	}
-	if err := tui.SetThemeByNameChecked(name, true); err != nil {
-		return
-	}
+	// A failed load installs the system theme, which changes colors too.
+	_ = tui.SetThemeByNameChecked(name, true)
 	theme.themeReplaced()
 	if ui := theme.renderer(); ui != nil {
 		ui.Invalidate()

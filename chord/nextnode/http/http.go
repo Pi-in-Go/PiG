@@ -754,7 +754,7 @@ func (c *HttpComponent) upgradeSteps(w nethttp.ResponseWriter, r *nethttp.Reques
 		refuse(w, 403)
 		return
 	}
-	admission2 := UpgradeAdmission{Allowed: admitted.Allowed, Relay: admitted.Relay, Principal: principal}
+	admission2 := UpgradeAdmission{Allowed: admitted.Allowed, Relay: admitted.Relay, Principal: principal, Origin: admitted.Origin}
 	if links := c.options.Links; links != nil && webRequest.Path() == links.Path {
 		// The links endpoint always needs a principal: a link acts as one.
 		if principal == nil {

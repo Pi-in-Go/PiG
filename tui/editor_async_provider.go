@@ -12,7 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
@@ -169,7 +168,7 @@ func nextAutocompleteBoundary(previousBoundary bool, r rune) bool {
 const autocompleteTokenWrappers = "([{<`"
 
 func (e *Editor) naturalAsyncAutocomplete() (bool, bool) {
-	before := jsstring.Slice(e.lines[e.cursor[0]], 0, e.cursor[1])
+	before := e.completionTextBeforeCursor()
 	triggered := autocompleteTriggered(before, e.asyncAutocomplete.TriggerCharacters)
 	slash := e.cursor[0] == 0 && strings.HasPrefix(strings.TrimLeftFunc(before, widthx.IsJSSpace), "/")
 	return triggered || slash || e.AutocompleteOpen(), triggered
@@ -192,7 +191,7 @@ func (e *Editor) requestAsyncAutocomplete(force, explicit bool) {
 		e.asyncCancel()
 		e.asyncCancel = nil
 	}
-	if debouncedAutocomplete(e.lines, e.cursor, provider.TriggerCharacters, force, explicit) || (force && provider.ShouldTriggerFileCompletion != nil) {
+	if debouncedAutocompleteBefore(e.completionTextBeforeCursor(), provider.TriggerCharacters, force, explicit) || (force && provider.ShouldTriggerFileCompletion != nil) {
 		e.nativeAutocomplete = nil
 		e.requestAutocompleteProvider(provider, force, explicit)
 		return
@@ -352,10 +351,12 @@ func (e *Editor) publishAutocomplete(force, explicit bool, cursor [2]int, result
 	}
 	e.setAutocompleteItems(nil)
 	e.autocompletePrefix = ""
+	e.autocompleteToken = nil
 	e.autocompleteForced = force
 	if result != nil && len(result.Items) > 0 {
 		e.setAutocompleteItems(result.Items)
 		e.autocompletePrefix = result.Prefix
+		e.recordAutocompleteToken(result.Prefix)
 		e.autocompleteQueryCursor = cursor
 		e.autocompleteCursor = bestAutocompleteMatchIndex(result.Items, result.Prefix)
 		if force && explicit && len(result.Items) == 1 {

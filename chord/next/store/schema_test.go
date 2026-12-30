@@ -51,7 +51,7 @@ func TestStoreSchemaOfANewDatabase(t *testing.T) {
 	noError(t, err)
 	// The metadata row starts at seq 0, the allocator's next id 2 (id 1 is Durable's root conversation), no outbox, floor 0.
 	qEqual(t, meta, MetaRow{LastSeq: 0, NextID: 2, Outbox: 0, OutboxFloor: 0})
-	qEqual(t, StoreSchema, int64(3))
+	qEqual(t, StoreSchema, int64(4))
 	qEqual(t, []string{TableMeta, TableTables, TableDocuments, TableRevisions, TableOutbox},
 		[]string{"chord_meta", "chord_tables", "chord_documents", "chord_revisions", "chord_outbox"})
 	qEqual(t, schemaNames(t, db, "table"), []string{"chord_documents", "chord_meta", "chord_outbox", "chord_revisions", "chord_store_schema", "chord_tables"})
@@ -59,7 +59,7 @@ func TestStoreSchemaOfANewDatabase(t *testing.T) {
 	qEqual(t, schemaNames(t, db, "index"), []string{"chord_documents_address", "chord_documents_host", "chord_documents_live", "chord_documents_scope", "chord_revisions_bases"})
 	version, err := db.Get(`SELECT version FROM chord_store_schema WHERE singleton = 1`)
 	noError(t, err)
-	qEqual(t, version["version"], int64(3))
+	qEqual(t, version["version"], int64(4))
 }
 
 func TestStoreSchemaOfAStoreAlreadyThereIsReadWithoutAWriteTransaction(t *testing.T) {

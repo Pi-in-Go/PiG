@@ -164,12 +164,12 @@ data: [DONE]
 			want: `{"input":100000,"output":100000,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":200000,"cost":{"input":0.5,"output":3,"cacheRead":0,"cacheWrite":0,"total":3.5,"totalFromProvider":false}}`,
 		},
 		{
-			// 1.1.0 providers/data/google.json gives gemini-2.5-pro a >200000-token tier (2.5/15/0.25); calculateCost (models.js) selects it from input+cacheRead+cacheWrite = 250000.
+			// v1.12.0 providers/data/google.json prices gemini-2.5-pro flat at 1.5/7.5/0.15 (no >200000-token tier).
 			name: "google generative ai", kind: "google", spec: "google/gemini-2.5-pro",
 			body: `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":250000,"candidatesTokenCount":1000,"thoughtsTokenCount":500,"cachedContentTokenCount":50000,"totalTokenCount":251500}}
 
 `,
-			want: `{"input":200000,"output":1500,"cacheRead":50000,"cacheWrite":0,"reasoning":500,"totalTokens":251500,"cost":{"input":0.15,"output":0.005625,"cacheRead":0.00375,"cacheWrite":0,"total":0.159375,"totalFromProvider":false}}`,
+			want: `{"input":200000,"output":1500,"cacheRead":50000,"cacheWrite":0,"reasoning":500,"totalTokens":251500,"cost":{"input":0.3,"output":0.01125,"cacheRead":0.0075,"cacheWrite":0,"total":0.31875,"totalFromProvider":false}}`,
 		},
 		{
 			name: "mistral conversations", kind: "mistral", spec: "mistral/mistral-large-2512",

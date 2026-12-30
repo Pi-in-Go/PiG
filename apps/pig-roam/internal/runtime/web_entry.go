@@ -144,6 +144,29 @@ var roamWebTokensCSS = roamThemeCSS + `
   flex-shrink: 0;
 }
 
+body.is-desktop-windows,
+:root[data-host-shell="windows"] {
+  --pi-window-controls-right: 140px;
+}
+
+body.is-desktop-windows .pg-chrome,
+body.is-desktop-windows .roam-header,
+body.is-desktop-windows .topbar,
+body.is-desktop-windows .right-tabs,
+body.is-desktop-windows .dock-tabs,
+:root[data-host-shell="windows"] .pg-chrome,
+:root[data-host-shell="windows"] .roam-header,
+:root[data-host-shell="windows"] .topbar,
+:root[data-host-shell="windows"] .right-tabs,
+:root[data-host-shell="windows"] .dock-tabs {
+  padding-right: max(
+    14px,
+    var(--safe-right, 0px),
+    calc(100vw - var(--titlebar-area-x, env(titlebar-area-x, 0px)) - var(--titlebar-area-width, env(titlebar-area-width, 100vw))),
+    var(--pi-window-controls-right, 140px)
+  );
+}
+
 .pg-brand {
   display: flex;
   align-items: center;
@@ -156,6 +179,23 @@ var roamWebTokensCSS = roamThemeCSS + `
   width: 24px;
   height: 24px;
   border-radius: 6px;
+}
+
+@keyframes pg-logo-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.pig-roam-brand-mark img.is-spinning,
+.pg-brand img.is-spinning {
+  animation: pg-logo-spin 520ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pig-roam-brand-mark img.is-spinning,
+  .pg-brand img.is-spinning {
+    animation: none;
+  }
 }
 
 .pg-nav {
@@ -10405,6 +10445,8 @@ export function filterAndRankModels(
 export interface SearchableModelPickerSyncOptions {
   readonly readOnly?: boolean;
   readonly loading?: boolean;
+  readonly offline?: boolean;
+  readonly loadingTimeoutMs?: number;
 }
 
 export interface SearchableModelPickerHandle {
@@ -10451,15 +10493,26 @@ export function createSearchableModelPicker(opts: {
   live.className = "pg-sr-only";
   live.setAttribute("aria-live", "polite");
 
+  const DEFAULT_LOADING_TIMEOUT_MS = 8000;
   let curModels: readonly ModelInfo[] | undefined = [];
   let prepared: { grouped: RankedModelGroup[]; search: SearchGroup[] } | undefined;
   let curActive = "";
   let curReadOnly = Boolean(opts.readOnly);
+  let curOffline = false;
+  let curTimedOut = false;
+  let loadingTimer: ReturnType<typeof setTimeout> | null = null;
   let popover: HTMLElement | null = null;
   let searchInput: HTMLInputElement | null = null;
   let listEl: HTMLElement | null = null;
   let flatItems: Array<{ id: string; provider: string; el: HTMLButtonElement }> = [];
   let highlightIdx = 0;
+
+  const clearLoadingTimer = () => {
+    if (loadingTimer !== null) {
+      clearTimeout(loadingTimer);
+      loadingTimer = null;
+    }
+  };
 
   const updateTrigger = () => {
     if (curModels === undefined) {
@@ -10471,9 +10524,13 @@ export function createSearchableModelPicker(opts: {
     }
     const matched = curActive ? curModels.find((m) => m.id === curActive || m.model === curActive) : undefined;
     if (curModels.length === 0 && !curActive) {
-      trigger.textContent = opts.noProvidersLabel || "No models here";
+      trigger.textContent = curOffline
+        ? "Offline"
+        : curTimedOut
+          ? (opts.noProvidersLabel || "No models (sign in)")
+          : (opts.noProvidersLabel || "No models here");
       trigger.disabled = curReadOnly;
-      trigger.dataset.modelPickerState = "none";
+      trigger.dataset.modelPickerState = curOffline ? "offline" : "none";
       delete trigger.dataset.unavailable;
       return;
     }
@@ -10672,19 +10729,36 @@ export function createSearchableModelPicker(opts: {
     el: root,
     open: () => popover ? searchInput?.focus() : open(),
     sync(models: readonly ModelInfo[] | undefined, activeModel: string, syncOpts?: SearchableModelPickerSyncOptions) {
-      const next = syncOpts?.loading ? undefined : models;
+      clearLoadingTimer();
+      const isLoading = Boolean(syncOpts?.loading);
+      const next = isLoading ? undefined : models;
       if (curModels !== next || curActive !== activeModel) prepared = undefined;
       curModels = next;
+      curOffline = Boolean(syncOpts?.offline);
+      curTimedOut = false;
       if (syncOpts && typeof syncOpts.readOnly === "boolean") {
         curReadOnly = syncOpts.readOnly;
       }
       curActive = String(activeModel || "");
+      if (isLoading) {
+        const timeoutMs = typeof syncOpts?.loadingTimeoutMs === "number" && syncOpts.loadingTimeoutMs > 0
+          ? syncOpts.loadingTimeoutMs
+          : DEFAULT_LOADING_TIMEOUT_MS;
+        loadingTimer = setTimeout(() => {
+          loadingTimer = null;
+          if (curModels !== undefined) return;
+          curModels = [];
+          curTimedOut = true;
+          updateTrigger();
+        }, timeoutMs);
+      }
       updateTrigger();
       if (curReadOnly || !curModels) close(false);
       else if (popover && searchInput) renderOptions(searchInput.value);
     },
     close: () => close(false),
     dispose: () => {
+      clearLoadingTimer();
       close(false);
       root.remove();
     },
@@ -11816,7 +11890,19 @@ function createPiGRoamShell(): PiGRoamShell & {
     const sheet = new CSSStyleSheet();
     const rule = addRule(sheet, ":root");
     adoptStyles(sheet);
+    const syncWindowsDesktopClass = () => {
+      const ua = typeof navigator !== "undefined" ? String(navigator.userAgent || "") : "";
+      const hasWebView = typeof window !== "undefined" && Boolean((window as any).chrome?.webview);
+      const hostShell = root.getAttribute("data-host-shell") || "";
+      const isWindowsDesktop =
+        hostShell === "windows" ||
+        (/Windows/i.test(ua) && (hasWebView || hostShell.length > 0));
+      if (document.body) {
+        document.body.classList.toggle("is-desktop-windows", isWindowsDesktop);
+      }
+    };
     const sync = () => {
+      syncWindowsDesktopClass();
       const inline = root.style;
       let moved = false;
       for (const name of properties) {
@@ -11985,6 +12071,22 @@ function createPiGRoamShell(): PiGRoamShell & {
     return dispose;
   }
 
+  function triggerLogoSpin(logo: HTMLElement) {
+    clearTimeout(Number(logo.dataset.spinTimer || "0"));
+    logo.classList.remove("is-spinning");
+    logo.style.transform = "";
+    void logo.offsetWidth;
+    const finish = () => {
+      clearTimeout(Number(logo.dataset.spinTimer || "0"));
+      delete logo.dataset.spinTimer;
+      logo.classList.remove("is-spinning");
+      logo.style.transform = "";
+    };
+    logo.addEventListener("animationend", finish, { once: true });
+    logo.dataset.spinTimer = String(setTimeout(finish, 650));
+    logo.classList.add("is-spinning");
+  }
+
   function renderBrandMark(container?: HTMLElement, opts?: BrandMarkOptions): HTMLElement {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -11992,18 +12094,19 @@ function createPiGRoamShell(): PiGRoamShell & {
     btn.setAttribute("data-pig-roam-brand", "1");
     btn.title = "PiG · PiG Roam";
     btn.classList.toggle("pg-brand-compact", Boolean(opts?.compact));
+    const logo = document.createElement("img");
+    logo.src = "/logo.png";
+    logo.alt = "PiG";
+    logo.width = opts?.compact ? 18 : 22;
+    logo.height = opts?.compact ? 18 : 22;
     btn.onclick = () => {
+      triggerLogoSpin(logo);
       if (opts && typeof opts.onClick === "function") {
         opts.onClick();
       } else {
         setRoute("home");
       }
     };
-    const logo = document.createElement("img");
-    logo.src = "/logo.png";
-    logo.alt = "PiG";
-    logo.width = opts?.compact ? 18 : 22;
-    logo.height = opts?.compact ? 18 : 22;
     const label = document.createElement("span");
     label.textContent = "PiG Roam";
     btn.append(logo, label);
@@ -12750,13 +12853,23 @@ function createPiGRoamShell(): PiGRoamShell & {
       }
       const scriptAnswer = ++scriptAnswers;
       const picks = modelPicks;
+      const fetchBounded = <T,>(path: string, timeoutMs = 8000): Promise<T | null> => {
+        if (typeof AbortController === "undefined") {
+          return apiFetch<T>(path).catch(() => null);
+        }
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        return apiFetch<T>(path, { signal: ctrl.signal })
+          .catch(() => null)
+          .finally(() => clearTimeout(timer));
+      };
       const [rt, fl, sess, mdl, dur, prov] = await Promise.all([
-        apiFetch<any>("/api/runtime").catch(() => null),
-        apiFetch<any>("/api/fleet").catch(() => null),
-        apiFetch<any>("/api/sessions").catch(() => null),
-        apiFetch<any>("/api/models").catch(() => null),
-        apiFetch<any>("/api/durable/conversations").catch(() => null),
-        apiFetch<any>("/api/providers").catch(() => null),
+        fetchBounded<any>("/api/runtime"),
+        fetchBounded<any>("/api/fleet"),
+        fetchBounded<any>("/api/sessions"),
+        fetchBounded<any>("/api/models"),
+        fetchBounded<any>("/api/durable/conversations"),
+        fetchBounded<any>("/api/providers"),
       ]);
       // Superseded: whoever waits for this refresh waits for the newest one.
       if (refresh !== refreshes) return refreshing;

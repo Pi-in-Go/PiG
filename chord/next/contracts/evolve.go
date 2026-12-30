@@ -22,6 +22,13 @@ type TickChange struct {
 	Gives []string
 }
 
+// AddedMembers is a group of new members (AddMembers): state members, methods and event members, in declaration order.
+type AddedMembers struct {
+	State   []RemoteStateEntry
+	Methods []RemoteMethodEntry
+	Events  []RemoteEventEntry
+}
+
 // Evolve appends the next version (`previous.Version + 1`) with the edits edit makes; edit must return the editor it
 // was given. Params, and whether a member is given by some tick, never change: a change to either is a new history
 // base (slice 15 §1.1, D153). The previous contract is left untouched; snapshots of members no edit touched are
@@ -140,6 +147,13 @@ func (e *RemoteEditor) AddEvent(member string, schema Schema) *RemoteEditor {
 // RemoveEvent removes an event member and removes it from every tick's gives.
 func (e *RemoteEditor) RemoveEvent(member string) *RemoteEditor {
 	e.d.run(func() error { return e.d.removeEvent(member) })
+	return e
+}
+
+// AddMembers adds a group of new members at once, each as AddState, AddMethod and AddEvent would, in that order.
+// A new member is given by naming it in a tick edit of the same version.
+func (e *RemoteEditor) AddMembers(members AddedMembers) *RemoteEditor {
+	e.d.run(func() error { return e.d.addMembers(members) })
 	return e
 }
 
@@ -265,6 +279,12 @@ func (e *LocalEditor) AddEvent(member string, schema Schema) *LocalEditor {
 // RemoveEvent removes an event member.
 func (e *LocalEditor) RemoveEvent(member string) *LocalEditor {
 	e.d.run(func() error { return e.d.removeEvent(member) })
+	return e
+}
+
+// AddMembers adds a group of new members at once, each as AddState, AddMethod and AddEvent would, in that order.
+func (e *LocalEditor) AddMembers(members AddedMembers) *LocalEditor {
+	e.d.run(func() error { return e.d.addMembers(members) })
 	return e
 }
 
@@ -419,6 +439,25 @@ func (d *draft) removeEvent(member string) error {
 		return fail("%s: no such event member", d.memberPath(member, MemberKindEvent))
 	}
 	d.ungiven(member)
+	return nil
+}
+
+func (d *draft) addMembers(members AddedMembers) error {
+	for _, entry := range members.State {
+		if err := d.addState(entry.Name, entry.Value); err != nil {
+			return err
+		}
+	}
+	for _, entry := range members.Methods {
+		if err := d.addMethod(entry.Name, entry.Value); err != nil {
+			return err
+		}
+	}
+	for _, entry := range members.Events {
+		if err := d.addEvent(entry.Name, entry.Value); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

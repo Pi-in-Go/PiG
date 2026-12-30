@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -21,6 +22,10 @@ type harnessProcGuard struct {
 
 func configureHarnessProcessTree(cmd *exec.Cmd, grace time.Duration) *harnessProcGuard {
 	g := &harnessProcGuard{grace: grace}
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: windows.CREATE_NO_WINDOW,
+	}
 	cmd.WaitDelay = grace + 250*time.Millisecond
 	cmd.Cancel = func() error {
 		g.mu.Lock()
@@ -30,7 +35,12 @@ func configureHarnessProcessTree(cmd *exec.Cmd, grace time.Duration) *harnessPro
 			return windows.TerminateJobObject(job, 1)
 		}
 		if cmd.Process != nil {
-			_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+			kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
+			kill.SysProcAttr = &syscall.SysProcAttr{
+				HideWindow:    true,
+				CreationFlags: windows.CREATE_NO_WINDOW,
+			}
+			_ = kill.Run()
 			return cmd.Process.Kill()
 		}
 		return nil

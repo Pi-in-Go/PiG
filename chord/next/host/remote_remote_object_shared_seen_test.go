@@ -1,9 +1,13 @@
 package host
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/Pi-in-Go/PiG/chord"
+	chordctx "github.com/Pi-in-Go/PiG/chord/context"
+	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/link"
 )
@@ -26,35 +30,61 @@ func rsFailX(t testing.TB, peer *RawPeer, hold int) {
 	peer.Send(rhStateEntry(hold, nil, failed, nil))
 }
 
-// rsOpened is Pi's `opened(member)`: what a watch opened now on member gives: its value (the last good one when failed)
-// and "", or nil and the rejection's message.
-func rsOpened(t testing.TB, member *ReferenceMember) (value any, rejected string) {
+// rsOpened is Pi's `opened(member)`: what a watch opened now on member gives once delivered: its value (the last good
+// one when failed), its rejection, or — when waiting because the member failed with no value to open at (ERNDL-1797) —
+// the failure a read of it throws; the waiting watch is then cancelled.
+func rsOpened(t testing.TB, member *ReferenceMember) (value any, rejected, waiting string) {
 	t.Helper()
-	watch, err := member.Watch(background)
-	if err != nil {
-		return nil, err.Error()
+	ctx, cancel := chordctx.WithCancel(background)
+	defer cancel(context.Canceled)
+	var (
+		settled bool
+		watch   *chord.Watch[delta.JsonValue]
+		err     error
+	)
+	member.binding.loop.Run(func() {
+		member.binding.watchThen(member.member, ctx, func(w *chord.Watch[delta.JsonValue], e error) {
+			settled = true
+			watch, err = w, e
+		})
+	})
+	if settled {
+		if err != nil {
+			return nil, err.Error(), ""
+		}
+		value = watch.Value()
+		_, err = watch.Stop()
+		must(t, err)
+		return value, "", ""
 	}
-	value = watch.Value()
-	_, err = watch.Stop()
-	must(t, err)
-	return value, ""
+	_, readErr := member.Value()
+	cancel(context.Canceled)
+	member.binding.loop.Run(func() {})
+	if readErr != nil {
+		return nil, "", readErr.Error()
+	}
+	return nil, "", ""
 }
 
 // rsOpens fails the test unless a watch opened now on member of ref gives want.
 func rsOpens(t testing.TB, what string, ref *Reference, member string, want float64) {
 	t.Helper()
-	if value, rejected := rsOpened(t, ref.Member(member)); rejected != "" || value != want {
-		t.Fatalf("%s opened %v (rejected %q), want %v", what, value, rejected, want)
+	if value, rejected, waiting := rsOpened(t, ref.Member(member)); rejected != "" || waiting != "" || value != want {
+		t.Fatalf("%s opened %v (rejected %q, waiting %q), want %v", what, value, rejected, waiting, want)
 	}
 }
 
-// rsRejects fails the test unless a watch opened now on member of ref is rejected with a message containing want (the
-// whole message when exact).
+// rsRejects fails the test unless a watch opened now on member of ref rejects or waits (ERNDL-1797) with a failure
+// message containing want (the whole message when exact).
 func rsRejects(t testing.TB, what string, ref *Reference, member, want string, exact bool) {
 	t.Helper()
-	value, rejected := rsOpened(t, ref.Member(member))
-	if rejected == "" || (exact && rejected != want) || !strings.Contains(rejected, want) {
-		t.Fatalf("%s opened %v (rejected %q), want the rejection %q", what, value, rejected, want)
+	value, rejected, waiting := rsOpened(t, ref.Member(member))
+	msg := rejected
+	if msg == "" {
+		msg = waiting
+	}
+	if msg == "" || (exact && msg != want) || !strings.Contains(msg, want) {
+		t.Fatalf("%s opened %v (rejected %q, waiting %q), want %q", what, value, rejected, waiting, want)
 	}
 }
 
