@@ -480,6 +480,7 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/update/restart", AudienceOwner, s.guardMutation(s.handleUpdateRestart))
 	s.registerRoute("/api/plugins", AudienceOwner, s.handlePlugins)
 	s.registerRoute("/api/plugins/apply", AudienceOwner, s.guardMutation(s.handlePluginsApply))
+	s.registerRoute("/api/go-plugins/", AudienceOwner, s.handleGoPlugins)
 	s.registerRoute("/api/fleet", AudienceOwner, s.handleFleet)
 	s.registerRoute("/api/sessions", AudienceOwner, s.handleSessions)
 	s.registerRoute("/api/sessions/messages", AudienceOwner, s.handleSessionMessages)
@@ -1001,6 +1002,18 @@ func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.cfg.Runtime.Plugins())
+}
+
+func (s *Server) handleGoPlugins(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if s.cfg.Runtime == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.cfg.Runtime.GoPluginHandler().ServeHTTP(w, r)
 }
 
 func (s *Server) handlePluginsApply(w http.ResponseWriter, r *http.Request) {
