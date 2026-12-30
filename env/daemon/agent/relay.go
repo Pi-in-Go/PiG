@@ -9,10 +9,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"math"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/textproto"
@@ -48,10 +48,10 @@ const (
 	occupiedText     = "another agent with this server ID is connected; waiting for it to disconnect. If this " +
 		"machine was copied from an enrolled one, add it as a new machine with an ordinary code (Add machine, not " +
 		"Re-enroll, which would revoke the other): pi-env install --code CODE, with --state DIR if this agent runs with one"
-	revokedRetry       = 300 * time.Second
-	replacedCode       = 1012
-	replacedReason     = "Server host replaced"
-	bodyChunkSize      = 256 * 1024
+	revokedRetry   = 300 * time.Second
+	replacedCode   = 1012
+	replacedReason = "Server host replaced"
+	bodyChunkSize  = 256 * 1024
 
 	ownerHTTPText     = "This machine runs pi-env without Pi.\n"
 	foreignOriginText = "This page may not send requests to this port forward.\n"

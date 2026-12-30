@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -176,8 +177,8 @@ func TestRelayBackoffOccupiedAndFailed(t *testing.T) {
 	}
 
 	// The other agent left, and something else fails: back to that failure's limit.
-	then := append(seq, failed)
-	got := waits(then...)
+	seq = append(seq, failed)
+	got := waits(seq...)
 	if got[len(got)-1] != 30 {
 		t.Fatalf("after occupied then failed = %d, want 30", got[len(got)-1])
 	}
@@ -333,7 +334,7 @@ func TestNewConnectionCloseImmediatelyShutsDownPeer(t *testing.T) {
 				var buf [1]byte
 				n, readErr := accepted.Read(buf[:])
 				_ = accepted.Close()
-				if n != 0 || (readErr != nil && readErr != io.EOF) {
+				if n != 0 || (readErr != nil && !errors.Is(readErr, io.EOF)) {
 					errCh <- readErr
 					return
 				}
