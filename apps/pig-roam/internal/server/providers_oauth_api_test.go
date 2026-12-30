@@ -856,3 +856,117 @@ func TestProviderOAuthCancelErrorScrubbingAndAuthRefusals(t *testing.T) {
 		t.Fatal("expected Server.Shutdown to remove srv from providerOAuthManagers")
 	}
 }
+
+func TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource(t *testing.T) {
+	emptyBinDir := t.TempDir()
+	t.Setenv("PATH", emptyBinDir)
+	for _, envVar := range []string{
+		"ANTHROPIC_API_KEY",
+		"ANTHROPIC_OAUTH_TOKEN",
+		"OPENAI_API_KEY",
+		"GITHUB_TOKEN",
+		"GH_TOKEN",
+		"COPILOT_GITHUB_TOKEN",
+	} {
+		t.Setenv(envVar, "")
+	}
+
+	root := t.TempDir()
+	home := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+
+	rt, err := runtime.Start(ctx, runtime.Options{
+		Name:         "provider-disconnect-vault-env",
+		IsolatedRoot: root,
+		CWD:          root,
+		URL:          "http://127.0.0.1:18839",
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = rt.Close(context.Background()) })
+
+	srv, err := New(Config{
+		Host:         "127.0.0.1",
+		Port:         18839,
+		CWD:          root,
+		HomeDir:      home,
+		IsolatedRoot: root,
+		BinDirs:      []string{emptyBinDir},
+		Runtime:      rt,
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h := srv.Handler()
+	baseURL := "http://127.0.0.1:18839"
+
+	// 1. OAuth credential in vault + auth.json -> disconnect removes both and provider does not come back on refresh.
+	oauthCred := delta.NewJsonObject(4)
+	oauthCred.Set("type", "oauth")
+	oauthCred.Set("access", "ghu_disconnect_test")
+	oauthCred.Set("refresh", "ghr_disconnect_test")
+	oauthCred.Set("expires", float64(4102444800000))
+	if err := srv.persistProviderCredential("github-copilot", oauthCred); err != nil {
+		t.Fatalf("persistProviderCredential(github-copilot): %v", err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, postLoopbackJSON(baseURL, "/api/providers/setup/disconnect", map[string]any{
+		"provider": "github-copilot",
+	}, baseURL))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disconnect github-copilot = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if _, ok, _ := rt.ResolveSecret("OAUTH_CRED_GITHUB_COPILOT"); ok {
+		t.Fatal("OAUTH_CRED_GITHUB_COPILOT still present in vault after disconnect")
+	}
+	if srv.hasProviderInAuthFile("github-copilot") {
+		t.Fatal("github-copilot still present in auth.json after disconnect")
+	}
+	// Refresh GET /api/providers/oauth/flows -> github-copilot must not be signedIn.
+	recFlows := httptest.NewRecorder()
+	h.ServeHTTP(recFlows, newLoopbackRequest(http.MethodGet, "/api/providers/oauth/flows", nil))
+	if recFlows.Code != http.StatusOK {
+		t.Fatalf("GET /api/providers/oauth/flows = %d body=%s", recFlows.Code, recFlows.Body.String())
+	}
+	var flowsResp struct {
+		Providers []oauthProviderFlowView `json:"providers"`
+	}
+	if err := json.Unmarshal(recFlows.Body.Bytes(), &flowsResp); err != nil {
+		t.Fatalf("unmarshal flows: %v", err)
+	}
+	for _, p := range flowsResp.Providers {
+		if p.ID == "github-copilot" && p.SignedIn {
+			t.Fatalf("github-copilot still signedIn after disconnect: %+v", p)
+		}
+	}
+
+	// 2. API key stored in vault -> disconnect deletes <PROVIDER>_API_KEY from vault and does not come back.
+	if _, err := rt.SetSecret("OPENAI_API_KEY", "sk-openai-disconnect-test"); err != nil {
+		t.Fatalf("SetSecret(OPENAI_API_KEY): %v", err)
+	}
+	recAPI := httptest.NewRecorder()
+	h.ServeHTTP(recAPI, postLoopbackJSON(baseURL, "/api/providers/setup/disconnect", map[string]any{
+		"provider": "openai",
+	}, baseURL))
+	if recAPI.Code != http.StatusOK {
+		t.Fatalf("disconnect openai = %d body=%s", recAPI.Code, recAPI.Body.String())
+	}
+	if _, ok, _ := rt.ResolveSecret("OPENAI_API_KEY"); ok {
+		t.Fatal("OPENAI_API_KEY still present in vault after disconnect")
+	}
+
+	// 3. Provider configured only via environment (source == "env") -> disconnect refuses with clear message naming env var.
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-env-only-test")
+	recEnv := httptest.NewRecorder()
+	h.ServeHTTP(recEnv, postLoopbackJSON(baseURL, "/api/providers/setup/disconnect", map[string]any{
+		"provider": "anthropic",
+	}, baseURL))
+	if recEnv.Code != http.StatusBadRequest {
+		t.Fatalf("disconnect env-only anthropic = %d want 400 body=%s", recEnv.Code, recEnv.Body.String())
+	}
+	if !strings.Contains(recEnv.Body.String(), "ANTHROPIC_API_KEY") || !strings.Contains(strings.ToLower(recEnv.Body.String()), "environment") {
+		t.Fatalf("expected clear env-source message naming ANTHROPIC_API_KEY, got: %s", recEnv.Body.String())
+	}
+}

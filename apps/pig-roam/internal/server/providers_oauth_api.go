@@ -671,6 +671,36 @@ func (s *Server) syncVaultOAuthCredentialsToAuthFile() {
 	}
 }
 
+func (s *Server) hasProviderInAuthFile(providerID string) bool {
+	authPath := s.providerAuthJSONPath()
+	if authPath == "" {
+		return false
+	}
+	if _, err := os.Stat(authPath); err != nil {
+		return false
+	}
+	storage, err := ai.NewAuthStorage(authPath)
+	if err != nil {
+		return false
+	}
+	creds, err := storage.Load()
+	if err != nil {
+		return false
+	}
+	cred, ok := creds[providerID]
+	if !ok {
+		return false
+	}
+	switch cred.Type {
+	case ai.CredentialOAuth:
+		return strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != ""
+	case ai.CredentialAPIKey:
+		return strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0
+	default:
+		return true
+	}
+}
+
 func (s *Server) removeProviderFromAuthFile(providerID string) error {
 	authPath := s.providerAuthJSONPath()
 	if authPath == "" {
