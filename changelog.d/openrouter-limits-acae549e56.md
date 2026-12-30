@@ -1,0 +1,2 @@
+### Fixed
+- OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566). <!-- fix: acae549e56 --> <!-- cause: PersonalizeOpenRouterCatalog preferred top_provider limits unconditionally over model-level context_length --> <!-- tests: TestPersonalizeOpenRouterCatalogLimits -->

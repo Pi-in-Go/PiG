@@ -71,14 +71,49 @@ type OpenRouterModel struct {
 	Pricing       *OpenRouterPricing     `json:"pricing"`
 }
 
-// orFirstLimit is JavaScript's `a || b || fallback` over reported limits: a limit that is absent, null, 0 or NaN falls through.
-func orFirstLimit(fallback float64, limits ...*float64) float64 {
-	for _, limit := range limits {
-		if limit != nil && *limit != 0 && !math.IsNaN(*limit) {
-			return *limit
-		}
+// openRouterValidLimit reports whether limit is a positive finite token count.
+// OpenRouter reports a missing limit as absent, null, or 0.
+func openRouterValidLimit(limit *float64) (float64, bool) {
+	if limit == nil || !(*limit > 0) || math.IsInf(*limit, 0) {
+		return 0, false
 	}
-	return fallback
+	return *limit, true
+}
+
+// openRouterContextLimit picks the effective context window from an OpenRouter model entry's
+// model-level context_length and top_provider.context_length, falling back to fallback when neither
+// is reported. Taking the larger of the two avoids adopting a single cheap top_provider endpoint's
+// shrunken context window when other endpoints serve the model's full context_length (issue #566).
+func openRouterContextLimit(fallback float64, modelLength, topLength *float64) float64 {
+	modelVal, hasModel := openRouterValidLimit(modelLength)
+	topVal, hasTop := openRouterValidLimit(topLength)
+	switch {
+	case hasModel && hasTop:
+		return max(modelVal, topVal)
+	case hasModel:
+		return modelVal
+	case hasTop:
+		return topVal
+	default:
+		return fallback
+	}
+}
+
+// openRouterMaxOutputLimit picks the effective max output token limit from an OpenRouter model entry.
+// When top_provider reports a smaller context_length than the model-level context_length, top_provider
+// is a narrower single endpoint whose max_completion_tokens is also capped by that smaller window;
+// in that case we do not shrink the catalog's max output limit below fallback (issue #566).
+func openRouterMaxOutputLimit(fallback float64, modelLength, topLength, topMaxCompletion *float64) float64 {
+	topMax, hasTopMax := openRouterValidLimit(topMaxCompletion)
+	if !hasTopMax {
+		return fallback
+	}
+	modelVal, hasModel := openRouterValidLimit(modelLength)
+	topVal, hasTop := openRouterValidLimit(topLength)
+	if hasModel && hasTop && topVal < modelVal && fallback > topMax {
+		return fallback
+	}
+	return topMax
 }
 
 // openRouterPerMillion converts one $/token price to $/1M tokens. 0 means free. A missing, invalid or negative price uses the fallback: OpenRouter
