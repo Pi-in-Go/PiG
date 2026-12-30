@@ -586,10 +586,11 @@ func TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns(t *testing
 		t.Fatalf("pre-minted ticket after sign-out status = %d, want 401", r2.StatusCode)
 	}
 
-	// 8. In-progress remote agent run must terminate promptly on sign-out.
+	// 8. In-progress remote agent run must terminate promptly on sign-out
+	// (slowPig sleeps 30s; allow headroom past harness's 4s SIGTERM->SIGKILL grace under -race load).
 	select {
 	case <-runDone:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("remote agent run did not cancel after sign-out")
 	}
 }
