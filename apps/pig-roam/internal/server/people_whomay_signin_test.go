@@ -554,9 +554,10 @@ func TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns(t *testing.T) {
 	} else if r2 != nil && r2.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("tokenB ticket status = %d, want 401", r2.StatusCode)
 	}
+	// Allow headroom past harness's 4s SIGTERM->SIGKILL grace under -race load (script sleeps 30s).
 	select {
 	case <-runDone:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("tokenB agent run did not cancel after DELETE /api/me/sign-ins/<id>")
 	}
 	// tokenA must still be valid.
