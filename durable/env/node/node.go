@@ -245,6 +245,8 @@ func (env *NodeExecutionEnv) writeWithParents(ctx context.Context, resolved stri
 	if err := abortedFileError(ctx, resolved); err != nil {
 		return err
 	}
+	// Without ctx during write: OpenFile with O_TRUNC empties the file, so an abort after it would leave the file empty
+	// or cut short (upstream 7b169fb9, https://github.com/earendil-works/pi/issues/13228).
 	file, err := nodefs.OpenFile(resolved, flags, 0o666)
 	if err != nil {
 		return toFileError(err, fsCall{syscall: "open", path: resolved})

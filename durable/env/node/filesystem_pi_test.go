@@ -3,6 +3,8 @@ package node
 // pi: packages/durable/src/env/node.ts
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -183,5 +185,57 @@ func TestWatchTargetExcludeAndShellCwdMirrorPi(t *testing.T) {
 		if strings.HasSuffix(path, "skipped") || strings.HasSuffix(path, ".hidden") {
 			t.Fatalf("an excluded name was reported: %v", reported)
 		}
+	}
+}
+
+// Upstream 7b169fb9 / https://github.com/earendil-works/pi/issues/13228:
+// finishes a write aborted after it emptied the file.
+func TestWriteFileFinishesWhenAbortedAfterTruncate(t *testing.T) {
+	env, root := newTestEnv(t)
+	file := filepath.Join(root, "file.txt")
+	if err := os.WriteFile(file, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	content := bytes.Repeat([]byte("n"), 32*1024*1024)
+	ctx, cancel := context.WithCancel(background)
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- env.WriteFile(ctx, "file.txt", content)
+	}()
+
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("WriteFile returned %v, want nil", err)
+			}
+			got, readErr := os.ReadFile(file)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if !bytes.Equal(got, content) {
+				t.Fatalf("file length = %d, want %d", len(got), len(content))
+			}
+			return
+		default:
+		}
+		if info, err := os.Stat(file); err == nil && info.Size() != 3 {
+			cancel()
+			err := <-done
+			if err != nil {
+				t.Fatalf("WriteFile returned %v after post-truncate cancel, want nil", err)
+			}
+			got, readErr := os.ReadFile(file)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if !bytes.Equal(got, content) {
+				t.Fatalf("file length = %d, want %d", len(got), len(content))
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
 	}
 }

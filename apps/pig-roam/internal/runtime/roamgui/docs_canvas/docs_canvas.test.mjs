@@ -538,3 +538,44 @@ describe("docs_canvas CSP & slot invariants", () => {
     expect(webTs.includes("order: 74")).toBe(true);
   });
 });
+
+describe("pi.download widget save helper (upstream 36040204)", () => {
+  test("downloadName sanitizes bidi/control/path chars and preserves extension within 200 UTF-8 bytes", async () => {
+    const { downloadName, parseWidgetDownloadMessage, createWidgetDownloadController } = await import("./download.ts");
+    expect(downloadName("report.csv")).toBe("report.csv");
+    expect(downloadName("  ..dir/sub\\a:b*c?d\"e<f>g|h.txt.. ")).toBe("dir_sub_a_b_c_d_e_f_g_h.txt");
+    expect(downloadName("a\u202Egpj.exe")).toBe("agpj.exe");
+    expect(downloadName("   ...   ")).toBe("download");
+    const long = `${"a".repeat(250)}.csv`;
+    const cut = downloadName(long);
+    expect(cut.endsWith(".csv")).toBe(true);
+    expect(new TextEncoder().encode(cut).length).toBeLessThanOrEqual(200);
+
+    const blob = new Blob(["a,b\n1,2\n"], { type: "text/csv" });
+    const parsed = parseWidgetDownloadMessage({ kind: "download", id: "dl-1", file: blob, name: "../table.csv" });
+    expect(parsed?.name).toBe("_table.csv");
+    expect(parseWidgetDownloadMessage({ kind: "download", id: "", file: blob, name: "x" })).toBeUndefined();
+
+    let visible = false;
+    let asked = null;
+    const saved = [];
+    const ctrl = createWidgetDownloadController({
+      isVisible: () => visible,
+      onAsk: (a) => { asked = a; },
+      save: (_f, n) => { saved.push(n); },
+    });
+
+    const outcomes = [];
+    ctrl.request(blob, "table.csv", (o) => outcomes.push(o));
+    expect(outcomes[0]).toEqual({ ok: false, error: "pi.download: the widget is behind another pane" });
+
+    visible = true;
+    ctrl.request(blob, "table.csv", (o) => outcomes.push(o));
+    ctrl.request(blob, "other.csv", (o) => outcomes.push(o));
+    expect(outcomes[1]).toEqual({ ok: false, error: "pi.download: another file waits for the person's answer" });
+
+    asked.confirm();
+    expect(saved).toEqual(["table.csv"]);
+    expect(outcomes[2]).toEqual({ ok: true, saved: true });
+  });
+});
