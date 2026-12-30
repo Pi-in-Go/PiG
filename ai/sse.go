@@ -95,6 +95,8 @@ func (decoder *sseDecoder) Err() error {
 
 func (decoder *sseDecoder) flush() bool {
 	if decoder.event == "" && len(decoder.data) == 0 {
+		clear(decoder.raw)
+		decoder.raw = decoder.raw[:0]
 		return false
 	}
 	decoder.current = serverSentEvent{
@@ -103,7 +105,9 @@ func (decoder *sseDecoder) flush() bool {
 		Raw:   append([]string(nil), decoder.raw...),
 	}
 	decoder.event = ""
+	clear(decoder.data)
 	decoder.data = decoder.data[:0]
+	clear(decoder.raw)
 	decoder.raw = decoder.raw[:0]
 	return true
 }

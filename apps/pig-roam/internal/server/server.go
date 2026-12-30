@@ -189,6 +189,19 @@ func New(cfg Config) (*Server, error) {
 	if err := s.initV2Transport(cfg); err != nil {
 		return nil, err
 	}
+	if !isLoopbackHost(cfg.Host) {
+		authReady := s.signInWorks() || cfg.Runtime == nil
+		if err := s.ValidateTransportBackend(transport.BackendLAN, transport.BackendConfig{
+			Lane:        s.lane,
+			BindHost:    cfg.Host,
+			TrustedLAN:  true,
+			TLSRequired: false,
+			AuthEnabled: authReady,
+			HasOwner:    authReady,
+		}); err != nil {
+			return nil, fmt.Errorf("non-loopback bind %q rejected by lane %q: %w", cfg.Host, s.lane, err)
+		}
+	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.cleanAttachmentsAtStart()
@@ -876,20 +889,47 @@ func (s *Server) handlePluginLibrary(w http.ResponseWriter, r *http.Request) {
 	pluginlib.Serve(w, r)
 }
 
+func builtInPiGHarness() fleet.Harness {
+	return fleet.Harness{
+		ID:             "pig",
+		Name:           "PiG (built-in)",
+		BinaryPath:     "",
+		Description:    "Built-in in-process PiG coding agent",
+		Capabilities:   []string{"in-process", "json-stream", "tools"},
+		ThinkingLevels: []string{"off", "minimal", "low", "medium", "high", "xhigh"},
+		Accent:         "#6366f1",
+		Source:         "built-in",
+	}
+}
+
 func (s *Server) discoverHarnesses() []fleet.Harness {
 	var decls []fleet.HarnessDecl
 	if s.cfg.Runtime != nil {
 		decls = s.cfg.Runtime.PluginHarnesses()
 	}
-	return fleet.DiscoverHarnessesWithDecls(decls, s.cfg.BinDirs...)
+	harnesses := fleet.DiscoverHarnessesWithDecls(decls, s.cfg.BinDirs...)
+	for _, h := range harnesses {
+		if h.ID == "pig" {
+			return harnesses
+		}
+	}
+	return append([]fleet.Harness{builtInPiGHarness()}, harnesses...)
 }
 
 func (s *Server) resolveHarness(id string) (fleet.Harness, bool) {
-	var decls []fleet.HarnessDecl
-	if s.cfg.Runtime != nil {
-		decls = s.cfg.Runtime.PluginHarnesses()
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return fleet.Harness{}, false
 	}
-	return fleet.ResolveHarnessWithDecls(id, decls, s.cfg.BinDirs...)
+	for _, h := range s.discoverHarnesses() {
+		if h.ID == id {
+			return h, true
+		}
+	}
+	if id == "pig" {
+		return builtInPiGHarness(), true
+	}
+	return fleet.Harness{}, false
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

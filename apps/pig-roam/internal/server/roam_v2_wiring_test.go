@@ -546,3 +546,117 @@ func TestOwnerLinkNonLoopbackResolvesLANOrigin(t *testing.T) {
 		}
 	})
 }
+
+func TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind(t *testing.T) {
+	for _, host := range []string{"0.0.0.0", "192.168.10.25"} {
+		t.Run("rejects "+host, func(t *testing.T) {
+			_, err := New(Config{
+				Host:        host,
+				AllowRemote: true,
+				Lane:        transport.LaneSecureMicro,
+				CWD:         t.TempDir(),
+			})
+			if err == nil {
+				t.Fatalf("expected server.New to reject plaintext non-loopback bind %q in secure-micro lane", host)
+			}
+			if !strings.Contains(err.Error(), "secure-micro") {
+				t.Fatalf("expected error to mention secure-micro, got: %v", err)
+			}
+		})
+	}
+
+	t.Run("allows loopback bind in secure-micro", func(t *testing.T) {
+		srv, err := New(Config{
+			Host: "127.0.0.1",
+			Lane: transport.LaneSecureMicro,
+			CWD:  t.TempDir(),
+		})
+		if err != nil {
+			t.Fatalf("expected loopback bind in secure-micro to succeed, got: %v", err)
+		}
+		if srv.lane != transport.LaneSecureMicro {
+			t.Fatalf("lane = %q, want %q", srv.lane, transport.LaneSecureMicro)
+		}
+	})
+}
+
+func TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark(t *testing.T) {
+	requireSignIn(t)
+
+	srv, err := New(Config{
+		Host: "127.0.0.1",
+		CWD:  t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv.transportBridge.SetAllowedHosts([]string{"roam.example"})
+
+	viewerID := transport.VerifiedIdentity{
+		Provider: "iroh",
+		Subject:  "viewer-peer-1",
+		RoleHint: "viewer",
+		Origin:   "https://roam.example",
+	}
+
+	// 1. Bridge-forwarded viewer with empty RemoteAddr cannot access owner/terminal routes.
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/fleet", ""},
+		{http.MethodGet, "/api/terminals", ""},
+		{http.MethodPost, "/api/terminals", `{}`},
+	} {
+		req := httptest.NewRequest(tc.method, "https://roam.example"+tc.path, strings.NewReader(tc.body))
+		req.Host = "roam.example"
+		req.RemoteAddr = ""
+		rec := httptest.NewRecorder()
+		srv.transportBridge.Forward(rec, req, viewerID)
+		if rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden {
+			t.Fatalf("bridge-forwarded viewer %s %s = %d, want 401 or 403 (body=%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 2. Downstream handler observes verified identity, non-empty non-loopback RemoteAddr,
+	//    trustedCaller(r) == false, and NO raw X-PiG-Transport-Mark header.
+	var (
+		probed         bool
+		gotMark        string
+		gotRemoteAddr  string
+		gotTrusted     bool
+		gotID          transport.VerifiedIdentity
+		gotHasID       bool
+	)
+	srv.mux.HandleFunc("GET /_test/bridge-probe", func(w http.ResponseWriter, r *http.Request) {
+		probed = true
+		gotMark = r.Header.Get(transport.HeaderRemoteMark)
+		gotRemoteAddr = r.RemoteAddr
+		gotTrusted = trustedCaller(r)
+		gotID, gotHasID = transport.IdentityFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	})
+
+	probeReq := httptest.NewRequest(http.MethodGet, "https://roam.example/_test/bridge-probe", nil)
+	probeReq.Host = "roam.example"
+	probeReq.RemoteAddr = ""
+	probeRec := httptest.NewRecorder()
+	srv.transportBridge.Forward(probeRec, probeReq, viewerID)
+
+	if probeRec.Code != http.StatusOK || !probed {
+		t.Fatalf("bridge probe status = %d probed=%v (body=%s)", probeRec.Code, probed, probeRec.Body.String())
+	}
+	if gotMark != "" {
+		t.Fatalf("raw %s header leaked to downstream handler: %q", transport.HeaderRemoteMark, gotMark)
+	}
+	if gotRemoteAddr == "" || isLoopbackRemoteAddr(gotRemoteAddr) {
+		t.Fatalf("expected non-empty non-loopback RemoteAddr sentinel, got %q", gotRemoteAddr)
+	}
+	if gotTrusted {
+		t.Fatalf("bridge-forwarded request must not be treated as trustedCaller")
+	}
+	if !gotHasID || gotID.Provider != "iroh" || gotID.Subject != "viewer-peer-1" || gotID.RoleHint != "viewer" {
+		t.Fatalf("unexpected verified identity in context: has=%v id=%+v", gotHasID, gotID)
+	}
+}
