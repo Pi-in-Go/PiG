@@ -25783,6 +25783,25 @@
       ]
     },
     {
+      "id": "BF-6421efc",
+      "title": "fix(subprocess): resolve any-trap, errorlint, and interface-go drift",
+      "symptom": "fix(subprocess): resolve any-trap, errorlint, and interface-go drift",
+      "rootCause": "",
+      "rootCauseSource": "",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "6421efc40d",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-64373de",
       "title": "A llama.cpp decision classifier whose server reports image input, such as Clef with its `mmproj`, now takes…",
       "symptom": "A llama.cpp decision classifier whose server reports image input, such as Clef with its `mmproj`, now takes images: `models.classify()` sends them to `/v1/systemone` as data URLs instead of failing with \"does not support image input\".",
