@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -89,8 +88,7 @@ func (s *Server) handleThingsManaged(w http.ResponseWriter, r *http.Request) {
 			ThingID     string `json:"thingId"`
 			Shown       *bool  `json:"shown"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		if req.ShowsThings != nil {
@@ -180,8 +178,7 @@ func (s *Server) handleCodingReadAt(w http.ResponseWriter, r *http.Request) {
 		ConversationID string `json:"conversationId"`
 		AnsweredAt     int64  `json:"answeredAt"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 16*1024, &req) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

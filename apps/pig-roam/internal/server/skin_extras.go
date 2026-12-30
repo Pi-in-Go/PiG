@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -313,8 +312,7 @@ func (s *Server) handleWorkspaceFileCreate(w http.ResponseWriter, r *http.Reques
 		Content   string `json:"content"`
 		Overwrite bool   `json:"overwrite"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 4<<20, &req) {
 		return
 	}
 	cleaned, err := cleanRelWorkspacePath(req.Path)
@@ -391,8 +389,7 @@ func (s *Server) handleWorkspaceFileRename(w http.ResponseWriter, r *http.Reques
 		To        string `json:"to"`
 		Overwrite bool   `json:"overwrite"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 64*1024, &req) {
 		return
 	}
 	cleanFrom, err := cleanRelWorkspacePath(req.From)
@@ -588,8 +585,7 @@ func (s *Server) handleWorkspaceWorktrees(w http.ResponseWriter, r *http.Request
 			Branch string `json:"branch"`
 			Base   string `json:"base"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		root, err := s.resolveTerminalCWD(req.CWD)
@@ -642,8 +638,7 @@ func (s *Server) handleWorkspaceWorktrees(w http.ResponseWriter, r *http.Request
 			Path  string `json:"path"`
 			Force bool   `json:"force"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		root, err := s.resolveTerminalCWD(req.CWD)
@@ -900,8 +895,7 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 		DurableConversationID string `json:"durableConversationId"`
 		TimeoutMs             int    `json:"timeoutMs"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 64*1024, &req) {
 		return
 	}
 	cmdStr := strings.TrimSpace(req.Command)

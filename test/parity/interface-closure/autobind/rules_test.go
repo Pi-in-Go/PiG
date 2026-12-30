@@ -143,6 +143,7 @@ func (*EvBad) Str(s string) iter.Seq[string]                       { return nil 
 		{"{ A: string; Count: number }", "Obj", yes}, {"{ A: string; Missing: number }", "Obj", no}, {"{ A: string }", "S", unknown},
 		{"Uint8Array", "Bs", yes}, {"Uint8Array", "S", no}, {"Uint8Array<ArrayBufferLike>", "Bs", yes}, {"Buffer<ArrayBuffer>", "Bs", yes},
 		{"Uint8Array<ArrayBufferLike>", "S", no},
+		{"NodeJS.Platform", "S", yes}, {"NodeJS.Platform", "N", no},
 		{"ProcessEnv", "SS", yes}, {"NodeJS.ProcessEnv", "MS", yes}, {"ProcessEnv", "M", no}, {"ProcessEnv", "S", no},
 		{"Headers", "H", yes}, {"Headers", "MS", unknown}, {"Headers", "Nm", unknown}, {"ProcessEnv", "Bs", no}, {"Uint8ArrayLike", "Bs", unknown},
 		{`"type Role = \"user\" | \"assistant\";\ntype X = 1;"`, "S", yes}, {`"a\nb"`, "N", no}, {`"a\nb" | Foo`, "S", unknown}, {`"plain"`, "Str", yes},

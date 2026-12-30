@@ -1352,8 +1352,7 @@ func (s *Server) handleWorkspaceSelect(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 1<<20, &req) {
 		return
 	}
 	// Non-loopback callers may only switch to an already-known recent workspace or
@@ -1636,8 +1635,7 @@ func (s *Server) handleDurableConversationItem(w http.ResponseWriter, r *http.Re
 			Title string `json:"title"`
 			Model string `json:"model"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		if strings.TrimSpace(req.Title) == "" && strings.TrimSpace(req.Model) == "" {
@@ -1771,8 +1769,7 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 			Role string `json:"role"`
 			Text string `json:"text"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 1<<20, &req) {
 			return
 		}
 		if strings.TrimSpace(req.Text) == "" {
@@ -1809,8 +1806,7 @@ func (s *Server) handleDurableConversationFork(w http.ResponseWriter, r *http.Re
 	var req struct {
 		EntryID string `json:"entryId"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 64*1024, &req) {
 		return
 	}
 	if strings.TrimSpace(req.EntryID) == "" {
@@ -1859,8 +1855,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 			Key   string `json:"key"`
 			Value string `json:"value"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 256*1024, &req) {
 			return
 		}
 		meta, err := s.cfg.Runtime.SetSecret(req.Key, req.Value)
@@ -1923,8 +1918,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			DefaultThinking *string                `json:"defaultThinking"`
 			Slots           []runtime.ProviderSlot `json:"slots"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 256*1024, &req) {
 			return
 		}
 		current := s.cfg.Runtime.GetProvidersConfig()
@@ -1986,8 +1980,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodPost:
 		var req runtime.WorkspaceThing
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		created, err := s.cfg.Runtime.CreateThing(req)
@@ -2017,8 +2010,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			Description *string `json:"description"`
 			Pinned      *bool   `json:"pinned"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		targetID := strings.TrimSpace(idFromRoute)
@@ -2139,8 +2131,7 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 			Bash  *bool `json:"bash"`
 			MCP   *bool `json:"mcp"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		policy := s.cfg.Runtime.GetToolsPolicy()
@@ -2219,7 +2210,7 @@ func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
 	bodyReader := http.MaxBytesReader(w, r.Body, maxBackupBytes)
 	defer bodyReader.Close()
 	var raw json.RawMessage
-	if err := json.NewDecoder(bodyReader).Decode(&raw); err != nil {
+	if err := decodeSingleJSON(json.NewDecoder(bodyReader), &raw, false); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid json backup payload")
 		return
 	}
