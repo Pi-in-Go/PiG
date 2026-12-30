@@ -7,10 +7,12 @@ package agent
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/textproto"
@@ -37,10 +39,19 @@ const (
 	handshakeTimeout   = 30 * time.Second
 	retryInitial       = 1 * time.Second
 	retryMax           = 30 * time.Second
-	revokedRetry       = 300 * time.Second
-	replacedCode       = 1012
-	replacedReason     = "Server host replaced"
-	bodyChunkSize      = 256 * 1024
+	// occupiedRetryMax is the longest wait while another agent with this server ID is connected.
+	occupiedRetryMax = 300 * time.Second
+	// retryAfterMax is the longest wait a Retry-After header gets.
+	retryAfterMax = 3600 * time.Second
+	// stableConnection is how long a connection must last to start the backoff over.
+	stableConnection = 60 * time.Second
+	occupiedText     = "another agent with this server ID is connected; waiting for it to disconnect. If this " +
+		"machine was copied from an enrolled one, add it as a new machine with an ordinary code (Add machine, not " +
+		"Re-enroll, which would revoke the other): pi-env install --code CODE, with --state DIR if this agent runs with one"
+	revokedRetry   = 300 * time.Second
+	replacedCode   = 1012
+	replacedReason = "Server host replaced"
+	bodyChunkSize  = 256 * 1024
 
 	ownerHTTPText     = "This machine runs pi-env without Pi.\n"
 	foreignOriginText = "This page may not send requests to this port forward.\n"
@@ -64,9 +75,88 @@ type RelayAgent struct {
 	StatusWriter func(status map[string]any)
 }
 
+type relayEndedKind int
+
+const (
+	relayEndedFailed relayEndedKind = iota
+	relayEndedRefused
+	relayEndedClosed
+)
+
+type relayEnded struct {
+	kind       relayEndedKind
+	status     int
+	retryAfter time.Duration
+	lasted     time.Duration
+}
+
+// relayBackoff computes reconnect waits: doubling from retryInitial to the limit of how the last connect ended, at
+// least what the gateway asked for. Each wait is up to a quarter longer at random, so agents cut off together do not
+// return together.
+type relayBackoff struct {
+	next time.Duration
+}
+
+func newRelayBackoff() relayBackoff {
+	return relayBackoff{next: retryInitial}
+}
+
+func (b *relayBackoff) after(ended relayEnded, random float64) time.Duration {
+	var longest, least time.Duration
+	switch ended.kind {
+	case relayEndedFailed:
+		longest = retryMax
+	case relayEndedRefused:
+		// 409 is mostly another agent holding the server, which may last for good; Radius's other 409s (a server
+		// ID of another kind or user) do not pass by waiting either.
+		if ended.status == http.StatusConflict {
+			longest = occupiedRetryMax
+		} else {
+			longest = retryMax
+		}
+		least = min(ended.retryAfter, retryAfterMax)
+	case relayEndedClosed:
+		if ended.lasted >= stableConnection {
+			b.next = retryInitial
+		}
+		longest = retryMax
+	}
+	wait := max(min(b.next, longest), least)
+	b.next = min(b.next*2, longest)
+	return time.Duration(float64(wait) * (1.0 + random/4.0))
+}
+
+func randomFraction() float64 {
+	var b [1]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0
+	}
+	return float64(b[0]) / 255.0
+}
+
+// parseRetryAfter parses a Retry-After header in seconds (a wire value), saturating at math.MaxInt64 / time.Second;
+// returns 0, false for anything else (including HTTP-dates or negative values).
+func parseRetryAfter(value string) (time.Duration, bool) {
+	digits := strings.TrimSpace(value)
+	if digits == "" {
+		return 0, false
+	}
+	for i := range len(digits) {
+		if digits[i] < '0' || digits[i] > '9' {
+			return 0, false
+		}
+	}
+	secs, err := strconv.ParseUint(digits, 10, 64)
+	const maxSecs = uint64(math.MaxInt64) / uint64(time.Second)
+	if err != nil || secs > maxSecs {
+		return time.Duration(maxSecs) * time.Second, true
+	}
+	return time.Duration(secs) * time.Second, true
+}
+
 // RunRelay connects to the Radius relay and serves channels until ctx is cancelled or credentials are replaced.
 func (a *RelayAgent) RunRelay(ctx context.Context) error {
-	retry := retryInitial
+	backoff := newRelayBackoff()
 	replace := true
 	refused := ""
 
@@ -92,23 +182,30 @@ func (a *RelayAgent) RunRelay(ctx context.Context) error {
 				a.report(map[string]any{"relay": "stopped", "error": "credentials.json changed: enrolled again"})
 				return nil
 			default:
-				retry = a.waitRetry(ctx, fail.Message, retry)
+				a.waitRetry(ctx, fail.Message, backoff.after(relayEnded{kind: relayEndedFailed}, randomFraction()))
 				continue
 			}
 		}
 
-		conn, status, body, err := a.dialHost(ctx, token, replace)
+		conn, status, body, retryAfter, err := a.dialHost(ctx, token, replace)
 		if err != nil {
-			if status == http.StatusUnauthorized {
-				refused = token
-				retry = a.waitRetry(ctx, fmt.Sprintf("401: %s", body), retry)
+			if status > 0 {
+				msg := fmt.Sprintf("%d: %s", status, body)
+				if status == http.StatusConflict {
+					msg = fmt.Sprintf("%s (409: %s)", occupiedText, body)
+				}
+				if status == http.StatusUnauthorized {
+					refused = token
+				}
+				ended := relayEnded{kind: relayEndedRefused, status: status, retryAfter: retryAfter}
+				a.waitRetry(ctx, msg, backoff.after(ended, randomFraction()))
 				continue
 			}
-			retry = a.waitRetry(ctx, err.Error(), retry)
+			a.waitRetry(ctx, err.Error(), backoff.after(relayEnded{kind: relayEndedFailed}, randomFraction()))
 			continue
 		}
 
-		retry = retryInitial
+		connected := time.Now()
 		replace = true
 		a.logLine("connected to the relay")
 		a.report(map[string]any{"relay": "connected"})
@@ -122,13 +219,14 @@ func (a *RelayAgent) RunRelay(ctx context.Context) error {
 		switch {
 		case code == replacedCode && reason == replacedReason:
 			replace = false
-			msg = "another agent with this server ID took over; waiting for it to disconnect"
+			msg = occupiedText
 		case reason != "":
 			msg = fmt.Sprintf("relay closed (%d %s)", code, reason)
 		default:
 			msg = fmt.Sprintf("relay closed (%d)", code)
 		}
-		retry = a.waitRetry(ctx, msg, retry)
+		ended := relayEnded{kind: relayEndedClosed, lasted: time.Since(connected)}
+		a.waitRetry(ctx, msg, backoff.after(ended, randomFraction()))
 	}
 }
 
@@ -151,12 +249,10 @@ func (a *RelayAgent) report(status map[string]any) {
 	}
 }
 
-func (a *RelayAgent) waitRetry(ctx context.Context, msg string, retry time.Duration) time.Duration {
-	a.logLine(fmt.Sprintf("relay: %s; retrying in %d s", msg, int(retry/time.Second)))
+func (a *RelayAgent) waitRetry(ctx context.Context, msg string, pause time.Duration) {
+	a.logLine(fmt.Sprintf("relay: %s; retrying in %d s", msg, int(pause/time.Second)))
 	a.report(map[string]any{"relay": "retrying", "error": msg})
-	sleepContext(ctx, retry)
-	next := min(retry*2, retryMax)
-	return next
+	sleepContext(ctx, pause)
 }
 
 func sleepContext(ctx context.Context, d time.Duration) bool {
@@ -181,7 +277,7 @@ func (a *RelayAgent) wsURL(path string) string {
 	return base + path
 }
 
-func (a *RelayAgent) dialWS(ctx context.Context, path, subprotocol, token string) (*websocket.Conn, int, string, error) {
+func (a *RelayAgent) dialWS(ctx context.Context, path, subprotocol, token string) (*websocket.Conn, int, string, time.Duration, error) {
 	dialer := a.Dialer
 	if dialer == nil {
 		dialer = &websocket.Dialer{HandshakeTimeout: handshakeTimeout}
@@ -193,8 +289,12 @@ func (a *RelayAgent) dialWS(ctx context.Context, path, subprotocol, token string
 	conn, resp, err := d.DialContext(ctx, a.wsURL(path), hdr)
 	status := 0
 	var body string
+	var retryAfter time.Duration
 	if resp != nil {
 		status = resp.StatusCode
+		if d, ok := parseRetryAfter(resp.Header.Get("Retry-After")); ok {
+			retryAfter = d
+		}
 		if resp.Body != nil {
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 			body = strings.TrimSpace(string(b))
@@ -202,12 +302,12 @@ func (a *RelayAgent) dialWS(ctx context.Context, path, subprotocol, token string
 		}
 	}
 	if err != nil {
-		return nil, status, body, err
+		return nil, status, body, retryAfter, err
 	}
-	return conn, status, body, nil
+	return conn, status, body, retryAfter, nil
 }
 
-func (a *RelayAgent) dialHost(ctx context.Context, token string, replace bool) (*websocket.Conn, int, string, error) {
+func (a *RelayAgent) dialHost(ctx context.Context, token string, replace bool) (*websocket.Conn, int, string, time.Duration, error) {
 	name := ""
 	if a.Config.Name != nil && *a.Config.Name != "" {
 		name = *a.Config.Name
@@ -219,15 +319,15 @@ func (a *RelayAgent) dialHost(ctx context.Context, token string, replace bool) (
 		q = "replace=1&"
 	}
 	path := fmt.Sprintf("/v1/servers/%s/connect?%sname=%s", a.Config.ServerID, q, PercentEncode(name))
-	conn, status, body, err := a.dialWS(ctx, path, hostSubprotocol, token)
+	conn, status, body, retryAfter, err := a.dialWS(ctx, path, hostSubprotocol, token)
 	if err != nil {
-		return nil, status, body, err
+		return nil, status, body, retryAfter, err
 	}
 	if conn.Subprotocol() != hostSubprotocol {
 		_ = conn.Close()
-		return nil, status, body, fmt.Errorf("the relay does not speak %s", hostSubprotocol)
+		return nil, status, body, 0, fmt.Errorf("the relay does not speak %s", hostSubprotocol)
 	}
-	return conn, status, body, nil
+	return conn, status, body, retryAfter, nil
 }
 
 type activeChannel interface {
@@ -527,7 +627,7 @@ func (h *relayHost) dialChannelSocket(ctx context.Context, id string) (*websocke
 		if fail != nil {
 			return nil, fail
 		}
-		conn, status, _, err := h.agent.dialWS(ctx, path, channelSubprotocol, token)
+		conn, status, _, _, err := h.agent.dialWS(ctx, path, channelSubprotocol, token)
 		if err == nil {
 			return conn, nil
 		}

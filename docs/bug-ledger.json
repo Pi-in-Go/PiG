@@ -72126,6 +72126,30 @@
       ]
     },
     {
+      "id": "BF-f7bffc4",
+      "title": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion)…",
+      "symptom": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).",
+      "rootCause": "upstream Pi advanced 12 commits past 8af3093b",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Ported upstream Pi commits `8af3093b..6549fef836` across `durable/env/node` (post-truncate write completion), `env/daemon/agent` (5-min HTTP 409 backoff and enrollment guidance), `ai` (`grok-4.7` Copilot routing test), and `apps/pig-roam` (`WorkspaceChanges`, `pi.download`, Radius 5-min backoff).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f7bffc4824",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/roamthings/workspace_changes_test.go::TestWorkspaceChangesRunnerStillHoldingAndOrder",
+        "apps/pig-roam/internal/transport/radius_backoff_test.go::TestRadiusRetryAfter",
+        "durable/env/node/filesystem_pi_test.go::TestWriteFileFinishesWhenAbortedAfterTruncate"
+      ]
+    },
+    {
       "id": "BF-f7c4b01",
       "title": "`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the…",
       "symptom": "`pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the current SDK.",
@@ -75448,6 +75472,7 @@
     "Follow-up to unreleased work": 63,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
+    "lint": 1,
     "test-only": 1
   }
 }
