@@ -265,3 +265,17 @@ commit = "976553b60e"
 class = "NOBEHAVIOR"
 reason = "Pure internal Go package rename from internal/p4api to internal/roamapi; no Pi behavior or test expectations changed."
 
+[[entry]]
+path = "apps/pig-roam/internal/server/providers_oauth_api_test.go"
+commit = "ebb1d5a27b"
+class = "CITE"
+cite = "packages/coding-agent/src/core/auth-storage.ts:1"
+reason = "PiG Roam removed dual-writing OAuth tokens to CLI auth.json to match upstream apps/roam vault-only in-process model discovery; providers_oauth_api_test.go updated to assert auth.json is not created."
+
+
+[[entry]]
+commit = "4765ed1606"
+path = "apps/pig-roam/internal/server/server_m3_test.go"
+class = "CITE"
+cite = "packages/durable/src/harness/index.ts:1"
+reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."

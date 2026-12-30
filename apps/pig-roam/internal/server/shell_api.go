@@ -19,6 +19,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 )
 
 // requireHostGuard prevents DNS rebinding attacks:
@@ -187,7 +188,12 @@ const (
 
 // trustedCaller says whether r needs no sign-in: only a call made inside this process does not, which names no address.
 // Another program on this computer is not the owner. A variable, for the tests of what lies behind the sign-in.
-var trustedCaller = func(r *http.Request) bool { return r.RemoteAddr == "" }
+var trustedCaller = func(r *http.Request) bool {
+	if _, ok := transport.IdentityFromContext(r.Context()); ok {
+		return false
+	}
+	return r.RemoteAddr == ""
+}
 
 func (s *Server) signInWorks() bool {
 	return s.cfg.Runtime != nil && s.cfg.Runtime.SignInController() != nil && !s.cfg.Runtime.NeedsNode()

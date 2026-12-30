@@ -75,7 +75,6 @@ func (s *Server) agentKeys() []string {
 	if s.cfg.Runtime == nil || dir == "" {
 		return nil
 	}
-	s.syncVaultOAuthCredentialsToAuthFile()
 	wanted := map[string]bool{}
 	for _, p := range providers.BuiltInProviders {
 		for _, name := range loginimport.APIKeyVariables(p.ProviderType) {
@@ -104,38 +103,16 @@ func (s *Server) agentKeys() []string {
 }
 
 func (s *Server) discoverModels() []fleet.ModelOption {
-	env := s.agentKeys()
-	if models, ok := fleet.DiscoverModelsWithStatus(env, s.cfg.BinDirs...); ok {
+	if models := s.discoverInProcessModels(); len(models) > 0 {
 		return models
 	}
-	return s.discoverInProcessModels()
+	return fleet.DiscoverModelsWith(s.agentKeys(), s.cfg.BinDirs...)
 }
 
 // discoverInProcessModels lists available models directly from PiG's built-in ai catalog
-// and configured models.json entries when no external pig CLI binary is available.
+// and configured models.json entries using only the encrypted vault and environment variables.
 func (s *Server) discoverInProcessModels() []fleet.ModelOption {
 	authProviders := make(map[string]bool)
-
-	if authPath := s.providerAuthJSONPath(); authPath != "" {
-		if _, err := os.Stat(authPath); err == nil {
-			if storage, err := ai.NewAuthStorage(authPath); err == nil {
-				if creds, err := storage.Load(); err == nil {
-					for id, cred := range creds {
-						switch cred.Type {
-						case ai.CredentialOAuth:
-							if strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != "" {
-								authProviders[id] = true
-							}
-						case ai.CredentialAPIKey:
-							if strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0 {
-								authProviders[id] = true
-							}
-						}
-					}
-				}
-			}
-		}
-	}
 
 	held := s.vaultKeys()
 	for _, p := range providers.BuiltInProviders {
@@ -302,7 +279,8 @@ func (s *Server) providerViews() ([]providerView, error) {
 			}
 		}
 		oauth := held[oauthCredVaultKey(p.ProviderType)]
-		stored, from := oauth, []string(nil)
+		inAuthFile := s.hasProviderInAuthFile(p.ProviderType)
+		stored, from := oauth || inAuthFile, []string(nil)
 		for _, name := range loginimport.APIKeyVariables(p.ProviderType) {
 			switch {
 			case held[name]:
@@ -528,33 +506,83 @@ func (s *Server) changeProvider(_ context.Context, store *providers.SetupStore, 
 	return id, errNoSetupChange
 }
 
+func providerFallbackAPIKeyVar(providerID string) string {
+	upper := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(providerID), "-", "_"))
+	if upper == "" {
+		return ""
+	}
+	return upper + "_API_KEY"
+}
+
+func providerVaultCandidateKeys(id string) []string {
+	raw := append([]string(nil), loginimport.APIKeyVariables(id)...)
+	if fallback := providerFallbackAPIKeyVar(id); fallback != "" {
+		raw = append(raw, fallback)
+	}
+	raw = append(raw, oauthCredVaultKey(id), providers.KeyVariable(id))
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, name := range raw {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+func providerActiveEnvVars(id string) []string {
+	candidates := append([]string(nil), loginimport.APIKeyVariables(id)...)
+	if fallback := providerFallbackAPIKeyVar(id); fallback != "" {
+		candidates = append(candidates, fallback)
+	}
+	seen := make(map[string]bool, len(candidates))
+	var active []string
+	for _, name := range candidates {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			active = append(active, name)
+		}
+	}
+	return active
+}
+
 // disconnectProvider takes out the provider's configuration and the keys the vault holds for it. A configuration that a
-// file of the agent's sets stays: only a key of it is taken out, and without one it is refused.
+// file of the agent's sets stays: only a key of it is taken out, and without one it is refused. A provider whose key
+// comes only from the process environment is refused with an actionable message naming the variable(s).
 func (s *Server) disconnectProvider(store *providers.SetupStore, id string) error {
 	setup, err := store.Of(id)
 	if err != nil {
 		return err
 	}
-	held, names := s.vaultKeys(), append(loginimport.APIKeyVariables(id), oauthCredVaultKey(id), providers.KeyVariable(id))
-	names = slices.DeleteFunc(names, func(name string) bool { return !held[name] })
-	if !setup.Kept || len(names) == 0 {
+	held := s.vaultKeys()
+	names := slices.DeleteFunc(providerVaultCandidateKeys(id), func(name string) bool { return !held[name] })
+	inAuthFile := s.hasProviderInAuthFile(id)
+	if len(names) == 0 && !inAuthFile && setup.Revision == "none" {
+		if envVars := providerActiveEnvVars(id); len(envVars) > 0 {
+			joined := strings.Join(envVars, ", ")
+			return &providers.SetupError{
+				Text: fmt.Sprintf("This provider is configured by the environment (%s). Unset %s in your shell or service environment to remove it.", joined, joined),
+			}
+		}
+	}
+	if !setup.Kept || (len(names) == 0 && !inAuthFile) {
 		if err := store.Remove(id); err != nil {
 			return err
 		}
 	}
-	removedOAuth := false
-	oauthKey := oauthCredVaultKey(id)
 	for _, name := range names {
-		if name == oauthKey {
-			removedOAuth = true
-		}
 		if err := s.cfg.Runtime.DeleteSecret(name); err != nil {
 			return err
 		}
 	}
-	if removedOAuth {
+	if inAuthFile {
 		if err := s.removeProviderFromAuthFile(id); err != nil {
-			s.recordLog("error", "server", "failed to remove OAuth credential from auth.json for "+id+": "+err.Error())
+			s.recordLog("error", "server", "failed to remove credential from auth.json for "+id+": "+err.Error())
 		}
 	}
 	return nil
