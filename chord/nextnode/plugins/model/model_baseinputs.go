@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"hash"
 	"io"
-	"os"
 	"sync"
 	"sync/atomic"
 )
@@ -30,7 +29,7 @@ func ContentHash(data []byte) string {
 // HashFile is the hash of the bytes of the file at path as ContentHash gives it, streamed (a base file is never held whole for
 // it); ok is false when it cannot be read (gone, a directory, no access).
 func HashFile(path string) (text string, ok bool) {
-	file, err := os.Open(path)
+	file, err := openForHash(path)
 	if err != nil {
 		return "", false
 	}

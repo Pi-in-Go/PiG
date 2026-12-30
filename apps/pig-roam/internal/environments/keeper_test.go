@@ -20,8 +20,9 @@ import (
 const testBoxHome base.FolderPath = "/home/box"
 
 type madeConn struct {
-	host   *MachineHost
-	closes atomic.Int32
+	connector *MachineConnector
+	host      *MachineHost
+	closes    atomic.Int32
 }
 
 type boxConnects struct {
@@ -52,7 +53,8 @@ func (b *boxConnects) hold() func() {
 }
 
 func (b *boxConnects) connector() *MachineConnector {
-	return &MachineConnector{
+	var conn *MachineConnector
+	conn = &MachineConnector{
 		Kind: b.kind,
 		Connect: func(_ context.Context, machine MachineId) (*MachineConnection, error) {
 			b.mu.Lock()
@@ -78,6 +80,7 @@ func (b *boxConnects) connector() *MachineConnector {
 			}
 
 			mc := &madeConn{
+				connector: conn,
 				host: &MachineHost{
 					Home:     testBoxHome,
 					Hidden:   []string{},
@@ -96,6 +99,7 @@ func (b *boxConnects) connector() *MachineConnector {
 			}, nil
 		},
 	}
+	return conn
 }
 
 func (b *boxConnects) connectCount() int {
@@ -111,6 +115,17 @@ func (b *boxConnects) madeAt(i int) *madeConn {
 		return nil
 	}
 	return b.made[i]
+}
+
+func (b *boxConnects) madeBy(c *MachineConnector) *madeConn {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, mc := range b.made {
+		if mc.connector == c {
+			return mc
+		}
+	}
+	return nil
 }
 
 func waitUntil(t *testing.T, desc string, cond func() bool) {
@@ -596,6 +611,10 @@ func TestKeeperDroppedConnections(t *testing.T) {
 		kh.boxes.mu.Lock()
 		contributed := kh.boxes.contributed
 		kh.boxes.mu.Unlock()
+		original, ok := contributed.Value().(*MachineConnector)
+		if !ok {
+			t.Fatalf("contributed connector = %T, want *MachineConnector", contributed.Value())
+		}
 
 		var throughB atomic.Int32
 		inner := kh.boxes.connector()
@@ -624,10 +643,10 @@ func TestKeeperDroppedConnections(t *testing.T) {
 			t.Fatalf("throughB = %d, want 1", throughB.Load())
 		}
 		waitUntil(t, "replaced connection closed", func() bool {
-			mc := kh.boxes.madeAt(0)
+			mc := kh.boxes.madeBy(original)
 			return mc != nil && mc.closes.Load() == 1
 		})
-		if mc := kh.boxes.madeAt(1); mc == nil || h != mc.host {
+		if mc := kh.boxes.madeBy(inner); mc == nil || h != mc.host {
 			t.Fatalf("expected second host from replacement")
 		}
 	})
