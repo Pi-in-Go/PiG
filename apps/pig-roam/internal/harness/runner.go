@@ -195,6 +195,14 @@ type RunRequest struct {
 	// AllowUserCLIExtensions permits external PiG CLI harnesses to load personal extensions from
 	// ~/.pig/agent/extensions/. Defaults to false (--no-extensions) to match upstream apps/roam isolation.
 	AllowUserCLIExtensions bool
+	// InProcess runs the turn in-process via PiG's ai package instead of spawning an external CLI binary.
+	InProcess bool
+	// ResolveSecret looks up an encrypted vault secret by key (e.g. OAUTH_CRED_<PROVIDER> or provider API key env var).
+	ResolveSecret func(key string) (value string, ok bool, err error)
+	// SaveSecret persists an updated vault secret (e.g. refreshed OAuth credentials).
+	SaveSecret func(key, value string) error
+	// AgentDir is the optional agent state directory for in-process runs.
+	AgentDir string
 }
 
 // CLIExtensionDiagnostics describes the active user CLI extension isolation state
@@ -600,6 +608,9 @@ func SupportsFileArgs(harnessID, binaryPath string) bool {
 
 // Run executes the harness binary in `-p --mode json` mode and invokes emit for each normalized event.
 func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)) error {
+	if req.InProcess || (strings.EqualFold(strings.TrimSpace(req.HarnessID), "pig") && strings.TrimSpace(req.BinaryPath) == "") {
+		return r.runInProcess(ctx, req, emit)
+	}
 	if strings.TrimSpace(req.BinaryPath) == "" {
 		return errors.New("harness binary path is required")
 	}

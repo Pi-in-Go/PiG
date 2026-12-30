@@ -734,6 +734,8 @@ type managedExt struct {
 	// skip identical writes and to omit catalog fields the recipient already
 	// holds byte-for-byte.
 	lastStatePush map[*Conn]*connStatePushCache
+	// stateScratch holds the per-push snapshot scratch space, guarded by entryCursorMu.
+	stateScratch cellSnapshot
 	// segmentReplica holds the same baseline for shared cell publications.
 	// An ordinary write and a shared one invalidate one another under entryCursorMu.
 	segmentReplica cellReplica
@@ -1866,6 +1868,9 @@ type connStatePushCache struct {
 	gen uint64
 	// lastPayload is the encoded args of the most recent state_update sent.
 	lastPayload []byte
+	// lastLean holds the remembered lean inputs for lastPayload so an unchanged
+	// snapshot can skip leanStateBody marshaling.
+	lastLean *StatePayload
 	// commands and promptOptions are the catalog encodings the
 	// recipient holds; nil means it has not been sent one yet.
 	commands      []byte
@@ -1931,20 +1936,35 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 		me.entryCursorMu.Lock()
 		defer me.entryCursorMu.Unlock()
 	}
+	defer func() {
+		me.stateScratch = cellSnapshot{}
+	}()
 
 	for {
 		gen := me.runtimeStateGen.Load()
 		subscribed := h.subscribedToSessionLog(me.config.Name)
 		includeEntries := subscribed && !me.sessionTransferActive
 		registered := me.registration()
-		state := h.uiBridge.Snapshot(registered.flagNames, me.entryCursor, includeEntries)
+		cache := me.lastStatePush[conn]
+		if cache != nil && cache.gen != gen {
+			cache = nil
+		}
+		segmented := me.segmentReplica.holds(conn, gen)
+		if segmented {
+			cache = me.segmentReplica.shared
+		}
+		var previous *StatePayload
+		if cache != nil {
+			previous = cache.lastLean
+		}
+		state, _ := h.uiBridge.snapshot(registered.flagNames, me.entryCursor, includeEntries, previous, &me.stateScratch)
 		if state.Session != nil && state.Session.SessionID != me.entrySessionID {
 			me.entrySessionID = state.Session.SessionID
 			me.entryCursor = 0
 			me.entryPairCursor = 0
 			me.sessionTransferActive = false
 			includeEntries = subscribed
-			state = h.uiBridge.Snapshot(registered.flagNames, 0, includeEntries)
+			state, _ = h.uiBridge.snapshot(registered.flagNames, 0, includeEntries, nil, &me.stateScratch)
 		}
 		if !subscribed && !me.sessionTransferActive && registered.wantsSessionLog && state.Session != nil && !readableSessionFile(state.Session.SessionFile) {
 			h.mu.Lock()
@@ -1954,7 +1974,7 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 			h.sessionLogSubs[me.config.Name] = struct{}{}
 			h.mu.Unlock()
 			includeEntries = true
-			state = h.uiBridge.Snapshot(registered.flagNames, me.entryCursor, includeEntries)
+			state, _ = h.uiBridge.snapshot(registered.flagNames, me.entryCursor, includeEntries, previous, &me.stateScratch)
 		}
 		// A Node runtime gives the entries message_end persisted the objects its handlers held; it needs the pair whether or not it holds the log.
 		pairsNext := me.entryPairCursor
@@ -1967,24 +1987,23 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 		// lighter payload is unobservable: every omitted field is identical
 		// to the copy the recipient would otherwise keep. A connection without a
 		// cache omits nothing, so its push is the full snapshot.
-		cache := me.lastStatePush[conn]
-		if cache != nil && cache.gen != gen {
-			cache = nil
-		}
-		segmented := me.segmentReplica.holds(conn, gen)
-		if segmented {
-			cache = me.segmentReplica.shared
-		}
 		partial, sendsHeavy := stateDelta(state, cache)
-		leanBody, err := leanStateBody(state)
-		if err != nil {
-			return err
-		}
-		unchanged := cache != nil && !sendsHeavy && len(pairs) == 0
-		if unchanged && segmented {
-			unchanged = me.segmentReplica.matches(state, leanBody, me.entryCursor, includeEntries)
-		} else if unchanged {
-			unchanged = bytes.Equal(cache.lastPayload, leanBody)
+		unchanged := false
+		var leanBody []byte
+		if cache != nil && !sendsHeavy && len(pairs) == 0 && !segmented && cache.lastLean != nil && equalLeanState(&partial.StatePayload, cache.lastLean) {
+			unchanged = true
+		} else {
+			leanBody, err = leanStateBody(state)
+			if err != nil {
+				return err
+			}
+			if cache != nil && !sendsHeavy && len(pairs) == 0 {
+				if segmented {
+					unchanged = me.segmentReplica.matches(state, leanBody, me.entryCursor, includeEntries)
+				} else {
+					unchanged = bytes.Equal(cache.lastPayload, leanBody)
+				}
+			}
 		}
 		if unchanged {
 			// The write would leave the recipient's copy unchanged. Cursor
@@ -5173,8 +5192,8 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		var err error
 		// dispatched holds, for a session_start only, where the read loop leaves the marker that closes once the host dispatched the frames the handler sent before its reply (see the session_start case below). The request can end before its reply is read, so the read loop and this goroutine share it through an atomic.
 		var dispatched *atomic.Pointer[dispatchMark]
-		request := func() error {
-			payload := &RequestPayload{
+		dispatch := func() (*Envelope, error) {
+			payload := RequestPayload{
 				Method:    "event",
 				Event:     event,
 				HandlerID: handlerID,
@@ -5186,14 +5205,26 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			if (event == "message_start" || event == "message_end" || event == "turn_end" || event == "agent_end") && me.hostsNodeRuntime() {
 				payload.MessageSeqs = extension.MessageSequences(parent)
 			}
-			envelope := &Envelope{Type: MsgRequest, Request: payload}
-			// Stream preparation and member or prompt edits can supply raw JSON from a peer. Only the unchanged event encoding can travel as immutable frame data.
-			envelope.encodedEvent = !streamed && members == nil && event != "before_agent_start"
+			envelope := Envelope{
+				Type:    MsgRequest,
+				Request: &payload,
+				// Stream preparation and member or prompt edits can supply raw JSON from a peer. Only the unchanged event encoding can travel as immutable frame data.
+				encodedEvent: !streamed && members == nil && event != "before_agent_start",
+			}
 			switch {
 			case update != nil:
-				resp, err = conn.requestOrdered(parent, envelope, me.messageUpdates.order(&me.host.messageUpdateShare, conn, *update, payload, args[0], boundaryWire))
+				order := sendOrder{
+					msgStream:   &me.messageUpdates,
+					msgShare:    &me.host.messageUpdateShare,
+					msgConn:     conn,
+					msgUpdate:   *update,
+					msgRequest:  &payload,
+					msgOriginal: args[0],
+					msgBoundary: boundaryWire,
+				}
+				return conn.requestOrdered(parent, &envelope, &order)
 			case toolUpdate != nil:
-				resp, err = conn.requestOrdered(parent, envelope, me.toolUpdates.order(conn, *toolUpdate, payload, args[0], boundaryWire))
+				return conn.requestOrdered(parent, &envelope, me.toolUpdates.order(conn, *toolUpdate, &payload, args[0], boundaryWire))
 			default:
 				requestCtx := parent
 				if awaited {
@@ -5218,15 +5249,17 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 					dispatched = slot
 					requestCtx = withRequestArrived(requestCtx, func() { slot.Store(conn.dispatchBarrier(parent)) })
 				}
-				resp, err = conn.Request(requestCtx, envelope)
+				return conn.Request(requestCtx, &envelope)
 			}
-			return nil
 		}
 		if observation := ai.StreamObservationFromContext(parent); observation != nil {
 			// Pi awaits the handler while the provider keeps running; a Go caller that holds the stream's continuation queue across this wait would freeze it. The process reply settles like an I/O callback.
-			_ = observation.AwaitExternal(request)
+			_ = observation.AwaitExternal(func() error {
+				resp, err = dispatch()
+				return nil
+			})
 		} else {
-			_ = request()
+			resp, err = dispatch()
 		}
 		if dispatched != nil {
 			awaitReplyDispatch(conn, dispatched.Load())

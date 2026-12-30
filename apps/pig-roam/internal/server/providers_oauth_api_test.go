@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -354,10 +356,20 @@ func TestProviderOAuthCopilotDeviceCodeFlowAndVaultPersistence(t *testing.T) {
 	}
 }
 
+// TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys preserves the historical regression
+// test name referenced by changelog.d/roam-win-shell-chrome-oauth-8039044f21.md while verifying
+// the vault-only in-process model discovery contract.
 func TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys(t *testing.T) {
+	TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery(t)
+}
+
+func TestProviderOAuthVaultOnlyPersistenceAndModelDiscovery(t *testing.T) {
+	for _, envVar := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_OAUTH_TOKEN", "OPENAI_API_KEY"} {
+		t.Setenv(envVar, "")
+	}
 	srv, rt := setupProviderOAuthTestServer(t)
 
-	// (a) Anthropic OAuth credential persists to vault AND syncs to <agentDir>/auth.json.
+	// (a) Anthropic OAuth credential persists ONLY to the encrypted vault (never auth.json).
 	anthropicCred := delta.JsonObjectOf(
 		"type", "oauth",
 		"access", "ant-oauth-access",
@@ -368,7 +380,7 @@ func TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys(t *testing.T) {
 		t.Fatalf("persistProviderCredential(anthropic): %v", err)
 	}
 
-	// (b) OpenAI Codex OAuth credential persists to vault AND syncs to <agentDir>/auth.json.
+	// (b) OpenAI Codex OAuth credential persists ONLY to the encrypted vault.
 	codexCred := delta.JsonObjectOf(
 		"type", "oauth",
 		"access", "codex-oauth-access",
@@ -379,7 +391,7 @@ func TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys(t *testing.T) {
 		t.Fatalf("persistProviderCredential(openai-codex): %v", err)
 	}
 
-	// (c) OpenAI ChatGPT OAuth credential already in vault (pre-fix upgrade path) auto-syncs on agentKeys().
+	// (c) OpenAI ChatGPT OAuth credential stored directly in the vault is discovered immediately.
 	openaiRaw := `{"type":"oauth","access":"openai-oauth-access","refresh":"openai-oauth-refresh","expires":4102444800000}`
 	if _, err := rt.SetSecret("OAUTH_CRED_OPENAI", openaiRaw); err != nil {
 		t.Fatalf("SetSecret(OAUTH_CRED_OPENAI): %v", err)
@@ -400,46 +412,65 @@ func TestProviderOAuthSubscriptionSyncsToAuthJSONAndAgentKeys(t *testing.T) {
 		t.Fatalf("agentKeys() missing PIG/PI_CODING_AGENT_DIR=%q: %v", wantDir, env)
 	}
 
-	authPath := srv.providerAuthJSONPath()
-	storage, err := ai.NewAuthStorage(authPath)
-	if err != nil {
-		t.Fatalf("NewAuthStorage(%s): %v", authPath, err)
+	// No auth.json file may be written on disk.
+	authPath := filepath.Join(wantDir, "auth.json")
+	if _, err := os.Stat(authPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no auth.json written at %q, stat err=%v", authPath, err)
 	}
-	creds, err := storage.Load()
-	if err != nil {
-		t.Fatalf("storage.Load(): %v", err)
-	}
+
+	// Verify vault holds each OAuth credential.
 	for _, tc := range []struct {
-		id      string
-		access  string
-		refresh string
+		vaultKey string
+		access   string
+		refresh  string
 	}{
-		{"anthropic", "ant-oauth-access", "ant-oauth-refresh"},
-		{"openai-codex", "codex-oauth-access", "codex-oauth-refresh"},
-		{"openai", "openai-oauth-access", "openai-oauth-refresh"},
+		{"OAUTH_CRED_ANTHROPIC", "ant-oauth-access", "ant-oauth-refresh"},
+		{"OAUTH_CRED_OPENAI_CODEX", "codex-oauth-access", "codex-oauth-refresh"},
+		{"OAUTH_CRED_OPENAI", "openai-oauth-access", "openai-oauth-refresh"},
 	} {
-		got, ok := creds[tc.id]
-		if !ok {
-			t.Fatalf("auth.json missing %q after sync: %+v", tc.id, creds)
+		raw, ok, err := rt.ResolveSecret(tc.vaultKey)
+		if err != nil || !ok {
+			t.Fatalf("ResolveSecret(%s) = (%q, %v, %v)", tc.vaultKey, raw, ok, err)
+		}
+		var got ai.Credential
+		if err := json.Unmarshal([]byte(raw), &got); err != nil {
+			t.Fatalf("unmarshal %s: %v", tc.vaultKey, err)
 		}
 		if got.Type != ai.CredentialOAuth || got.Access != tc.access || got.Refresh != tc.refresh {
-			t.Fatalf("auth.json[%q] = %+v, want oauth access=%q refresh=%q", tc.id, got, tc.access, tc.refresh)
+			t.Fatalf("vault[%q] = %+v, want oauth access=%q refresh=%q", tc.vaultKey, got, tc.access, tc.refresh)
 		}
 	}
 
-	// Disconnect removes both vault secret and auth.json entry.
+	// discoverModels() immediately returns models for all vault-authenticated providers.
+	counts := map[string]int{}
+	for _, m := range srv.discoverModels() {
+		counts[m.Provider]++
+	}
+	for _, providerID := range []string{"anthropic", "openai-codex", "openai"} {
+		if counts[providerID] == 0 {
+			t.Fatalf("discoverModels() missing models for %q after vault OAuth login: counts=%v", providerID, counts)
+		}
+	}
+
+	// Disconnect removes vault secret and removes provider models without touching auth.json.
 	if err := srv.disconnectProvider(srv.providerSetup(), "openai-codex"); err != nil {
 		t.Fatalf("disconnectProvider(openai-codex): %v", err)
 	}
 	if _, ok, _ := rt.ResolveSecret("OAUTH_CRED_OPENAI_CODEX"); ok {
 		t.Fatalf("expected OAUTH_CRED_OPENAI_CODEX deleted from vault")
 	}
-	credsAfter, err := storage.Load()
-	if err != nil {
-		t.Fatalf("storage.Load() after disconnect: %v", err)
+	if _, err := os.Stat(authPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no auth.json after disconnect at %q, stat err=%v", authPath, err)
 	}
-	if _, exists := credsAfter["openai-codex"]; exists {
-		t.Fatalf("expected openai-codex removed from auth.json after disconnect: %+v", credsAfter)
+	afterCounts := map[string]int{}
+	for _, m := range srv.discoverModels() {
+		afterCounts[m.Provider]++
+	}
+	if afterCounts["openai-codex"] != 0 {
+		t.Fatalf("expected 0 openai-codex models after disconnect, got %d", afterCounts["openai-codex"])
+	}
+	if afterCounts["anthropic"] == 0 || afterCounts["openai"] == 0 {
+		t.Fatalf("expected anthropic and openai models to remain, got %v", afterCounts)
 	}
 }
 
@@ -531,6 +562,9 @@ func TestProviderOAuthModelsDiscoveredInProcessWithoutPigBinary(t *testing.T) {
 			t.Fatalf("persistProviderCredential(%s): %v", providerID, err)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(srv.agentDir(), "auth.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no auth.json written after OAuth sign-in, stat err=%v", err)
+	}
 
 	models, defaultModel := getModels()
 	if defaultModel == "" {
@@ -614,9 +648,6 @@ func TestProviderOAuthWindowsStyleAgentDir(t *testing.T) {
 	s := &Server{cfg: Config{}}
 	if got := s.agentDir(); got != winAgentDir {
 		t.Fatalf("agentDir() = %q, want %q", got, winAgentDir)
-	}
-	if got := s.providerAuthJSONPath(); !strings.HasPrefix(got, winAgentDir) || !strings.HasSuffix(got, "auth.json") {
-		t.Fatalf("providerAuthJSONPath() = %q, want prefix %q and suffix auth.json", got, winAgentDir)
 	}
 }
 
@@ -854,5 +885,119 @@ func TestProviderOAuthCancelErrorScrubbingAndAuthRefusals(t *testing.T) {
 	providerOAuthManagersMu.Unlock()
 	if stillPresent {
 		t.Fatal("expected Server.Shutdown to remove srv from providerOAuthManagers")
+	}
+}
+
+func TestDisconnectProviderDeletesVaultAuthAndRefusesEnvSource(t *testing.T) {
+	emptyBinDir := t.TempDir()
+	t.Setenv("PATH", emptyBinDir)
+	for _, envVar := range []string{
+		"ANTHROPIC_API_KEY",
+		"ANTHROPIC_OAUTH_TOKEN",
+		"OPENAI_API_KEY",
+		"GITHUB_TOKEN",
+		"GH_TOKEN",
+		"COPILOT_GITHUB_TOKEN",
+	} {
+		t.Setenv(envVar, "")
+	}
+
+	root := t.TempDir()
+	home := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+
+	rt, err := runtime.Start(ctx, runtime.Options{
+		Name:         "provider-disconnect-vault-env",
+		IsolatedRoot: root,
+		CWD:          root,
+		URL:          "http://127.0.0.1:18839",
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = rt.Close(context.Background()) })
+
+	srv, err := New(Config{
+		Host:         "127.0.0.1",
+		Port:         18839,
+		CWD:          root,
+		HomeDir:      home,
+		IsolatedRoot: root,
+		BinDirs:      []string{emptyBinDir},
+		Runtime:      rt,
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h := srv.Handler()
+	baseURL := "http://127.0.0.1:18839"
+
+	// 1. OAuth credential in vault + auth.json -> disconnect removes both and provider does not come back on refresh.
+	oauthCred := delta.NewJsonObject(4)
+	oauthCred.Set("type", "oauth")
+	oauthCred.Set("access", "ghu_disconnect_test")
+	oauthCred.Set("refresh", "ghr_disconnect_test")
+	oauthCred.Set("expires", float64(4102444800000))
+	if err := srv.persistProviderCredential("github-copilot", oauthCred); err != nil {
+		t.Fatalf("persistProviderCredential(github-copilot): %v", err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, postLoopbackJSON(baseURL, "/api/providers/setup/disconnect", map[string]any{
+		"provider": "github-copilot",
+	}, baseURL))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disconnect github-copilot = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if _, ok, _ := rt.ResolveSecret("OAUTH_CRED_GITHUB_COPILOT"); ok {
+		t.Fatal("OAUTH_CRED_GITHUB_COPILOT still present in vault after disconnect")
+	}
+	if srv.hasProviderInAuthFile("github-copilot") {
+		t.Fatal("github-copilot still present in auth.json after disconnect")
+	}
+	// Refresh GET /api/providers/oauth/flows -> github-copilot must not be signedIn.
+	recFlows := httptest.NewRecorder()
+	h.ServeHTTP(recFlows, newLoopbackRequest(http.MethodGet, "/api/providers/oauth/flows", nil))
+	if recFlows.Code != http.StatusOK {
+		t.Fatalf("GET /api/providers/oauth/flows = %d body=%s", recFlows.Code, recFlows.Body.String())
+	}
+	var flowsResp struct {
+		Providers []oauthProviderFlowView `json:"providers"`
+	}
+	if err := json.Unmarshal(recFlows.Body.Bytes(), &flowsResp); err != nil {
+		t.Fatalf("unmarshal flows: %v", err)
+	}
+	for _, p := range flowsResp.Providers {
+		if p.ID == "github-copilot" && p.SignedIn {
+			t.Fatalf("github-copilot still signedIn after disconnect: %+v", p)
+		}
+	}
+
+	// 2. API key stored in vault -> disconnect deletes <PROVIDER>_API_KEY from vault and does not come back.
+	if _, err := rt.SetSecret("OPENAI_API_KEY", "sk-openai-disconnect-test"); err != nil {
+		t.Fatalf("SetSecret(OPENAI_API_KEY): %v", err)
+	}
+	recAPI := httptest.NewRecorder()
+	h.ServeHTTP(recAPI, postLoopbackJSON(baseURL, "/api/providers/setup/disconnect", map[string]any{
+		"provider": "openai",
+	}, baseURL))
+	if recAPI.Code != http.StatusOK {
+		t.Fatalf("disconnect openai = %d body=%s", recAPI.Code, recAPI.Body.String())
+	}
+	if _, ok, _ := rt.ResolveSecret("OPENAI_API_KEY"); ok {
+		t.Fatal("OPENAI_API_KEY still present in vault after disconnect")
+	}
+
+	// 3. Provider configured only via environment (source == "env") -> disconnect refuses with clear message naming env var.
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-env-only-test")
+	recEnv := httptest.NewRecorder()
+	h.ServeHTTP(recEnv, postLoopbackJSON(baseURL, "/api/providers/setup/disconnect", map[string]any{
+		"provider": "anthropic",
+	}, baseURL))
+	if recEnv.Code != http.StatusBadRequest {
+		t.Fatalf("disconnect env-only anthropic = %d want 400 body=%s", recEnv.Code, recEnv.Body.String())
+	}
+	if !strings.Contains(recEnv.Body.String(), "ANTHROPIC_API_KEY") || !strings.Contains(strings.ToLower(recEnv.Body.String()), "environment") {
+		t.Fatalf("expected clear env-source message naming ANTHROPIC_API_KEY, got: %s", recEnv.Body.String())
 	}
 }

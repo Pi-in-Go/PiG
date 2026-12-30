@@ -13,7 +13,6 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/cli"
 	pigroamrt "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/setup"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/egoist/mygo"
 	"image/color"
@@ -351,6 +350,7 @@ func runDesktop(args []string) int {
 
 	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
 	srv, err := server.New(server.Config{
+		Lane:                   netCfg.Lane,
 		Host:                   netCfg.Host,
 		Port:                   netCfg.Port,
 		AllowRemote:            netCfg.AllowRemote,
@@ -382,7 +382,9 @@ func runDesktop(args []string) int {
 	_ = rt.SetURL(advertisedURL)
 
 	go func() {
-		_ = srv.Serve(ln)
+		if err := srv.Serve(ln); err != nil {
+			fmt.Fprintf(os.Stderr, "pig-roam: serve failed: %v\n", err)
+		}
 	}()
 	allowedOrigin := originOf(baseURL)
 	var appToken atomic.Pointer[string] // the app's sign-in, for its own requests; signing out ends it
@@ -411,8 +413,12 @@ func runDesktop(args []string) int {
 	mygo.App.OnQuit(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(ctx)
-		_ = rt.Close(ctx)
+		if err := srv.Shutdown(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "pig-roam: shutdown failed: %v\n", err)
+		}
+		if err := rt.Close(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "pig-roam: runtime close failed: %v\n", err)
+		}
 	})
 
 	var (
@@ -564,6 +570,10 @@ func runDesktop(args []string) int {
 	}
 
 	openMainWindow := func() *mygo.Window {
+		var trafficLightPosition *mygo.Point
+		if runtime.GOOS == "darwin" {
+			trafficLightPosition = &mygo.Point{X: 14, Y: 14}
+		}
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title:  windowTitle,
 			URL:    baseURL,
@@ -576,7 +586,7 @@ func runDesktop(args []string) int {
 			BackgroundColor:      "light-dark(#f8f8f8, #101c1a)",
 			TitleBarStyle:        mygo.TitleBarHiddenInset,
 			TitleBarHeight:       42,
-			TrafficLightPosition: &mygo.Point{X: 14, Y: 14},
+			TrafficLightPosition: trafficLightPosition,
 			Page: mygo.PageOptions{
 				TrustedOrigins: []string{allowedOrigin},
 				PreloadScript:  dynamicSignInScript(allowedOrigin, &appToken) + hostBridgePreloadScript(allowedOrigin),
@@ -949,7 +959,7 @@ func runDesktop(args []string) int {
 		}
 
 		// A PiG Roam rooted elsewhere, as a trial is, leaves this computer as it is.
-		if missing := missingParts(rt.NeedsNode(), !setup.HasAgent(cfg.BinDirs...)); len(missing) > 0 && cfg.IsolatedRoot == "" {
+		if missing := missingParts(rt.NeedsNode(), false); len(missing) > 0 && cfg.IsolatedRoot == "" {
 			settingUp.Store(true)
 			go offerSetup(missing, func() {
 				settingUp.Store(false)
