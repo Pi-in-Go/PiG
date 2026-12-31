@@ -279,3 +279,9 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "1ba2d3ea8d"
+path = "chord/nextnode/workers/workers_lock_test.go"
+class = "message-only"
+reason = "TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt still fails at elapsed >= 100 ms from before the first release through the second release. The failure message breaks that same interval into first release, waiter handoff and second release. Neither the assertion nor its threshold changed."
