@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 TOOLCHAIN_PATTERNS: dict[str, re.Pattern[str]] = {
+    "tui-node": re.compile(r"\bCHORD_(?:REQUIRE_)?TUI_NODE\b"),
     "rust": re.compile(r"\b(cargo|rustc|rustup|PIG_SDK_RS_ROOT|sdk-rs|SharedCargoTargetDir)\b"),
     "sbcl": re.compile(r"\b(sbcl|PIG_SBCL|SBCL_HOME|sdk-lisp|SBCLExecutable)\b"),
     "oracle": re.compile(
@@ -166,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         req = all_true()
 
     if args.github_output:
-        for k in ("rust", "sbcl", "oracle", "native"):
+        for k in TOOLCHAIN_PATTERNS:
             print(f"need-{k}={'true' if req[k] else 'false'}")
     else:
         json.dump(req, sys.stdout, indent=2, sort_keys=True)
