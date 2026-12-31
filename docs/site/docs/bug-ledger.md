@@ -2397,6 +2397,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e098b64](#bf-e098b64) | A Codex turn that hits the backend's 60 minute WebSocket limit (`websocket_connection_limit_reached`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e09d2bc](#bf-e09d2bc) | fix(durable/core): Session.fail, a failing store of held changes at close rejects close, observers see a… | PiG's own defect | All platforms | Unreleased |
 | [BF-e0a4613](#bf-e0a4613) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-e0c8a01](#bf-e0c8a01) | Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi… | PiG's own defect | Windows, macOS | Unreleased |
 | [BF-e12859e](#bf-e12859e) | fix(interactive): a ctrl+c at the stopped TUI of a pending quit ends pig at once | PiG's own defect | All platforms | Unreleased |
 | [BF-e1634c0](#bf-e1634c0) | fix(chord): recover from a running worker's lost link, clear stale lock files at the starter, fail… | A fix Pi shipped that PiG ported | All platforms | Unreleased |
 | [BF-e16cbba](#bf-e16cbba) | Tool search ranks a tool first when the query is its name, with `-` and other non-identifier characters read… | PiG's own defect | All platforms | 0.7.0 |
@@ -35665,6 +35666,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `e0a4613856` (2026-11-05)
 - **Tests:** `chord/nextnode/plugins/plugins_node_test.go::TestNodeAProcessThatExitedByItselfAfterItsLinkClosedWhileAChildHeldItsPipesIsNotReportedKilled`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeAProcessTheHostStartedThatHoldsItsPipesDoesNotHoldItsExit`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`
+
+### BF-e0c8a01
+
+**Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi source as the full native jobs.
+- **Root cause:** Impact jobs ran a Linux package list without the native test dependencies and handed large packages to a single Go test process.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows, macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `e0c8a0154d` (2026-12-31)
+- **Tests:** `automation/ci/test_impact_plan.py`, `test/ci-images/verification_shards_test.go::TestHostedJobsInstallPinnedNpmBeforeOracle`
+- **Release note:** Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi source as the full native jobs.
 
 ### BF-e12859e
 

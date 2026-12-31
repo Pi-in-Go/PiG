@@ -65621,6 +65621,29 @@
       ]
     },
     {
+      "id": "BF-e0c8a01",
+      "title": "Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi…",
+      "symptom": "Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi source as the full native jobs.",
+      "rootCause": "Impact jobs ran a Linux package list without the native test dependencies and handed large packages to a single Go test process.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows, macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi source as the full native jobs.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e0c8a0154d",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "automation/ci/test_impact_plan.py",
+        "test/ci-images/verification_shards_test.go::TestHostedJobsInstallPinnedNpmBeforeOracle"
+      ]
+    },
+    {
       "id": "BF-e12859e",
       "title": "fix(interactive): a ctrl+c at the stopped TUI of a pending quit ends pig at once",
       "symptom": "fix(interactive): a ctrl+c at the stopped TUI of a pending quit ends pig at once",
