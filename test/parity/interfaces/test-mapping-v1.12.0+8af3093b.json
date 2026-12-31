@@ -7101,13 +7101,28 @@
     },
     {
       "path": "packages/coding-agent/test/path-utils.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:19308c47a0d3d531babf0eb0ae9fd73844b83f2a1d89c4aa6e79b6b4cb888945"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:19308c47a0d3d531babf0eb0ae9fd73844b83f2a1d89c4aa6e79b6b4cb888945",
+      "evidence": [
+        "internal/codingagent/tools/port_wave_11_path_utils_test.go#TestPortWave11PathUtils",
+        "internal/codingagent/tools/read_candidates_upstream_test.go#TestReadCandidatesAndFindExisting",
+        "internal/codingagent/tools/read_path_oracle_test.go#TestResolveReadPathMatchesPi"
+      ],
+      "rationale": "Resolve literal tilde and @ names, preserve Unicode spaces, and try screenshot, decomposed and curly spellings in order. Exercise every hit and miss, progressive deletion for every Unicode space, a normalization-insensitive store, custom probes, file URLs and dangling links. Check first absence, terminal errors and cancellation before and between probes."
     },
     {
       "path": "packages/coding-agent/test/paths.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:bcede5472ca73e8cb224d22769261d561af356c72e049e48c61c98a501ba4855"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:bcede5472ca73e8cb224d22769261d561af356c72e049e48c61c98a501ba4855",
+      "evidence": [
+        "internal/resolvepath/path_compare_test.go#TestPathComparisonTreatsDriveLettersAndComponentsCaseInsensitivelyOnWindows",
+        "internal/resolvepath/path_compare_test.go#TestPathComparisonKeepsCasingOnCaseSensitivePlatforms",
+        "internal/resolvepath/path_compare_test.go#TestIsPathWithinMatchesWholePathSegments",
+        "internal/resolvepath/shorten_home_test.go#TestShortenHomePathReplacesOnlyALeadingHomeDirectory",
+        "internal/resolvepath/shorten_home_test.go#TestShortenHomePathIgnoresCaseOnWindows",
+        "internal/codingagent/port_wave_09_paths_test.go#TestPortWave09Paths"
+      ],
+      "rationale": "Platform overrides exercise drive, UNC, casing, directory boundaries and home shortening. Filesystem cases check canonical paths, dangling links, relative paths, tilde, literal percent sequences, file URLs, shell drive paths, local package sources and exact terminal link URLs with and without line suffixes."
     },
     {
       "path": "packages/coding-agent/test/pi-user-agent.test.ts",

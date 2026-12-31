@@ -79,9 +79,13 @@ func ReadCandidates(filePath, cwd string) ([]PathCandidate, error) {
 }
 
 func readCandidates(filePath, cwd string) ([]PathCandidate, error) {
-	seen := make(map[string]struct{})
 	var candidates []PathCandidate
-	for i, spelling := range spellings(filePath) {
+	names := spellings(filePath)
+	for i, spelling := range names {
+		// Most of the ten forms coincide. Resolve each spelling only once, then deduplicate aliases by place.
+		if slices.Contains(names[:i], spelling) {
+			continue
+		}
 		absPath, err := resolveToCwd(spelling, cwd)
 		if err != nil {
 			if i == 0 {
@@ -89,8 +93,7 @@ func readCandidates(filePath, cwd string) ([]PathCandidate, error) {
 			}
 			continue
 		}
-		if _, dup := seen[absPath]; !dup {
-			seen[absPath] = struct{}{}
+		if !slices.ContainsFunc(candidates, func(c PathCandidate) bool { return c.AbsolutePath == absPath }) {
 			candidates = append(candidates, PathCandidate{Spelling: spelling, AbsolutePath: absPath})
 		}
 	}
@@ -103,7 +106,16 @@ func spellings(filePath string) []string {
 	if strings.HasPrefix(filePath, "file://") {
 		return slices.Concat([]string{filePath}, urlForms(filePath))
 	}
-	return forms(filePath)
+	// ASCII without an apostrophe or space is already in every variant's final form.
+	for i := range len(filePath) {
+		if c := filePath[i]; c >= 0x80 || c == '\'' || c == ' ' {
+			if plain := normalizeUnicodeSpaces(filePath); plain != filePath {
+				return slices.Concat(variants(filePath), variants(plain))
+			}
+			return variants(filePath)
+		}
+	}
+	return []string{filePath}
 }
 
 // urlForms returns the changed spellings of file URL href: the forms of its decoded path,

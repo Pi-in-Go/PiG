@@ -219,6 +219,32 @@ func TestPortWave09Paths(t *testing.T) {
 		}
 	})
 
+	// packages/coding-agent/test/paths.test.ts:249-273
+	t.Run("resolveLinkUrl", func(t *testing.T) {
+		t.Parallel()
+		for _, href := range []string{"https://pi.dev/", "mailto:a@b.c"} {
+			if got, ok := ResolveLinkURL(href, "/repo"); !ok || got != href {
+				t.Errorf("direct link %q resolved to (%q, %v)", href, got, ok)
+			}
+		}
+		dir := t.TempDir()
+		file := filepath.Join(dir, "notes.md")
+		writeContextFile(t, file, "")
+		want := fileURLForTest(file).String()
+		for _, tc := range []struct{ href, cwd string }{
+			{"notes.md", dir}, {"notes.md:12", dir}, {"notes.md#L3-L5", dir}, {file, "/elsewhere"},
+		} {
+			if got, ok := ResolveLinkURL(tc.href, tc.cwd); !ok || got != want {
+				t.Errorf("ResolveLinkURL(%q, %q) = (%q, %v), want %q", tc.href, tc.cwd, got, ok, want)
+			}
+		}
+		for _, href := range []string{"missing.md", "\u2026", "#section", "vscode://file/x"} {
+			if got, ok := ResolveLinkURL(href, dir); ok || got != "" {
+				t.Errorf("unresolved link %q produced (%q, %v)", href, got, ok)
+			}
+		}
+	})
+
 	t.Run("isLocalPath", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
