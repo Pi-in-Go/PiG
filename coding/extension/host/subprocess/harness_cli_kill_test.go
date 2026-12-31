@@ -599,11 +599,19 @@ func harnessNodeEnv(options ...string) []string {
 	return append(os.Environ(), "NODE_OPTIONS="+strings.TrimSpace(strings.Join(append([]string{os.Getenv("NODE_OPTIONS"), "--inspect-port=0"}, options...), " ")))
 }
 
+// SIGUSR1 starts Node's inspector asynchronously. An otherwise idle probe can abort during teardown while that thread is starting. Start it synchronously on an ephemeral loopback port for the controls only; the supervised entry must never start it.
+func harnessSignalControl(sig syscall.Signal) []string {
+	if sig == syscall.SIGUSR1 {
+		return []string{"--inspect=127.0.0.1:0"}
+	}
+	return nil
+}
+
 // runHarnessEntryToEnd runs the entry over /bin/sh -c script as its binary (the entry passes its arguments through) and returns how it ended: no stub file is written, so no exec can meet a file another
 // goroutine still holds open for writing (ETXTBSY). With mark set, every Node process of the entry reports on stderr that it raised that signal on itself (testdata/harness-signal-mark.mjs).
-func runHarnessEntryToEnd(t *testing.T, node, entry, script string, mark syscall.Signal) harnessEntryEnd {
+func runHarnessEntryToEnd(t *testing.T, node, entry, script string, mark syscall.Signal, nodeArgs ...string) harnessEntryEnd {
 	t.Helper()
-	cmd := exec.Command(node, entry, "-c", script)
+	cmd := exec.Command(node, append(nodeArgs, entry, "-c", script)...)
 	cmd.Dir = t.TempDir()
 	cmd.Env = append(harnessNodeEnv(), "PIG_HARNESS_BINARY=/bin/sh")
 	if mark != 0 {
@@ -648,8 +656,7 @@ func harnessStubNotEndedBy(t *testing.T, sig syscall.Signal) string {
 // A binary ends by an exit code or by a signal, and the entry ends the same way: by the same code, by the same signal, or, where Node does not die from the signal (it ignores SIGPIPE and SIGXFSZ and takes SIGUSR1
 // for its inspector), with code 0 and without raising the signal. testdata/harness-entry-oracle.mjs is the entry as it ended its binary before it had a supervisor; the supervised entry must end as it does for every
 // exit code worth distinguishing and for every signal 1 to 31 by which a stub ends itself. A signal that does not end the stub (STOP, TSTP, CONT, CHLD, WINCH and the rest) is skipped by the stub's own wait status, not by a list.
-// The oracle raises SIGUSR1 on itself and so opens an inspector, which writes a notice once or, when the process ends first, not at all: in that one row the oracle contributes its status and not its stderr, and the
-// supervised entry must end with nothing on stderr, which is what the stub wrote.
+// The SIGUSR1 control has an inspector startup notice. The supervised entry must end silently, with the same status as the control.
 func TestHarnessEntryEndsAsItsBinaryEndedForEveryExitAndSignal(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -682,13 +689,16 @@ func TestHarnessEntryEndsAsItsBinaryEndedForEveryExitAndSignal(t *testing.T) {
 					t.Skip(why)
 				}
 			}
-			want := runHarnessEntryToEnd(t, node, oracle, e.body, 0)
+			want := runHarnessEntryToEnd(t, node, oracle, e.body, 0, harnessSignalControl(e.signal)...)
 			got := runHarnessEntryToEnd(t, node, entry, e.body, 0)
 			if e.signal == syscall.SIGUSR1 {
+				if want.status != "exit 0" || !strings.Contains(want.stderr, "Debugger listening on ws://127.0.0.1:") {
+					t.Fatalf("SIGUSR1 control failed: %+v", want)
+				}
 				want.stderr = ""
 			}
 			if got != want {
-				t.Errorf("the entry ended %+v, the entry before the supervisor ended %+v", got, want)
+				t.Fatalf("the entry ended %+v, the entry before the supervisor ended %+v", got, want)
 			}
 			t.Logf("%s: both ended %q with stderr %q", e.name, got.status, got.stderr)
 		})
@@ -741,7 +751,7 @@ console.log(JSON.stringify(survivedSignals.map((name) => constants.signals[name]
 				if why := harnessStubNotEndedBy(t, sig); why != "" {
 					t.Skip(why)
 				}
-				cmd := exec.Command(node, "-e", "process.kill(process.pid, Number(process.argv[1]))", strconv.Itoa(n))
+				cmd := exec.Command(node, append(harnessSignalControl(sig), "-e", "process.kill(process.pid, Number(process.argv[1]))", strconv.Itoa(n))...)
 				cmd.Env = harnessNodeEnv()
 				end := harnessRunToEnd(t, cmd)
 				mu.Lock()

@@ -63,8 +63,11 @@ test:
 	go test -count=1 -race ./scripts/closure ./internal/fleet ./internal/runtime ./internal/server
 	cd cmd/pig-roam-desktop && go test -count=1 -race .
 
-test-e2e:
+test-e2e: browser-e2e
 	node --test internal/server/testdata/terminal-*.test.mjs
+
+.PHONY: browser-e2e
+browser-e2e:
 	@set -eu; \
 	CHROME="$${CHROME_BIN:-}"; \
 	if [ -z "$$CHROME" ]; then \
@@ -73,14 +76,20 @@ test-e2e:
 		done; \
 	fi; \
 	if [ -z "$$CHROME" ] || ! command -v bun >/dev/null 2>&1; then \
-		echo "SKIP test-e2e: missing Chrome/Chromium (CHROME_BIN) or bun"; \
-		exit 0; \
+		echo "Missing Chrome/Chromium (CHROME_BIN) or bun" >&2; \
+		exit 1; \
 	fi; \
-	export CHROME_BIN="$$CHROME"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	export CHROME_BIN="$$CHROME" PIG_ROAM_BIN="$$tmp/pig-roam"; \
+	go build -p=2 -o "$$PIG_ROAM_BIN" ./cmd/pig-roam; \
 	bun internal/server/testdata/move_drag_transcript_e2e.mjs; \
 	bun internal/server/testdata/things_views_e2e.mjs; \
+	node internal/server/testdata/remote_browser_e2e.mjs; \
+	if [ "$$(go env CGO_ENABLED)" != 0 ]; then \
+		CGO_ENABLED=0 go build -p=2 -o "$$PIG_ROAM_BIN" ./cmd/pig-roam; \
+	fi; \
 	bun internal/server/testdata/roamgui_plugins_e2e.mjs; \
-	bun internal/server/testdata/remote_browser_e2e.mjs
+	bun internal/server/testdata/titlebar_geometry_e2e.mjs
 
 install:
 	mkdir -p $(INSTALL_DIR)
