@@ -5,10 +5,12 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment"
 )
 
 const upstreamDefaultStaleMessage = "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload()."
@@ -283,5 +285,407 @@ func TestStaleError_MatchesCanonicalSentinelOnly(t *testing.T) {
 	// Sentinel matching does not depend on Message.
 	if !errors.Is(empty, extension.ErrStaleContext) {
 		t.Error("empty *StaleError does not match extension.ErrStaleContext via errors.Is")
+	}
+}
+
+// TestEmitBoundary_FallsBackToResolvedPathOnEmptyPath verifies that EmitBoundary
+// reports Extension.ResolvedPath in ExtensionError when Extension.Path is empty,
+// for both legacy Handlers and registered handlerState entries.
+func TestEmitBoundary_FallsBackToResolvedPathOnEmptyPath(t *testing.T) {
+	const resolved = "/resolved/boundary-ext.ts"
+	for _, tc := range []struct {
+		name     string
+		buildExt func(handler extension.HandlerFn) extension.Extension
+	}{
+		{
+			name: "legacy_handlers",
+			buildExt: func(handler extension.HandlerFn) extension.Extension {
+				ext := newFakeExtension("")
+				ext.ResolvedPath = resolved
+				ext.Handlers["turn_end"] = []extension.HandlerFn{handler}
+				return ext
+			},
+		},
+		{
+			name: "registered_handler_state",
+			buildExt: func(handler extension.HandlerFn) extension.Extension {
+				ext := newFakeExtension("")
+				ext.ResolvedPath = resolved
+				ext.AddEventHandler("turn_end", 1, handler)
+				return ext
+			},
+		},
+	} {
+		t.Run(tc.name+"/handler_error", func(t *testing.T) {
+			ext := tc.buildExt(func(...any) (any, error) {
+				return nil, errors.New("boundary boom")
+			})
+			r := inproc.NewRunner([]extension.Extension{ext}, t.TempDir())
+			var got []*extension.ExtensionError
+			r.AddErrorListener(func(err *extension.ExtensionError) {
+				got = append(got, err)
+			})
+			_, err := r.EmitBoundary(
+				context.Background(),
+				extension.TurnEndEvent{
+					Type:          "turn_end",
+					BoundaryState: &extension.BoundaryState{Outcome: extension.AgentActivityCompleted},
+				},
+				func([]extension.SessionBoundaryDraft) (extension.BoundaryContextPreview, error) {
+					return extension.BoundaryContextPreview{}, nil
+				},
+			)
+			if err != nil {
+				t.Fatalf("EmitBoundary returned unexpected error: %v", err)
+			}
+			if len(got) != 1 {
+				t.Fatalf("error listener called %d times, want 1", len(got))
+			}
+			if got[0].ExtensionPath != resolved {
+				t.Errorf("ExtensionError.ExtensionPath = %q, want %q", got[0].ExtensionPath, resolved)
+			}
+			if got[0].Event != "turn_end" {
+				t.Errorf("ExtensionError.Event = %q, want %q", got[0].Event, "turn_end")
+			}
+		})
+
+		t.Run(tc.name+"/invalid_draft", func(t *testing.T) {
+			ext := tc.buildExt(func(...any) (any, error) {
+				drafts := []extension.SessionBoundaryDraft{{Type: "custom", CustomType: "bad"}}
+				return extension.BoundaryResult{Entries: &drafts}, nil
+			})
+			r := inproc.NewRunner([]extension.Extension{ext}, t.TempDir())
+			var got []*extension.ExtensionError
+			r.AddErrorListener(func(err *extension.ExtensionError) {
+				got = append(got, err)
+			})
+			res, err := r.EmitBoundary(
+				context.Background(),
+				extension.TurnEndEvent{
+					Type:          "turn_end",
+					BoundaryState: &extension.BoundaryState{Outcome: extension.AgentActivityCompleted},
+				},
+				func(drafts []extension.SessionBoundaryDraft) (extension.BoundaryContextPreview, error) {
+					if len(drafts) > 0 {
+						return extension.BoundaryContextPreview{}, errors.New("rejected draft")
+					}
+					return extension.BoundaryContextPreview{}, nil
+				},
+			)
+			if err != nil {
+				t.Fatalf("EmitBoundary returned unexpected error: %v", err)
+			}
+			if res.Valid {
+				t.Errorf("BoundaryDispatchResult.Valid = true, want false")
+			}
+			if len(got) != 1 {
+				t.Fatalf("error listener called %d times, want 1", len(got))
+			}
+			if got[0].ExtensionPath != resolved {
+				t.Errorf("ExtensionError.ExtensionPath = %q, want %q", got[0].ExtensionPath, resolved)
+			}
+		})
+	}
+}
+
+type fakeLoopGroupOwner struct {
+	group   any
+	barrier func(context.Context)
+}
+
+func (f *fakeLoopGroupOwner) EventLoopGroup() any { return f.group }
+
+func (f *fakeLoopGroupOwner) EventLoopBarrier(ctx context.Context) {
+	if f.barrier != nil {
+		f.barrier(ctx)
+	}
+}
+
+func newGroupedLoopExtension(path string, owner *fakeLoopGroupOwner, turn func(context.Context) error) extension.Extension {
+	ext := newFakeExtension(path)
+	ext.EventLoopTurn = turn
+	eventsegment.Register(&ext, "tool_call", eventsegment.Step{
+		Handler: func(...any) (any, error) { return nil, nil },
+		Route:   &eventsegment.Route{Owner: owner, Stream: 1, HandlerID: 1},
+	})
+	return ext
+}
+
+// TestAwaitEventLoopTurns_CoalescesGroupAndOrdersBarrierAfterTurn verifies that
+// packed group members registered via the internal eventsegment route owner take
+// one loop turn together and fence remaining members after the turn effect settles.
+func TestAwaitEventLoopTurns_CoalescesGroupAndOrdersBarrierAfterTurn(t *testing.T) {
+	groupKey := new(int)
+	var (
+		turnApplied  atomic.Bool
+		turnCalls    atomic.Int32
+		barrierCalls atomic.Int32
+		fenced       [3]atomic.Bool
+		sawApplied   [3]atomic.Bool
+	)
+
+	exts := make([]extension.Extension, 3)
+	for i := range exts {
+		idx := i
+		owner := &fakeLoopGroupOwner{
+			group: groupKey,
+			barrier: func(context.Context) {
+				barrierCalls.Add(1)
+				sawApplied[idx].Store(turnApplied.Load())
+				fenced[idx].Store(true)
+			},
+		}
+		exts[i] = newGroupedLoopExtension("/ext/group-"+string(rune('a'+idx)), owner, func(context.Context) error {
+			turnCalls.Add(1)
+			turnApplied.Store(true)
+			return nil
+		})
+	}
+
+	r := inproc.NewRunner(exts, t.TempDir())
+	r.AwaitEventLoopTurns(context.Background(), "tool_call")
+
+	if !turnApplied.Load() {
+		t.Fatal("lead turn effect was not applied")
+	}
+	if fenced[0].Load() {
+		t.Error("lead member should not run barrier after taking turn")
+	}
+	for _, idx := range []int{1, 2} {
+		if !fenced[idx].Load() {
+			t.Errorf("member %d barrier did not run", idx)
+		}
+		if !sawApplied[idx].Load() {
+			t.Errorf("member %d barrier ran before lead turn effect was visible", idx)
+		}
+	}
+	// Supporting IPC/bookkeeping evidence.
+	if got := turnCalls.Load(); got != 1 {
+		t.Errorf("group EventLoopTurn calls = %d, want 1", got)
+	}
+	if got := barrierCalls.Load(); got != 2 {
+		t.Errorf("group EventLoopBarrier calls = %d, want 2", got)
+	}
+}
+
+// TestAwaitEventLoopTurns_SeparatedGroupMembersNotSkipped verifies that group
+// members separated by standalone, non-loop, or other-group extensions are all
+// serviced without skipping any member.
+func TestAwaitEventLoopTurns_SeparatedGroupMembersNotSkipped(t *testing.T) {
+	groupA := new(int)
+	groupB := new(int)
+
+	var (
+		groupATurns    atomic.Int32
+		groupATurnDone atomic.Bool
+		groupAFenced   atomic.Bool
+		groupASawTurn  atomic.Bool
+		standaloneDone atomic.Bool
+		groupBDone     atomic.Bool
+	)
+
+	extA1 := newGroupedLoopExtension("/ext/a1", &fakeLoopGroupOwner{
+		group: groupA,
+		barrier: func(context.Context) {
+			t.Error("lead member a1 should not run barrier when its turn succeeds")
+		},
+	}, func(context.Context) error {
+		groupATurns.Add(1)
+		groupATurnDone.Store(true)
+		return nil
+	})
+
+	extStandalone := newFakeExtension("/ext/standalone")
+	extStandalone.AddEventHandler("tool_call", 1, func(...any) (any, error) { return nil, nil })
+	extStandalone.EventLoopTurn = func(context.Context) error {
+		standaloneDone.Store(true)
+		return nil
+	}
+
+	extInproc := newFakeExtension("/ext/inproc")
+	extInproc.AddEventHandler("tool_call", 1, func(...any) (any, error) { return nil, nil })
+
+	extB1 := newGroupedLoopExtension("/ext/b1", &fakeLoopGroupOwner{group: groupB}, func(context.Context) error {
+		groupBDone.Store(true)
+		return nil
+	})
+
+	extA2 := newGroupedLoopExtension("/ext/a2", &fakeLoopGroupOwner{
+		group: groupA,
+		barrier: func(context.Context) {
+			groupASawTurn.Store(groupATurnDone.Load())
+			groupAFenced.Store(true)
+		},
+	}, func(context.Context) error {
+		groupATurns.Add(1)
+		return nil
+	})
+
+	r := inproc.NewRunner([]extension.Extension{extA1, extStandalone, extInproc, extB1, extA2}, t.TempDir())
+	r.AwaitEventLoopTurns(context.Background(), "tool_call")
+
+	if !groupATurnDone.Load() || !groupAFenced.Load() || !groupASawTurn.Load() {
+		t.Errorf("groupA effects incomplete: turnDone=%t fenced=%t sawTurn=%t", groupATurnDone.Load(), groupAFenced.Load(), groupASawTurn.Load())
+	}
+	if !standaloneDone.Load() {
+		t.Error("standalone extension EventLoopTurn was skipped")
+	}
+	if !groupBDone.Load() {
+		t.Error("groupB extension EventLoopTurn was skipped")
+	}
+	if got := groupATurns.Load(); got != 1 {
+		t.Errorf("groupA EventLoopTurn calls = %d, want 1", got)
+	}
+}
+
+// TestAwaitEventLoopTurns_LeadErrorFallsBackAndCancellationStops verifies that
+// a failing lead member falls back to the next member in the group without
+// skipping remaining barriers, while context cancellation stops retrying and fencing.
+func TestAwaitEventLoopTurns_LeadErrorFallsBackAndCancellationStops(t *testing.T) {
+	t.Run("lead_error_fallback", func(t *testing.T) {
+		groupKey := new(int)
+		var (
+			lead2Applied atomic.Bool
+			m0Barrier    atomic.Bool
+			m2Barrier    atomic.Bool
+			m2SawLead2   atomic.Bool
+			turnCalls    atomic.Int32
+		)
+
+		ext0 := newGroupedLoopExtension("/ext/m0", &fakeLoopGroupOwner{
+			group:   groupKey,
+			barrier: func(context.Context) { m0Barrier.Store(true) },
+		}, func(context.Context) error {
+			turnCalls.Add(1)
+			return errors.New("m0 connection failed")
+		})
+		ext1 := newGroupedLoopExtension("/ext/m1", &fakeLoopGroupOwner{
+			group:   groupKey,
+			barrier: func(context.Context) { t.Error("winning lead m1 should not run barrier") },
+		}, func(context.Context) error {
+			turnCalls.Add(1)
+			lead2Applied.Store(true)
+			return nil
+		})
+		ext2 := newGroupedLoopExtension("/ext/m2", &fakeLoopGroupOwner{
+			group: groupKey,
+			barrier: func(context.Context) {
+				m2SawLead2.Store(lead2Applied.Load())
+				m2Barrier.Store(true)
+			},
+		}, func(context.Context) error {
+			turnCalls.Add(1)
+			return nil
+		})
+
+		r := inproc.NewRunner([]extension.Extension{ext0, ext1, ext2}, t.TempDir())
+		r.AwaitEventLoopTurns(context.Background(), "tool_call")
+
+		if !lead2Applied.Load() {
+			t.Fatal("fallback lead m1 turn did not run")
+		}
+		if !m0Barrier.Load() || !m2Barrier.Load() || !m2SawLead2.Load() {
+			t.Errorf("barriers incomplete: m0=%t m2=%t m2SawLead2=%t", m0Barrier.Load(), m2Barrier.Load(), m2SawLead2.Load())
+		}
+		if got := turnCalls.Load(); got != 2 {
+			t.Errorf("EventLoopTurn calls = %d, want 2 (m0 failed, m1 succeeded)", got)
+		}
+	})
+
+	t.Run("cancellation_stops_retry_and_barriers", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		groupKey := new(int)
+		var (
+			m1TurnCalled atomic.Bool
+			barrierCalls atomic.Int32
+		)
+
+		ext0 := newGroupedLoopExtension("/ext/m0", &fakeLoopGroupOwner{
+			group:   groupKey,
+			barrier: func(context.Context) { barrierCalls.Add(1) },
+		}, func(context.Context) error {
+			cancel()
+			return ctx.Err()
+		})
+		ext1 := newGroupedLoopExtension("/ext/m1", &fakeLoopGroupOwner{
+			group:   groupKey,
+			barrier: func(context.Context) { barrierCalls.Add(1) },
+		}, func(context.Context) error {
+			m1TurnCalled.Store(true)
+			return nil
+		})
+
+		r := inproc.NewRunner([]extension.Extension{ext0, ext1}, t.TempDir())
+		r.AwaitEventLoopTurns(ctx, "tool_call")
+
+		if m1TurnCalled.Load() {
+			t.Error("m1 EventLoopTurn should not be retried after context cancellation")
+		}
+		if got := barrierCalls.Load(); got != 0 {
+			t.Errorf("barrier calls after cancellation = %d, want 0", got)
+		}
+	})
+}
+
+// TestEmitBoundary_SeparatedRoutedMembersAndHandlerErrorsNotSkipped verifies
+// that routed handlers separated by a non-routed handler all execute in
+// registration order, even when earlier handlers return errors.
+func TestEmitBoundary_SeparatedRoutedMembersAndHandlerErrorsNotSkipped(t *testing.T) {
+	var order []string
+	var reported []string
+
+	ext1 := newFakeExtension("/ext/routed-1")
+	eventsegment.Register(&ext1, "turn_end", eventsegment.Step{
+		Handler: func(args ...any) (any, error) {
+			order = append(order, "routed-1")
+			if len(args) > 2 {
+				t.Error("routed-1 should not receive segment cursor when followed by non-routed handler")
+			}
+			return nil, errors.New("routed-1 failed")
+		},
+		Route: &eventsegment.Route{Owner: "cell", Stream: 1, HandlerID: 1},
+	})
+
+	extPlain := newFakeExtension("/ext/plain")
+	extPlain.AddEventHandler("turn_end", 1, func(...any) (any, error) {
+		order = append(order, "plain")
+		return nil, errors.New("plain failed")
+	})
+
+	ext2 := newFakeExtension("/ext/routed-2")
+	eventsegment.Register(&ext2, "turn_end", eventsegment.Step{
+		Handler: func(...any) (any, error) {
+			order = append(order, "routed-2")
+			drafts := []extension.SessionBoundaryDraft{{Type: "custom", CustomType: "kept"}}
+			return extension.BoundaryResult{Entries: &drafts}, nil
+		},
+		Route: &eventsegment.Route{Owner: "cell", Stream: 2, HandlerID: 2},
+	})
+
+	r := inproc.NewRunner([]extension.Extension{ext1, extPlain, ext2}, t.TempDir())
+	r.AddErrorListener(func(err *extension.ExtensionError) {
+		reported = append(reported, err.ExtensionPath)
+	})
+	res, err := r.EmitBoundary(
+		context.Background(),
+		extension.TurnEndEvent{
+			Type:          "turn_end",
+			BoundaryState: &extension.BoundaryState{Outcome: extension.AgentActivityCompleted},
+		},
+		func([]extension.SessionBoundaryDraft) (extension.BoundaryContextPreview, error) {
+			return extension.BoundaryContextPreview{}, nil
+		},
+	)
+	if err != nil {
+		t.Fatalf("EmitBoundary returned unexpected error: %v", err)
+	}
+	if !slices.Equal(order, []string{"routed-1", "plain", "routed-2"}) {
+		t.Errorf("execution order = %v, want [routed-1 plain routed-2]", order)
+	}
+	if !slices.Equal(reported, []string{"/ext/routed-1", "/ext/plain"}) {
+		t.Errorf("reported error paths = %v, want [/ext/routed-1 /ext/plain]", reported)
+	}
+	if !res.Valid || len(res.Entries) != 1 || res.Entries[0].CustomType != "kept" {
+		t.Errorf("final boundary result = %+v, want valid with kept entry from routed-2", res)
 	}
 }

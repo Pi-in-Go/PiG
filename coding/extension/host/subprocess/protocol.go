@@ -89,7 +89,8 @@ type Envelope struct {
 	Type string `json:"type"`
 
 	// barrier, when set, is a host-side marker, not a frame: the dispatcher closes it when it reaches it, so everything the read loop read before the marker is dispatched.
-	barrier *dispatchMark
+	barrier          *dispatchMark
+	barrierWaitLanes bool
 
 	// pooled is the reusable frame the read loop built this envelope in (response_frame.go); releaseResponse returns it.
 	pooled *responseFrame

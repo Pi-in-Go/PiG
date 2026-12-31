@@ -12,9 +12,10 @@ type Route struct {
 }
 
 type Step struct {
-	Path    string
-	Handler func(...any) (any, error)
-	Route   *Route
+	Path     string
+	Handler  func(...any) (any, error)
+	Route    *Route
+	JSONOnly bool
 }
 
 // Register and Snapshot are bound by extension, which owns the handler registry and its lock. Only host packages can import this package.
@@ -60,4 +61,9 @@ func (c *Cursor) Release() {
 // Notification reports events with no return value and the same top-level member edit semantics.
 func Notification(event string) bool {
 	return event == "message_update" || event == "turn_start" || event == "agent_start"
+}
+
+// NodeEvent reports events that a packed Node cell can dispatch in one segment.
+func NodeEvent(event string) bool {
+	return event == "before_agent_start" || event == "tool_call" || event == "turn_end"
 }
