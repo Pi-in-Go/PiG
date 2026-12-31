@@ -19,7 +19,6 @@ FULL_CI_JOBS = [
     {"name": "Changed paths", "conclusion": "success"},
     {"name": "Bookkeeping", "conclusion": "success"},
     {"name": "Linux / test-fast", "conclusion": "success"},
-    {"name": "Linux verification", "conclusion": "success"},
     {"name": "Windows native-1", "conclusion": "success"},
     {"name": "macOS native", "conclusion": "success"},
     {"name": "CI result", "conclusion": "success"},
@@ -29,7 +28,6 @@ RED_FULL_CI_JOBS = [
     {"name": "Changed paths", "conclusion": "success"},
     {"name": "Bookkeeping", "conclusion": "success"},
     {"name": "Linux / test-fast", "conclusion": "failure"},
-    {"name": "Linux verification", "conclusion": "failure"},
     {"name": "Windows native-1", "conclusion": "success"},
     {"name": "macOS native", "conclusion": "success"},
     {"name": "CI result", "conclusion": "failure"},
@@ -38,7 +36,6 @@ RED_FULL_CI_JOBS = [
 SKIPPED_CI_JOBS = [
     {"name": "Changed paths", "conclusion": "success"},
     {"name": "Bookkeeping", "conclusion": "success"},
-    {"name": "Linux verification", "conclusion": "success"},
     {"name": "CI result", "conclusion": "success"},
 ]
 
@@ -46,7 +43,6 @@ LIGHT_PR_JOBS = [
     {"name": "Changed paths", "conclusion": "success"},
     {"name": "Bookkeeping", "conclusion": "success"},
     {"name": "Linux / test-fast", "conclusion": "success"},
-    {"name": "Linux verification", "conclusion": "success"},
     {"name": "CI result", "conclusion": "success"},
 ]
 
