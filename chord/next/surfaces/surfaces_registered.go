@@ -55,9 +55,12 @@ func RegisteredSource(plugin, digest, source string) string {
 
 // EvaluateRegistered runs script's function and returns its facet (its default export). Its require answers modules only (the
 // build kept nothing else external for a client kind); anything else fails naming the plugin. It returns what the script
-// throws as its error (a panic, and a missing function, are recovered as one: client.ts `entryOf.prepare` catches what
-// evaluateRegistered throws), and an error when its default export is no facet.
+// throws as its error, and an error when the script has no function or its default export is no facet.
 func EvaluateRegistered(script RegisteredScript, modules ClientModules) (host.Facet, error) {
+	// A nil function call can fault before recover runs on Windows (go.dev/issue/81238). Return Pi's TypeError message directly.
+	if script.Run == nil {
+		return host.Facet{}, fmt.Errorf("script.run is not a function")
+	}
 	where := fmt.Sprintf("plugin %q", script.Plugin)
 	var module Module
 	err := runScript(script, func(specifier string) (any, error) {
@@ -76,8 +79,7 @@ func EvaluateRegistered(script RegisteredScript, modules ClientModules) (host.Fa
 	return host.Facet{}, fmt.Errorf("%s: its default export is not a facet (defineFacet)", where)
 }
 
-// runScript runs script's function under a recover: what a plugin's script throws, a Go panic or a call of a nil function
-// among it, is its error, as the TypeError or the throw of JavaScript that Pi's client catches. A trust boundary: plugin code.
+// A plugin panic is a script failure, as when a registered JavaScript function throws.
 func runScript(script RegisteredScript, require func(specifier string) (any, error), module *Module) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
