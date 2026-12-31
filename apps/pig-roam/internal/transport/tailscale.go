@@ -341,7 +341,7 @@ func (b *TailscaleBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Pair returns the Tailscale MagicDNS origin for sharing within the tailnet.
-func (b *TailscaleBackend) Pair(_ context.Context, opts PairOptions) (PairArtifact, error) {
+func (b *TailscaleBackend) Pair(_ context.Context, _ PairOptions) (PairArtifact, error) {
 	b.mu.RLock()
 	st := b.status
 	b.mu.RUnlock()
@@ -349,15 +349,8 @@ func (b *TailscaleBackend) Pair(_ context.Context, opts PairOptions) (PairArtifa
 	if st.Kind != StatusOnline || st.PublicURL == "" {
 		return PairArtifact{}, errors.New("tailscale backend is not online")
 	}
-	role := strings.TrimSpace(opts.RoleHint)
-	if role == "" {
-		role = "peer"
-	}
-	return PairArtifact{
-		Provider: string(BackendTSNet),
-		URL:      st.PublicURL,
-		RoleHint: role,
-	}, nil
+	// The URL grants no role. WhoIs identifies the peer on each request.
+	return PairArtifact{Provider: string(BackendTSNet), URL: st.PublicURL}, nil
 }
 
 // Revoke immediately blocks subject from passing WhoIs admission.

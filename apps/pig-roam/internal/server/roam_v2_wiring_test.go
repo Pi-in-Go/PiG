@@ -243,7 +243,7 @@ func TestRoamV2TransportStatusAndPairing(t *testing.T) {
 	irohStatus := waitForBackendStatus(t, irohBackend, transport.StatusOnline)
 	h := srv.Handler()
 
-	// 1. GET /api/v2/transport/status returns active lane, policy, and ranked ["relay", "host"] addresses.
+	// Iroh identifies its endpoint, but a browser needs the LAN origin.
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/api/v2/transport/status", nil)
 	req.RemoteAddr = "" // trusted in-process caller
 	rec := httptest.NewRecorder()
@@ -265,17 +265,20 @@ func TestRoamV2TransportStatusAndPairing(t *testing.T) {
 	if len(statusResp.Rank) != 2 || statusResp.Rank[0] != "relay" || statusResp.Rank[1] != "host" {
 		t.Fatalf("rank = %v, want [relay host]", statusResp.Rank)
 	}
-	if len(statusResp.PublicAddresses) != 2 {
-		t.Fatalf("publicAddresses len = %d, want 2 (%+v)", len(statusResp.PublicAddresses), statusResp.PublicAddresses)
+	var foundIroh bool
+	for _, backend := range statusResp.Backends {
+		if backend.Kind == transport.BackendIroh {
+			foundIroh = backend.Status == transport.StatusOnline && backend.PublicURL == irohStatus.PublicURL
+		}
 	}
-	if statusResp.PublicAddresses[0].Kind != "relay" || statusResp.PublicAddresses[1].Kind != "host" {
-		t.Fatalf("publicAddresses not ranked [relay, host]: %+v", statusResp.PublicAddresses)
+	if !foundIroh {
+		t.Fatalf("missing live Iroh endpoint %q in %+v", irohStatus.PublicURL, statusResp.Backends)
 	}
-	if statusResp.PublicBase.Base != irohStatus.PublicURL {
-		t.Fatalf("publicBase.Base = %q, want live iroh relay origin %q", statusResp.PublicBase.Base, irohStatus.PublicURL)
+	if addrs := statusResp.PublicAddresses; len(addrs) != 1 || addrs[0].Kind != transport.PublicAddressKindHost || addrs[0].Origin != lanStub.status.PublicURL {
+		t.Fatalf("browser origins = %+v, want only %q", addrs, lanStub.status.PublicURL)
 	}
-	if statusResp.PublicBase.Host != "https://roam.lan.internal:8799" {
-		t.Fatalf("publicBase.Host = %q, want host origin", statusResp.PublicBase.Host)
+	if base := statusResp.PublicBase; base.Base != lanStub.status.PublicURL || base.Host != lanStub.status.PublicURL || base.Relay != "" {
+		t.Fatalf("publicBase = %+v, want LAN host without a browser relay", base)
 	}
 
 	// 2. POST /api/v2/transport/pair mints a real single-use pairing token via the selected backend.Pair.

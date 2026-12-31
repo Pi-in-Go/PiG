@@ -556,6 +556,25 @@ func TestLANIPSelectionPriority(t *testing.T) {
 		if st.Kind != StatusOnline || st.PublicURL != "https://100.77.1.2:8799" || st.RelayKind != PublicAddressKindHost {
 			t.Fatalf("unexpected LAN status: %+v", st)
 		}
+
+		// Pair returns the reachable LAN URL for ordinary sign-in with no faux token or role grant.
+		art, err := b.Pair(context.Background(), PairOptions{RoleHint: "admin", TTL: time.Minute})
+		if err != nil {
+			t.Fatalf("LANBackend.Pair: %v", err)
+		}
+		if art.Provider != string(BackendLAN) || art.URL != "https://100.77.1.2:8799/" {
+			t.Fatalf("unexpected LAN pair artifact provider/url: %+v", art)
+		}
+		if art.Token != "" || art.Ticket != "" || art.RoleHint != "" || !art.ExpiresAt.IsZero() {
+			t.Fatalf("LANBackend.Pair must not mint faux tokens, tickets, roles, or expiry: %+v", art)
+		}
+
+		if err := b.Stop(context.Background()); err != nil {
+			t.Fatalf("LANBackend.Stop: %v", err)
+		}
+		if _, err := b.Pair(context.Background(), PairOptions{RoleHint: "viewer"}); err == nil {
+			t.Fatalf("expected offline LANBackend.Pair to fail")
+		}
 	})
 }
 
@@ -661,6 +680,10 @@ func TestTailscaleExternalLocalAPIClient(t *testing.T) {
 	st := tb.Status()
 	if st.Kind != StatusOnline || st.PublicURL != "https://roam-node.sovereign.internal" || st.RelayKind != PublicAddressKindRelay {
 		t.Fatalf("unexpected tailscale status: %+v", st)
+	}
+	link, err := tb.Pair(t.Context(), PairOptions{RoleHint: "admin", TTL: time.Minute})
+	if err != nil || link.URL != st.PublicURL || link.RoleHint != "" || link.Token != "" || link.Ticket != "" || !link.ExpiresAt.IsZero() {
+		t.Fatalf("tailnet sharing should provide the sign-in URL without a grant: %+v, %v", link, err)
 	}
 	if tb.ControlURL() != "https://headscale.sovereign.internal" {
 		t.Fatalf("ControlURL = %q, want headscale URL", tb.ControlURL())

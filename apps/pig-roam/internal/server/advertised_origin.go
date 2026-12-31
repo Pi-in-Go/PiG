@@ -86,16 +86,10 @@ func (s *Server) onlineTransportAddresses() []transport.PublicAddress {
 	return addrs
 }
 
-// resolveAdvertisedOrigin resolves the server's configured or externally
-// advertised origin in canonical priority order:
-//  1. Explicit Config.PublicURL or PIG_ROAM_PUBLIC_URL (no fresh discovery)
-//  2. Highest-ranked online transport backend origin (no fresh LAN discovery)
-//  3. transport.ResolveLANOrigin when Host is wildcard (0.0.0.0 / ::) or non-loopback
-//
-// It returns (base, loopback, true) when one of those sources yields a valid
-// http/https base URL, or ("", false, false) when only a local/relative fallback
-// applies.
-func (s *Server) resolveAdvertisedOrigin(port int) (base string, loopback bool, ok bool) {
+// collectPublicAddresses ranks browser origins only. Provider-native addresses remain visible in backend status.
+func (s *Server) collectPublicAddresses(port int) []transport.PublicAddress {
+	var addrs []transport.PublicAddress
+
 	configured := ""
 	if s != nil {
 		configured = strings.TrimSpace(s.cfg.PublicURL)
@@ -103,28 +97,63 @@ func (s *Server) resolveAdvertisedOrigin(port int) (base string, loopback bool, 
 	if configured == "" {
 		configured = strings.TrimSpace(os.Getenv("PIG_ROAM_PUBLIC_URL"))
 	}
-	if base, loopback, ok := parsePublicBaseURL(configured); ok {
-		return base, loopback, true
+	if base, _, ok := parsePublicBaseURL(configured); ok {
+		addrs = append(addrs, transport.PublicAddress{
+			Kind:   transport.PublicAddressKindHost,
+			Origin: base,
+			Source: "public-url",
+		})
 	}
-	if s == nil {
-		return "", false, false
-	}
-	if pub := s.onlineTransportAddresses(); len(pub) > 0 {
-		if resolved := transport.ResolvePublicAddresses(pub); resolved.Base != "" {
-			if base, loopback, ok := parsePublicBaseURL(resolved.Base); ok {
-				return base, loopback, true
+
+	if s != nil {
+		addrs = append(addrs, s.onlineTransportAddresses()...)
+
+		if len(addrs) == 0 {
+			host := strings.TrimSpace(s.cfg.Host)
+			if host != "" && !isLoopbackHostname(host) {
+				if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil {
+					if base, _, ok := parsePublicBaseURL(origin); ok {
+						addrs = append(addrs, transport.PublicAddress{
+							Kind:   transport.PublicAddressKindHost,
+							Origin: base,
+							Source: "lan",
+						})
+					}
+				}
 			}
 		}
 	}
-	host := strings.TrimSpace(s.cfg.Host)
-	if host != "" && !isLoopbackHostname(host) {
-		if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil {
-			if base, loopback, ok := parsePublicBaseURL(origin); ok {
-				return base, loopback, true
+
+	if len(addrs) == 0 {
+		return nil
+	}
+
+	// Order addresses in canonical rank order: ["relay", "host"].
+	ranked := make([]transport.PublicAddress, 0, len(addrs))
+	for _, kind := range transport.PublicAddressRank {
+		for _, a := range addrs {
+			if a.Kind == kind {
+				ranked = append(ranked, a)
 			}
 		}
 	}
-	return "", false, false
+	return ranked
+}
+
+// A configured URL overrides transport preferences for navigation without hiding the ranked host or relay.
+func advertisedBase(addrs []transport.PublicAddress) transport.PublicBase {
+	base := transport.ResolvePublicAddresses(addrs)
+	for _, addr := range addrs {
+		if addr.Source == "public-url" {
+			base.Base = addr.Origin
+			break
+		}
+	}
+	return base
+}
+
+func (s *Server) resolveAdvertisedOrigin(port int) (base string, loopback bool, ok bool) {
+	return parsePublicBaseURL(advertisedBase(s.collectPublicAddresses(port)).Base)
 }
 
 func localFallbackOrigin(host string, port int) string {

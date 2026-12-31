@@ -294,13 +294,67 @@ func (s *Server) Listen() (net.Listener, string, error) {
 
 // Serve serves HTTP requests on ln until Shutdown or error.
 func (s *Server) Serve(ln net.Listener) error {
-	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok && tcpAddr.Port > 0 {
-		s.listenPort.Store(int64(tcpAddr.Port))
+	if err := s.prepareServe(s.life, ln); err != nil {
+		return err
 	}
-	if err := s.startTransportBackends(s.life); err != nil {
+	return s.serveHTTP(ln)
+}
+
+// StartServing takes ownership of ln, synchronously starts managed transports,
+// and starts the HTTP serve loop once transport startup succeeds. On startup
+// failure or cancellation it rolls back started transports, closes ln, and
+// returns a nil channel with the error. On success it returns a buffered
+// channel receiving the sole Serve outcome; the caller must call Shutdown and
+// join the channel when exiting.
+func (s *Server) StartServing(ctx context.Context, ln net.Listener) (<-chan error, error) {
+	startCtx, cancel := context.WithCancel(s.life)
+	stop := context.AfterFunc(ctx, cancel)
+	if ctx.Err() != nil {
+		cancel()
+	}
+	err := s.prepareServe(startCtx, ln)
+	stop()
+	if err != nil {
+		cancel()
+		return nil, errors.Join(err, ctx.Err(), s.life.Err())
+	}
+	// Cancellation can win after the last provider started but before the caller takes ownership.
+	if ctx.Err() != nil || s.life.Err() != nil {
+		cancel()
+		_ = ln.Close()
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stopCancel()
+		return nil, errors.Join(ctx.Err(), s.life.Err(), s.stopTransportBackends(stopCtx))
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		err := s.serveHTTP(ln)
+		cancel()
+		done <- err
+	}()
+	return done, nil
+}
+
+func (s *Server) prepareServe(ctx context.Context, ln net.Listener) error {
+	if ln == nil {
+		return errors.New("listener is required")
+	}
+	if err := ctx.Err(); err != nil {
 		_ = ln.Close()
 		return err
 	}
+	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok && tcpAddr.Port > 0 {
+		s.listenPort.Store(int64(tcpAddr.Port))
+	}
+	if err := s.startTransportBackends(ctx); err != nil {
+		_ = ln.Close()
+		return err
+	}
+	return nil
+}
+
+func (s *Server) serveHTTP(ln net.Listener) error {
 	s.openSavedForwards(ln.Addr().String())
 	s.resumeA2ADeliveries()
 	err := s.http.Serve(ln)

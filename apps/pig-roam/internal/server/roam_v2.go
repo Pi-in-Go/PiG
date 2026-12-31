@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -83,14 +82,15 @@ type v2PairRequest struct {
 }
 
 type v2PairResponse struct {
-	Backend   transport.BackendKind `json:"backend,omitempty"`
-	Provider  string                `json:"provider,omitempty"`
-	Token     string                `json:"token,omitempty"`
-	Ticket    string                `json:"ticket,omitempty"`
-	Role      string                `json:"role"`
-	URL       string                `json:"url"`
-	ExpiresAt string                `json:"expiresAt,omitempty"`
-	Lane      transport.Lane        `json:"lane"`
+	Backend        transport.BackendKind `json:"backend,omitempty"`
+	Provider       string                `json:"provider,omitempty"`
+	Token          string                `json:"token,omitempty"`
+	Ticket         string                `json:"ticket,omitempty"`
+	Role           string                `json:"role,omitempty"`
+	URL            string                `json:"url"`
+	ExpiresAt      string                `json:"expiresAt,omitempty"`
+	SignInRequired bool                  `json:"signInRequired,omitempty"`
+	Lane           transport.Lane        `json:"lane"`
 }
 
 func (s *Server) initV2Transport(cfg Config) error {
@@ -439,77 +439,6 @@ func (s *Server) currentListenPort() int {
 	return s.cfg.Port
 }
 
-func (s *Server) collectPublicAddresses(port int) []transport.PublicAddress {
-	var addrs []transport.PublicAddress
-
-	for _, b := range s.transportBackends {
-		if b == nil {
-			continue
-		}
-		st := b.Status()
-		if st.Kind != transport.StatusOnline || strings.TrimSpace(st.PublicURL) == "" {
-			continue
-		}
-		relayKind := strings.ToLower(strings.TrimSpace(st.RelayKind))
-		if relayKind != transport.PublicAddressKindRelay && relayKind != transport.PublicAddressKindHost {
-			switch b.Kind() {
-			case transport.BackendTSNet, transport.BackendIroh, transport.BackendPortal:
-				relayKind = transport.PublicAddressKindRelay
-			default:
-				relayKind = transport.PublicAddressKindHost
-			}
-		}
-		addrs = append(addrs, transport.PublicAddress{
-			Kind:   relayKind,
-			Origin: st.PublicURL,
-			Source: string(b.Kind()),
-		})
-	}
-
-	configured := strings.TrimSpace(s.cfg.PublicURL)
-	if configured == "" {
-		configured = strings.TrimSpace(os.Getenv("PIG_ROAM_PUBLIC_URL"))
-	}
-	if base, _, ok := parsePublicBaseURL(configured); ok {
-		addrs = append(addrs, transport.PublicAddress{
-			Kind:   transport.PublicAddressKindHost,
-			Origin: base,
-			Source: "public-url",
-		})
-	}
-
-	hasHost := false
-	for _, a := range addrs {
-		if a.Kind == transport.PublicAddressKindHost {
-			hasHost = true
-			break
-		}
-	}
-	if !hasHost {
-		host := strings.TrimSpace(s.cfg.Host)
-		if host != "" && !isLoopbackHost(host) {
-			if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil && origin != "" {
-				addrs = append(addrs, transport.PublicAddress{
-					Kind:   transport.PublicAddressKindHost,
-					Origin: origin,
-					Source: "lan",
-				})
-			}
-		}
-	}
-
-	// Order addresses in canonical rank order: ["relay", "host"].
-	ranked := make([]transport.PublicAddress, 0, len(addrs))
-	for _, kind := range transport.PublicAddressRank {
-		for _, a := range addrs {
-			if a.Kind == kind {
-				ranked = append(ranked, a)
-			}
-		}
-	}
-	return ranked
-}
-
 func lanePolicyToJSON(p transport.LanePolicy) v2LanePolicyJSON {
 	allowed := make(map[string]bool, len(p.AllowedBackends))
 	for k, v := range p.AllowedBackends {
@@ -549,7 +478,7 @@ func (s *Server) handleV2TransportStatus(w http.ResponseWriter, r *http.Request)
 	}
 	port := s.currentListenPort()
 	addrs := s.collectPublicAddresses(port)
-	pubBase := transport.ResolvePublicAddresses(addrs)
+	pubBase := advertisedBase(addrs)
 
 	backends := make([]v2BackendStatusJSON, 0, len(s.transportBackends))
 	for _, b := range s.transportBackends {
@@ -588,7 +517,7 @@ func (s *Server) handleV2PlatformRegistries(w http.ResponseWriter, r *http.Reque
 	if addrs == nil {
 		addrs = []transport.PublicAddress{}
 	}
-	pubBase := transport.ResolvePublicAddresses(addrs)
+	pubBase := advertisedBase(addrs)
 	snap := s.platformRegistries.Snapshot()
 
 	writeJSON(w, http.StatusOK, v2PlatformRegistriesResponse{
@@ -736,18 +665,23 @@ func (s *Server) handleV2TransportPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var expiresAt string
-	if !artifact.ExpiresAt.IsZero() {
-		expiresAt = artifact.ExpiresAt.UTC().Format(time.RFC3339)
+	var expiresAt, respRole string
+	hasGrant := strings.TrimSpace(artifact.Token) != "" || strings.TrimSpace(artifact.Ticket) != ""
+	if hasGrant {
+		respRole = cmp.Or(strings.TrimSpace(artifact.RoleHint), role)
+		if !artifact.ExpiresAt.IsZero() {
+			expiresAt = artifact.ExpiresAt.UTC().Format(time.RFC3339)
+		}
 	}
 	writeJSON(w, http.StatusOK, v2PairResponse{
-		Backend:   selected.Kind(),
-		Provider:  cmp.Or(strings.TrimSpace(artifact.Provider), string(selected.Kind())),
-		Token:     artifact.Token,
-		Ticket:    artifact.Ticket,
-		Role:      cmp.Or(strings.TrimSpace(artifact.RoleHint), role),
-		URL:       artifact.URL,
-		ExpiresAt: expiresAt,
-		Lane:      s.lane,
+		Backend:        selected.Kind(),
+		Provider:       cmp.Or(strings.TrimSpace(artifact.Provider), string(selected.Kind())),
+		Token:          artifact.Token,
+		Ticket:         artifact.Ticket,
+		Role:           respRole,
+		URL:            artifact.URL,
+		ExpiresAt:      expiresAt,
+		SignInRequired: !hasGrant,
+		Lane:           s.lane,
 	})
 }

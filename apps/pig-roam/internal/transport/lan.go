@@ -2,15 +2,12 @@ package transport
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 var (
@@ -154,7 +151,6 @@ type LANBackend struct {
 	discoverIP func() (net.IP, error)
 	status     Status
 	revoked    map[string]struct{}
-	now        func() time.Time
 }
 
 // NewLANBackend creates a LANBackend using DiscoverPrimaryLANIPv4.
@@ -163,7 +159,6 @@ func NewLANBackend() *LANBackend {
 		discoverIP: DiscoverPrimaryLANIPv4,
 		status:     Status{Kind: StatusOff, RelayKind: PublicAddressKindHost},
 		revoked:    make(map[string]struct{}),
-		now:        time.Now,
 	}
 }
 
@@ -234,35 +229,20 @@ func (b *LANBackend) Status() Status {
 	return st
 }
 
-// Pair mints a short-lived pairing token and LAN host URL.
-func (b *LANBackend) Pair(_ context.Context, opts PairOptions) (PairArtifact, error) {
+// Pair returns the reachable LAN web URL for sharing on the local network.
+// LAN sharing does not mint a transport-level pairing token or role grant;
+// visitors navigate to the served web route and authenticate via ordinary sign-in.
+func (b *LANBackend) Pair(_ context.Context, _ PairOptions) (PairArtifact, error) {
 	b.mu.RLock()
 	st := b.status
-	nowFn := b.now
 	b.mu.RUnlock()
 
 	if st.Kind != StatusOnline || st.PublicURL == "" {
 		return PairArtifact{}, errors.New("lan backend is not online")
 	}
-	ttl := opts.TTL
-	if ttl <= 0 || ttl > 5*time.Minute {
-		ttl = 5 * time.Minute
-	}
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return PairArtifact{}, err
-	}
-	token := base64.RawURLEncoding.EncodeToString(raw[:])
-	role := strings.TrimSpace(opts.RoleHint)
-	if role == "" {
-		role = "peer"
-	}
 	return PairArtifact{
-		Provider:  string(BackendLAN),
-		Token:     token,
-		URL:       st.PublicURL,
-		RoleHint:  role,
-		ExpiresAt: nowFn().Add(ttl),
+		Provider: string(BackendLAN),
+		URL:      strings.TrimRight(st.PublicURL, "/") + "/",
 	}, nil
 }
 

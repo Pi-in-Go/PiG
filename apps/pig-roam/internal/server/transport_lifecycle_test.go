@@ -746,3 +746,651 @@ func TestTransportPairingValidationOverflowAndLockedLane(t *testing.T) {
 		t.Fatalf("sovereign CompletePair: %v", err)
 	}
 }
+
+func TestTransportPublicAddressValidationAndPrecedence(t *testing.T) {
+	t.Run("non-browser iroh origin stays visible in backends but excluded from publicAddresses publicBase and ExternalOrigin", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		rt, iso, work := startTestTransportRuntime(t, false)
+		irohBackend := transport.NewIrohBackend(transport.NewLoopbackIrohDriver())
+		lanBackend := transport.NewLANBackend()
+
+		srv, err := New(Config{
+			Host:         "127.0.0.1",
+			CWD:          work,
+			IsolatedRoot: iso,
+			Runtime:      rt,
+			TransportSpecs: []TransportBackendSpec{
+				{
+					Kind:    transport.BackendIroh,
+					Backend: irohBackend,
+					Config: transport.BackendConfig{
+						RelayMode: transport.RelayModeCustom,
+						RelayURLs: []string{"https://relay.live.internal"},
+						Discovery: transport.DiscoveryNone,
+					},
+				},
+				{
+					Kind:    transport.BackendLAN,
+					Backend: lanBackend,
+					Config: transport.BackendConfig{
+						BindHost:    "192.0.2.10",
+						TrustedLAN:  true,
+						TLSRequired: false,
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		ln, _, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+		serveErrCh := make(chan error, 1)
+		go func() {
+			serveErrCh <- srv.Serve(ln)
+		}()
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = srv.Shutdown(ctx)
+			<-serveErrCh
+		})
+
+		irohSt := waitForBackendStatus(t, irohBackend, transport.StatusOnline)
+		lanSt := waitForBackendStatus(t, lanBackend, transport.StatusOnline)
+		if !strings.HasPrefix(irohSt.PublicURL, "iroh://") {
+			t.Fatalf("expected iroh:// backend URL, got %q", irohSt.PublicURL)
+		}
+
+		status := doTrustedStatus(t, srv.Handler())
+		if len(status.Backends) != 2 {
+			t.Fatalf("backends len = %d, want 2 (%+v)", len(status.Backends), status.Backends)
+		}
+		var sawIroh bool
+		for _, b := range status.Backends {
+			if b.Kind == transport.BackendIroh && b.Status == transport.StatusOnline && b.PublicURL == irohSt.PublicURL {
+				sawIroh = true
+			}
+		}
+		if !sawIroh {
+			t.Fatalf("expected live iroh:// provider identity preserved in status.Backends: %+v", status.Backends)
+		}
+		if len(status.PublicAddresses) != 1 || status.PublicAddresses[0].Origin != lanSt.PublicURL || status.PublicAddresses[0].Source != "lan" {
+			t.Fatalf("publicAddresses = %+v, want single validated browser LAN origin %q", status.PublicAddresses, lanSt.PublicURL)
+		}
+		if status.PublicBase.Base != lanSt.PublicURL || status.PublicBase.Host != lanSt.PublicURL || status.PublicBase.Relay != "" {
+			t.Fatalf("publicBase = %+v, want browser LAN origin %q with no non-browser relay", status.PublicBase, lanSt.PublicURL)
+		}
+		if got := srv.ExternalOrigin(srv.currentListenPort()); got != lanSt.PublicURL {
+			t.Fatalf("ExternalOrigin = %q, want %q", got, lanSt.PublicURL)
+		}
+
+		regReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/api/platform/registries", nil)
+		regReq.RemoteAddr = ""
+		regRec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(regRec, regReq)
+		if regRec.Code != http.StatusOK {
+			t.Fatalf("GET /_v2/api/platform/registries = %d, want 200 (body=%s)", regRec.Code, regRec.Body.String())
+		}
+		var regResp v2PlatformRegistriesResponse
+		if err := json.Unmarshal(regRec.Body.Bytes(), &regResp); err != nil {
+			t.Fatalf("decode platform registries: %v", err)
+		}
+		if len(regResp.PublicAddresses) != 1 || regResp.PublicAddresses[0].Origin != lanSt.PublicURL || regResp.PublicBase.Base != lanSt.PublicURL {
+			t.Fatalf("platform registries public addresses mismatch: addrs=%+v base=%+v", regResp.PublicAddresses, regResp.PublicBase)
+		}
+	})
+
+	t.Run("shared validated list preserves precedence and avoids fresh LAN discovery when higher source exists", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		discoverCalls := 0
+		discover := func() (net.IP, error) {
+			discoverCalls++
+			return net.ParseIP("192.0.2.44"), nil
+		}
+
+		sConfigured := &Server{
+			cfg: Config{
+				Host:          "0.0.0.0",
+				Port:          8799,
+				PublicURL:     "https://configured.example.internal/",
+				DiscoverLANIP: discover,
+			},
+			transportBackends: []transport.Backend{
+				&stubTransportBackend{
+					kind: transport.BackendIroh,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "iroh://non-browser-peer",
+						RelayKind: transport.PublicAddressKindRelay,
+					},
+				},
+				&stubTransportBackend{
+					kind: transport.BackendTSNet,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "https://relay.tailnet.internal/",
+						RelayKind: transport.PublicAddressKindRelay,
+					},
+				},
+				&stubTransportBackend{
+					kind: transport.BackendLAN,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "http://192.0.2.20:8799/",
+						RelayKind: transport.PublicAddressKindHost,
+					},
+				},
+			},
+		}
+
+		addrs := sConfigured.collectPublicAddresses(8799)
+		if len(addrs) != 3 {
+			t.Fatalf("collectPublicAddresses len = %d, want 3 validated browser origins (%+v)", len(addrs), addrs)
+		}
+		if addrs[0].Source != "tsnet" || addrs[0].Origin != "https://relay.tailnet.internal" {
+			t.Fatalf("addrs[0] = %+v, want tsnet relay", addrs[0])
+		}
+		if addrs[1].Source != "public-url" || addrs[1].Origin != "https://configured.example.internal" {
+			t.Fatalf("addrs[1] = %+v, want explicit public-url ahead of lan host", addrs[1])
+		}
+		if addrs[2].Source != "lan" || addrs[2].Origin != "http://192.0.2.20:8799" {
+			t.Fatalf("addrs[2] = %+v, want lan host", addrs[2])
+		}
+		if base := advertisedBase(addrs); base.Base != "https://configured.example.internal" || base.Relay != "https://relay.tailnet.internal" {
+			t.Fatalf("configured origin and live relay should both survive: %+v", base)
+		}
+		if got := sConfigured.ExternalOrigin(8799); got != "https://configured.example.internal" {
+			t.Fatalf("ExternalOrigin = %q, want configured PublicURL", got)
+		}
+		if discoverCalls != 0 {
+			t.Fatalf("DiscoverLANIP called %d times when configured/online origins exist, want 0", discoverCalls)
+		}
+
+		// When only a non-browser iroh:// backend is online and Host is wildcard,
+		// both paths fall back to ResolveLANOrigin.
+		sIrohOnly := &Server{
+			cfg: Config{
+				Host:          "0.0.0.0",
+				Port:          8799,
+				DiscoverLANIP: discover,
+			},
+			transportBackends: []transport.Backend{
+				&stubTransportBackend{
+					kind: transport.BackendIroh,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "iroh://non-browser-only",
+						RelayKind: transport.PublicAddressKindRelay,
+					},
+				},
+			},
+		}
+		fallbackAddrs := sIrohOnly.collectPublicAddresses(8799)
+		if len(fallbackAddrs) != 1 || fallbackAddrs[0].Source != "lan" || fallbackAddrs[0].Origin != "http://192.0.2.44:8799" {
+			t.Fatalf("fallback collectPublicAddresses = %+v, want lan http://192.0.2.44:8799", fallbackAddrs)
+		}
+		if got := sIrohOnly.ExternalOrigin(8799); got != "http://192.0.2.44:8799" {
+			t.Fatalf("fallback ExternalOrigin = %q, want http://192.0.2.44:8799", got)
+		}
+	})
+}
+
+func TestTransportLANPairingURLNavigationAndSignInBoundary(t *testing.T) {
+	t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+	rt, iso, work := startTestTransportRuntime(t, false)
+	lanBackend := transport.NewLANBackend()
+
+	srv, err := New(Config{
+		Host:         "127.0.0.1",
+		AllowRemote:  true,
+		CWD:          work,
+		IsolatedRoot: iso,
+		Runtime:      rt,
+		TransportSpecs: []TransportBackendSpec{
+			{
+				Kind:    transport.BackendLAN,
+				Backend: lanBackend,
+				Config: transport.BackendConfig{
+					BindHost:    "192.0.2.10",
+					TrustedLAN:  true,
+					TLSRequired: false,
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	ln, _, err := srv.Listen()
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	serveErrCh := make(chan error, 1)
+	go func() {
+		serveErrCh <- srv.Serve(ln)
+	}()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		<-serveErrCh
+	})
+
+	lanSt := waitForBackendStatus(t, lanBackend, transport.StatusOnline)
+	wantURL := strings.TrimRight(lanSt.PublicURL, "/") + "/"
+
+	pairRec := doTrustedPair(srv.Handler(), `{"backend":"lan","role":"admin","ttlSeconds":120}`)
+	if pairRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v2/transport/pair (lan) = %d, want 200 (body=%s)", pairRec.Code, pairRec.Body.String())
+	}
+
+	var pairResp v2PairResponse
+	if err := json.Unmarshal(pairRec.Body.Bytes(), &pairResp); err != nil {
+		t.Fatalf("decode lan pair response: %v", err)
+	}
+	if pairResp.Backend != transport.BackendLAN || pairResp.Provider != string(transport.BackendLAN) {
+		t.Fatalf("unexpected lan pair backend/provider: %+v", pairResp)
+	}
+	if pairResp.URL != wantURL {
+		t.Fatalf("lan pair url = %q, want %q", pairResp.URL, wantURL)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(pairRec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode raw lan pair JSON: %v", err)
+	}
+	for _, forbidden := range []string{"token", "ticket", "role", "expiresAt"} {
+		if _, exists := raw[forbidden]; exists {
+			t.Fatalf("lan pair JSON must omit %q when no grant is issued: %v", forbidden, raw)
+		}
+	}
+	if raw["signInRequired"] != true {
+		t.Fatalf("lan pair JSON signInRequired = %#v, want true", raw["signInRequired"])
+	}
+
+	// Returned LAN URL navigates directly to a real served web route on the server.
+	navReq := httptest.NewRequest(http.MethodGet, pairResp.URL, nil)
+	navReq.RemoteAddr = "192.0.2.50:54321"
+	navRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(navRec, navReq)
+	if navRec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200 (body=%s)", pairResp.URL, navRec.Code, navRec.Body.String())
+	}
+	if ct := navRec.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
+		t.Fatalf("GET %s Content-Type = %q, want text/html", pairResp.URL, ct)
+	}
+
+	// Ordinary sign-in remains required for authenticated routes from the LAN peer,
+	// and the sign-in page itself is served on the same LAN origin.
+	apiReq := httptest.NewRequest(http.MethodGet, strings.TrimRight(pairResp.URL, "/")+"/api/v2/transport/status", nil)
+	apiReq.RemoteAddr = "192.0.2.50:54321"
+	apiRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(apiRec, apiReq)
+	if apiRec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated remote LAN GET /api/v2/transport/status = %d, want 401", apiRec.Code)
+	}
+
+	signInReq := httptest.NewRequest(http.MethodGet, strings.TrimRight(pairResp.URL, "/")+"/_p4/sign-in/owner/", nil)
+	signInReq.RemoteAddr = "192.0.2.50:54321"
+	signInRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(signInRec, signInReq)
+	if signInRec.Code != http.StatusOK {
+		t.Fatalf("remote LAN GET /_p4/sign-in/owner/ = %d, want 200 (body=%s)", signInRec.Code, signInRec.Body.String())
+	}
+}
+
+type gatedStartBackend struct {
+	transport.Backend
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (g *gatedStartBackend) Start(ctx context.Context, cfg transport.BackendConfig, bridge *transport.LoopbackBridge) error {
+	close(g.entered)
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return g.Backend.Start(ctx, cfg, bridge)
+}
+
+func TestStartServingReadinessBoundary(t *testing.T) {
+	t.Run("failed provider rolls back started backends closes listener and returns nil channel", func(t *testing.T) {
+		rt, iso, work := startTestTransportRuntime(t, false)
+		first := transport.NewIrohBackend(transport.NewLoopbackIrohDriver())
+		missingSocket := filepath.Join(t.TempDir(), "nonexistent-tailscaled.sock")
+		failing := transport.NewTailscaleBackend(transport.NewTailscaleSocketClient(missingSocket, "https://headscale.internal"))
+
+		srv, err := New(Config{
+			Host:         "127.0.0.1",
+			CWD:          work,
+			IsolatedRoot: iso,
+			Runtime:      rt,
+			TransportSpecs: []TransportBackendSpec{
+				{
+					Kind:    transport.BackendIroh,
+					Backend: first,
+					Config: transport.BackendConfig{
+						RelayMode: transport.RelayModeCustom,
+						RelayURLs: []string{"https://relay.example.internal"},
+						Discovery: transport.DiscoveryNone,
+					},
+				},
+				{
+					Kind:    transport.BackendTSNet,
+					Backend: failing,
+					Config: transport.BackendConfig{
+						ControlURL:          "https://headscale.internal",
+						TailscaleSocketPath: missingSocket,
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+
+		ln, _, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+
+		serveDone, err := srv.StartServing(context.Background(), ln)
+		if err == nil {
+			t.Fatalf("expected StartServing to fail when tailscale provider fails to start")
+		}
+		if serveDone != nil {
+			t.Fatalf("expected nil result channel on failed StartServing")
+		}
+		if st := first.Status(); st.Kind != transport.StatusOff {
+			t.Fatalf("first backend not rolled back on StartServing failure: %+v", st)
+		}
+		if st := failing.Status(); st.Kind != transport.StatusOffline {
+			t.Fatalf("failing backend status = %+v, want offline", st)
+		}
+		if _, acceptErr := ln.Accept(); !errors.Is(acceptErr, net.ErrClosed) {
+			t.Fatalf("expected StartServing to close owned listener on failure, Accept err = %v", acceptErr)
+		}
+	})
+
+	t.Run("cancellation while provider Start is blocked rolls back closes listener and returns nil channel", func(t *testing.T) {
+		rt, iso, work := startTestTransportRuntime(t, false)
+		first := transport.NewIrohBackend(transport.NewLoopbackIrohDriver())
+		blocker := newBlockingStartBackend(transport.BackendTSNet, nil)
+
+		srv, err := New(Config{
+			Host:         "127.0.0.1",
+			CWD:          work,
+			IsolatedRoot: iso,
+			Runtime:      rt,
+			TransportSpecs: []TransportBackendSpec{
+				{
+					Kind:    transport.BackendIroh,
+					Backend: first,
+					Config: transport.BackendConfig{
+						RelayMode: transport.RelayModeCustom,
+						RelayURLs: []string{"https://relay.example.internal"},
+						Discovery: transport.DiscoveryNone,
+					},
+				},
+				{
+					Kind:    transport.BackendTSNet,
+					Backend: blocker,
+					Config: transport.BackendConfig{
+						ControlURL: "https://headscale.internal",
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+
+		ln, _, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+
+		startCtx, cancelStart := context.WithCancel(context.Background())
+		type startResult struct {
+			done <-chan error
+			err  error
+		}
+		resCh := make(chan startResult, 1)
+		go func() {
+			done, err := srv.StartServing(startCtx, ln)
+			resCh <- startResult{done: done, err: err}
+		}()
+
+		select {
+		case <-blocker.startedCh:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for blocking backend Start")
+		}
+
+		select {
+		case res := <-resCh:
+			t.Fatalf("StartServing returned before blocked provider completed: %+v", res)
+		default:
+		}
+
+		cancelStart()
+
+		var res startResult
+		select {
+		case res = <-resCh:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("StartServing did not return after context cancellation")
+		}
+
+		if res.done != nil {
+			t.Fatalf("expected nil result channel on cancelled StartServing")
+		}
+		if !errors.Is(res.err, context.Canceled) {
+			t.Fatalf("StartServing err = %v, want context.Canceled", res.err)
+		}
+		if st := blocker.Status(); st.Kind != transport.StatusOffline {
+			t.Fatalf("blocking backend did not unwind before StartServing returned: %+v", st)
+		}
+		if st := first.Status(); st.Kind != transport.StatusOff {
+			t.Fatalf("first backend not rolled back before StartServing returned: %+v", st)
+		}
+		if _, acceptErr := ln.Accept(); !errors.Is(acceptErr, net.ErrClosed) {
+			t.Fatalf("expected StartServing to close owned listener on cancellation, Accept err = %v", acceptErr)
+		}
+	})
+
+	t.Run("waits for provider readiness then serves HTTP on assigned port with ExternalOrigin and joins on shutdown", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		rt, iso, work := startTestTransportRuntime(t, false)
+		lanBackend := transport.NewLANBackend()
+		gate := &gatedStartBackend{
+			Backend: lanBackend,
+			entered: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+
+		srv, err := New(Config{
+			Host:         "127.0.0.1",
+			Port:         0,
+			AllowRemote:  true,
+			CWD:          work,
+			IsolatedRoot: iso,
+			Runtime:      rt,
+			TransportSpecs: []TransportBackendSpec{
+				{
+					Kind:    transport.BackendLAN,
+					Backend: gate,
+					Config: transport.BackendConfig{
+						BindHost:    "192.0.2.10",
+						TrustedLAN:  true,
+						TLSRequired: false,
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+
+		ln, _, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+		tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+		if !ok || tcpAddr.Port <= 0 {
+			t.Fatalf("expected assigned TCP port, got %v", ln.Addr())
+		}
+
+		startCtx, cancelStart := context.WithCancel(context.Background())
+		defer cancelStart()
+
+		type startResult struct {
+			done <-chan error
+			err  error
+		}
+		resCh := make(chan startResult, 1)
+		go func() {
+			done, err := srv.StartServing(startCtx, ln)
+			resCh <- startResult{done: done, err: err}
+		}()
+
+		select {
+		case <-gate.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for gated provider Start")
+		}
+
+		select {
+		case res := <-resCh:
+			t.Fatalf("StartServing returned before provider Start completed: %+v", res)
+		default:
+		}
+
+		close(gate.release)
+
+		var res startResult
+		select {
+		case res = <-resCh:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("StartServing did not return after provider Start released")
+		}
+		if res.err != nil {
+			t.Fatalf("StartServing: %v", res.err)
+		}
+		if res.done == nil {
+			t.Fatalf("expected non-nil Serve result channel on success")
+		}
+
+		// Cancelling the startup context after readiness must not affect the running server.
+		cancelStart()
+
+		wantOrigin := fmt.Sprintf("http://192.0.2.10:%d", tcpAddr.Port)
+		if st := lanBackend.Status(); st.Kind != transport.StatusOnline || st.PublicURL != wantOrigin {
+			t.Fatalf("lan backend status after StartServing = %+v, want online %q", st, wantOrigin)
+		}
+		if got := srv.ExternalOrigin(tcpAddr.Port); got != wantOrigin {
+			t.Fatalf("ExternalOrigin(%d) = %q, want %q", tcpAddr.Port, got, wantOrigin)
+		}
+
+		client := &http.Client{Timeout: 5 * time.Second}
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", tcpAddr.Port))
+		if err != nil {
+			t.Fatalf("GET live server on assigned port %d: %v", tcpAddr.Port, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET / status = %d, want 200", resp.StatusCode)
+		}
+		if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/html") {
+			t.Fatalf("GET / Content-Type = %q, want text/html", ct)
+		}
+
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutCancel()
+		if err := srv.Shutdown(shutCtx); err != nil {
+			t.Fatalf("Shutdown: %v", err)
+		}
+
+		select {
+		case serveErr := <-res.done:
+			if serveErr != nil {
+				t.Fatalf("Serve result after Shutdown = %v, want nil", serveErr)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out joining Serve result after Shutdown")
+		}
+
+		if st := lanBackend.Status(); st.Kind != transport.StatusOff {
+			t.Fatalf("lan backend status after Shutdown = %+v, want off", st)
+		}
+	})
+
+	t.Run("already-canceled startup context skips provider start closes listener and returns nil channel", func(t *testing.T) {
+		rt, iso, work := startTestTransportRuntime(t, false)
+		provider := newBlockingStartBackend(transport.BackendTSNet, nil)
+
+		srv, err := New(Config{
+			Host:         "127.0.0.1",
+			CWD:          work,
+			IsolatedRoot: iso,
+			Runtime:      rt,
+			TransportSpecs: []TransportBackendSpec{
+				{
+					Kind:    transport.BackendTSNet,
+					Backend: provider,
+					Config: transport.BackendConfig{
+						ControlURL: "https://headscale.internal",
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+
+		ln, _, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+
+		startCtx, cancelStart := context.WithCancel(context.Background())
+		cancelStart()
+
+		serveDone, err := srv.StartServing(startCtx, ln)
+		if serveDone != nil {
+			t.Fatalf("expected nil result channel on already-canceled StartServing")
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("StartServing err = %v, want context.Canceled", err)
+		}
+		if got := provider.startCnt.Load(); got != 0 {
+			t.Fatalf("provider Start called %d times, want 0", got)
+		}
+		if got := provider.stopCount.Load(); got != 0 {
+			t.Fatalf("provider Stop called %d times, want 0", got)
+		}
+		if st := provider.Status(); st.Kind != transport.StatusOff {
+			t.Fatalf("provider status = %+v, want off", st)
+		}
+		if _, acceptErr := ln.Accept(); !errors.Is(acceptErr, net.ErrClosed) {
+			t.Fatalf("expected StartServing to close owned listener on already-canceled context, Accept err = %v", acceptErr)
+		}
+		if srv.life.Err() != nil {
+			t.Fatalf("already-canceled startup should not cancel server lifetime: %v", srv.life.Err())
+		}
+
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutCancel()
+		if err := srv.Shutdown(shutCtx); err != nil {
+			t.Fatalf("Shutdown after canceled StartServing: %v", err)
+		}
+		if !errors.Is(srv.life.Err(), context.Canceled) {
+			t.Fatalf("expected server lifetime canceled after Shutdown, got %v", srv.life.Err())
+		}
+	})
+}
