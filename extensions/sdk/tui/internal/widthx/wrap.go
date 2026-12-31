@@ -65,16 +65,8 @@ func wrapSingleLine(line string, width int) []string {
 		return []string{line}
 	}
 
-	const maxEstLines = 1024
-	estLines := 2
-	if width > 0 {
-		if q := len(line) / width; q >= maxEstLines-2 {
-			estLines = maxEstLines
-		} else if q+2 > estLines {
-			estLines = q + 2
-		}
-	}
-	wrapped := make([]string, 0, estLines)
+	const initialWrapCap = 16
+	wrapped := make([]string, 0, initialWrapCap)
 	var tr AnsiCodeTracker
 
 	// The line under construction grows by one token at a time; a stack buffer avoids heap churn for typical terminal widths.
