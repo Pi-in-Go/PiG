@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -286,7 +287,7 @@ func (r *Runtime) DurableConversationDeleted(ctx context.Context, convID string)
 	return err == nil && deleted
 }
 
-// DurableConversationEntries returns the fork-aware chronological transcript entries of a Durable conversation.
+// DurableConversationEntries returns the most recent limit visible entries in chronological order. Metadata does not consume the limit.
 func (r *Runtime) DurableConversationEntries(ctx context.Context, convID string, limit int) ([]DurableEntryView, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -310,24 +311,54 @@ func (r *Runtime) DurableConversationEntries(ctx context.Context, convID string,
 		limit = defaultDurableEntryLimit
 	}
 
-	page, err := conv.Entries(ctx, durable.EntryQuery{}, limit, nil)
-	if err != nil {
-		return nil, fmt.Errorf("read durable entries for conversation %d: %w", id, err)
-	}
+	return visibleEntries(ctx, conv, nil, limit)
+}
 
-	// Entries() returns newest-first by default; reverse to chronological order.
-	items := page.Items
-	views := make([]DurableEntryView, 0, len(items))
-	var prevID string
-	for i := len(items) - 1; i >= 0; i-- {
-		rec := items[i]
-		if rec.Kind == durableMetaEntryKind {
-			continue
-		}
-		view := entryRecordToView(rec, prevID)
-		prevID = view.ID
-		views = append(views, view)
+// visibleEntries reads back from an inclusive cutoff. Only an export requests the entire transcript (limit zero).
+func visibleEntries(ctx context.Context, conv durableharness.Conversation, at *durable.EntryId, limit int) ([]DurableEntryView, error) {
+	var cursor durable.Cursor
+	var views []DurableEntryView
+	size := defaultDurableEntryLimit
+	if limit > 0 {
+		size = min(size, limit)
 	}
+pages:
+	for {
+		page, err := conv.Entries(ctx, durable.EntryQuery{MaxEntryId: at}, size, cursor)
+		if err != nil {
+			return nil, fmt.Errorf("read durable entries for conversation %d: %w", conv.Id(), err)
+		}
+		if views == nil {
+			views = make([]DurableEntryView, 0, len(page.Items))
+		}
+		before := len(views)
+		for _, rec := range page.Items {
+			if rec.Kind == durableMetaEntryKind {
+				continue
+			}
+			view := entryRecordToView(rec, "")
+			if n := len(views); n != 0 {
+				views[n-1].ParentID = view.ID
+			}
+			views = append(views, view)
+			if len(views) == limit {
+				break pages
+			}
+		}
+		if page.Next == nil || len(page.Items) == 0 {
+			break
+		}
+		// Grow through consecutive metadata-only pages, not when one row is missing from a large page.
+		if limit > 0 {
+			if len(views) == before {
+				size = min(2*size, defaultDurableEntryLimit)
+			} else {
+				size = min(limit-len(views), defaultDurableEntryLimit)
+			}
+		}
+		cursor = *page.Next
+	}
+	slices.Reverse(views)
 	return views, nil
 }
 
@@ -640,7 +671,8 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 	if err != nil {
 		return DurableConversationSummary{}, err
 	}
-	if _, err := parseDurableEntryID(entryID); err != nil {
+	at, err := parseDurableEntryID(entryID)
+	if err != nil {
 		return DurableConversationSummary{}, err
 	}
 	conv, err := h.Conversation(ctx, id)
@@ -659,24 +691,18 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 		return DurableConversationSummary{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 
-	entries, err := r.DurableConversationEntries(ctx, convID, defaultDurableEntryLimit)
+	// The target's predecessor can be outside the window shown by the client.
+	entries, err := visibleEntries(ctx, conv, &at, 2)
 	if err != nil {
 		return DurableConversationSummary{}, err
 	}
-	var target *DurableEntryView
-	for i := range entries {
-		if entries[i].ID == strings.TrimSpace(entryID) {
-			target = &entries[i]
-			break
-		}
-	}
-	if target == nil {
+	if len(entries) == 0 || entries[len(entries)-1].ID != strings.TrimSpace(entryID) {
 		return DurableConversationSummary{}, fmt.Errorf("entry %s not found in durable conversation %d", entryID, id)
 	}
 
 	var rewound DurableConversationSummary
-	if target.ParentID != "" {
-		rewound, err = r.ForkDurableConversation(ctx, convID, target.ParentID)
+	if len(entries) == 2 {
+		rewound, err = r.ForkDurableConversation(ctx, convID, entries[0].ID)
 		if err != nil {
 			return DurableConversationSummary{}, err
 		}
@@ -903,13 +929,16 @@ func (r *Runtime) CompactDurableConversation(ctx context.Context, convID, summar
 		return DurableEntryView{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 	rec := r.findDurableConversationRecord(ctx, storage, id)
-	if _, deleted, err := r.buildDurableConversationSummary(ctx, h, rec); err == nil && deleted {
+	summary, deleted, err := r.buildDurableConversationSummary(ctx, h, rec)
+	if err != nil {
+		return DurableEntryView{}, err
+	}
+	if deleted {
 		return DurableEntryView{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 	text := strings.TrimSpace(summaryText)
 	if text == "" {
-		entries, _ := r.DurableConversationEntries(ctx, convID, defaultDurableEntryLimit)
-		text = fmt.Sprintf("Compacted %d conversation entries.", len(entries))
+		text = fmt.Sprintf("Compacted %d conversation entries.", summary.EntryCount)
 	}
 	nowMs := time.Now().UnixMilli()
 	entryRec, err := durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
@@ -1004,7 +1033,7 @@ func (r *Runtime) ExportDurableConversation(ctx context.Context, convID, format 
 		return nil, "", fmt.Errorf("durable conversation %d not found", id)
 	}
 
-	entries, err := r.DurableConversationEntries(ctx, convID, defaultDurableEntryLimit)
+	entries, err := visibleEntries(ctx, conv, nil, 0)
 	if err != nil {
 		return nil, "", err
 	}
