@@ -351,7 +351,7 @@ export default defineFacet(() => {
 				try {
 					const tok = (() => { try { return (localStorage.getItem("p4.sign-in") || "").trim(); } catch { return ""; } })();
 					if (tok) {
-						const resp = await fetch("/_p4/sign-out", {
+						const resp = await fetch("/_pig-roam/sign-out", {
 							method: "POST",
 							headers: { "Authorization": "Bearer " + tok },
 						});
@@ -365,7 +365,7 @@ export default defineFacet(() => {
 						}
 					}
 					try { localStorage.removeItem("p4.sign-in"); } catch {}
-					window.location.replace("/_p4/sign-in/owner/");
+					window.location.replace("/_pig-roam/sign-in/owner/");
 				} catch {
 					if (signOutErrEl) {
 						signOutErrEl.textContent = "Signing out didn't work. Check the connection and try again.";

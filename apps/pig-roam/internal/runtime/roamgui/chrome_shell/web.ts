@@ -115,12 +115,12 @@ export function setupChromeShell(host: FacetHost): () => void {
   };
 
   const signOutFn = async () => {
-    const res = await shell.fetchResponse("/_p4/sign-out", { method: "POST" });
+    const res = await shell.fetchResponse("/_pig-roam/sign-out", { method: "POST" });
     if (!res.ok && res.status !== 401) {
       throw new Error(res.status === 403 ? t("signOutRefused", "This browser can't be signed out here: another sign-in provider signed it in.") : t("signOutFailed"));
     }
     safeStorageRemove("p4.sign-in");
-    window.location.replace("/_p4/sign-in/owner/");
+    window.location.replace("/_pig-roam/sign-in/owner/");
   };
 
   let activeMeModal: ReturnType<typeof createMeModalRoute> | null = null;
