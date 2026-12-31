@@ -14,11 +14,11 @@ SPEC.loader.exec_module(MOD)
 class ImpactToolchainsTests(unittest.TestCase):
     def test_unknown_package_fails_closed(self) -> None:
         req = MOD.compute_requirements(Path("."), ["does/not/exist"], "example.com/mod", [])
-        self.assertEqual(req, {"rust": True, "sbcl": True, "oracle": True, "native": True})
+        self.assertEqual(req, {"rust": True, "sbcl": True, "oracle": True, "native": True, "tui-node": True})
 
     def test_wildcard_fails_closed(self) -> None:
         req = MOD.compute_requirements(Path("."), ["./..."], "example.com/mod", [])
-        self.assertEqual(req, {"rust": True, "sbcl": True, "oracle": True, "native": True})
+        self.assertEqual(req, {"rust": True, "sbcl": True, "oracle": True, "native": True, "tui-node": True})
 
     def test_transitive_shared_test_helper_propagates(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -49,17 +49,23 @@ class ImpactToolchainsTests(unittest.TestCase):
                 },
             ]
             req = MOD.compute_requirements(root, ["./pkg/leaf"], "example.com/mod", pkgs)
-            self.assertEqual(req, {"rust": False, "sbcl": True, "oracle": False, "native": False})
+            self.assertEqual(req, {"rust": False, "sbcl": True, "oracle": False, "native": False, "tui-node": False})
 
     def test_real_repo_spot_checks(self) -> None:
         repo = Path(__file__).resolve().parents[2]
         mod_path, pkgs = MOD.load_go_packages(repo)
         self.assertEqual(
             MOD.compute_requirements(repo, ["./automation/ci/divsplit"], mod_path, pkgs),
-            {"rust": False, "sbcl": False, "oracle": False, "native": False},
+            {"rust": False, "sbcl": False, "oracle": False, "native": False, "tui-node": False},
         )
         for pkg in ("./coding/cli", "./test/extension-conformance"):
-            self.assertEqual(MOD.compute_requirements(repo, [pkg], mod_path, pkgs), MOD.all_true())
+            self.assertEqual(MOD.compute_requirements(repo, [pkg], mod_path, pkgs), {
+                "rust": True, "sbcl": True, "oracle": True, "native": True, "tui-node": False,
+            })
+        mixed = MOD.compute_requirements(repo, ["./chord/nextnode/tui", "./coding/cli"], mod_path, pkgs)
+        self.assertTrue(mixed["tui-node"])
+        self.assertTrue(mixed["oracle"])
+        self.assertTrue(MOD.compute_requirements(repo, ["./chord/nextnode/tui"], mod_path, pkgs)["tui-node"])
         nat = MOD.compute_requirements(repo, ["./internal/nativeplatform"], mod_path, pkgs)
         self.assertTrue(nat["native"])
         tui = MOD.compute_requirements(repo, ["./tui"], mod_path, pkgs)

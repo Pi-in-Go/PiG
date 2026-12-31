@@ -1807,8 +1807,21 @@ jobs:
           # Fail-closed: unknown packages or inspection errors install all toolchains.
           # shellcheck disable=SC2086 # PACKAGES is a space-separated list of Go package paths
           python3 automation/ci/impact-toolchains.py --github-output $PACKAGES | tee -a "$GITHUB_OUTPUT"
+      # Only the Chord sandbox uses current Node. Restore the repository pin on PATH for every other test in the row.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: (steps.toolchains.outputs.need-oracle != 'false') && needs.changes.outputs.prebaked-image == ''
+        if: steps.toolchains.outputs.need-tui-node != 'false'
+        with:
+          node-version-file: automation/ci/node-current.version
+          package-manager-cache: false
+      - name: Bind the terminal sandbox to current Node
+        if: steps.toolchains.outputs.need-tui-node != 'false'
+        run: |
+          set -euo pipefail
+          sandbox_node=$(command -v node)
+          echo "CHORD_TUI_NODE=$sandbox_node" >> "$GITHUB_ENV"
+          echo "CHORD_REQUIRE_TUI_NODE=1" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.toolchains.outputs.need-tui-node != 'false' || (steps.toolchains.outputs.need-oracle != 'false' && needs.changes.outputs.prebaked-image == '')
         with:
           node-version-file: .node-version
           package-manager-cache: false
