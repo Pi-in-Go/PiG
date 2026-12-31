@@ -1993,6 +1993,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ba8b6b7](#bf-ba8b6b7) | `/logout` reads stored credentials with Pi's 15-second signal, so an unreadable `auth.json` reports "Could… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ba9c37b](#bf-ba9c37b) | Starting `pig` no longer waits for the daily cleanup of the extension cache | PiG's own defect | All platforms | 0.5.0 |
 | [BF-baacd45](#bf-baacd45) | A request that fails because the server's TLS certificate does not name the host now shows the reason after… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-bad4281](#bf-bad4281) | Changing a delivered message's billing flag no longer changes the original message | PiG's own defect | All platforms | Unreleased |
 | [BF-bada2af](#bf-bada2af) | Session and crash timestamps are read like Date.parse of a JavaScript string: U+00A0 and U+FEFF between… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-bb1c920](#bf-bb1c920) | A Go, Rust, Python or Lisp extension's `stdout` and `stderr` now reach the terminal as Pi's `console.log` and… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-bb324f7](#bf-bb324f7) | A JavaScript or TypeScript extension loads when its `registerCommand` options carry a member Pi does not… | PiG's own defect | All platforms | 0.5.0 |
@@ -30074,6 +30075,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `baacd45fe9` (2026-11-14)
 - **Tests:** `ai/tls_hostname_mismatch_test.go::TestTLSHostnameMismatchShowsNodesCause`
 - **Release note:** A request that fails because the server's TLS certificate does not name the host now shows the reason after `Connection error.` (`Hostname/IP does not match certificate's altnames: ...`), as Pi does, for the Anthropic, OpenAI completions and OpenAI responses APIs.
+
+### BF-bad4281
+
+**Changing a delivered message's billing flag no longer changes the original message**
+
+- **Source:** PiG's own defect
+- **Symptom:** Changing a delivered message's billing flag no longer changes the original message.
+- **Root cause:** Message copies shared a mutable billing flag, and the stream compared optional counters by address rather than value.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `bad42811a1` (2026-12-31)
+- **Tests:** `ai/assistant_field_observation_test.go::TestAssistantUsageTotalFromProviderOwnershipAndObservation`, `ai/assistant_observation_test.go::TestToolResultMessageCloneOwnsUsage`, `ai/delivered_message_test.go::TestDeliveredMessageOwnsTotalFromProvider`, `coding/extension/host/subprocess/message_update_delta_share_test.go::TestMessageUpdatePayloadIsSharedPerPublication`, `coding/extension/host/subprocess/message_update_delta_share_test.go::TestMessageUpdateShareMixedHistoryProperty`, `coding/extension/host/subprocess/message_update_delta_test.go::TestMessageUpdateDeltaOptionalMetadata`
+- **Release note:** Changing a delivered message's billing flag no longer changes the original message. Streaming extensions also reuse unchanged usage and timing data when a provider sends fresh copies.
 
 ### BF-bada2af
 

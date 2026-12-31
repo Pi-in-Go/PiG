@@ -53474,6 +53474,33 @@
       ]
     },
     {
+      "id": "BF-bad4281",
+      "title": "Changing a delivered message's billing flag no longer changes the original message",
+      "symptom": "Changing a delivered message's billing flag no longer changes the original message.",
+      "rootCause": "Message copies shared a mutable billing flag, and the stream compared optional counters by address rather than value.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Changing a delivered message's billing flag no longer changes the original message. Streaming extensions also reuse unchanged usage and timing data when a provider sends fresh copies.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "bad42811a1",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/assistant_field_observation_test.go::TestAssistantUsageTotalFromProviderOwnershipAndObservation",
+        "ai/assistant_observation_test.go::TestToolResultMessageCloneOwnsUsage",
+        "ai/delivered_message_test.go::TestDeliveredMessageOwnsTotalFromProvider",
+        "coding/extension/host/subprocess/message_update_delta_share_test.go::TestMessageUpdatePayloadIsSharedPerPublication",
+        "coding/extension/host/subprocess/message_update_delta_share_test.go::TestMessageUpdateShareMixedHistoryProperty",
+        "coding/extension/host/subprocess/message_update_delta_test.go::TestMessageUpdateDeltaOptionalMetadata"
+      ]
+    },
+    {
       "id": "BF-bada2af",
       "title": "Session and crash timestamps are read like Date.parse of a JavaScript string: U+00A0 and U+FEFF between…",
       "symptom": "Session and crash timestamps are read like Date.parse of a JavaScript string: U+00A0 and U+FEFF between tokens are white space, and U+2028 and U+2029 are not, as in V8.",

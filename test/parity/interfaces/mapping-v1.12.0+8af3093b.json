@@ -37774,7 +37774,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/decoded_form.go#DecodedFormUsage"
+        "call:ai/assistant_observation.go#assistantMessageCell.publishSharing"
       ],
       "evidence": [
         "test:agent/agent_loop_upstream_test.go#TestAgentLoop_HandlesToolCallsAndResults",
@@ -89852,7 +89852,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/decoded_form.go#DecodedFormUsage"
+        "call:ai/assistant_observation.go#assistantMessageCell.publishSharing"
       ],
       "evidence": [
         "test:agent/agent_loop_upstream_test.go#TestAgentLoop_HandlesToolCallsAndResults",
