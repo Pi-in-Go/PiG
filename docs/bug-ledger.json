@@ -19803,6 +19803,29 @@
       "tests": []
     },
     {
+      "id": "BF-4ed56c6",
+      "title": "Cancelling a Chord change listener now prevents a queued notification from running after its source ends",
+      "symptom": "Cancelling a Chord change listener now prevents a queued notification from running after its source ends.",
+      "rootCause": "The host could deliver the last notification before asynchronous cancellation cleanup ran.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Cancelling a Chord change listener now prevents a queued notification from running after its source ends.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "4ed56c62fe",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/host/host_state_sources_test.go::TestNativeSourceLosingItsValue",
+        "chord/next/state/erndl1797_test.go::TestNotifyChangesReleasesAbortedFollowersBeforeDelivery"
+      ]
+    },
+    {
       "id": "BF-4ef5612",
       "title": "Quitting interactive mode with ctrl+c twice, ctrl+d or `/quit` while a turn is streaming now ends the turn…",
       "symptom": "Quitting interactive mode with ctrl+c twice, ctrl+d or `/quit` while a turn is streaming now ends the turn first, as Pi does: the interrupted assistant message is written to the session file as the provider's stream ended it (for a built-in provider the text received so far, with stop reason `aborted`), and extensions receive `message_end`, `turn_end`, `agent_end` and `agent_settled` before `session_shutdown`.",

@@ -4380,13 +4380,36 @@
     },
     {
       "path": "packages/chord/test/state/native-source.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:ac41d831e4c2a3d4a33d38544bc6f8f930acbdfac16c7ed239a356dde64ec21b"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:ac41d831e4c2a3d4a33d38544bc6f8f930acbdfac16c7ed239a356dde64ec21b",
+      "evidence": [
+        "chord/next/host/host_state_sources_test.go#TestNativeSourcesAsDeriveSourcesMixedJSONAndNative",
+        "chord/next/host/host_state_sources_test.go#TestNativeSourcesAsDeriveSourcesRefStateIsADeriveSourceAStateMemberCanShowADependencysReachability",
+        "chord/next/state/derive_sources_own_test.go#TestDeriveRefusesUnresolvedSource",
+        "chord/next/host/host_state_sources_test.go#TestNativeSourceRejectedAsJSONState",
+        "chord/next/host/host_state_sources_test.go#TestWatchingANativeSourceThatFails",
+        "chord/next/host/host_state_sources_test.go#TestNativeSourceLosingItsValue",
+        "chord/next/state/erndl1797_test.go#TestNotifyChangesReleasesAbortedFollowersBeforeDelivery"
+      ],
+      "rationale": "A real host loses and restores registry providers, folds calls across batches, and releases the host, listener and callback. Hold the external cancellation callback until the end microtask drains. The derive resolver rejects non-watchable handles at attachment in Go rather than at TypeScript compilation."
     },
     {
       "path": "packages/chord/test/state/watchable.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:0105ea57a2490e8afd7b1dcdb364444f3a624c826e91a113c24af529d0894720"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:0105ea57a2490e8afd7b1dcdb364444f3a624c826e91a113c24af529d0894720",
+      "evidence": [
+        "chord/next/state/watchable_own_test.go#TestSourceWatches",
+        "chord/next/state/watchable_own_test.go#TestSourceSubscribers",
+        "chord/next/state/watchable_own_test.go#TestSourceFailedStart",
+        "chord/next/state/watchable_test.go#TestConstant",
+        "chord/next/state/watchable_test.go#TestWatchOfUnfollowedSourceERNDL1242",
+        "chord/next/state/watchable_test.go#TestWatchOfFailedBeforeFirstValueERNDL1797",
+        "chord/next/state/watchable_test.go#TestWatchOfFailedSourceInitiallyWaitsThenOpensOrEnds",
+        "chord/next/state/watchable_test.go#TestWatchReentrancyAndSourceEndInStateERNDL1797",
+        "chord/next/host/host_watchable_lifetime_test.go#TestWatchReentrancyDirectDeriveWatchFromAnotherDeriveCompute",
+        "chord/next/host/host_watchable_lifetime_test.go#TestWatchSourceEndHostSourcesERNDL1797"
+      ],
+      "rationale": "The document source tests observe synchronous frames, busy listeners and abort. Virtual time checks both one-hour waits without polling. The state and host tests cover recovery, bursts during subscription, reentrant opens, pending and late watches, and release of every follower."
     },
     {
       "path": "packages/chord/test/state/writable.test.ts",
@@ -4915,13 +4938,31 @@
     },
     {
       "path": "packages/chord/test/surfaces/format.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:121e1022e53f84ccfa3969b959d78681aa234bb3b4a09340ddb8b5702fa71350"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:121e1022e53f84ccfa3969b959d78681aa234bb3b4a09340ddb8b5702fa71350",
+      "evidence": [
+        "chord/nextnode/surfaces/surfaces_events_test.go#TestClientLanguageFormattersAndNamespaceVisits",
+        "chord/next/surfaces/surfaces_format_test.go#TestFormatsNumbersInTheRendersLocale",
+        "chord/next/surfaces/surfaces_format_test.go#TestFormatsTimesInTheRendersLocale",
+        "chord/next/surfaces/surfaces_format_test.go#TestFormatsNumbersInThePlatformsDefaultLocaleOutsideARender"
+      ],
+      "rationale": "Exercise all formatter cache and collection cases against the shipped TypeScript client using real Intl constructors, object identity, WeakRef and full GC. The native Go formatter uses table lookups rather than cached Intl objects (D464, D466)."
     },
     {
       "path": "packages/chord/test/surfaces/language.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:2a110984f928e31e402b16fb3566075087fe911e192d3fda0add7748bbf981b9"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:2a110984f928e31e402b16fb3566075087fe911e192d3fda0add7748bbf981b9",
+      "evidence": [
+        "chord/next/surfaces/surfaces_language_test.go#TestLanguageHasItsLocalesDirectionAndChainOfBases",
+        "chord/next/surfaces/surfaces_language_test.go#TestMatchLocaleTakesTheFirstPreferenceOffered",
+        "chord/next/surfaces/surfaces_language_test.go#TestMatchLocaleMatchesSameScriptOnly",
+        "chord/next/surfaces/surfaces_language_test.go#TestResolveLocalePicksTheUsersFirstThenTheDevicesThenEnglishThenTheFirstOffered",
+        "chord/next/surfaces/surfaces_language_test.go#TestFormatLocalePicksDevicesTagOfSameLanguageAndScript",
+        "chord/next/surfaces/surfaces_language_test.go#TestCreateLanguageFormatsWithFormatsLocale",
+        "chord/next/surfaces/surfaces_language_test.go#TestTheRenderScopeIsCurrentOnlyWhileARenderRunsAndANestedRenderRestoresTheOuter",
+        "chord/next/surfaces/surfaces_language_test.go#TestInLanguageKeepsOuterScopeAcrossNestedPanicAndNilScope"
+      ],
+      "rationale": "Match the device script, formatting region, fallback order, direction and nested scope. A failed nested render restores its caller's language."
     },
     {
       "path": "packages/chord/test/surfaces/live.test.ts",
@@ -4934,8 +4975,13 @@
     },
     {
       "path": "packages/chord/test/surfaces/locale-choice.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:a857cc938682ee698431118b5b4725c9de90ac2f537f68579e51812c393d0a90"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:a857cc938682ee698431118b5b4725c9de90ac2f537f68579e51812c393d0a90",
+      "evidence": [
+        "chord/next/surfaces/surfaces_preference_test.go#TestLocaleChoiceKeepsALanguageTagOrNullPerPrincipalAndRefusesAnythingElse",
+        "chord/next/surfaces/surfaces_preference_test.go#TestLocaleChoiceIsolatesPicksPerPrincipalAndResetsToNull"
+      ],
+      "rationale": "Observe the choice over the memory link, including null, pt-BR, invalid arguments, isolated principals and reset."
     },
     {
       "path": "packages/chord/test/surfaces/messages.test.ts",
@@ -4980,8 +5026,22 @@
     },
     {
       "path": "packages/chord/test/surfaces/translations.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:72bd9020ae910ee0aad1cf410d32e949a23b4eb766ac80f03480c19c97de4d9a"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:72bd9020ae910ee0aad1cf410d32e949a23b4eb766ac80f03480c19c97de4d9a",
+      "evidence": [
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeKeepsTheFirstByPluginNameReportingTheOther",
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeLetsOverrideWinOverACatalogWithoutIt",
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeReportsTwoOverridesTheFirstByPluginNameWinning",
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeKeysCatalogsByCanonicalLocaleLeavesInvalidOnesOutAndListsTheLocalesOffered",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationRidesOnFirstEntryAndIsKeptWhateverPluginSortsFirst",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationIsMarkedOnceWhenOneCatalogServesTwoLocales",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationStaysThePluginsUnderAnOverrideIncludingInItsOwnContribution",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationTakesFirstByPluginNameAndReportsDuplicate",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationIsAbsentWithoutDefineMessagesAndKeptAcrossManyNamespaces",
+        "chord/next/surfaces/surfaces_translations_test.go#TestTranslationsFacetServesTheRegistryComposingItsPluginsContributions",
+        "chord/nextnode/surfaces/surfaces_events_test.go#TestClientLanguageFormattersAndNamespaceVisits"
+      ],
+      "rationale": "Check catalog and declaration identity, plugin order, override conflicts and the registry facet in Go. Count array accesses with a Proxy over the 64-namespace contribution in the shipped client."
     },
     {
       "path": "packages/chord/test/sync/lines.test.ts",

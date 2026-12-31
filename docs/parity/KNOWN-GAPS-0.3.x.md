@@ -14,7 +14,7 @@ Only `make test-porting-release` accepts the reviewed deferral tag. Unit tests, 
 
 Pi 1.12.0+8af3093b. `make known-gaps` generates this block from `go run ./test/parity/cmd/testinventorycheck -release-policy`, and `make known-gaps-drift` fails when it is stale. The block names no commit: its totals come from the [reviewed mapping](../../test/parity/interfaces/test-mapping-v1.12.0+8af3093b.json) and the [release policy](../../test/parity/interfaces/test-porting-policy-v1.12.0+8af3093b.json) at the commit that carries this file.
 
-The checker reports 1149 files: 1022 ported, 0 partial, 0 scenario-covered, 10 designed-out, 0 divergence and 117 pending. `make test-porting-release` accepts 0 approved 0.3.x known gaps and reports 1149 reviewed paths and 1022 ported (committed baseline 478). 117 files are open: 0 hot-path and 117 without a hot-path tag.
+The checker reports 1149 files: 1028 ported, 0 partial, 0 scenario-covered, 10 designed-out, 0 divergence and 111 pending. `make test-porting-release` accepts 0 approved 0.3.x known gaps and reports 1149 reviewed paths and 1028 ported (committed baseline 478). 111 files are open: 0 hot-path and 111 without a hot-path tag.
 
 | Area | Upstream test path | Status | Hot path | Follow-up |
 |---|---|---|---|---|
@@ -98,18 +98,12 @@ The checker reports 1149 files: 1022 ported, 0 partial, 0 scenario-covered, 10 d
 | extensions | `packages/chord/test/remote/path.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/remote/remote-object.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/state/derive.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/state/native-source.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/state/watchable.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/store/cache-index.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/store/cache.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/store/import.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/surfaces/active-language.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/surfaces/client.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/surfaces/format.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/surfaces/language.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/surfaces/locale-choice.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/surfaces/messages.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/surfaces/translations.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/sync/sync.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/telemetry-ingest/facet.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/tui/scope.test.ts` | pending | no | none |

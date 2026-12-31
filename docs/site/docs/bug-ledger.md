@@ -755,6 +755,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4e5b684](#bf-4e5b684) | A list item whose first line is another list item is rendered as a nested list with no bullet of its own, and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-4e8c517](#bf-4e8c517) | fix(runtimecell): keep the Python runner's _run callable without the built event | PiG's own defect | All platforms | Unreleased |
 | [BF-4ed1d72](#bf-4ed1d72) | A session swap (`/new`, `/resume`, `/fork`, `Session.ReplaceInner`) no longer races with `/new`, a fork or a… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-4ed56c6](#bf-4ed56c6) | Cancelling a Chord change listener now prevents a queued notification from running after its source ends | PiG's own defect | All platforms | Unreleased |
 | [BF-4ef5612](#bf-4ef5612) | Quitting interactive mode with ctrl+c twice, ctrl+d or `/quit` while a turn is streaming now ends the turn… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4f079a7](#bf-4f079a7) | An MCP request over Streamable HTTP that is cancelled or times out while the server's authorization is being… | A fix Pi shipped that PiG ported | All platforms | 0.5.0 |
 | [BF-4f3cc2e](#bf-4f3cc2e) | `Session.ID`, `Session.Path`, `Session.CWD` and `Session.Inner` no longer race with a session swap (`/new`… | PiG's own defect | All platforms | 0.8.0 |
@@ -12881,6 +12882,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `4ed1d7213d` (2026-11-09)
 - **Tests:** None recorded.
 - **Release note:** A session swap (`/new`, `/resume`, `/fork`, `Session.ReplaceInner`) no longer races with `/new`, a fork or a clone that reads whether the session has a file, and a routed request stores a virtual model's router state on the session it read the state from, not on one a swap installed meanwhile.
+
+### BF-4ed56c6
+
+**Cancelling a Chord change listener now prevents a queued notification from running after its source ends**
+
+- **Source:** PiG's own defect
+- **Symptom:** Cancelling a Chord change listener now prevents a queued notification from running after its source ends.
+- **Root cause:** The host could deliver the last notification before asynchronous cancellation cleanup ran.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `4ed56c62fe` (2026-12-31)
+- **Tests:** `chord/next/host/host_state_sources_test.go::TestNativeSourceLosingItsValue`, `chord/next/state/erndl1797_test.go::TestNotifyChangesReleasesAbortedFollowersBeforeDelivery`
+- **Release note:** Cancelling a Chord change listener now prevents a queued notification from running after its source ends.
 
 ### BF-4ef5612
 
