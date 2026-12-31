@@ -31,7 +31,7 @@ The root holds these directories:
 
 ## Agent directory
 
-The agent directory is `<root>/agent`, which is `~/.pig/agent` by default. Set `PIG_CODING_AGENT_DIR` to move only this directory. Pi reads `PI_CODING_AGENT_DIR` for the same purpose. PiG reads that variable only in shared mode.
+The agent directory is `<root>/agent`, which is `~/.pig/agent` by default. Override only this directory with `--agent-dir <dir>`, `PIG_CODING_AGENT_DIR`, or the SDK's [`AgentDir`](sdk.md) option. Pi reads `PI_CODING_AGENT_DIR` for the same purpose; PiG reads that variable only in shared mode.
 
 This page writes the agent directory as `<agent-dir>`.
 
@@ -39,10 +39,11 @@ This page writes the agent directory as `<agent-dir>`.
 |---|---|
 | `<agent-dir>/settings.json` | User [settings](settings.md), including Package and resource declarations. |
 | `<agent-dir>/keybindings.json` | Custom [keybindings](keybindings.md). |
+| `<agent-dir>/mcp.json` | [MCP servers](mcp.md) available in every project. |
 | `<agent-dir>/models.json` | Custom endpoints and models. See [custom providers](custom-provider.md). |
 | `<agent-dir>/auth.json` | Stored API keys and OAuth tokens. See [providers](providers.md). |
 | `<agent-dir>/trust.json` | Saved project trust decisions. See [security](trust.md). |
-| `<agent-dir>/AGENTS.md` | Your instructions for every project. See [context files](#context-files). |
+| `<agent-dir>/AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, or `CLAUDE.MD` | Your instructions for every project. See [context files](#context-files). |
 | `<agent-dir>/SYSTEM.md` | Replaces PiG's default system prompt. |
 | `<agent-dir>/APPEND_SYSTEM.md` | Adds text to the end of the system prompt. |
 | `<agent-dir>/extensions/` | User [extensions](extensions.md). |
@@ -83,13 +84,16 @@ The adapter keeps its own `~/.pi/pi-acp/session-map.json`; PiG does not copy or 
 
 Unset `PIG_USE_PI_DIRS` to return to separate PiG directories. The shared files remain where they are.
 
-## Project directory
+<a id="project-directory"></a>
+
+## Project `.pig` directory
 
 A project keeps its configuration in `.pig` inside the working directory. PiG reads `.pig` only from the working directory itself. It does not look for `.pig` in parent directories.
 
 | Path | Purpose |
 |---|---|
 | `.pig/settings.json` | Project settings. Keys here override the same keys in `<agent-dir>/settings.json`. |
+| `.pig/mcp.json` | Project [MCP servers](mcp.md). |
 | `.pig/SYSTEM.md` | Replaces the system prompt for this project. |
 | `.pig/APPEND_SYSTEM.md` | Adds project text to the end of the system prompt. |
 | `.pig/extensions/` | Project extensions. |

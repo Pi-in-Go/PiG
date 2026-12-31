@@ -20,10 +20,11 @@ var publicPackages = map[string]string{
 	"ai":     "ai",
 	"tui":    "tui",
 	"sdk":    "extensions/sdk",
+	"sdktui": "extensions/sdk/tui",
 	"env":    "env",
 }
 
-var identRef = regexp.MustCompile("`(coding|agent|ai|tui|sdk|env)\\.([A-Z][A-Za-z0-9_]*)(?:[.(\\[{`\\s]|$)")
+var identRef = regexp.MustCompile("`(coding|agent|ai|tui|sdk|sdktui|env)\\.([A-Z][A-Za-z0-9_]*)(?:[.(\\[{`\\s]|$)")
 
 // declaredNames returns the exported top-level names of the package in dir: types, functions, variables and constants. Methods and fields are not top-level names, so a reference such as `coding.Session.Send` is checked through its first name only.
 func declaredNames(t *testing.T, dir string) map[string]bool {

@@ -440,7 +440,7 @@
     },
     {
       "from": "usage.md#core",
-      "to": "slash-commands.md#core"
+      "to": "slash-commands.md#models-and-settings"
     },
     {
       "from": "usage.md#piglet-composition",
@@ -468,19 +468,19 @@
     },
     {
       "from": "rpc.md#select-a-model",
-      "to": "rpc-commands.md#select-a-model"
+      "to": "rpc-commands.md#model"
     },
     {
       "from": "rpc.md#thinking-level",
-      "to": "rpc-commands.md#thinking-level"
+      "to": "rpc-commands.md#thinking"
     },
     {
       "from": "rpc.md#compaction-and-retry",
-      "to": "rpc-commands.md#compaction-and-retry"
+      "to": "rpc-commands.md#compaction"
     },
     {
       "from": "rpc.md#steer-and-follow-up",
-      "to": "rpc-commands.md#steer-and-follow-up"
+      "to": "rpc-commands.md#steer"
     },
     {
       "from": "rpc.md#bash",
@@ -488,15 +488,15 @@
     },
     {
       "from": "rpc.md#session-data",
-      "to": "rpc-commands.md#session-data"
+      "to": "rpc-commands.md#session"
     },
     {
       "from": "rpc.md#session-replacement-and-export",
-      "to": "rpc-commands.md#session-replacement-and-export"
+      "to": "rpc-commands.md#export_html"
     },
     {
       "from": "rpc.md#command-catalogue",
-      "to": "rpc-commands.md#command-catalogue"
+      "to": "rpc-commands.md#discoverable-commands"
     },
     {
       "from": "rpc.md#extension-ui-records",

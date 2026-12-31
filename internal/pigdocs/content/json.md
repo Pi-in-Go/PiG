@@ -2,69 +2,109 @@
 
 # JSON event stream mode
 
-JSON mode runs one prompt and writes its Session header and model-loop events as JSON Lines.
+JSON mode runs one invocation and writes its Session header and model-loop events as JSON Lines, then exits after the supplied prompts finish:
 
 ```bash
 pig --mode json --model <provider/model> "Your prompt"
 ```
 
-Use this mode when one process invocation handles one prompt. Use [RPC mode](rpc.md) when a client must send several commands to a long-running PiG process. The record types and fields are those of Pi 1.12.0 ([Pi's JSON event stream reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md)).
+Use this mode when one process invocation handles one prompt. Use [RPC mode](rpc.md) when a client must send several commands to a long-running PiG process; RPC mode emits the same session-event shapes without a session header because it is a bidirectional, long-lived protocol.
 
-## Framing
+This page is the reference for events shared by JSON and RPC mode. Message values use the shapes in [Message types](message-types.md) and [Session file format](session-format.md). The record types and fields match Pi 1.12.0 ([Pi's JSON event stream reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md)).
 
-Each output record is one JSON object followed by LF (`\n`). PiG writes diagnostics to standard error. JSON mode uses the same field ordering and string escaping as the [RPC event encoder](rpc.md#framing).
+## Framing and process I/O
 
-The first output line is the Session header. PiG writes it with `--no-session` too:
+The stream uses strict JSONL framing. Each output record is one JSON object terminated by LF (`\n`). Split records only on LF and strip an optional preceding carriage return. Unicode line and paragraph separators (`U+2028`, `U+2029`) are valid inside JSON strings and are not record boundaries.
+
+Node.js `readline` is not suitable for this stream because it also splits on those Unicode separators. Use a byte or UTF-8 stream decoder and split on LF.
+
+Read stdout continuously. A reader that stops consuming records can stall PiG when the pipe buffer fills. Stdout is reserved for JSONL; diagnostics and application logging go to stderr.
+
+JSON mode uses the same field ordering and string escaping as the [RPC event encoder](rpc.md#framing). PiG converts and serializes each event during the Session notification, before message persistence. The output reader writes those owned bytes in order; it does not observe a retained partial again later.
+
+## Session header
+
+The first JSON-mode record is the current [Session header](session-format.md#header). PiG writes it with `--no-session` too:
 
 ```json
 {"type":"session","version":3,"id":"session-uuid","timestamp":"2026-01-15T14:00:00Z","cwd":"/work/project"}
 ```
 
-Model-loop events follow as they occur. PiG converts and serializes each event during the Session notification, before message persistence. The output reader writes those owned bytes in order; it does not observe a retained partial again later.
+RPC mode does not emit this record. Use [`get_state`](rpc-commands.md#get_state) for its current session ID and file.
 
-## Events
+## Event sequence
 
-JSON mode converts Session events with the same code as RPC mode. The model loop emits:
+A basic run produces records like these after the Session header:
 
-- `agent_start`;
-- `agent_end` with `messages` and `willRetry`;
-- `agent_settled` with `aborted`, which is `true` when the run ended because it was aborted;
-- `turn_start`;
-- `turn_end` with the final assistant message and tool results;
-- `message_start`;
-- `message_update`;
-- `message_end`;
-- `tool_execution_start`;
-- `tool_execution_update`;
-- `tool_execution_end` with `durationMs`, how long the tool's `execute()` took in milliseconds, measured with a monotonic clock and excluding hooks; it is absent when the tool did not run.
+```json
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"user","content":"Review this repository","timestamp":1733234401000}}
+{"type":"message_end","message":{"role":"user","content":"Review this repository","timestamp":1733234401000}}
+{"type":"message_start","message":{"role":"assistant","content":[],"stopReason":"pending","...":"..."}}
+{"type":"message_update","usage":{"...":"..."},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Hello"}}
+{"type":"message_end","message":{"role":"assistant","...":"..."}}
+{"type":"turn_end","message":{"role":"assistant","...":"..."},"toolResults":[]}
+{"type":"agent_end","messages":[{"...":"..."}],"willRetry":false}
+{"type":"agent_settled","aborted":false}
+```
 
-The Session can also emit these events during a JSON-mode run:
-
-- `queue_update` with `steering` and `followUp` when a queued message changes;
-- `entry_appended` with `entry` when an extension appends a custom session entry;
-- `session_info_changed` with `name` when the session display name changes; an absent `name` means it was cleared;
-- `thinking_level_changed` with `level`;
-- `compaction_start` and `compaction_end` around automatic compaction;
-- `auto_retry_start` and `auto_retry_end` around an automatic retry of a failed provider request;
-- `summarization_retry_scheduled`, `summarization_retry_attempt_start`, and `summarization_retry_finished` around a retried summary.
+`agent_end` closes one low-level agent run. Automatic retry, overflow recovery, compaction retry, steering, or follow-up work can still continue. `agent_settled` means PiG has no remaining automatic work for that session-level run.
 
 A retried request produces more than one `agent_start` and `agent_end` pair. For example, a request that fails once and then retries emits `agent_end`, `auto_retry_start`, a second `agent_start` through `agent_end`, `auto_retry_end`, and then `agent_settled`.
 
-JSON mode does not emit extension UI requests. Use [RPC mode](rpc-extension-ui.md) for extension UI.
+## Agent and turn events
 
-## Streaming message updates
+| Event | Fields | Meaning |
+|---|---|---|
+| `agent_start` | None | A low-level agent run started. |
+| `agent_end` | `messages`, `willRetry` | That low-level run ended. `messages` contains messages generated by the run. |
+| `agent_settled` | `aborted` | PiG will not continue automatically through retries, compaction recovery, or queued messages. `aborted` is `true` when the run ended because it was aborted. |
+| `turn_start` | None | One assistant turn started. |
+| `turn_end` | `message`, `toolResults` | One assistant response and its resulting tool calls finished. |
 
-A `message_update` record contains one `assistantMessageEvent`. It does not contain a cumulative partial message.
+A turn is one assistant response plus any tool calls and tool results produced by that response.
 
-Text streaming uses:
+## Message events
+
+| Event | Fields | Meaning |
+|---|---|---|
+| `message_start` | `message` | A message started. |
+| `message_update` | `usage`, `assistantMessageEvent` | An assistant message emitted a content-block update. |
+| `message_end` | `message` | A message completed. This is the authoritative final message. |
+
+### Reconstruct streaming messages
+
+<a id="streaming-message-updates"></a>
+
+Wire `message_update` records are delta-only. They omit the SDK event's cumulative `message` field and every `assistantMessageEvent.partial` snapshot so stream size remains linear.
+
+The nested `assistantMessageEvent` is one of:
+
+| Type | Fields in addition to `type` | Meaning |
+|---|---|---|
+| `start` | None | The provider stream started; its cumulative `partial` field is removed on the wire. |
+| `text_start` | `contentIndex` | A text block started. |
+| `text_delta` | `contentIndex`, `delta` | Append text to the block. |
+| `text_end` | `contentIndex`, `content` | The text block ended with authoritative content. |
+| `thinking_start` | `contentIndex` | A thinking block started. |
+| `thinking_delta` | `contentIndex`, `delta` | Append thinking text to the block. |
+| `thinking_end` | `contentIndex`, `content` | The thinking block ended with authoritative content. |
+| `toolcall_start` | `contentIndex`, `id`, `toolName` | A tool-call block started. |
+| `toolcall_delta` | `contentIndex`, `delta` | Append serialized argument data. |
+| `toolcall_end` | `contentIndex`, `toolCall` | The tool call ended with the complete `toolCall`. |
+| `done` | `reason`, `message` | The provider stream completed successfully. |
+| `error` | `reason`, `error` | The provider stream ended with an error or abort message. |
+
+The normal agent loop translates provider-level `start`, `done`, and `error` into `message_start` and `message_end` session events rather than emitting them as `message_update`. They remain admitted by the wire transformation for callers that construct a matching session event.
+
+Use `contentIndex` to identify the content block. Buffer `delta` fields for a live display, but replace reconstructed data with the completed content in `text_end`, `thinking_end`, or `toolcall_end`. Replace the whole partial message with `message_end.message` when it arrives, and do not concatenate `message_end` text with accumulated deltas.
+
+The top-level `usage` is the latest cumulative provider-reported usage for the assistant response. It can remain zero until completion when a provider does not report usage while streaming:
 
 ```json
-{"type":"message_update","assistantMessageEvent":{"type":"text_start","contentIndex":0}}
-{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Hello"}}
-{"type":"message_update","assistantMessageEvent":{"type":"text_end","contentIndex":0,"content":"Hello"}}
+{"type":"message_update","usage":{"input":100,"output":1,"cacheRead":0,"cacheWrite":0,"totalTokens":101,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Hello"}}
 ```
-
-Thinking streaming uses `thinking_start`, `thinking_delta`, and `thinking_end` with the same fields. Tool-call streaming uses `toolcall_start` (with `id` and `toolName`), `toolcall_delta` (with the serialized argument text in `delta`), and `toolcall_end` (with the complete `toolCall`). A stream also has `start` at the beginning, without the cumulative `partial`, and ends with `done` (with `reason` and `message`) or `error` (with `reason` and `error`).
 
 The final `message_end` record is authoritative:
 
@@ -72,11 +112,15 @@ The final `message_end` record is authoritative:
 {"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Hello"}],"stopReason":"stop"}}
 ```
 
-Do not concatenate `message_end` text with accumulated deltas. Use one or the other.
+## Tool execution events
 
-## Tool events
+| Event | Fields | Meaning |
+|---|---|---|
+| `tool_execution_start` | `toolCallId`, `toolName`, `args` | Tool execution started. |
+| `tool_execution_update` | `toolCallId`, `toolName`, `args`, `partialResult` | The tool reported a partial result. |
+| `tool_execution_end` | `toolCallId`, `toolName`, `result`, `isError`, `durationMs` | Tool execution finished. `durationMs` is how long the tool's `execute()` took in milliseconds, measured with a monotonic clock and excluding hooks; absent when the tool did not run. |
 
-A tool call emits lifecycle records:
+Use `toolCallId` to correlate the lifecycle. `partialResult` is the latest partial result supplied by the tool. Whether it replaces or extends an earlier update depends on that tool's result contract.
 
 ```json
 {"type":"tool_execution_start","toolCallId":"call-1","toolName":"bash","args":{"command":"echo out; exit 3"}}
@@ -85,6 +129,89 @@ A tool call emits lifecycle records:
 ```
 
 The top-level `isError` reports whether the call failed. `result` is the tool's finalized result object. It carries its own `isError` only when the tool returned a failure, as `bash` does for a non-zero exit. A thrown tool error, an unknown tool, invalid arguments, a blocked call, and a failing `tool_result` handler produce a result of `content` and an empty `details` object without `isError`.
+
+## Queue and state events
+
+| Event | Fields | Meaning |
+|---|---|---|
+| `queue_update` | `steering`, `followUp` | The pending steering or follow-up queue changed. Both fields contain the complete current queue. |
+| `entry_appended` | `entry` | An extension appended a custom session entry through `pi.appendEntry()`. |
+| `session_info_changed` | `name` | The session display name changed. An absent `name` means it was cleared. |
+| `thinking_level_changed` | `level` | The active thinking level changed. |
+
+The `entry` value uses a persisted [Session entry type](session-format.md#entry-types).
+
+## Compaction events
+
+`compaction_start` reports why compaction began:
+
+```json
+{"type":"compaction_start","reason":"threshold"}
+```
+
+`reason` is `"manual"`, `"threshold"`, or `"overflow"`.
+
+`compaction_end` contains the result when compaction succeeds:
+
+```json
+{
+  "type": "compaction_end",
+  "reason": "threshold",
+  "result": {
+    "summary": "Summary of conversation...",
+    "firstKeptEntryId": "abc123",
+    "tokensBefore": 150000,
+    "estimatedTokensAfter": 32000,
+    "usage": {"...": "..."},
+    "details": {}
+  },
+  "aborted": false,
+  "willRetry": false
+}
+```
+
+If compaction was aborted, `result` is absent and `aborted` is `true`. If it failed, `result` is absent, `aborted` is `false`, and `errorMessage` describes the failure. Successful overflow recovery sets `willRetry` to `true` before PiG retries the prompt.
+
+See [Compaction](compaction.md) for result semantics.
+
+## Retry events
+
+Assistant-turn retry emits:
+
+```json
+{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":2000,"errorMessage":"529 overloaded"}
+{"type":"auto_retry_end","success":true,"attempt":2}
+```
+
+On final failure, `auto_retry_end` has `success: false` and a `finalError` string.
+
+Compaction and branch-summary retry emit:
+
+```json
+{"type":"summarization_retry_scheduled","attempt":1,"maxAttempts":3,"delayMs":2000,"errorMessage":"terminated"}
+{"type":"summarization_retry_attempt_start","source":"compaction","reason":"threshold"}
+{"type":"summarization_retry_finished"}
+```
+
+For a branch summary, `source` is `"branchSummary"` and `reason` is absent. The `reason` on a compaction retry is `"manual"`, `"threshold"`, or `"overflow"`.
+
+## RPC-only events
+
+These events appear in RPC mode only, not in CLI JSON mode.
+
+A direct RPC [`bash`](rpc-commands.md#bash) command emits one `bash_execution_update` for each output chunk. Its optional `id` matches the command ID. The final command response can contain truncated output, but these events stream all output:
+
+```json
+{"type":"bash_execution_update","id":"req-1","delta":"total 48\n"}
+```
+
+RPC also adds `extension_error` when an extension handler throws (JSON mode writes extension errors to stderr instead):
+
+```json
+{"type":"extension_error","extensionPath":"/path/to/extension.ts","event":"tool_call","error":"Error message"}
+```
+
+JSON mode does not emit extension UI requests. Extension UI records are a separate RPC subprotocol, not `AgentSessionEvent` values; see [RPC extension UI](rpc-extension-ui.md).
 
 ## Completion and errors
 
@@ -96,7 +223,37 @@ A conversion or serialization failure fails the run without abandoning the event
 
 The process returns the prompt error as its exit status. A consumer must read standard error and inspect terminal message events.
 
-## Worked example
+## TypeScript types
+
+Pi's SDK `AgentSessionEvent` contains cumulative streaming snapshots for in-process consumers. JSON and RPC transform only `message_update`:
+
+```typescript
+type WithoutPartial<T> = T extends { partial: unknown } ? Omit<T, "partial"> : T;
+
+type JsonAssistantMessageEvent<T> = T extends { type: "toolcall_start"; partial: unknown }
+  ? WithoutPartial<T> & { id: string; toolName: string }
+  : WithoutPartial<T>;
+
+type JsonAgentSessionEvent =
+  | Exclude<AgentSessionEvent, { type: "message_update" }>
+  | {
+      type: "message_update";
+      usage: Usage;
+      assistantMessageEvent: JsonAssistantMessageEvent<AssistantMessageEvent>;
+    };
+```
+
+TypeScript clients use the exported `JsonAgentSessionEvent` type from `@earendil-works/pi-coding-agent` ([`json-event.ts`](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/modes/json-event.ts)). Go clients using `github.com/Pi-in-Go/PiG/coding/rpcclient` receive `JsonAgentSessionEvent` decoded from the same wire format produced by `coding/cli/rpc_events.go`.
+
+## Example
+
+Print completed messages from a one-shot run:
+
+```bash
+pig --mode json "List files" 2>/dev/null | jq -c 'select(.type == "message_end")'
+```
+
+### Worked example
 
 This example runs one prompt that makes the model call the `bash` tool, then reads the stream three ways. The provider is a scripted test server that answers with one `bash` call and then a short sentence, so the model's wording is illustrative. The record types, their order and the tool fields are what PiG printed. Pi 1.1.0 printed the same record types and field names for the same prompt, and no later Pi release changed the event types.
 
@@ -185,7 +342,7 @@ The first assistant message has no text block, only the `toolCall`, so only one 
 
 ## Message shapes
 
-Read [Session file format](session-format.md) for message, content-block, usage, and Session entry shapes.
+Read [Message types](message-types.md) and [Session file format](session-format.md) for message, content-block, usage, and Session entry shapes.
 
 ## Source references
 

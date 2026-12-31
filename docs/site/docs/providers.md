@@ -107,48 +107,20 @@ PiG stores credentials in `~/.pig/agent/auth.json`. Agent startup creates a miss
 
 Interactive login prompts marked as secret use PiG's `maskSecretInput` setting (default `true`). **Mask secret input** in `/settings` shows dots, a character count and the last four characters while typing, then retains only the masked preview after submission. Inputs shorter than five characters show no suffix. Set `maskSecretInput` to `false` to restore Pi 1.12.0's plain-text behavior. This configurable feature is recorded as divergence D80. Ordinary text and manual-code prompts remain visible. Credentials still belong in `auth.json` or the provider's credential store; the setting protects dialog and authentication-diagnostic output, not credential storage.
 
-### Interactive login and logout
+<a id="interactive-login-and-logout"></a>
+## Authenticate interactively
 
-Run `/login <provider>` with a provider ID or display name to configure that provider. Argument completion shows each provider's supported methods. A provider with one method opens that flow directly. A provider with several methods opens its own method selector. An unmatched argument opens a searchable provider list.
+Run `/login <provider>` with a provider ID or display name to configure that provider. PiG guides you through its OAuth or API-key flow and saves the resulting credential in `~/.pig/agent/auth.json`. Argument completion shows each provider's supported methods. A provider with one method opens that flow directly. A provider with several methods opens its own method selector. An unmatched argument opens a searchable provider list.
+
+On a remote or headless machine, an OAuth callback may not reach the local process. When prompted, paste the final redirect URL or authorization code back into PiG.
 
 Run `/login` without an argument to choose an authentication method first. The last option, **Sign in with Radius**, starts the Radius sign-in directly and shows its status. Press Escape in its provider list to return to the method selector. Press Escape at a sign-in method prompt, such as Anthropic's, Radius's, Amazon Bedrock's or Google Vertex AI's, or close a provider's setup note, to return to the menu the login was started from. Keep answering the prompts inside the login dialog until it reports completion. Escape in a key or text prompt aborts the login and leaves existing credentials unchanged. Pi reports this cancellation as `Failed to save API key for <Name>: This operation was aborted`.
 
-Run `/logout` to remove a stored API-key or OAuth credential. The list excludes environment-only credentials. A successful logout also removes the provider's `--api-key` override for the current run. If stored-credential deletion fails or is cancelled, the override remains available. Logout does not change environment variables or `models.json`. If no credentials are stored, PiG reports that there is nothing to remove instead of opening an empty picker.
+Run `/logout` to remove a stored API-key or OAuth credential. The list excludes environment-only credentials. A successful logout also removes the provider's `--api-key` override for the current run. If stored-credential deletion fails or is cancelled, the override remains available. Logout does not change environment variables, remove authentication from `models.json`, or revoke the credential at the provider. If no credentials are stored, PiG reports that there is nothing to remove instead of opening an empty picker.
 
 A matching login option reports its credential source, such as `stored` or an environment variable. The logout list marks the stored credentials it can remove as `configured`. These labels describe different states.
 
 OpenAI-compatible HTTP errors retain Pi's status and provider error body. Completion errors use the status directly. Responses errors include the provider's API-error prefix.
-
-### Load an API key from a command
-
-To use a secret manager without writing the key to disk, set a stored key to a command that starts with `!`:
-
-```json
-{
-  "anthropic": {
-    "type": "api_key",
-    "key": "!security find-generic-password -ws 'anthropic'"
-  }
-}
-```
-
-PiG runs the command when the key is first needed and uses its standard output as the key.
-
-### Provider settings in a credential
-
-A stored API-key credential can include an `env` object. Its values take precedence over the process environment for that provider. Model Runtime streaming and extension model-auth lookups carry these values to the provider request:
-
-```json
-{
-  "cloudflare-workers-ai": {
-    "type": "api_key",
-    "key": "...",
-    "env": {
-      "CLOUDFLARE_ACCOUNT_ID": "account-id"
-    }
-  }
-}
-```
 
 ### OAuth providers
 
@@ -302,9 +274,41 @@ Fix or remove `models.json` and run the check again. A missing `--provider` and 
 
 An OAuth login can wait for device authorization or a browser callback. This wait belongs to the provider flow. PiG does not start a model Session while `pig login` runs.
 
-## Cloud providers
+## Load an API key from a command
 
-The providers below need more than one setting, or can use credentials from their cloud platform.
+To use a secret manager without writing the key to disk, set a stored key in `auth.json` to a command that starts with `!`:
+
+```json
+{
+  "anthropic": {
+    "type": "api_key",
+    "key": "!security find-generic-password -ws 'anthropic'"
+  }
+}
+```
+
+PiG runs the command when the key is first needed and caches its standard output for the process lifetime. Empty output, a timeout, or a nonzero exit leaves the key unresolved: `/login` shows the provider as `stored key did not resolve`. To retry, for example after signing in to the secret manager, enter the same `!command` again in `/login`, or restart PiG.
+
+<a id="cloud-providers"></a>
+## Provider Specific Config
+
+The providers below have additional setup, need additional settings, or can use credentials supplied by their platform.
+
+### Provider settings in a credential
+
+A stored API-key credential can include an `env` object. Its values take precedence over the process environment for that provider. Model Runtime streaming and extension model-auth lookups carry these values to the provider request:
+
+```json
+{
+  "cloudflare-workers-ai": {
+    "type": "api_key",
+    "key": "...",
+    "env": {
+      "CLOUDFLARE_ACCOUNT_ID": "account-id"
+    }
+  }
+}
+```
 
 ### Azure OpenAI
 
@@ -367,6 +371,8 @@ export CLOUDFLARE_GATEWAY_ID=...
 
 The account and gateway IDs can come from the process environment or from the credential's `env` object in `auth.json`.
 
+`CLOUDFLARE_API_KEY` authenticates PiG to the gateway. Upstream access can use Cloudflare unified billing, credentials stored in the gateway, or an `Authorization` header configured for the provider in `models.json`.
+
 ### Cloudflare Workers AI
 
 Workers AI needs a token and an account ID:
@@ -375,6 +381,8 @@ Workers AI needs a token and an account ID:
 export CLOUDFLARE_API_KEY=...
 export CLOUDFLARE_ACCOUNT_ID=...
 ```
+
+The account ID can also be stored in the credential's `env` object.
 
 ### Google Vertex AI
 
