@@ -86,9 +86,10 @@ type cliRuntimeBuilder struct {
 	stageSDKs          sync.Once
 	// extensionFactories are MainOptions.ExtensionFactories, the compiled-in extensions the program's main adds after the built-in ones (main.ts:575).
 	extensionFactories []extension.InlineExtension
-	// buildMu and cellRegistry are set only by a --listen server started with --listen-share-extensions (pig additive (D232)): the mutex that serializes its builds, and the registry its Hosts share cell processes through. A default --listen server builds its sessions concurrently.
-	cellRegistry *subprocess.CellRegistry
-	buildMu      *sync.Mutex
+	// buildMu and rootSharesCells are set only by a --listen server started with --listen-share-extensions (pig additive (D232)): the mutex that serializes its builds, and whether root-session Hosts join the cell registry. cellRegistry exists for every run so child sessions share cell processes (D671).
+	cellRegistry    *subprocess.CellRegistry
+	rootSharesCells bool
+	buildMu         *sync.Mutex
 }
 
 // cliBuildInput selects one build.
@@ -268,8 +269,10 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	if startupExtensions == nil {
 		startupExtensions = &startupExtensionSet{}
 	}
-	// pig additive (D232): with --listen-share-extensions every build of a --listen server creates its extension Host on the server's cell registry; without it the registry is nil and the Host keeps its own processes.
-	startupExtensions.cells = b.cellRegistry
+	// pig additive (D232, D671): only a --listen server with --listen-share-extensions puts root-session Hosts on the cell registry; other root Hosts keep their own processes while child sessions still join the registry.
+	if b.rootSharesCells {
+		startupExtensions.cells = b.cellRegistry
+	}
 	build.SourceResolver = newStartupExtensionSourceResolver(nil)
 	resolver := build.SourceResolver
 	failed := true
@@ -518,7 +521,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 		registrationDiagnostics = append(registrationDiagnostics, flushExtensionHostRegistrations(build.Host, registry)...)
 	}
 	// An extension's createAgentSession builds a child over this build's model runtime, in every mode.
-	BindChildSessions(build.Bridge, services)
+	BindChildSessions(build.Bridge, services, b.cellRegistry)
 	if in.StartupExtensions == nil {
 		// The final load adopted the pre-trust host, if any. This build owns it now.
 		startupExtensions.host = nil

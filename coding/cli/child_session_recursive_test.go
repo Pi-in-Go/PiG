@@ -95,7 +95,7 @@ func TestRecursiveChildSessionDepthAndLimit(t *testing.T) {
 			NoExtensions:             true,
 			AdditionalExtensionPaths: []string{"builtin:recursivetest"},
 		},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("newChildSession(depth=1): %v", err)
 	}

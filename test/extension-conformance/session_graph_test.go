@@ -85,7 +85,7 @@ func newSessionGraphRigWithChildren(t testing.TB) *sessionGraphRig {
 	// A Node extension's own sessions stream through the host, as in the CLI (extensions.go).
 	icodingagent.WireEarlyModelStream(bridge)
 	r.host.SetUIBridge(bridge)
-	cli.BindChildSessions(bridge, services)
+	cli.BindChildSessions(bridge, services, nil)
 	return r
 }
 

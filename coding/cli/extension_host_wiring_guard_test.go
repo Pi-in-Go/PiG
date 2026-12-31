@@ -96,7 +96,7 @@ func TestPrintModesBindEveryHostCallback(t *testing.T) {
 			bridge := subprocess.NewUIBridge(func() {})
 			host.Bridge = bridge
 			// The build binds the child session factory in every mode before the mode binds its own (cli_runtime_build.go); TestExtensionChildSessionsAcrossModes drives that path through the binary.
-			BindChildSessions(bridge, host.Services)
+			BindChildSessions(bridge, host.Services, nil)
 			result := runPrintModeForTest(t, host, printModeOptions{Mode: mode})
 			if result.err != nil {
 				t.Fatalf("print mode: %v\n%s", result.err, result.stderr)
@@ -118,7 +118,7 @@ func TestRPCModeBindsEveryHostCallback(t *testing.T) {
 	// RPC mode reads the bridge from the Session's extension host.
 	bridge := subprocess.NewUIBridge(func() {})
 	// The build binds the child session factory in every mode before the mode binds its own (cli_runtime_build.go); TestExtensionChildSessionsAcrossModes drives that path through the binary.
-	BindChildSessions(bridge, services)
+	BindChildSessions(bridge, services, nil)
 	runtime, err := coding.NewRuntime(coding.RuntimeOptions{Services: services, ExtensionHost: &cliExtensionHost{bridge: bridge}})
 	if err != nil {
 		t.Fatal(err)

@@ -135,7 +135,7 @@ func (l *DefaultResourceLoader) loadExtensionFiles(ctx context.Context, request 
 		}
 	} else {
 		l.closeExtensionFiles()
-		result = loadExtensionPathsInWithDepth(loadCtx, filePaths, l.cwd, l.factoryRuntime, l.options.ChildSessionDepth, l.options.MaxChildSessionDepth)
+		result = loadExtensionPathsInWithDepth(loadCtx, filePaths, l.cwd, l.factoryRuntime, l.options.ChildSessionDepth, l.options.MaxChildSessionDepth, l.options.Cells)
 		result.release = release
 		if request.PreTrust != nil {
 			result.Errors = slices.Concat(request.PreTrust.Errors, result.Errors)

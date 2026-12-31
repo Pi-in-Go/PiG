@@ -1257,11 +1257,15 @@ func Main(cliArgs []string, options *MainOptions) {
 			return stageExtensionSDKsFor(ctx, codingagent.ConfigRoot(), startupSDKLockTimeout)
 		},
 	}
+	// pig additive (D671): every run has one cell registry for child sessions; root-session Hosts join it only with --listen-share-extensions (D232).
+	builder.cellRegistry = subprocess.NewCellRegistry()
+	defer builder.cellRegistry.Close()
+	stopSharedCells = builder.cellRegistry.Close
 	if flags.Listen != "" {
 		// pig additive (D232): with --listen-share-extensions the server's Hosts share cell processes through one registry and its builds run one at a time. Otherwise every session's Host spawns its own processes, as a process per session would, and sessions build concurrently.
 		if flags.ListenShareExtensions {
 			builder.buildMu = &sync.Mutex{}
-			builder.cellRegistry = subprocess.NewCellRegistry()
+			builder.rootSharesCells = true
 		}
 	}
 	startupExtensions := &startupExtensionSet{}

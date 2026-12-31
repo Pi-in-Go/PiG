@@ -43,6 +43,7 @@ func releaseForExit() {
 	stopModelServices()
 	stopStartupExtensions()
 	terminateSessionExtensions()
+	stopSharedCells()
 	// A settings write that a setter on another goroutine is performing finishes before the process ends.
 	codingagent.FlushSettingsWrites()
 	codingagent.RestoreStdout()
