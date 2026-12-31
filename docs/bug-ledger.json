@@ -67935,6 +67935,29 @@
       ]
     },
     {
+      "id": "BF-eae1712",
+      "title": "On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as…",
+      "symptom": "On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as a directory.",
+      "rootCause": "The directory checks returned a system error that the ordinary filesystem error translation did not classify as a directory type mismatch.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as a directory.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "eae1712075",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "durable/env/node/flush_dir_test.go::TestFilesystemFlushDirHandleAndCancellation",
+        "durable/storage/jsonl/node/node_test.go::TestNodeFileSystemThroughTheJsonlFileSystemInterface"
+      ]
+    },
+    {
       "id": "BF-eb34085",
       "title": "The find tool trims each fd result line like JavaScript trim(): a name ending in U+FEFF loses it and a name…",
       "symptom": "The find tool trims each fd result line like JavaScript trim(): a name ending in U+FEFF loses it and a name ending in U+0085 keeps it.",

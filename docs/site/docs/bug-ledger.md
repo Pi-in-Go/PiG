@@ -2486,6 +2486,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-eabcdf0-2](#bf-eabcdf0-2) | For an extension written with the Go, Rust, Python or Lisp SDK, `Value.Check` and `Value.Errors` with… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-eabcdf0-3](#bf-eabcdf0-3) | `pig-evals` prints its report title in bold when `TERM` is `constructor` or `__proto__` and `COLORTERM` is… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ead285d](#bf-ead285d) | Two `compact` commands of one RPC input batch no longer cancel each other; they run one after another (D147) | PiG's own defect | All platforms | 0.5.0 |
+| [BF-eae1712](#bf-eae1712) | On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as… | PiG's own defect | Windows | Unreleased |
 | [BF-eb34085](#bf-eb34085) | The find tool trims each fd result line like JavaScript trim(): a name ending in U+FEFF loses it and a name… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-eb4bb1c](#bf-eb4bb1c) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-eb6626f](#bf-eb6626f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -36886,6 +36887,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `ead285ddfa` (2026-10-10)
 - **Tests:** `coding/cli/rpc_replacement_order_test.go::TestRPCCompactsOfOneBatchDoNotCancelEachOther`
 - **Release note:** Two `compact` commands of one RPC input batch no longer cancel each other; they run one after another (D147).
+
+### BF-eae1712
+
+**On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as…**
+
+- **Source:** PiG's own defect
+- **Symptom:** On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as a directory.
+- **Root cause:** The directory checks returned a system error that the ordinary filesystem error translation did not classify as a directory type mismatch.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `eae1712075` (2026-12-31)
+- **Tests:** `durable/env/node/flush_dir_test.go::TestFilesystemFlushDirHandleAndCancellation`, `durable/storage/jsonl/node/node_test.go::TestNodeFileSystemThroughTheJsonlFileSystemInterface`
+- **Release note:** On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as a directory.
 
 ### BF-eb34085
 
