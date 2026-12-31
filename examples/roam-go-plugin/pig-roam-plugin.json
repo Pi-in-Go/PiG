@@ -1,0 +1,7 @@
+{
+  "name": "roam-go-example",
+  "version": "0.1.0",
+  "description": "Minimal standalone pure-Go PiG Roam plugin example",
+  "runtime": "go",
+  "binary": "pig-roam-plugin"
+}

@@ -68,11 +68,15 @@ func (r *ModelRegistry) builtinBase(id string, fallback ai.ModelsStreamFunction)
 	r.mu.RUnlock()
 	if radius != nil {
 		base := &ai.ModelsProvider{
-			ID:             radius.ID(),
-			Name:           radius.Name(),
-			Auth:           radius.Auth(),
-			GetModels:      func() ([]*ai.Model, error) { return radius.GetModels(), nil },
-			GetAllModels:   func() ([]ai.AnyModel, error) { return radius.GetAllModels(), nil },
+			ID:                radius.ID(),
+			Name:              radius.Name(),
+			Auth:              radius.Auth(),
+			GetModels:         func() ([]*ai.Model, error) { return radius.GetModels(), nil },
+			GetAllModels:      func() ([]ai.AnyModel, error) { return radius.GetAllModels(), nil },
+			GetDefaultModelID: radius.GetDefaultModelID,
+			RefreshModels: func(refresh ai.RefreshModelsContext) error {
+				return radius.RefreshModels(refresh.Signal, refresh)
+			},
 			Classify:       radius.Classify,
 			GenerateImages: radius.GenerateImages,
 			Stream:         fallback,

@@ -69,9 +69,11 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 	if registry != nil {
 		provider = registry.GetProvider(providerID)
 	}
-	accountDefault := provider != nil && provider.GetDefaultModelID != nil
+	isRadius := provider == nil && registry != nil && registry.hasRadiusProvider(providerID)
+	accountDefault := (provider != nil && provider.GetDefaultModelID != nil) || isRadius
+	canRefresh := (provider != nil && provider.RefreshModels != nil) || isRadius
 	deferSelection := isUnknownModel(previousModel) && (isLlamaCpp ||
-		(accountDefault && provider.RefreshModels != nil) ||
+		(accountDefault && canRefresh) ||
 		(hasDefault && !slices.ContainsFunc(m.availableModelItems(), func(model tui.ModelSelectorItem) bool {
 			return model.Provider == providerID && model.ID == defaultID
 		})))
@@ -169,12 +171,13 @@ func (m *InteractiveMode) finishProviderAuthentication(providerID, actionLabel s
 	if isUnknownModel(previousModel) {
 		var recommendedID string
 		if m.opts.ModelRegistry != nil {
-			if provider := m.opts.ModelRegistry.GetProvider(providerID); provider != nil && provider.GetDefaultModelID != nil {
+			provider := m.opts.ModelRegistry.GetProvider(providerID)
+			if (provider != nil && provider.GetDefaultModelID != nil) || (provider == nil && m.opts.ModelRegistry.hasRadiusProvider(providerID)) {
 				accountDefault = true
 				func() {
 					// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:getDefaultModelId
 					defer func() { _ = recover() }()
-					recommendedID = provider.GetDefaultModelID()
+					recommendedID = m.opts.ModelRegistry.ProviderDefaultModelID(providerID)
 				}()
 			}
 		}

@@ -3351,7 +3351,7 @@ allocs = 1909
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelsJSONLoad"
-allocs = 5189
+allocs = 3227
 
 [[benchmark]]
 package = "./internal/codingagent"

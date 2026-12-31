@@ -1,0 +1,73 @@
+namespace chord_sdk
+
+pub struct StreamLink {
+    read_buf: std.bytes.Bytes
+}
+
+pub fn stream_link_new() -> StreamLink {
+    StreamLink { read_buf: std.bytes.Bytes.with_capacity(4096) }
+}
+
+pub fn frame_encode(payload: [u8]) -> std.bytes.Bytes fails { CodecError } {
+    if payload.len() > MAX_FRAME_BYTES {
+        fail CodecError { msg: "stream_link: frame exceeds 64 MiB limit" }
+    }
+    let frame = std.bytes.Bytes.with_capacity(4 + payload.len())
+    frame.push_u32_be(payload.len().to_u32())
+    frame.push_bytes(payload)
+    frame
+}
+
+pub fn write_frame(payload: [u8]) needs { std.sys.Stdio } fails { std.sys.IoError, CodecError } {
+    let frame = frame_encode(payload)?
+    std.sys.Stdio.write_out(frame.view_of())?
+}
+
+pub fn send_message(msg: WireMessage) needs { std.sys.Stdio } fails { std.sys.IoError, CodecError } {
+    let encoded = encode_message(msg)?
+    write_frame(encoded.view_of())?
+}
+
+fn read_u32_be(b: std.bytes.Bytes) -> u64 {
+    let b0 = b.byte(0).to_u64() << 24
+    let b1 = b.byte(1).to_u64() << 16
+    let b2 = b.byte(2).to_u64() << 8
+    let b3 = b.byte(3).to_u64()
+    b0 | b1 | b2 | b3
+}
+
+pub fn read_frame(mut link: StreamLink) -> Option<Vec<u8>> needs { std.sys.Stdio } fails { std.sys.IoError, CodecError } {
+    while link.read_buf.len() < 4 {
+        let n = std.sys.Stdio.read_in(mut link.read_buf)?
+        if n == 0 {
+            if link.read_buf.len() == 0 {
+                return Option.None
+            }
+            fail CodecError { msg: "stream_link: truncated 4-byte frame header" }
+        }
+    }
+
+    let frame_len = read_u32_be(link.read_buf)
+    if frame_len > MAX_FRAME_BYTES {
+        fail CodecError { msg: "stream_link: incoming frame exceeds 64 MiB limit" }
+    }
+
+    let total = 4 + frame_len
+    while link.read_buf.len() < total {
+        let n = std.sys.Stdio.read_in(mut link.read_buf)?
+        if n == 0 {
+            fail CodecError { msg: "stream_link: truncated frame payload" }
+        }
+    }
+
+    let payload = link.read_buf.view_range(4, total).to_vec()
+    link.read_buf.consume(total)
+    Option.Some(payload)
+}
+
+pub fn recv_message(mut link: StreamLink) -> Option<WireMessage> needs { std.sys.Stdio } fails { std.sys.IoError, CodecError } {
+    match read_frame(mut link)? {
+        Option.None => Option.None
+        Option.Some(payload) => Option.Some(decode_message(payload.view_of())?)
+    }
+}

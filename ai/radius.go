@@ -232,6 +232,14 @@ func (p *RadiusProvider) GetAllModels() []AnyModel {
 	return models
 }
 
+// GetDefaultModelID returns the recommended chat model for the current account, if known.
+func (p *RadiusProvider) GetDefaultModelID() string {
+	if p == nil || p.provider == nil || p.provider.GetDefaultModelID == nil {
+		return ""
+	}
+	return p.provider.GetDefaultModelID()
+}
+
 // Classify classifies structured state through the Radius provider's pi-decision API.
 func (p *RadiusProvider) Classify(ctx context.Context, model *ClassifierModel, request ClassifierContext, options ClassifierOptions) (ClassifierResult, error) {
 	return p.provider.Classify(ctx, model, request, options)

@@ -292,22 +292,17 @@ func (c *sdkModelCatalog) GetProviderDefaultModelID(providerID string) string {
 	if c.runtime == nil || c.runtime.services == nil {
 		return ""
 	}
-	// Only native/composed providers expose GetDefaultModelID; avoid composing static built-in providers during startup selection.
-	if p := c.runtime.services.Registry().GetProvider(providerID); p != nil && p.GetDefaultModelID != nil {
-		return p.GetDefaultModelID()
-	}
-	return ""
+	return c.runtime.services.Registry().ProviderDefaultModelID(providerID)
 }
 
 func (c *sdkModelCatalog) DynamicDefaultProviders() []icodingagent.DynamicProviderInfo {
 	if c.runtime == nil || c.runtime.services == nil {
 		return nil
 	}
-	// Only native/composed providers expose both GetDefaultModelID and RefreshModels; avoid composing all static built-in providers at startup.
 	var out []icodingagent.DynamicProviderInfo
-	for _, p := range c.runtime.services.Registry().GetNativeProviders() {
-		if p != nil && p.GetDefaultModelID != nil && p.RefreshModels != nil {
-			out = append(out, icodingagent.DynamicProviderInfo{ID: p.ID, Name: p.Name})
+	for _, info := range c.runtime.services.Registry().DynamicDefaultProviders() {
+		if c.hasAuth == nil || c.hasAuth(info.ID) {
+			out = append(out, info)
 		}
 	}
 	return out

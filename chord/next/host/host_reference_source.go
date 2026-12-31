@@ -3,11 +3,13 @@ package host
 import (
 	"context"
 	"slices"
+	"sync"
 
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/state"
+	"github.com/Pi-in-Go/PiG/internal/watchentered"
 )
 
 // Ports packages/chord/src/host/reference-source.ts
@@ -336,8 +338,19 @@ func (s *referenceSource) OpenWatch(ctx context.Context) (*chord.Watch[delta.Jso
 			value = start.Last
 		}
 		subscriber := &sourceWatch{}
+		var unsubOnce sync.Once
+		unsub := func() { unsubOnce.Do(func() { s.Unsubscribe(subscriber) }) }
 		// The watch ends from goroutines of its own too (an aborted context's listener): its detach is a section of the host.
-		watch = chord.NewWatch(value, func() { s.Batch().Section(func() { s.Unsubscribe(subscriber) }) }, s.Batch().ReportListener)
+		// If Stop() is called from inside that same host section while Abort() is waiting for it, run unsub inline once.
+		watchentered.WithInlineDetach(func() bool {
+			if !s.Batch().InSection() {
+				return false
+			}
+			unsub()
+			return true
+		}, func() {
+			watch = chord.NewWatch(value, func() { s.Batch().Section(unsub) }, s.Batch().ReportListener)
+		})
 		subscriber.watch = watch
 		if s.scheduler != nil {
 			watch.On(s.scheduler)

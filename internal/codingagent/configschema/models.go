@@ -29,7 +29,9 @@ const (
 	modelOutputDescription        = `Output modalities. Must include "image"; "text" means the model can also return text.`
 )
 
-func nonEmptyString(opts ...Opt) *Schema { return String(append([]Opt{{"minLength", 1}}, opts...)...) }
+func nonEmptyString(opts ...Opt) *Schema {
+	return nodeWithOpts(opts, Opt{"type", "string"}, Opt{"minLength", 1})
+}
 
 func modelOutputSchema(defaultValue []any) *Schema {
 	opts := []Opt{
