@@ -318570,7 +318570,7 @@
       "evidence": [
         "test:tui/decode_printable_oracle_test.go#TestDecodePrintableKeyMatchesPi",
         "test:tui/keys_function_keys_upstream_test.go#TestDecodeKittyPrintableIgnoresUnmappedKittyFunctionalKeys",
-        "test:tui/key_csiu_text_test.go#TestDecodePrintableKey_ModifyOtherKeysShift"
+        "test:tui/key_csiu_text_test.go#TestBackspaceSequenceProtocolAndReleaseContract"
       ]
     },
     {
@@ -318592,7 +318592,7 @@
       "evidence": [
         "test:tui/decode_printable_oracle_test.go#TestDecodePrintableKeyMatchesPi",
         "test:tui/keys_function_keys_upstream_test.go#TestDecodeKittyPrintableIgnoresUnmappedKittyFunctionalKeys",
-        "test:tui/key_csiu_text_test.go#TestDecodePrintableKey_ModifyOtherKeysShift"
+        "test:tui/key_csiu_text_test.go#TestBackspaceSequenceProtocolAndReleaseContract"
       ]
     },
     {
@@ -323249,6 +323249,7 @@
         "call:tui/config_selector.go#ConfigSelectorComponent.HandleInput"
       ],
       "evidence": [
+        "test:tui/key_csiu_text_test.go#TestBackspaceSequenceProtocolAndReleaseContract",
         "test:tui/key_helper_test.go#TestKeyBuildersMatchInput",
         "test:tui/key_helper_test.go#TestKeyMatchesUpstreamKeyObject"
       ]
@@ -323942,8 +323943,8 @@
       ],
       "evidence": [
         "test:tui/editor_shift_delete_pi_test.go#TestEditorShiftBackspaceAndShiftDeleteDeleteACharacter",
-        "test:tui/keybindings_test.go#TestTUIKeybindingsManager_DefaultMatches",
-        "test:tui/tree_input_contract_test.go#TestTreeInputBindingPriority"
+        "test:tui/key_csiu_text_test.go#TestBackspaceSequenceProtocolAndReleaseContract",
+        "test:tui/keybindings_test.go#TestTUIKeybindingsManager_DefaultMatches"
       ]
     },
     {
