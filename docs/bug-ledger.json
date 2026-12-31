@@ -54211,6 +54211,26 @@
       ]
     },
     {
+      "id": "BF-be3ec78",
+      "title": "A Python extension in a packed cell now receives the reason its state update was rejected during registration…",
+      "symptom": "A Python extension in a packed cell now receives the reason its state update was rejected during registration or a pending host call.",
+      "rootCause": "Local publication rejection dropped the original error, and the test sent that rejection while ready could still be unread.",
+      "rootCauseSource": "commit",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A Python extension in a packed cell now receives the reason its state update was rejected during registration or a pending host call. Unrelated groups keep serving requests.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "be3ec783e2",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-be6803c",
       "title": "The /tree \"Summarize branch?\" selector and \"Custom summarization instructions\" editor, the /import…",
       "symptom": "The /tree \"Summarize branch?\" selector and \"Custom summarization instructions\" editor, the /import confirmation and the missing-session-cwd confirmation of /resume and /import are dialogs on the same stack as an extension's, as in Pi.",

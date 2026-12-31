@@ -2021,6 +2021,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-bdb7ad8](#bf-bdb7ad8) | A single server-sent-event line larger than 32 MiB (for example a base64 image chunk) no longer fails the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-be0c55b](#bf-be0c55b) | fix(extensions): a quit whose dispose cannot return waits for every runtime that holds, as Pi's one loop does | PiG's own defect | All platforms | Unreleased |
 | [BF-be2920a](#bf-be2920a) | A tool with JSON-schema constrained sampling `strict: "require"` now fails an OpenAI Chat Completions request… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-be3ec78](#bf-be3ec78) | A Python extension in a packed cell now receives the reason its state update was rejected during registration… | PiG's own defect | All platforms | Unreleased |
 | [BF-be6803c](#bf-be6803c) | The /tree "Summarize branch?" selector and "Custom summarization instructions" editor, the /import… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-be8900b](#bf-be8900b) | A turn that ends with a provider error reading `Connection closed.`, such as a gateway cutting a stream with… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-bebe9e9](#bf-bebe9e9) | Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish… | PiG's own defect | All platforms | 0.9.5 |
@@ -30461,6 +30462,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `be2920a2f3` (2026-11-02)
 - **Tests:** `ai/openai_completions_strict_require_test.go::TestCompletionsConvertToolsStrictPreferUnsupportedPlain`, `ai/openai_completions_strict_require_test.go::TestCompletionsConvertToolsStrictRequireUnsupported`, `ai/openai_completions_strict_require_test.go::TestCompletionsStreamStrictRequireUnsupportedFailsBeforeRequest`
 - **Release note:** A tool with JSON-schema constrained sampling `strict: "require"` now fails an OpenAI Chat Completions request with `Tool "<name>" requires JSON-schema constrained sampling, but strict tools are unsupported.` when the model's compat does not enable strict mode, as under Pi. It was sent as an ordinary function tool instead. `prefer` is unchanged.
+
+### BF-be3ec78
+
+**A Python extension in a packed cell now receives the reason its state update was rejected during registration…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A Python extension in a packed cell now receives the reason its state update was rejected during registration or a pending host call.
+- **Root cause:** Local publication rejection dropped the original error, and the test sent that rejection while ready could still be unread.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `be3ec783e2` (2026-12-31)
+- **Tests:** None recorded.
+- **Release note:** A Python extension in a packed cell now receives the reason its state update was rejected during registration or a pending host call. Unrelated groups keep serving requests.
 
 ### BF-be6803c
 
