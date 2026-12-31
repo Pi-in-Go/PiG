@@ -279,3 +279,21 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "b5edbc0ff0"
+path = "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go"
+class = "NOBEHAVIOR"
+reason = "Product-neutral rename of transport lane profile strings (personal/enterprise/sandbox/sovereign); no Pi behavior or test contract weakened."
+
+[[entry]]
+commit = "b5edbc0ff0"
+path = "apps/pig-roam/internal/kernel/transport/kernel_test.go"
+class = "NOBEHAVIOR"
+reason = "Product-neutral rename of transport lane profile strings and reach checkpoints to sovereign; no Pi behavior or test contract weakened."
+
+[[entry]]
+commit = "b5edbc0ff0"
+path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
+class = "NOBEHAVIOR"
+reason = "Product-neutral rename of locked transport lane profile string to sovereign alongside new locked-lane relay enforcement tests; no Pi behavior or test contract weakened."
