@@ -2,6 +2,7 @@
 package codingagent
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -153,12 +154,13 @@ func LoadSkills(options LoadSkillsOptions) (LoadSkillsResult, error) {
 	}
 	result := LoadSkillsResult{Skills: []*SkillDef{}, Diagnostics: []extension.ResourceDiagnostic{}}
 	collisions := []extension.ResourceDiagnostic{}
-	names := map[string]*SkillDef{}
-	realPaths := map[string]bool{}
+	names := make(map[string]*SkillDef, len(options.SkillPaths))
+	realPaths := make(map[string]bool, len(options.SkillPaths))
+	pathKeys := NewResourcePathKeyCache(len(options.SkillPaths))
 	add := func(loaded LoadSkillsResult) {
 		result.Diagnostics = append(result.Diagnostics, loaded.Diagnostics...)
 		for _, skill := range loaded.Skills {
-			canonical := ResourcePathKey(skill.FilePath)
+			canonical := pathKeys.Key(skill.FilePath)
 			if realPaths[canonical] {
 				continue
 			}
@@ -207,6 +209,105 @@ func LoadSkills(options LoadSkillsOptions) (LoadSkillsResult, error) {
 	result.Diagnostics = append(result.Diagnostics, collisions...)
 	return result, nil
 }
+
+// LoadSkillInputs loads ordered CLI skill inputs in a single pass, resolving
+// existing filesystem paths with LoadSkills semantics and falling back to
+// LoadSkill(defaultSkillsDir, raw) when raw does not exist on disk.
+func LoadSkillInputs(options LoadSkillsOptions) (LoadSkillsResult, error) {
+	cwd, err := resolveSkillInputPath(options.CWD, "")
+	if err != nil {
+		return LoadSkillsResult{}, err
+	}
+	agentDir, err := resolveSkillInputPath(options.AgentDir, "")
+	if err != nil {
+		return LoadSkillsResult{}, err
+	}
+	result := LoadSkillsResult{Skills: []*SkillDef{}, Diagnostics: []extension.ResourceDiagnostic{}}
+	collisions := []extension.ResourceDiagnostic{}
+	names := make(map[string]*SkillDef, len(options.SkillPaths))
+	realPaths := make(map[string]bool, len(options.SkillPaths))
+	pathKeys := NewResourcePathKeyCache(len(options.SkillPaths))
+	addSkill := func(skill *SkillDef) {
+		canonical := ""
+		if skill.FilePath != "" {
+			canonical = pathKeys.Key(skill.FilePath)
+			if realPaths[canonical] {
+				return
+			}
+		}
+		if existing, ok := names[skill.Name]; ok {
+			collisions = append(collisions, extension.ResourceDiagnostic{
+				Type: "collision", Message: `name "` + skill.Name + `" collision`, Path: skill.FilePath,
+				Collision: &extension.ResourceCollision{ResourceType: "skill", Name: skill.Name, WinnerPath: existing.FilePath, LoserPath: skill.FilePath},
+			})
+			return
+		}
+		names[skill.Name] = skill
+		if skill.FilePath != "" {
+			realPaths[canonical] = true
+		}
+		result.Skills = append(result.Skills, skill)
+	}
+	add := func(loaded LoadSkillsResult) {
+		result.Diagnostics = append(result.Diagnostics, loaded.Diagnostics...)
+		for _, skill := range loaded.Skills {
+			addSkill(skill)
+		}
+	}
+	userDir := filepath.Join(agentDir, "skills")
+	projectDir := filepath.Join(cwd, CONFIG_DIR_NAME, "skills")
+	var defaultSkillsDir string
+	for _, raw := range options.SkillPaths {
+		if raw == "" {
+			continue
+		}
+		info, err := os.Stat(raw) //perf:ok single-pass stat for CLI skill input replacing per-input loadSkills+LoadSkills double stat
+		if err == nil {
+			path, resolveErr := resolveSkillInputPath(jsTrim(raw), cwd)
+			if resolveErr != nil {
+				return LoadSkillsResult{Skills: result.Skills}, resolveErr
+			}
+			if path != raw {
+				info, err = os.Stat(path) //perf:ok cold fallback stat only when raw differs from resolved path
+				if err != nil {
+					result.Diagnostics = append(result.Diagnostics, extension.ResourceDiagnostic{Type: "warning", Message: "skill path does not exist", Path: path})
+					continue
+				}
+			}
+			source := "path"
+			if resolvepath.IsPathWithin(userDir, path) {
+				source = "user"
+			} else if resolvepath.IsPathWithin(projectDir, path) {
+				source = "project"
+			}
+			switch {
+			case info.IsDir():
+				add(LoadSkillsFromDir(LoadSkillsFromDirOptions{Dir: path, Source: source}))
+			case info.Mode().IsRegular() && strings.HasSuffix(path, ".md"):
+				add(loadValidatedSkillFile(path, source))
+			default:
+				result.Diagnostics = append(result.Diagnostics, extension.ResourceDiagnostic{Type: "warning", Message: "skill path is not a markdown file", Path: path})
+			}
+			continue
+		}
+		if defaultSkillsDir == "" {
+			defaultSkillsDir = DefaultSkillsDir()
+		}
+		def, loadErr := LoadSkill(defaultSkillsDir, raw)
+		if loadErr != nil {
+			return LoadSkillsResult{Skills: result.Skills}, fmt.Errorf("--skill %q: %w", raw, loadErr)
+		}
+		for _, diagnostic := range SkillDiagnostics(def) {
+			result.Diagnostics = append(result.Diagnostics, extension.ResourceDiagnostic{Type: extension.DiagnosticWarning, Message: diagnostic, Path: def.FilePath})
+		}
+		if jsTrim(def.Description) != "" {
+			addSkill(def)
+		}
+	}
+	result.Diagnostics = append(result.Diagnostics, collisions...)
+	return result, nil
+}
+
 func resolveSkillInputPath(path, base string) (string, error) {
 	return ResolvePath(path, base)
 }

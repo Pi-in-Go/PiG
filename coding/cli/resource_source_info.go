@@ -11,6 +11,7 @@ import (
 	extsource "github.com/Pi-in-Go/PiG/coding/extension/source"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/packagemanager"
+	"github.com/Pi-in-Go/PiG/internal/pigstrip"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -29,22 +30,51 @@ func resourceSourceInfos(cwd, agentDir string, sm *codingagent.SettingsManager, 
 // startup and the reload pass the scan their skill inputs were collected with, so one resolve walks the ancestors once, as Pi's
 // resolve() does.
 func resourceSourceInfosIn(scan *codingagent.AgentsSkillScan, cwd, agentDir string, sm *codingagent.SettingsManager, flags Args, extConfigs []subprocess.ExtConfig, resolvers ...extsource.ResolveFunc) map[string]codingagent.ResourceSourceInfo {
+	items, err := collectConfigResourceItemsIn(scan, cwd, agentDir, sm, resolvers...)
+	if err == nil && !anyResourceTypeStripped() {
+		// items already contains every ambient and configured-package prompt, skill, and theme;
+		// only explicit CLI flags and -e package resources can contribute additional entries.
+		promptPaths, skillInputs, themePaths := collectCLIResourceFlagPaths(cwd, flags)
+		return buildResourceSourceInfos(cwd, agentDir, sm, flags, promptPaths, skillInputs, themePaths, items, nil, extConfigs)
+	}
 	promptPaths := collectPromptPaths(cwd, agentDir, sm, flags, sm.IsProjectTrusted(), resolvers...)
 	skillInputs := collectSkillInputsIn(scan, cwd, agentDir, sm, flags, nil, resolvers...)
 	themePaths := collectThemePaths(cwd, agentDir, sm, flags, sm.IsProjectTrusted(), resolvers...)
-	items, err := collectConfigResourceItemsIn(scan, cwd, agentDir, sm, resolvers...)
 	return buildResourceSourceInfos(cwd, agentDir, sm, flags, promptPaths, skillInputs, themePaths, items, err, extConfigs)
 }
 
 // resourceSourceInfosValidatedIn reuses already-validated settings and already-collected prompt/theme paths on startup.
 func resourceSourceInfosValidatedIn(scan *codingagent.AgentsSkillScan, cwd, agentDir string, sm *codingagent.SettingsManager, flags Args, promptPaths, themePaths []string, extConfigs []subprocess.ExtConfig, resolvers ...extsource.ResolveFunc) map[string]codingagent.ResourceSourceInfo {
-	skillInputs := collectSkillInputsIn(scan, cwd, agentDir, sm, flags, nil, resolvers...)
 	items, err := collectConfigResourceItemsValidatedIn(scan, cwd, agentDir, sm, resolvers...)
+	if err == nil && !anyResourceTypeStripped() {
+		cliPrompts, cliSkills, cliThemes := collectCLIResourceFlagPaths(cwd, flags)
+		return buildResourceSourceInfos(cwd, agentDir, sm, flags, cliPrompts, cliSkills, cliThemes, items, nil, extConfigs)
+	}
+	skillInputs := collectSkillInputsIn(scan, cwd, agentDir, sm, flags, nil, resolvers...)
 	return buildResourceSourceInfos(cwd, agentDir, sm, flags, promptPaths, skillInputs, themePaths, items, err, extConfigs)
 }
 
+func anyResourceTypeStripped() bool {
+	return pigstrip.Has(pigstrip.ListFeatures, pigstrip.Skills) ||
+		pigstrip.Has(pigstrip.ListFeatures, pigstrip.PromptTemplates) ||
+		pigstrip.Has(pigstrip.ListFeatures, pigstrip.Themes)
+}
+
+func collectCLIResourceFlagPaths(cwd string, flags Args) (prompts, skills, themes []string) {
+	for _, p := range flags.PromptTemplates {
+		prompts = append(prompts, collectResourceFilesFromPaths([]string{resolveSettingsPath(cwd, p)}, "prompts")...)
+	}
+	for _, p := range flags.Skills {
+		skills = append(skills, collectResourceFilesFromPaths([]string{resolveSettingsPath(cwd, p)}, "skills")...)
+	}
+	for _, p := range flags.Themes {
+		themes = append(themes, resolveSettingsPath(cwd, p))
+	}
+	return prompts, skills, themes
+}
+
 func buildResourceSourceInfos(cwd, agentDir string, sm *codingagent.SettingsManager, flags Args, promptPaths, skillInputs, themePaths []string, items []tui.ResourceItem, itemsErr error, extConfigs []subprocess.ExtConfig) map[string]codingagent.ResourceSourceInfo {
-	infos := map[string]codingagent.ResourceSourceInfo{}
+	infos := make(map[string]codingagent.ResourceSourceInfo, len(items))
 	if itemsErr == nil {
 		for _, item := range items {
 			info := sourceInfoFromResourceItem(item)
@@ -53,13 +83,50 @@ func buildResourceSourceInfos(cwd, agentDir string, sm *codingagent.SettingsMana
 			}
 		}
 	}
-	for path, info := range collectCLIPackageResources(cwd, agentDir, sm, flags).Infos {
-		if _, exists := infos[path]; !exists {
-			infos[path] = info
+	if len(flags.Extensions) > 0 {
+		cliPkg := collectCLIPackageResources(cwd, agentDir, sm, flags)
+		for path, info := range cliPkg.Infos {
+			if _, exists := infos[path]; !exists {
+				infos[path] = info
+			}
+		}
+		if len(cliPkg.Prompts) > 0 {
+			promptPaths = append(cliPkg.Prompts, promptPaths...)
+		}
+		if len(cliPkg.Skills) > 0 {
+			skillInputs = append(cliPkg.Skills, skillInputs...)
+		}
+		if len(cliPkg.Themes) > 0 {
+			themePaths = append(cliPkg.Themes, themePaths...)
 		}
 	}
-	seen := make(map[string]bool, len(infos))
+	needPrompts := len(promptPaths) > 0
+	needSkills := len(skillInputs) > 0
+	needThemes := len(themePaths) > 0
+	needExtensions := len(extConfigs) > 0
+	if !needPrompts && !needSkills && !needThemes && !needExtensions {
+		return infos
+	}
+	seen := make(map[string]bool)
 	for _, info := range infos {
+		switch info.ResourceType {
+		case "prompts":
+			if !needPrompts {
+				continue
+			}
+		case "skills":
+			if !needSkills {
+				continue
+			}
+		case "themes":
+			if !needThemes {
+				continue
+			}
+		case "extensions":
+			if !needExtensions {
+				continue
+			}
+		}
 		seen[info.ResourceType+":"+canonicalStatusPath(info.Path)] = true
 	}
 	add := func(path, kind string) {
@@ -107,12 +174,10 @@ func sourceInfoFromResourceItem(item tui.ResourceItem) codingagent.ResourceSourc
 }
 
 func resourceMetadataPath(path, kind string) string {
-	if kind == "skills" {
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
-			file := filepath.Join(path, "SKILL.md")
-			if info, err := os.Stat(file); err == nil && !info.IsDir() {
-				return file
-			}
+	if kind == "skills" && path != "" {
+		file := filepath.Join(path, "SKILL.md")
+		if info, err := os.Stat(file); err == nil && !info.IsDir() {
+			return file
 		}
 	}
 	return path

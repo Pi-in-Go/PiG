@@ -31,8 +31,13 @@ func Parse(content string) Doc { return parse(content, false) }
 // order a JavaScript object enumerates them in (after its array-index keys). Frontmatter is the top-level mapping's map as in Parse.
 func ParseOrdered(content string) Doc { return parse(content, true) }
 
+var lineEndingReplacer = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 func parse(content string, ordered bool) Doc {
-	s := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text.StripBom(content))
+	s := text.StripBom(content)
+	if strings.IndexByte(s, '\r') >= 0 {
+		s = lineEndingReplacer.Replace(s)
+	}
 	if !strings.HasPrefix(s, "---") {
 		return Doc{Frontmatter: map[string]any{}, Value: map[string]any{}, Body: s}
 	}
