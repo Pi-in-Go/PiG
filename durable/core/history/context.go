@@ -52,17 +52,36 @@ func (st *Store) collect(conv, lo, hi int64, tip bool) ([]eref, *Need) {
 			return nil, &Need{Kind: NeedEntries, Conv: sg.conv, Min: min, Max: max}
 		}
 	}
-	var out []eref
+	type segRange struct {
+		no         int32
+		start, end int
+	}
+	var rangeBuf [8]segRange
+	ranges := rangeBuf[:0]
+	total := 0
 	for _, sg := range slices.Backward(list) {
-
 		ch := st.chainOf(sg.conv, true)
 		no := st.chainNo[sg.conv]
-		i := 0
+		start := 0
 		if lo > 0 {
-			i = ch.search(lo)
+			start = ch.search(lo)
 		}
-		for ; i < len(ch.ents) && ch.ents[i].id <= sg.upper; i++ {
-			out = append(out, eref{no, int32(i)})
+		end := len(ch.ents)
+		if end > start && sg.upper < unbounded && ch.ents[end-1].id > sg.upper {
+			end = ch.search(sg.upper + 1)
+		}
+		if end > start {
+			ranges = append(ranges, segRange{no: no, start: start, end: end})
+			total += end - start
+		}
+	}
+	if total == 0 {
+		return nil, nil
+	}
+	out := make([]eref, 0, total)
+	for _, r := range ranges {
+		for i := r.start; i < r.end; i++ {
+			out = append(out, eref{r.no, int32(i)})
 		}
 	}
 	return out, nil
@@ -164,7 +183,7 @@ func (st *Store) Context(conv, at int64) (*View, *Need, error) {
 		// same conversation), so the extension is a new derivation sharing the earlier one's prefix: only the messages
 		// the new entries can reorder are rebuilt into fresh slices.
 		next := *d
-		next.openOut, next.open, next.openSynth = nil, nil, nil
+		next.openOut, next.openSynth = nil, nil
 		if st.extend(&next, b.tail, added) {
 			st.extended++
 			cs.ctx = &next
