@@ -64952,6 +64952,28 @@
       ]
     },
     {
+      "id": "BF-de79fd7",
+      "title": "Changing a published image or classifier model list no longer corrupts later extension registry snapshots",
+      "symptom": "Changing a published image or classifier model list no longer corrupts later extension registry snapshots.",
+      "rootCause": "The first typed-model publication shared its mutable JSON buffer with the retained registry snapshot. Cache hits copied it, so only the first response could corrupt all later publications.",
+      "rootCauseSource": "commit",
+      "userImpact": "Lost or altered data",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Changing a published image or classifier model list no longer corrupts later extension registry snapshots. PiG also avoids copying every chat model when preparing the catalog.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de79fd709b",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/extension_catalog_encoding_test.go::TestFirstCatalogPublicationOwnsTypedModelBytes"
+      ]
+    },
+    {
       "id": "BF-de85b0e",
       "title": "An HTTP MCP client opens its server-to-client stream before it sends the next request after…",
       "symptom": "An HTTP MCP client opens its server-to-client stream before it sends the next request after `notifications/initialized`, as Pi does.",
