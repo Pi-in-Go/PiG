@@ -297,3 +297,17 @@ commit = "b5edbc0ff0"
 path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
 class = "NOBEHAVIOR"
 reason = "Product-neutral rename of locked transport lane profile string to sovereign alongside new locked-lane relay enforcement tests; no Pi behavior or test contract weakened."
+
+[[entry]]
+commit = "b079d3e3ea"
+path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
+class = "CITE"
+cite = "packages/chord/src/node/http/admission.ts:142"
+reason = "A contributed relay verifies its own requests. The test replaces a fixed HTTPS relay string and a server-created token with the active backend's own endpoint and redemption path. The replay and oversized lifetime checks remain. Pairing itself is Roam-specific."
+
+[[entry]]
+commit = "cbc44adf6a"
+path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
+class = "CITE"
+cite = "packages/chord/src/node/http/admission.ts:173"
+reason = "Chord accepts HTTP and HTTPS origins, not iroh:// endpoint identities. Check that status keeps the Iroh endpoint while browser links select LAN. TestTransportPublicAddressValidationAndPrecedence separately checks an HTTPS relay alongside a host."

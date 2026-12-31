@@ -191,45 +191,12 @@ func DefaultLanePolicy(lane Lane) LanePolicy {
 			AllowedIrohRelayModes:      []RelayMode{RelayModeCustom, RelayModeNone},
 			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryNone, DiscoveryMDNS},
 		}
-	case LaneEnterprise:
-		return LanePolicy{
-			Lane:   LaneEnterprise,
-			Locked: false,
-			AllowedBackends: map[BackendKind]bool{
-				BackendLAN:    true,
-				BackendProxy:  true,
-				BackendTSNet:  true,
-				BackendIroh:   true,
-				BackendPortal: true,
-			},
-			AllowPublicRelays:          true,
-			AllowPortal:                true,
-			AllowTrustedLAN:            true,
-			RequireHeadscaleControlURL: false,
-			AllowedIrohRelayModes:      []RelayMode{RelayModeDefault, RelayModeCustom, RelayModeNone},
-			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryPkarr, DiscoveryMDNS, DiscoveryNone},
-		}
-	case LaneSandbox:
-		return LanePolicy{
-			Lane:   LaneSandbox,
-			Locked: false,
-			AllowedBackends: map[BackendKind]bool{
-				BackendLAN:    true,
-				BackendProxy:  true,
-				BackendTSNet:  true,
-				BackendIroh:   true,
-				BackendPortal: true,
-			},
-			AllowPublicRelays:          true,
-			AllowPortal:                true,
-			AllowTrustedLAN:            true,
-			RequireHeadscaleControlURL: false,
-			AllowedIrohRelayModes:      []RelayMode{RelayModeDefault, RelayModeCustom, RelayModeNone},
-			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryPkarr, DiscoveryMDNS, DiscoveryNone},
-		}
 	default:
+		if lane != LaneEnterprise && lane != LaneSandbox {
+			lane = LanePersonal
+		}
 		return LanePolicy{
-			Lane:   LanePersonal,
+			Lane:   lane,
 			Locked: false,
 			AllowedBackends: map[BackendKind]bool{
 				BackendLAN:    true,
@@ -358,20 +325,20 @@ func isPublicN0RelayHost(host string) bool {
 
 // PublicAddress represents an origin contributed by a transport backend.
 type PublicAddress struct {
-	Kind    string // "relay" or "host"
-	Origin  string
-	Base    string
-	JoinURL string
-	Source  string
+	Kind    string `json:"kind"` // "relay" or "host"
+	Origin  string `json:"origin"`
+	Base    string `json:"base,omitempty"`
+	JoinURL string `json:"joinUrl,omitempty"`
+	Source  string `json:"source,omitempty"`
 }
 
 // PublicBase is the resolved composition of active PublicAddresses.
 type PublicBase struct {
-	Base       string   // Highest-ranked origin (relay > host)
-	Host       string   // First "host" origin (preferred for device sign-in links)
-	Relay      string   // First "relay" origin
-	JoinURL    string   // Join URL from highest-ranked address that provides one
-	Duplicates []string // Duplicate origins or kinds observed during composition
+	Base       string   `json:"base,omitempty"`       // Highest-ranked origin (relay > host)
+	Host       string   `json:"host,omitempty"`       // First "host" origin (preferred for device sign-in links)
+	Relay      string   `json:"relay,omitempty"`      // First "relay" origin
+	JoinURL    string   `json:"joinUrl,omitempty"`    // Join URL from highest-ranked address that provides one
+	Duplicates []string `json:"duplicates,omitempty"` // Duplicate origins or kinds observed during composition
 }
 
 // ResolvePublicAddresses composes active public origins ranked ["relay", "host"].

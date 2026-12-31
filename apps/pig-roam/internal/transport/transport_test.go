@@ -355,6 +355,130 @@ func TestPublicAddressesRankingAndHostsMax(t *testing.T) {
 	}
 }
 
+func TestPublicAddressAndPublicBaseJSON(t *testing.T) {
+	t.Run("PublicAddress full camelCase keys including joinUrl", func(t *testing.T) {
+		raw, err := json.Marshal(PublicAddress{
+			Kind:    PublicAddressKindRelay,
+			Origin:  "https://node.tailnet.ts.net",
+			Base:    "https://node.tailnet.ts.net",
+			JoinURL: "https://node.tailnet.ts.net/join",
+			Source:  "iroh",
+		})
+		if err != nil {
+			t.Fatalf("json.Marshal(PublicAddress): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		want := map[string]string{
+			"kind":    "relay",
+			"origin":  "https://node.tailnet.ts.net",
+			"base":    "https://node.tailnet.ts.net",
+			"joinUrl": "https://node.tailnet.ts.net/join",
+			"source":  "iroh",
+		}
+		if len(got) != len(want) {
+			t.Fatalf("PublicAddress JSON keys = %v, want exact keys %v", got, want)
+		}
+		for k, w := range want {
+			if got[k] != w {
+				t.Errorf("PublicAddress[%q] = %#v, want %q", k, got[k], w)
+			}
+		}
+	})
+
+	t.Run("PublicAddress omits empty optional fields", func(t *testing.T) {
+		raw, err := json.Marshal(PublicAddress{
+			Kind:   PublicAddressKindHost,
+			Origin: "https://roam.lan.internal",
+		})
+		if err != nil {
+			t.Fatalf("json.Marshal(PublicAddress): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(got) != 2 || got["kind"] != "host" || got["origin"] != "https://roam.lan.internal" {
+			t.Fatalf("PublicAddress with empty optionals = %v, want only kind and origin", got)
+		}
+		for _, omitted := range []string{"base", "joinUrl", "source", "Kind", "Origin", "Base", "JoinURL", "Source"} {
+			if _, ok := got[omitted]; ok {
+				t.Errorf("unexpected key %q in PublicAddress JSON: %v", omitted, got)
+			}
+		}
+	})
+
+	t.Run("PublicBase full camelCase keys with duplicates and joinUrl", func(t *testing.T) {
+		resolved := ResolvePublicAddresses([]PublicAddress{
+			{Kind: PublicAddressKindHost, Origin: "https://roam.lan.internal"},
+			{Kind: PublicAddressKindRelay, Origin: "https://node.tailnet.ts.net", JoinURL: "https://node.tailnet.ts.net/join"},
+			{Kind: PublicAddressKindHost, Origin: "https://duplicate.lan.internal"},
+		})
+		raw, err := json.Marshal(resolved)
+		if err != nil {
+			t.Fatalf("json.Marshal(PublicBase): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(got) != 5 {
+			t.Fatalf("PublicBase JSON = %v, want 5 camelCase keys", got)
+		}
+		if got["base"] != "https://node.tailnet.ts.net" {
+			t.Errorf("base = %#v, want relay origin", got["base"])
+		}
+		if got["host"] != "https://roam.lan.internal" {
+			t.Errorf("host = %#v, want host origin", got["host"])
+		}
+		if got["relay"] != "https://node.tailnet.ts.net" {
+			t.Errorf("relay = %#v, want relay origin", got["relay"])
+		}
+		if got["joinUrl"] != "https://node.tailnet.ts.net/join" {
+			t.Errorf("joinUrl = %#v, want join URL", got["joinUrl"])
+		}
+		dups, ok := got["duplicates"].([]any)
+		if !ok || len(dups) != 1 || dups[0] != "host:https://duplicate.lan.internal (kept https://roam.lan.internal)" {
+			t.Errorf("duplicates = %#v, want 1 host duplicate entry", got["duplicates"])
+		}
+		for _, forbidden := range []string{"Base", "Host", "Relay", "JoinURL", "joinURL", "Duplicates"} {
+			if _, ok := got[forbidden]; ok {
+				t.Errorf("unexpected key %q in PublicBase JSON: %v", forbidden, got)
+			}
+		}
+	})
+
+	t.Run("PublicBase omits empty fields and nil duplicates", func(t *testing.T) {
+		raw, err := json.Marshal(ResolvePublicAddresses(nil))
+		if err != nil {
+			t.Fatalf("json.Marshal(empty PublicBase): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("empty PublicBase JSON = %v, want {}", got)
+		}
+
+		hostOnlyRaw, err := json.Marshal(ResolvePublicAddresses([]PublicAddress{
+			{Kind: PublicAddressKindHost, Origin: "https://roam.lan.internal"},
+		}))
+		if err != nil {
+			t.Fatalf("json.Marshal(host-only PublicBase): %v", err)
+		}
+		var hostOnly map[string]any
+		if err := json.Unmarshal(hostOnlyRaw, &hostOnly); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(hostOnly) != 2 || hostOnly["base"] != "https://roam.lan.internal" || hostOnly["host"] != "https://roam.lan.internal" {
+			t.Fatalf("host-only PublicBase JSON = %v, want only base and host", hostOnly)
+		}
+	})
+}
+
 func TestLANIPSelectionPriority(t *testing.T) {
 	t.Run("prefers Tailscale CGNAT over RFC1918 and global", func(t *testing.T) {
 		got := SelectPrimaryLANIPv4([]net.IP{
@@ -431,6 +555,25 @@ func TestLANIPSelectionPriority(t *testing.T) {
 		st := b.Status()
 		if st.Kind != StatusOnline || st.PublicURL != "https://100.77.1.2:8799" || st.RelayKind != PublicAddressKindHost {
 			t.Fatalf("unexpected LAN status: %+v", st)
+		}
+
+		// Pair returns the reachable LAN URL for ordinary sign-in with no faux token or role grant.
+		art, err := b.Pair(context.Background(), PairOptions{RoleHint: "admin", TTL: time.Minute})
+		if err != nil {
+			t.Fatalf("LANBackend.Pair: %v", err)
+		}
+		if art.Provider != string(BackendLAN) || art.URL != "https://100.77.1.2:8799/" {
+			t.Fatalf("unexpected LAN pair artifact provider/url: %+v", art)
+		}
+		if art.Token != "" || art.Ticket != "" || art.RoleHint != "" || !art.ExpiresAt.IsZero() {
+			t.Fatalf("LANBackend.Pair must not mint faux tokens, tickets, roles, or expiry: %+v", art)
+		}
+
+		if err := b.Stop(context.Background()); err != nil {
+			t.Fatalf("LANBackend.Stop: %v", err)
+		}
+		if _, err := b.Pair(context.Background(), PairOptions{RoleHint: "viewer"}); err == nil {
+			t.Fatalf("expected offline LANBackend.Pair to fail")
 		}
 	})
 }
@@ -537,6 +680,10 @@ func TestTailscaleExternalLocalAPIClient(t *testing.T) {
 	st := tb.Status()
 	if st.Kind != StatusOnline || st.PublicURL != "https://roam-node.sovereign.internal" || st.RelayKind != PublicAddressKindRelay {
 		t.Fatalf("unexpected tailscale status: %+v", st)
+	}
+	link, err := tb.Pair(t.Context(), PairOptions{RoleHint: "admin", TTL: time.Minute})
+	if err != nil || link.URL != st.PublicURL || link.RoleHint != "" || link.Token != "" || link.Ticket != "" || !link.ExpiresAt.IsZero() {
+		t.Fatalf("tailnet sharing should provide the sign-in URL without a grant: %+v, %v", link, err)
 	}
 	if tb.ControlURL() != "https://headscale.sovereign.internal" {
 		t.Fatalf("ControlURL = %q, want headscale URL", tb.ControlURL())

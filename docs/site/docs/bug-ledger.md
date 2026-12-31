@@ -536,6 +536,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-37dad58](#bf-37dad58) | Chord: a peer that held and released origins faster than the host tore their objects down could make the host… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3804a5a](#bf-3804a5a) | The pi-messages and classifier (System One, decisions) requests are sent to the URL as written and a URL with… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-380ea0e](#bf-380ea0e) | fix(durable/core): a settled outcome without error detail is no cut-off (Pi) | PiG's own defect | All platforms | Unreleased |
+| [BF-383470b](#bf-383470b) | PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider | PiG's own defect | All platforms | Unreleased |
 | [BF-3838d0b](#bf-3838d0b) | Interactive mode is ready to type about 10 ms sooner when the recorded "what's new" version differs from the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3840820](#bf-3840820) | MCP tool results whose content blocks carry members of another type than the protocol's (a numeric `text`, a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3868dd5](#bf-3868dd5) | MCP messages nested more than 10,000 levels deep (a tool `inputSchema`, `_meta` or `structuredContent` of a… | PiG's own defect | All platforms | 0.8.0 |
@@ -1916,6 +1917,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b04bb32](#bf-b04bb32) | fix(coding): hold the session-graph run tracker's lock across the extension's getSignal answer, so answers… | PiG's own defect | All platforms | Unreleased |
 | [BF-b0608a9](#bf-b0608a9) | OpenRouter generated-image data URLs are matched exactly as Pi does (`^data:([^;]+);base64,(.+)$`): a URL… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b06ad92](#bf-b06ad92) | An MCP server `url` can use environment variables (`"url": "${TOOLS_URL}"`): PiG checks and connects to the… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-b079d3e](#bf-b079d3e) | PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks… | PiG's own defect | All platforms | Unreleased |
+| [BF-b079d3e-2](#bf-b079d3e-2) | Invite links and server URLs now prefer the same configured or active origin | PiG's own defect | All platforms | Unreleased |
 | [BF-b098679](#bf-b098679) | Markdown quotes, lists, paragraphs, tables and display math now lex exactly as Pi's marked lexer does: the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b0ab4cd](#bf-b0ab4cd) | Chord: a `Writable.Set` from outside a section of its owner's loop enters one, so its commit and the derives… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b1469a5](#bf-b1469a5) | fix(chord/sync): keep FlushScheduler backoff floor across incoming commits and re-vendor chord node/client to… | PiG's own defect | All platforms | Unreleased |
@@ -2143,6 +2146,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-cb3eb3b](#bf-cb3eb3b) | fix(durable/core): memory-held commits record no telemetry events | PiG's own defect | All platforms | Unreleased |
 | [BF-cb409e6](#bf-cb409e6) | Chord: a context derived by `chordctx.WithAbortSignal` from a signal that is a context made by… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-cb54cf2](#bf-cb54cf2) | After a reload that failed (an extension that no longer loads, or a settings file the resource loader… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-cbc44ad](#bf-cbc44ad) | PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL… | PiG's own defect | All platforms | Unreleased |
 | [BF-cbc986b](#bf-cbc986b) | BMP and GIF images are now decoded the way Pi decodes them, pixel for pixel and error for error on every file… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-cbf4a52](#bf-cbf4a52) | The Go and Rust SDKs send an empty `prefill` of `Editor`/`editor` and an empty `placeholder` of… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-cc05ab3](#bf-cc05ab3) | Aborting a turn whose model is served by an extension provider (`registerProvider` with `streamSimple`) now… | PiG's own defect | All platforms | 0.8.0 |
@@ -9868,6 +9872,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `380ea0ec20` (2026-10-27)
 - **Tests:** None recorded.
+
+### BF-383470b
+
+**PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.
+- **Root cause:** Normalization treated a configured restriction with no enabled entries as an omitted restriction.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `383470b044` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/server/relay_policy_test.go::TestRelayPolicyIntersection`
+- **Release note:** PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.
 
 ### BF-3838d0b
 
@@ -29016,6 +29034,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/extension/mcp_url_expansion_test.go::TestExpandMcpURL`, `coding/extension/mcp_url_expansion_test.go::TestValidateMcpServerConfigChecksTheExpandedURL`, `coding/mcpext/connection_test.go::TestMCPConnectionsExpandTheServerURLReferences`
 - **Release note:** An MCP server `url` can use environment variables (`"url": "${TOOLS_URL}"`): PiG checks and connects to the expanded URL, as it does for `headers` and `env` (Pi #10654).
 
+### BF-b079d3e
+
+**PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information.
+- **Root cause:** The server recorded transport metadata without managing provider lifetimes or delegating pairing.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b079d3e3ea` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportDefaultLoopbackOnlyAndUnconfiguredPairing`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPartialStartupRollbackAndServeFailureCleanup`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportRealBackendLifecyclePairingAndRedemption`
+- **Release note:** PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information. Pairing now reports an unavailable provider instead of creating a ticket from the HTTP host.
+
+### BF-b079d3e-2
+
+**Invite links and server URLs now prefer the same configured or active origin**
+
+- **Source:** PiG's own defect
+- **Symptom:** Invite links and server URLs now prefer the same configured or active origin.
+- **Root cause:** Two resolvers applied different fallback rules and started LAN discovery unnecessarily.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b079d3e3ea` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL`, `apps/pig-roam/internal/server/transport_json_test.go::TestV2TransportStatusJSONContract`
+- **Release note:** Invite links and server URLs now prefer the same configured or active origin. Explicit loopback addresses and local relative links remain distinct.
+
 ### BF-b098679
 
 **Markdown quotes, lists, paragraphs, tables and display math now lex exactly as Pi's marked lexer does: the…**
@@ -32151,6 +32197,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `09139b98ee` (2026-11-16), `cb54cf290b` (2026-11-16)
 - **Tests:** `coding/cli/headless_reload_prompt_test.go::TestPromptsAfterAFailedReloadRunOnTheOldInstance`, `coding/extension/host/inproc/stale_emit_delivery_test.go::TestEmitInputAndToolCallOnAnInvalidatedRunnerHonourTheHandlers`, `coding/extension/host/inproc/stale_emit_delivery_test.go::TestEveryEmitDeliversToAnInvalidatedRunner`, `coding/session_reload_old_runner_emit_test.go::TestAFailedReloadLeavesTheSessionDeliveringToTheOldInstance`
 - **Release note:** After a reload that failed (an extension that no longer loads, or a settings file the resource loader rejects), the session goes on with the extensions of the old load, as in Pi: the next prompt reaches their input, before_agent_start, tool_call and tool_result handlers, their tools run, and a handler that reads its stale ctx gets an extension error while the prompt goes on. PiG ended the first event after the failed reload with the stale error instead: `pig -p` exited 1 with "This extension ctx is stale ...", and an RPC prompt never ran. Present in every release since v0.2.0.
+
+### BF-cbc44ad
+
+**PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role.
+- **Root cause:** The server treated navigation links like redeemable pairing tokens and included non-web endpoints in browser addresses.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `cbc44adf6a` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestRoamV2TransportStatusAndPairing`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportLANPairingURLNavigationAndSignInBoundary`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPublicAddressValidationAndPrecedence`
+- **Release note:** PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role. Browser links use a configured public URL or an available web address, never an Iroh endpoint.
 
 ### BF-cbc986b
 
