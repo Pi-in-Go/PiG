@@ -104,6 +104,27 @@ func nextBenchMessageUpdate(buf *strings.Builder, chunk string) extension.Messag
 	}
 }
 
+func nextBenchMessageUpdateOptional(buf *strings.Builder, chunk string) extension.MessageUpdateEvent {
+	ev := nextBenchMessageUpdate(buf, chunk)
+	usage := func() ai.Usage {
+		u := ai.Usage{Input: 1200, Output: 85, CacheRead: 400, CacheWrite: 200, TotalTokens: 1885,
+			CacheWrite1h: new(0), Reasoning: new(32), ImageOutput: new(0), Cost: ai.UsageCost{TotalFromProvider: new(false)}}
+		u.SetSplitsAfterCost(true)
+		return u
+	}
+
+	partial := ev.AssistantMessageEvent.(ai.TextDeltaEvent).Partial
+	partial.Usage = usage()
+	partial.DurationMs = new(int64(125))
+	partial.EndTurn = new(false)
+
+	msg := ev.Message.Assistant
+	msg.Usage = new(usage())
+	msg.DurationMs = new(int64(125))
+	msg.EndTurn = new(false)
+	return ev
+}
+
 // BenchmarkMessageUpdateDispatch measures the host-side dispatch cost of a
 // streamed message_update event (state sync, delta preparation, envelope
 // encoding, and socket round-trip against a zero-allocation echo peer).
@@ -222,6 +243,29 @@ func BenchmarkMessageUpdateDispatch(b *testing.B) {
 				}
 				streams[i].sent(conns[i], prepared, nil)
 			}
+		}
+	})
+
+	b.Run("DeltaPrepare1OptionalMetadata", func(b *testing.B) {
+		stream := &messageUpdateStream{}
+		conn := &Conn{}
+		var buf strings.Builder
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+		for range 2 {
+			prepared, ok, err := stream.prepare(conn, nextBenchMessageUpdateOptional(&buf, chunk))
+			if err != nil || !ok {
+				b.Fatalf("warmup failed: ok=%v err=%v", ok, err)
+			}
+			stream.sent(conn, prepared, nil)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			prepared, ok, err := stream.prepare(conn, nextBenchMessageUpdateOptional(&buf, chunk))
+			if err != nil || !ok {
+				b.Fatalf("prepare failed: ok=%v err=%v", ok, err)
+			}
+			stream.sent(conn, prepared, nil)
 		}
 	})
 }
