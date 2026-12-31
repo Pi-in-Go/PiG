@@ -14,6 +14,70 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func TestPluginMirrorReadFailureKeepsPreviousAsset(t *testing.T) {
+	root := t.TempDir()
+	source, target := filepath.Join(root, "source"), filepath.Join(root, "target")
+	if err := os.WriteFile(source, []byte("a longer replacement"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Between discovery and copy, the source still opens, but no longer reads as a file.
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFileIfChanged(target, source, info); err == nil {
+		t.Fatal("copied a directory as a file")
+	}
+	if raw, err := os.ReadFile(target); err != nil || string(raw) != "original" {
+		t.Fatalf("failed copy changed published asset: %q, %v", raw, err)
+	}
+	if files, err := os.ReadDir(root); err != nil || len(files) != 2 {
+		t.Fatalf("copy left temporary files: %v, %v", files, err)
+	}
+}
+
+func TestPluginMirrorSkipsNameRedirectsAtBothDepths(t *testing.T) {
+	root := t.TempDir()
+	source, target, outside := filepath.Join(root, "plugins"), filepath.Join(root, "mirror"), filepath.Join(root, "outside")
+	if err := os.MkdirAll(filepath.Join(source, "notes"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "external"), []byte("external"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "notes", "asset"), []byte("local"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"linked", filepath.Join("notes", "linked")} {
+		if err := seedLegacyPluginsLinkForTest(filepath.Join(source, rel), outside); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ensureUserPluginsBinding(target, source); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"linked", filepath.Join("notes", "linked")} {
+		if _, err := os.Lstat(filepath.Join(target, rel)); !os.IsNotExist(err) {
+			t.Fatalf("mirrored link %q: %v", rel, err)
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(target, "notes", "asset")); err != nil || string(raw) != "local" {
+		t.Fatalf("sibling asset: %q, %v", raw, err)
+	}
+}
+
 // The Windows Overlay Filter stores compressed data under the file's own name. Unlike a junction it has no redirect target.
 func TestPluginMirrorRetainsWindowsCompressedData(t *testing.T) {
 	root := t.TempDir()

@@ -7,27 +7,51 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
-// isPluginsBindingLink reports whether path is a symlink or NTFS directory
-// junction / reparse point.
-func isPluginsBindingLink(path string, info os.FileInfo) bool {
-	if info != nil && info.Mode()&os.ModeSymlink != 0 {
-		return true
+// Never write through a reparse point in the destination mirror. Lstat already supplies the attributes for ordinary paths.
+func isPluginsBindingLink(_ string, info os.FileInfo) bool {
+	attrs := info.Sys().(*syscall.Win32FileAttributeData)
+	return info.Mode()&os.ModeSymlink != 0 || attrs.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+// Source files may have a reparse point that stores data under their own name. Only a name surrogate redirects traversal (winnt.h: IsReparseTagNameSurrogate).
+func pluginSourceMode(path string, info os.FileInfo) (os.FileMode, error) {
+	mode := info.Mode()
+	if mode&os.ModeSymlink != 0 || !isPluginsBindingLink(path, info) {
+		return mode, nil
 	}
-	if _, err := os.Readlink(path); err == nil {
-		return true
-	}
-	ptr, err := syscall.UTF16PtrFromString(path)
+	abs, err := filepath.Abs(path)
 	if err != nil {
-		return false
+		return 0, err
 	}
-	attrs, err := syscall.GetFileAttributes(ptr)
+	if !strings.HasPrefix(abs, `\\?\`) {
+		if unc, ok := strings.CutPrefix(abs, `\\`); ok {
+			abs = `\\?\UNC\` + unc
+		} else {
+			abs = `\\?\` + abs
+		}
+	}
+	name, err := syscall.UTF16PtrFromString(abs)
 	if err != nil {
-		return false
+		return 0, err
 	}
-	return attrs&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0
+	var data syscall.Win32finddata
+	handle, err := syscall.FindFirstFile(name, &data)
+	if err != nil {
+		return 0, err
+	}
+	if err := syscall.FindClose(handle); err != nil {
+		return 0, err
+	}
+	const nameSurrogate = 0x20000000
+	if data.Reserved0&nameSurrogate != 0 {
+		return os.ModeSymlink, nil
+	}
+	// Go marks most backed files irregular even though they support ordinary reads.
+	return mode &^ os.ModeIrregular, nil
 }
 
 // ensureUserPluginsBinding ensures chordPluginsPath is a real NTFS directory
@@ -63,32 +87,36 @@ func syncPluginsDirMirror(dstDir, srcDir string, skip func(name, path string) bo
 		return fmt.Errorf("create user plugins dir %s: %w", srcDir, err)
 	}
 
+	return syncPluginEntries(dstDir, srcDir, skip)
+}
+
+func syncPluginEntries(dstDir, srcDir string, skip func(name, path string) bool) error {
 	entries, err := os.ReadDir(srcDir)
 	if err != nil {
 		return fmt.Errorf("read user plugins dir %s: %w", srcDir, err)
 	}
-
 	keep := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
 		srcPath := filepath.Join(srcDir, name)
-		if skip != nil && skip(name, srcPath) {
-			continue
-		}
 		info, err := os.Lstat(srcPath)
 		if err != nil {
 			return fmt.Errorf("stat user plugin entry %s: %w", srcPath, err)
 		}
-		if isPluginsBindingLink(srcPath, info) {
+		mode, err := pluginSourceMode(srcPath, info)
+		if err != nil {
+			return fmt.Errorf("inspect user plugin entry %s: %w", srcPath, err)
+		}
+		if mode&os.ModeSymlink != 0 || (skip != nil && skip(name, srcPath)) {
 			continue
 		}
 		keep[name] = struct{}{}
 		dstPath := filepath.Join(dstDir, name)
-		if info.IsDir() {
+		if mode.IsDir() {
 			if err := syncDirIncremental(dstPath, srcPath); err != nil {
 				return err
 			}
-		} else if info.Mode().IsRegular() {
+		} else if mode.IsRegular() {
 			if err := copyFileIfChanged(dstPath, srcPath, info); err != nil {
 				return err
 			}
@@ -114,35 +142,7 @@ func syncDirIncremental(dstDir, srcDir string) error {
 		return err
 	}
 
-	entries, err := os.ReadDir(srcDir)
-	if err != nil {
-		return err
-	}
-	keep := make(map[string]struct{}, len(entries))
-	for _, entry := range entries {
-		name := entry.Name()
-		srcPath := filepath.Join(srcDir, name)
-		info, err := os.Lstat(srcPath)
-		if err != nil {
-			return err
-		}
-		if isPluginsBindingLink(srcPath, info) {
-			continue
-		}
-		keep[name] = struct{}{}
-		dstPath := filepath.Join(dstDir, name)
-		if info.IsDir() {
-			if err := syncDirIncremental(dstPath, srcPath); err != nil {
-				return err
-			}
-		} else if info.Mode().IsRegular() {
-			if err := copyFileIfChanged(dstPath, srcPath, info); err != nil {
-				return err
-			}
-		}
-	}
-
-	return pruneRemovedEntries(dstDir, keep)
+	return syncPluginEntries(dstDir, srcDir, nil)
 }
 
 func pruneRemovedEntries(dstDir string, keep map[string]struct{}) error {
@@ -194,10 +194,13 @@ func copyFileIfChanged(dstPath, srcPath string, srcInfo os.FileInfo) error {
 	}
 	defer src.Close()
 
-	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, srcInfo.Mode().Perm())
+	// A backed file can open successfully but fail when its data is fetched. Never publish a partial replacement.
+	dst, err := os.CreateTemp(filepath.Dir(dstPath), ".mirror-*")
 	if err != nil {
 		return err
 	}
+	tmp := dst.Name()
+	defer os.Remove(tmp)
 	if _, err := io.Copy(dst, src); err != nil {
 		_ = dst.Close()
 		return err
@@ -205,6 +208,8 @@ func copyFileIfChanged(dstPath, srcPath string, srcInfo os.FileInfo) error {
 	if err := dst.Close(); err != nil {
 		return err
 	}
-	_ = os.Chtimes(dstPath, srcInfo.ModTime(), srcInfo.ModTime())
-	return nil
+	if err := os.Chtimes(tmp, srcInfo.ModTime(), srcInfo.ModTime()); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dstPath)
 }
