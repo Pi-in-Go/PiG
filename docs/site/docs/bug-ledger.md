@@ -367,6 +367,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-2699291](#bf-2699291) | The serializeConversation parity row records that Rust session entries still read an unpaired surrogate as… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-26a08b0](#bf-26a08b0) | `PI_STARTUP_BENCHMARK=1` disposes the session runtime after it stops interactive mode, so extensions receive… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-26b6705](#bf-26b6705) | The RPC test harness no longer races on its recorded output error (found by a `go test -race ./coding/...`… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-26ca7f5](#bf-26ca7f5) | A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the… | PiG's own defect | All platforms | Unreleased |
 | [BF-26d302a](#bf-26d302a) | A login flow's `select` prompt opens a selector in the login dialog, as Pi's does, instead of ending the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-26d302a-2](#bf-26d302a-2) | A provider object's own `auth.apiKey.login` runs in the login dialog, as Pi's `showApiKeyLoginDialog` runs… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-26d302a-3](#bf-26d302a-3) | A provider object's login that sends a prompt or event type Pi does not define fails with an error that names… | PiG's own defect | All platforms | 0.5.0 |
@@ -7527,6 +7528,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Commit that wrote the release note (the fix commit is not identified):** `26b6705d36` (2026-10-11)
 - **Tests:** `coding/cli/rpc_resume_integration_test.go::TestRPCModeSessionReplacementAndExport`
 - **Release note:** The RPC test harness no longer races on its recorded output error (found by a `go test -race ./coding/...` run); test-only.
+
+### BF-26ca7f5
+
+**A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the embedding program.
+- **Root cause:** A background reader could panic beyond the caller's recovery boundary.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `26ca7f53c2` (2026-12-31)
+- **Tests:** `ai/body_read_panic_test.go::TestStreamSimpleBodyReadPanicContainedAndClientRemainsUsable`, `ai/body_readiness_test.go::TestBodyReadinessPanickingReadBecomesTerminalError`
+- **Release note:** A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the embedding program. The client can start another turn. [#759](https://github.com/Pi-in-Go/PiG/issues/759)
 
 ### BF-26d302a
 

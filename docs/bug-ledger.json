@@ -9343,6 +9343,29 @@
       ]
     },
     {
+      "id": "BF-26ca7f5",
+      "title": "A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the…",
+      "symptom": "A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the embedding program.",
+      "rootCause": "A background reader could panic beyond the caller's recovery boundary.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the embedding program. The client can start another turn. [#759](https://github.com/Pi-in-Go/PiG/issues/759)",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "26ca7f53c2",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/body_read_panic_test.go::TestStreamSimpleBodyReadPanicContainedAndClientRemainsUsable",
+        "ai/body_readiness_test.go::TestBodyReadinessPanickingReadBecomesTerminalError"
+      ]
+    },
+    {
       "id": "BF-26d302a",
       "title": "A login flow's `select` prompt opens a selector in the login dialog, as Pi's does, instead of ending the…",
       "symptom": "A login flow's `select` prompt opens a selector in the login dialog, as Pi's does, instead of ending the login as \"Login cancelled\".",
