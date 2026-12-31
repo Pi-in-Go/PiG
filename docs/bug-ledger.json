@@ -43754,6 +43754,53 @@
       ]
     },
     {
+      "id": "BF-983efa1",
+      "title": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…",
+      "symptom": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.",
+      "rootCause": "The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "983efa1d72",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup",
+        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
+      ]
+    },
+    {
+      "id": "BF-983efa1-2",
+      "title": "PiG Roam remembers an automatically picked port without rewriting `pi.json`",
+      "symptom": "PiG Roam remembers an automatically picked port without rewriting `pi.json`.",
+      "rootCause": "The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "983efa1d72",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted",
+        "apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup",
+        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
+      ]
+    },
+    {
       "id": "BF-9841da6",
       "title": "A shutdown that reaches an extension after it registered and before the host marked it ready now ends its run…",
       "symptom": "A shutdown that reaches an extension after it registered and before the host marked it ready now ends its run the same way in every SDK.",
@@ -53611,9 +53658,9 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopNetworkConfig",
+        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup",
         "apps/pig-roam/internal/base/startup_config_test.go::TestResolveStartupConfig",
-        "apps/pig-roam/internal/cli/cli_test.go::TestServerCLIStartupConfigParity"
+        "apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup"
       ]
     },
     {

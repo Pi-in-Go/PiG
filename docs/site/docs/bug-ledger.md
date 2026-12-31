@@ -1660,6 +1660,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-97d1dfe](#bf-97d1dfe) | A subprocess `before_provider_headers` extension handler can no longer race the agent loop's continuation… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-97e178f](#bf-97e178f) | Tool-call arguments that arrive as incomplete or malformed JSON are now recovered exactly as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-983d651](#bf-983d651) | The bash truncation notice for a last line over 50 KB that ends with a newline reports the line's size… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-983efa1](#bf-983efa1) | PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no… | PiG's own defect | All platforms | Unreleased |
+| [BF-983efa1-2](#bf-983efa1-2) | PiG Roam remembers an automatically picked port without rewriting `pi.json` | PiG's own defect | All platforms | Unreleased |
 | [BF-9841da6](#bf-9841da6) | A shutdown that reaches an extension after it registered and before the host marked it ready now ends its run… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-985b5f9](#bf-985b5f9) | fix(coding): a resumed session takes its active tools from the transcript (pi-mono #10785) [SIGNOFF-PENDING] | PiG's own defect | All platforms | Unreleased |
 | [BF-98666df](#bf-98666df) | Closing a Harness over the TypeScript host no longer rejects when the write-back of the tasks the close… | PiG's own defect | All platforms | 0.7.0 |
@@ -25441,6 +25443,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/codingagent/tools/last_line_bytes_test.go::TestBashLongLastLineNoticeNamesTheLineSize`, `internal/codingagent/tools/last_line_bytes_test.go::TestOutputAccumulatorLastLineBytes`
 - **Release note:** The bash truncation notice for a last line over 50 KB that ends with a newline reports the line's size instead of `line is 0B` (Pi #10015).
 
+### BF-983efa1
+
+**PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.
+- **Root cause:** The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `983efa1d72` (2026-12-31)
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup`, `apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON`
+- **Release note:** PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.
+
+### BF-983efa1-2
+
+**PiG Roam remembers an automatically picked port without rewriting `pi.json`**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam remembers an automatically picked port without rewriting `pi.json`.
+- **Root cause:** The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `983efa1d72` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted`, `apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup`, `apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON`
+- **Release note:** PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.
+
 ### BF-9841da6
 
 **A shutdown that reaches an extension after it registered and before the host marked it ready now ends its run…**
@@ -30162,7 +30192,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `bb216d0b74` (2026-12-30)
-- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopNetworkConfig`, `apps/pig-roam/internal/base/startup_config_test.go::TestResolveStartupConfig`, `apps/pig-roam/internal/cli/cli_test.go::TestServerCLIStartupConfigParity`
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup`, `apps/pig-roam/internal/base/startup_config_test.go::TestResolveStartupConfig`, `apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup`
 - **Release note:** PiG Roam now honors saved network settings in both the server and desktop app. A command-line or environment override cannot replace a locked deployment profile.
 
 ### BF-bb324f7

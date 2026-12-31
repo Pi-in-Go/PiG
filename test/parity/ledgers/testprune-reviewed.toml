@@ -311,3 +311,17 @@ path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
 class = "CITE"
 cite = "packages/chord/src/node/http/admission.ts:173"
 reason = "Chord accepts HTTP and HTTPS origins, not iroh:// endpoint identities. Check that status keeps the Iroh endpoint while browser links select LAN. TestTransportPublicAddressValidationAndPrecedence separately checks an HTTPS relay alongside a host."
+
+[[entry]]
+commit = "983efa1d72"
+path = "apps/pig-roam/internal/base/apply_records_files_test.go"
+class = "CITE"
+cite = "apps/roam/src/files.ts:179"
+reason = "keepPickedPort writes port.json, not pi.json. Check the persisted choice and require the entire owner configuration to remain byte-identical, including host, lane and transport settings."
+
+[[entry]]
+commit = "983efa1d72"
+path = "apps/pig-roam/internal/cli/cli_test.go"
+class = "CITE"
+cite = "apps/roam/src/files.ts:188"
+reason = "undeclaredPort uses the picked file only if no port was declared (apps/roam/src/bin.ts:692-703,1811). Exercise both configured and picked ports in the CLI and verify the running supervisor reports the real listener, not a proxy's advertised port."
