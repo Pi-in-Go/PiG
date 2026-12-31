@@ -190,7 +190,12 @@ func (r *Runtime) restartPluginHost(ctx context.Context, must bool) bool {
 		r.mu.Lock()
 		r.chordActive = false
 		r.chordApp = nil
+		endLife := r.cancelChord
+		r.cancelChord = nil
 		r.mu.Unlock()
+		if endLife != nil {
+			endLife(context.Canceled)
+		}
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		_ = endPlugins(closeCtx, app.Node, app)
 		dropEndedNode(app)
@@ -204,8 +209,12 @@ func (r *Runtime) restartPluginHost(ctx context.Context, must bool) bool {
 	start(ctx)
 	r.mu.Lock()
 	app, closed = r.chordApp, r.closed
+	endLife := r.cancelChord
 	r.mu.Unlock()
 	if closed && app != nil { // the server stopped meanwhile
+		if endLife != nil {
+			endLife(context.Canceled)
+		}
 		_ = endPlugins(context.WithoutCancel(ctx), app.Node, app)
 		dropEndedNode(app)
 		_ = closePluginApp(context.WithoutCancel(ctx), app)

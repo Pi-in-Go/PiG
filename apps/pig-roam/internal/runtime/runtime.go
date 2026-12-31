@@ -263,6 +263,7 @@ type Runtime struct {
 	instanceFile      string
 	startedAt         time.Time
 	chordApp          *chordapp.App
+	cancelChord       context.CancelCauseFunc
 	chordNode         *plugins.NodeHost // the plugins' process of chordApp, which an apply may take out of it
 	goPlugins         *GoPluginHost
 	chordActive       bool
@@ -354,8 +355,7 @@ func NormalizeName(name string) string {
 	return n
 }
 
-// Start initializes directories, seeds default built-in plugin if empty, opens Durable SQLite
-// storage + session, boots chord/nextnode/app (with clean fallback if unavailable), and writes instance.json.
+// Start opens the instance, starts its plugins and publishes instance.json. A failed start closes the resources it acquired without removing a previous instance's metadata.
 func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	name := NormalizeName(opts.Name)
 	isolatedRoot := strings.TrimSpace(opts.IsolatedRoot)
@@ -481,7 +481,6 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		builtinPluginsDir: builtinDir,
 		userPluginsDir:    userPluginsDir,
 		durablePath:       durablePath,
-		instanceFile:      instanceFile,
 		startedAt:         time.Now().UTC(),
 		failedPlugins:     map[string]string{},
 		applyRecords:      applyRecs,
@@ -496,30 +495,30 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		basesWithin:       opts.basesWithin,
 	}
 
-	// Acquire server.sock when socket path fits platform limits (apps/p4/src/server.ts:171).
+	rt.initServerRuntime()
 	if base.CheckSocketPaths(dataDir) == nil {
-		taken, sockErr := base.TakeSocket(base.ServerSocketPath(dataDir), ctx, rt.handleServerSocketRequest)
-		if sockErr == nil {
-			if taken.Kind == base.TakeHeld {
-				return nil, fmt.Errorf("pig-roam: another server runs on %s", dataDir)
-			}
-			rt.serverSocket = taken.Socket
+		taken, err := base.TakeSocket(base.ServerSocketPath(dataDir), ctx, rt.handleServerSocketRequest)
+		if err != nil {
+			return nil, fmt.Errorf("take server socket: %w", err)
 		}
+		if taken.Kind == base.TakeHeld {
+			return nil, fmt.Errorf("pig-roam: another server runs on %s", dataDir)
+		}
+		rt.serverSocket = taken.Socket
 	}
 
-	rt.initServerRuntime()
-
+	rollback := func(cause error) (*Runtime, error) {
+		return nil, errors.Join(cause, rt.Close(context.WithoutCancel(ctx)))
+	}
 	if err := rt.initThingsWorld(); err != nil {
-		if rt.serverSocket != nil {
-			_ = rt.serverSocket.Release()
-		}
-		return nil, err
+		return rollback(err)
 	}
 	// One Harness owns the SQLite session line and recovers persisted work before serving.
 	storage, err := durablenode.OpenNodeSqliteStorage(durablePath, durablenode.NodeSqliteStorageOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("open durable storage: %w", err)
+		return rollback(fmt.Errorf("open durable storage: %w", err))
 	}
+	rt.durableStorage = storage
 	harnessOptions := opts.Harness
 	if harnessOptions.Models == nil && harnessOptions.ModelsFunc == nil {
 		harnessOptions.Models = ai.CreateModels()
@@ -529,9 +528,8 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 	h, err := durableharness.OpenHarness(ctx, storage, harnessOptions)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("open durable harness: %w", err), storage.Close(ctx))
+		return rollback(fmt.Errorf("open durable harness: %w", err))
 	}
-	rt.durableStorage = storage
 	rt.durableSession = h
 	rt.durableActive = true
 	h.Resume()
@@ -550,10 +548,16 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		rt.chordError = "chord disabled by configuration"
 	}
 
-	// 3. Persist instance.json atomically.
-	if err := rt.writeInstanceFileLocked(); err != nil {
-		_ = rt.Close(context.Background())
-		return nil, fmt.Errorf("write instance.json: %w", err)
+	// The socket may already be answering status requests. Publish ownership only after the rename succeeds.
+	rt.mu.Lock()
+	rt.instanceFile = instanceFile
+	err = rt.writeInstanceFileLocked()
+	if err != nil {
+		rt.instanceFile = ""
+	}
+	rt.mu.Unlock()
+	if err != nil {
+		return rollback(fmt.Errorf("write instance.json: %w", err))
 	}
 
 	return rt, nil
@@ -723,22 +727,30 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	startCtx, cancel := context.WithTimeout(ctx, startLimit)
 	defer cancel()
 
-	app, err := chordapp.StartServer(appOpts, startCtx)
+	// Chord binds worker routes to the context it receives. Forward startup cancellation only until the app has started; Close or replacement then owns cancellation.
+	life, endLife := context.WithCancelCause(context.WithoutCancel(ctx))
+	stopStartup := context.AfterFunc(startCtx, func() { endLife(context.Cause(startCtx)) })
+	app, err := chordapp.StartServer(appOpts, life)
 	for err != nil {
 		name, why := r.endedBy(err)
 		if name == "" || startCtx.Err() != nil || !r.leaveOut(name, why) {
 			break
 		}
-		app, err = chordapp.StartServer(appOpts, startCtx)
+		app, err = chordapp.StartServer(appOpts, life)
 	}
 	if err != nil {
 		if staleSock := extractStaleChordLockPath(err.Error()); staleSock != "" {
 			if rmErr := os.Remove(staleSock); rmErr == nil {
-				app, err = chordapp.StartServer(appOpts, startCtx)
+				app, err = chordapp.StartServer(appOpts, life)
 			}
 		}
 	}
+	stopStartup()
+	if err == nil && startCtx.Err() != nil {
+		err = errors.Join(context.Cause(startCtx), closePluginApp(context.WithoutCancel(ctx), app))
+	}
 	if err != nil {
+		endLife(err)
 		r.mu.Lock()
 		r.chordActive = false
 		r.chordError = err.Error()
@@ -763,6 +775,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	digests := snapshotPluginDiskDigests(r.builtinPluginsDir, r.userPluginsDir)
 	r.mu.Lock()
 	r.chordApp, r.chordNode = app, app.Node
+	r.cancelChord = endLife
 	r.chordActive = true
 	r.ownerLink = app.OwnerLink()
 	r.chordURL = originFromLink(r.ownerLink)
@@ -1158,6 +1171,7 @@ func (r *Runtime) initServerRuntime() {
 }
 
 func (r *Runtime) buildCoreFacets() []chordhost.HostFacet {
+	r.mu.Lock()
 	if r.localRunner == nil {
 		r.localRunner = runner.NewLocalRunner(func() runner.RunnerRuntime {
 			rt := r.serverRuntime
@@ -1172,6 +1186,7 @@ func (r *Runtime) buildCoreFacets() []chordhost.HostFacet {
 			}
 		})
 	}
+	r.mu.Unlock()
 	facets := []chordhost.HostFacet{
 		{Name: "p4.server", Facet: base.ServerCoreFacet(r.serverRuntime, nil)},
 		{Name: "p4.signed-in", Facet: base.SignedInFacet()},
@@ -1293,7 +1308,7 @@ func (r *Runtime) handleServerSocketRequest(req any) (any, error) {
 		ver := r.version
 		startedAt := base.EpochMs(r.startedAt.UnixMilli())
 		r.mu.Unlock()
-		workers := []int{}
+		workers := r.workerPIDs()
 		if p <= 0 {
 			return map[string]any{
 				"kind":    "starting",
@@ -1318,10 +1333,12 @@ func (r *Runtime) handleServerSocketRequest(req any) (any, error) {
 		if name == "" {
 			return map[string]any{"kind": "invalid"}, nil
 		}
-		// Check Chord ServerCommands registry first when active.
 		r.mu.Lock()
-		app := r.chordApp
+		app, starting := r.chordApp, r.instanceFile == ""
 		r.mu.Unlock()
+		if starting {
+			return statusFn(), nil
+		}
 		if app != nil && app.Host != nil {
 			var (
 				cmd   base.ServerCommand
@@ -1906,7 +1923,7 @@ func (r *Runtime) Close(ctx context.Context) error {
 		return nil
 	}
 	r.closed = true
-	chordApp, chordNode := r.chordApp, r.chordNode
+	chordApp, chordNode, cancelChord := r.chordApp, r.chordNode, r.cancelChord
 	goPlugins := r.goPlugins
 	r.goPlugins = nil
 	notesRef := r.notesStoreRef
@@ -1924,6 +1941,9 @@ func (r *Runtime) Close(ctx context.Context) error {
 	serverSock := r.serverSocket
 	r.mu.Unlock()
 	var errs []error
+	if cancelChord != nil {
+		cancelChord(context.Canceled)
+	}
 
 	if notesRef != nil || bStoreRef != nil || bCURef != nil {
 		runUnlocked(func() {
