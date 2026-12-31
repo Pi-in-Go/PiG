@@ -2292,6 +2292,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d9edfc9](#bf-d9edfc9) | `wl-copy` now receives explicit `-t text/plain` on Wayland so clipboard managers such as Klipper do not drop… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-da12a5a](#bf-da12a5a) | A saved "Do not trust" decision is no longer ignored for a project without trust-requiring resources, for… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-da5cff5](#bf-da5cff5) | PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane… | PiG's own defect | All platforms | Unreleased |
+| [BF-da5cff5-2](#bf-da5cff5-2) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-da5d32b](#bf-da5d32b) | fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of… | PiG's own defect | All platforms | Unreleased |
 | [BF-da65d9a](#bf-da65d9a) | Extension commands now run one after the other where Pi awaits each prompt: among the positional startup… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-da65d9a-2](#bf-da65d9a-2) | Ctrl+C clears the draft (a second one exits) and Ctrl+D on an empty editor exits while startup is still… | PiG's own defect | All platforms | 0.8.0 |
@@ -34206,6 +34207,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `da5cff57fd` (2026-12-30)
 - **Tests:** `ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySovereignRejectsPlaintextNonLoopbackBind`
 - **Release note:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
+
+### BF-da5cff5-2
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** 2. LoopbackBridge targeted raw s.mux, preserved empty RemoteAddr from QUIC/Iroh streams (matching trustedCaller), and left X-PiG-Transport-Mark on forwarded requests. 3. ai/sse.go did not reset raw on comment-only keepalive blocks, letting raw grow across long idle SSE streams.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `da5cff57fd` (2026-12-30)
+- **Tests:** `ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark`
 
 ### BF-da5d32b
 

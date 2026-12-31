@@ -61954,6 +61954,28 @@
       ]
     },
     {
+      "id": "BF-da5cff5-2",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "2. LoopbackBridge targeted raw s.mux, preserved empty RemoteAddr from QUIC/Iroh streams (matching trustedCaller), and left X-PiG-Transport-Mark on forwarded requests. 3. ai/sse.go did not reset raw on comment-only keepalive blocks, letting raw grow across long idle SSE streams.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "da5cff57fd",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark"
+      ]
+    },
+    {
       "id": "BF-da5d32b",
       "title": "fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of…",
       "symptom": "fix(extension): theme palette reports the theme's own sourcePath; conformance rows for the rest of ctx.ui.theme",
