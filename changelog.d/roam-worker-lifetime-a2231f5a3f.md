@@ -1,0 +1,4 @@
+### Fixed
+
+- PiG Roam can start session workers after startup completes. Instance status now reports live worker processes, including workers that are starting or stopping. <!-- fix: a2231f5a3f --> <!-- cause: The startup context closed the worker routes and the command socket always returned an empty worker list. --> <!-- tests: TestRuntimeSocketStatusReportsChordWorkerPIDs, TestRuntimeSocketStatusReportsLocalRunnerWorkerPIDs -->
+- A failed database open releases the PiG Roam instance for an immediate retry. Startup reports an occupied socket file instead of ignoring it. <!-- fix: a2231f5a3f --> <!-- cause: Early storage failures bypassed runtime cleanup and the socket bind error was discarded. --> <!-- tests: TestStartRollbackReleasesServerSocketOnDurableOpenFailure, TestStartRefusesOccupiedRegularFileAtServerSocket -->

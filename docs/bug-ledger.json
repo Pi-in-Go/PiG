@@ -47777,6 +47777,52 @@
       "tests": []
     },
     {
+      "id": "BF-a2231f5",
+      "title": "PiG Roam can start session workers after startup completes",
+      "symptom": "PiG Roam can start session workers after startup completes.",
+      "rootCause": "The startup context closed the worker routes and the command socket always returned an empty worker list.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam can start session workers after startup completes. Instance status now reports live worker processes, including workers that are starting or stopping.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a2231f5a3f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/worker_socket_test.go::TestRuntimeSocketStatusReportsChordWorkerPIDs",
+        "apps/pig-roam/internal/runtime/worker_socket_test.go::TestRuntimeSocketStatusReportsLocalRunnerWorkerPIDs"
+      ]
+    },
+    {
+      "id": "BF-a2231f5-2",
+      "title": "A failed database open releases the PiG Roam instance for an immediate retry",
+      "symptom": "A failed database open releases the PiG Roam instance for an immediate retry.",
+      "rootCause": "Early storage failures bypassed runtime cleanup and the socket bind error was discarded.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A failed database open releases the PiG Roam instance for an immediate retry. Startup reports an occupied socket file instead of ignoring it.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a2231f5a3f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRefusesOccupiedRegularFileAtServerSocket",
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRollbackReleasesServerSocketOnDurableOpenFailure"
+      ]
+    },
+    {
       "id": "BF-a230202",
       "title": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
       "symptom": "fix(coding/extension): carry v1.12.0 ModelsProvider fields on NativeProvider",
