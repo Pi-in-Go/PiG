@@ -222425,7 +222425,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/resource_paths.go#OrderResolvedResources"
+        "call:internal/codingagent/resource_paths.go#orderResolvedResourcesWithScan"
       ],
       "evidence": [
         "test:internal/packagemanager/resolve_oracle_test.go#TestResolveMatchesPiOnRandomFixtures",
