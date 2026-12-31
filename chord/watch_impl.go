@@ -330,9 +330,10 @@ type watchFrame[T any] struct {
 // referenced keeps nothing but its last value alive. The handles keep what is pending (next, hasPending, release) and
 // say how a listener is called (invoke).
 type watchLifecycle[T, L any] struct {
-	mu        sync.Mutex
-	scheduler *pending
-	detach    func()
+	mu           sync.Mutex
+	scheduler    *pending
+	detach       func()
+	inlineDetach func() bool
 	// report receives a listener's failure, which also ends the watch; nil drops it.
 	report func(error)
 	invoke func(listener L, frame watchFrame[T]) error
@@ -366,6 +367,7 @@ type watchLifecycle[T, L any] struct {
 func (watch *watchLifecycle[T, L]) setup(value T, detach func(), report func(error)) {
 	watch.scheduler = defaultDeliveries().pending
 	watch.detach = detach
+	watch.inlineDetach = watchentered.TakeInlineDetach()
 	watch.report = report
 	watch.value = value
 	watch.closed = make(chan struct{})
@@ -438,7 +440,27 @@ func (watch *watchLifecycle[T, L]) start(listener L) {
 
 // Stop idempotently stops future callbacks and returns the terminal result.
 func (watch *watchLifecycle[T, L]) Stop() (WatchEnd, error) {
-	watch.terminate(WatchEnd{Kind: WatchStopped})
+	watch.mu.Lock()
+	if watch.end == nil {
+		watch.terminateLocked(WatchEnd{Kind: WatchStopped})
+		watch.mu.Unlock()
+		<-watch.closed
+		return watch.End(), nil
+	}
+	if !watch.resolved && watch.inlineDetach != nil {
+		inline := watch.inlineDetach
+		watch.mu.Unlock()
+		if inline() {
+			watch.mu.Lock()
+			watch.inlineDetach = nil
+			watch.finishIfReadyLocked()
+			watch.mu.Unlock()
+			return watch.End(), nil
+		}
+		<-watch.closed
+		return watch.End(), nil
+	}
+	watch.mu.Unlock()
 	<-watch.closed
 	return watch.End(), nil
 }
@@ -688,6 +710,7 @@ func (watch *watchLifecycle[T, L]) finishIfReadyLocked() {
 		return
 	}
 	watch.resolved = true
+	watch.inlineDetach = nil
 	if watch.stopAfter != nil {
 		watch.stopAfter()
 		watch.stopAfter = nil
