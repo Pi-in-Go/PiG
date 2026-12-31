@@ -36940,6 +36940,17 @@
       "shapeHash": "sha256:98439cdba9ae5127b1bccd1686c73005446275959a37d8e13baee4178cc96e81"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#cloneAssistantMessageInto",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "cloneAssistantMessageInto",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(message AssistantMessage, cloneArguments func(any) any, counters *usageCounters) AssistantMessage"
+      },
+      "shapeHash": "sha256:31cfe33edab079978b02cf19d83f64e3f13371a728272a648e6b66afcd11c634"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#cloneAssistantMessageSharing",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "cloneAssistantMessageSharing",
@@ -47663,6 +47674,17 @@
         "type": "func(transcript TranscriptContext) bool"
       },
       "shapeHash": "sha256:73a0b299d05146a1d76a70434724c144e791b311aa38fa2d6bac1b05d4a7a717"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#hasUsageCounters",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "hasUsageCounters",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(u Usage) bool"
+      },
+      "shapeHash": "sha256:999729af2d5b7d04ec355fe4d619943002ed2f89d19d4d34c48725d7e90da68f"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#hasVertexADCCredentials",
@@ -70114,6 +70136,28 @@
         "type": "func(value string) (string, bool)"
       },
       "shapeHash": "sha256:8fa380269b7b7d8cce2ae3ed272f48c12480a3e6c57a88e425b71d13f93c011b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#usageCounters",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "usageCounters",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "usageCounters"
+      },
+      "shapeHash": "sha256:84593272d3a982935c2f3ebfd78fede7e6b796f727714e441446b3adbc42cbe1"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#usageCounters.copyOf",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "usageCounters.copyOf",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(u Usage) Usage"
+      },
+      "shapeHash": "sha256:eac7dd652d1af13587f99fceea56ec708296af697665de361d93a6c01a9d4e4a"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#usageInt",

@@ -37800,9 +37800,9 @@
         "call:ai/assistant_observation.go#assistantMessageCell.publishSharing"
       ],
       "evidence": [
+        "test:ai/event_stream_test.go#TestAssistantStreamBuilderUnmanagedUsageBelongsToEachEmission",
         "test:ai/openrouter_images_api_endpoint_test.go#TestOpenRouterImagesDedicatedEndpointUpstream",
-        "test:ai/pi_image_test.go#TestOpenRouterImagesOptionsFinishReasonAndUsage",
-        "test:ai/pi_image_test.go#TestPiImageGenerateImagesSuccess"
+        "test:ai/pi_image_test.go#TestOpenRouterImagesOptionsFinishReasonAndUsage"
       ]
     },
     {
@@ -89881,9 +89881,9 @@
         "call:ai/assistant_observation.go#assistantMessageCell.publishSharing"
       ],
       "evidence": [
+        "test:ai/event_stream_test.go#TestAssistantStreamBuilderUnmanagedUsageBelongsToEachEmission",
         "test:ai/openrouter_images_api_endpoint_test.go#TestOpenRouterImagesDedicatedEndpointUpstream",
-        "test:ai/pi_image_test.go#TestOpenRouterImagesOptionsFinishReasonAndUsage",
-        "test:ai/pi_image_test.go#TestPiImageGenerateImagesSuccess"
+        "test:ai/pi_image_test.go#TestOpenRouterImagesOptionsFinishReasonAndUsage"
       ]
     },
     {
