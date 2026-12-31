@@ -74114,6 +74114,29 @@
       ]
     },
     {
+      "id": "BF-fbcdc30",
+      "title": "Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common…",
+      "symptom": "Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common padding/trailing-space cases instead of allocating a `strings.Builder`, and synced the embedded SDK `widthx` copy and bundles (#767).",
+      "rootCause": "Markdown.layoutRows allocated a strings.Builder for padded or trailing-space rows, retaining excess heap bytes per rendered message, and extensions/sdk/tui/internal/widthx lagged behind tui/widthx",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common padding/trailing-space cases instead of allocating a `strings.Builder`, and synced the embedded SDK `widthx` copy and bundles (#767).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fbcdc30b43",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "tui/message_retention_norace_test.go::TestWholeMessageRetention",
+        "tui/sdk_tui_copy_test.go::TestSDKTuiCopiesAreCurrent"
+      ]
+    },
+    {
       "id": "BF-fbd3640",
       "title": "The legacy credential migration writes `auth.json` and the rewritten `settings.json` with the key order Pi…",
       "symptom": "The files used to be written with every key sorted.",

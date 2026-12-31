@@ -2694,6 +2694,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-fb744f2](#bf-fb744f2) | fix(chord): page Rows() by at least the values its inArray lists bind (Pi.., ERNDL-1403) | PiG's own defect | All platforms | Unreleased |
 | [BF-fb93e73](#bf-fb93e73) | A view node of every kind can carry an id in the component kits of the Go, Rust, Python and Lisp SDKs (Go the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-fba9b47](#bf-fba9b47) | fix(extension): hold the theme colors map the wire palette memo is keyed on | PiG's own defect | All platforms | Unreleased |
+| [BF-fbcdc30](#bf-fbcdc30) | Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common… | PiG's own defect | All platforms | Unreleased |
 | [BF-fbd3640](#bf-fbd3640) | The legacy credential migration writes `auth.json` and the rewritten `settings.json` with the key order Pi… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fbd59e3](#bf-fbd59e3) | `chord/nextnode/plugins`, `chord/nextnode/app` (Pi `app.test.ts` "round-trips a worker's documents, tables… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-fbd59e3-2](#bf-fbd59e3-2) | `chord/next/surfaces` (Pi `translations.ts` `canonicalLocale`, `language.ts` `directionOf`): a locale tag is… | PiG's own defect | All platforms | 0.8.0 |
@@ -39782,6 +39783,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `fba9b473e9` (2026-10-11)
 - **Tests:** `internal/codingagent/ext_ui_theme_palette_test.go::TestActiveExtensionThemeWireHoldsTheColorsMapItIsKeyedOn`
+
+### BF-fbcdc30
+
+**Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common padding/trailing-space cases instead of allocating a `strings.Builder`, and synced the embedded SDK `widthx` copy and bundles (#767).
+- **Root cause:** Markdown.layoutRows allocated a strings.Builder for padded or trailing-space rows, retaining excess heap bytes per rendered message, and extensions/sdk/tui/internal/widthx lagged behind tui/widthx
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `fbcdc30b43` (2026-12-30)
+- **Tests:** `tui/message_retention_norace_test.go::TestWholeMessageRetention`, `tui/sdk_tui_copy_test.go::TestSDKTuiCopiesAreCurrent`
+- **Release note:** Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common padding/trailing-space cases instead of allocating a `strings.Builder`, and synced the embedded SDK `widthx` copy and bundles (#767).
 
 ### BF-fbd3640
 
