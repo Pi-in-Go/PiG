@@ -1315,6 +1315,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-7c848e3](#bf-7c848e3) | A Zhipu/Z.ai usage limit (HTTP 429 with error code `1308`, which resets after hours) is no longer retried, in… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-7c936f9](#bf-7c936f9) | The Lisp SDK reads a Windows path as one: `with-file-mutation-queue` no longer sends the host the working… | PiG's own defect | Windows | 0.7.0 |
 | [BF-7c9ce6f](#bf-7c9ce6f) | Chord: a contract with an event member that crosses between a Go host and a Node host as data is rebuilt with… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-7cb614a](#bf-7cb614a) | Chord now rejects cyclic query arguments instead of overflowing the stack | PiG's own defect | All platforms | Unreleased |
+| [BF-7cb614a-2](#bf-7cb614a-2) | Chord now distinguishes missing error details from explicit null and preserves the order of detail fields… | PiG's own defect | All platforms | Unreleased |
 | [BF-7cca5ee](#bf-7cca5ee) | A Node extension can default-import TypeBox (`import Type from "typebox"`, and likewise `typebox/value`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-7cf6f69](#bf-7cf6f69) | fix(chord/sync): read each upload batch once and start outbox paging at firstPage=10 (Pi, ERNDL-1156) | PiG's own defect | All platforms | Unreleased |
 | [BF-7d0621f](#bf-7d0621f) | fix(extension): keep Pi's three-parameter EmitBeforeAgentStart (prompt, images, options); a custom run's… | PiG's own defect | All platforms | Unreleased |
@@ -20638,6 +20640,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `7c9ce6f31f` (2026-11-12)
 - **Tests:** `chord/nextnode/plugins/plugins_node_events_bridge_test.go::TestNodeDescribeRebuildsAnEventMemberAsAnEventMember`
 - **Release note:** Chord: a contract with an event member that crosses between a Go host and a Node host as data is rebuilt with its event member; it was rebuilt as a method and refused with a fingerprint mismatch. Until events are delivered across the plugins bridge, `NodeHost.Get`, `NodeHost.Hold` and a bridged Go core facet fail for a type with an event member with an error that says events do not cross the plugins bridge.
+
+### BF-7cb614a
+
+**Chord now rejects cyclic query arguments instead of overflowing the stack**
+
+- **Source:** PiG's own defect
+- **Symptom:** Chord now rejects cyclic query arguments instead of overflowing the stack.
+- **Root cause:** The host and the strict argument writer descended into objects without tracking ancestors.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `7cb614a735` (2026-12-31)
+- **Tests:** `chord/next/host/host_named_query_test.go::TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments`, `chord/nextnode/plugins/plugins_data_vendored_test.go::TestNodeHostCanonicalQueryArguments`
+- **Release note:** Chord now rejects cyclic query arguments instead of overflowing the stack. Equivalent JSON arguments still share a query.
+
+### BF-7cb614a-2
+
+**Chord now distinguishes missing error details from explicit null and preserves the order of detail fields…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Chord now distinguishes missing error details from explicit null and preserves the order of detail fields when comparing failures.
+- **Root cause:** Equality ignored field presence and compared detail objects without their serialized order.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `7cb614a735` (2026-12-31)
+- **Tests:** `chord/next/data/failure_test.go::TestSameCauseKeepsDetailOrderAndPresence`
+- **Release note:** Chord now distinguishes missing error details from explicit null and preserves the order of detail fields when comparing failures.
 
 ### BF-7cca5ee
 

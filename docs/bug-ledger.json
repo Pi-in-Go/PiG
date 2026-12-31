@@ -34725,6 +34725,51 @@
       ]
     },
     {
+      "id": "BF-7cb614a",
+      "title": "Chord now rejects cyclic query arguments instead of overflowing the stack",
+      "symptom": "Chord now rejects cyclic query arguments instead of overflowing the stack.",
+      "rootCause": "The host and the strict argument writer descended into objects without tracking ancestors.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord now rejects cyclic query arguments instead of overflowing the stack. Equivalent JSON arguments still share a query.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "7cb614a735",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/host/host_named_query_test.go::TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go::TestNodeHostCanonicalQueryArguments"
+      ]
+    },
+    {
+      "id": "BF-7cb614a-2",
+      "title": "Chord now distinguishes missing error details from explicit null and preserves the order of detail fields…",
+      "symptom": "Chord now distinguishes missing error details from explicit null and preserves the order of detail fields when comparing failures.",
+      "rootCause": "Equality ignored field presence and compared detail objects without their serialized order.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord now distinguishes missing error details from explicit null and preserves the order of detail fields when comparing failures.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "7cb614a735",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/data/failure_test.go::TestSameCauseKeepsDetailOrderAndPresence"
+      ]
+    },
+    {
       "id": "BF-7cca5ee",
       "title": "A Node extension can default-import TypeBox (`import Type from \"typebox\"`, and likewise `typebox/value`…",
       "symptom": "A Node extension can default-import TypeBox (`import Type from \"typebox\"`, and likewise `typebox/value`, `typebox/compile` and `@sinclair/typebox*`), as it can in Pi.",
