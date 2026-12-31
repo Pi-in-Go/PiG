@@ -2634,6 +2634,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f8673e6](#bf-f8673e6) | Tool argument conversion for TypeBox schemas lower-cases with JavaScript rules (an `İ` in `UNDEFİNED` no… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f89c404](#bf-f89c404) | fix(durable/core/turn): the pattern generator reads Pi's single-quoted pattern strings, so the Zhipu 1308… | PiG's own defect | All platforms | Unreleased |
 | [BF-f8d96b7](#bf-f8d96b7) | The Node SQLite driver keeps the 256 most recently used prepared statements per connection instead of every… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-f91427b](#bf-f91427b) | On Windows, PiG Roam warns when its data directory is outside your user profile | PiG's own defect | Windows | Unreleased |
 | [BF-f927290](#bf-f927290) | `durable/core/budget/tinygo-install.sh` retries the TinyGo download when the release host answers with a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-f93a8f2](#bf-f93a8f2) | Reading, watching, or listing a keyed state document while its object restarts or reloads no longer races the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-f9648c6](#bf-f9648c6) | On Windows, stopping a terminal reader whose input is a pipe no longer hangs | PiG's own defect | Windows | 0.7.0 |
@@ -38938,6 +38939,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `f8d96b7ffd` (2026-10-27)
 - **Tests:** `chord/sqlite/node/statement_cache_test.go::TestNodeSqliteStatementCache`
 - **Release note:** The Node SQLite driver keeps the 256 most recently used prepared statements per connection instead of every statement it ever prepared, closing the evicted ones, so callers that generate SQL of unbounded shapes no longer grow it without bound.
+
+### BF-f91427b
+
+**On Windows, PiG Roam warns when its data directory is outside your user profile**
+
+- **Source:** PiG's own defect
+- **Symptom:** On Windows, PiG Roam warns when its data directory is outside your user profile.
+- **Root cause:** The Windows data directory checks rejected the profile and drive root but did not warn for a location outside USERPROFILE.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `f91427bf19` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/base/files_windows_test.go::TestWindowsDataDirProfileBoundaries`, `apps/pig-roam/internal/base/files_windows_test.go::TestWindowsInsideFolder`, `apps/pig-roam/internal/base/files_windows_test.go::TestWindowsPrivateFixtureSocketLifecycle`
+- **Release note:** On Windows, PiG Roam warns when its data directory is outside your user profile. It still accepts a directory you have restricted yourself.
 
 ### BF-f927290
 

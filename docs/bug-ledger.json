@@ -72742,6 +72742,30 @@
       ]
     },
     {
+      "id": "BF-f91427b",
+      "title": "On Windows, PiG Roam warns when its data directory is outside your user profile",
+      "symptom": "On Windows, PiG Roam warns when its data directory is outside your user profile.",
+      "rootCause": "The Windows data directory checks rejected the profile and drive root but did not warn for a location outside USERPROFILE.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, PiG Roam warns when its data directory is outside your user profile. It still accepts a directory you have restricted yourself.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f91427bf19",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/base/files_windows_test.go::TestWindowsDataDirProfileBoundaries",
+        "apps/pig-roam/internal/base/files_windows_test.go::TestWindowsInsideFolder",
+        "apps/pig-roam/internal/base/files_windows_test.go::TestWindowsPrivateFixtureSocketLifecycle"
+      ]
+    },
+    {
       "id": "BF-f927290",
       "title": "`durable/core/budget/tinygo-install.sh` retries the TinyGo download when the release host answers with a…",
       "symptom": "`durable/core/budget/tinygo-install.sh` retries the TinyGo download when the release host answers with a transient error (HTTP 408, 429, 5xx).",
