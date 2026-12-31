@@ -109,29 +109,50 @@ func TestToolNames(t *testing.T) {
 
 func TestToolAllowlistAndReply(t *testing.T) {
 	reg := durableharness.CreateRegistry()
-	cmExt := durablecodemode.CreateExtension(durablecodemode.ToolOptions{})
+	modelsFalse := false
+	cmExt := durablecodemode.CreateExtension(durablecodemode.ToolOptions{Models: &modelsFalse})
 	subExt := &durable.Extension{
-		Name: "p4.subagents",
+		Name:      "pi.subagents",
+		Namespace: &durable.ToolNamespace{Name: "pi__subagents__tools", Description: "Subagents."},
 		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: SubagentTool}},
+			InstalledTool(HarnessTool{
+				Scope:            "main",
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "pi__subagents__tools__spawn"}},
+			}),
+			InstalledTool(HarnessTool{
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "pi__subagents__tools__send"}},
+			}),
+			InstalledTool(HarnessTool{
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "pi__subagents__tools__answer"}},
+			}),
+			InstalledTool(HarnessTool{
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "pi__subagents__tools__list"}},
+			}),
 		},
 	}
 	notesExt := &durable.Extension{
 		Name:      "p4.notes",
 		Namespace: &durable.ToolNamespace{Name: "p4__notes__notes", Description: "Notes."},
 		Tools: []*durable.ToolRegistration{
-			{
-				ToolSchema: ai.ToolSchema{Name: "p4__notes__notes__add"},
-				Deferred:   true,
-				Callers:    []durable.ToolCaller{durable.CallerTools},
-			},
+			InstalledTool(HarnessTool{
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "p4__notes__notes__add"}},
+			}),
+			InstalledTool(HarnessTool{
+				Direct:           true,
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "handoff"}},
+			}),
+			InstalledTool(HarnessTool{
+				Direct:           true,
+				Scope:            "main",
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "main_direct"}},
+			}),
 		},
 	}
 	codingExt := &durable.Extension{
 		Name: "p4.tools",
 		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: "read"}},
-			{ToolSchema: ai.ToolSchema{Name: "bash"}},
+			InstalledTool(HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "read"}}}),
+			InstalledTool(HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "bash"}}}),
 		},
 	}
 	replyExt := ReplyExtension("3", map[string]any{
@@ -151,51 +172,135 @@ func TestToolAllowlistAndReply(t *testing.T) {
 	_ = reg.Install(replyExt)
 	snap := reg.Snapshot()
 
-	// nil allowlist clears filter and selects codemode.
-	cleared := AllowedTools(nil, snap, cmExt)
-	if !cleared.Cleared || !cleared.Codemode || cleared.Tools != nil {
-		t.Fatalf("AllowedTools(nil) = %+v", cleared)
+	toolNames := func(res AllowedToolsResult) []string {
+		out := make([]string, 0, len(res.Tools))
+		for _, tr := range res.Tools {
+			out = append(out, tr.ToolSchema.Name)
+		}
+		return out
 	}
 
-	// Empty allowlist keeps only subagent and reply, disables codemode.
+	// 1. nil allowlist returns every non-main-only installed tool and selects codemode.
+	cleared := AllowedTools(nil, snap, cmExt)
+	if !cleared.Cleared || !cleared.Codemode {
+		t.Fatalf("AllowedTools(nil) = %+v", cleared)
+	}
+	wantCleared := []string{
+		durablecodemode.ToolName,
+		"pi__subagents__tools__send",
+		"pi__subagents__tools__answer",
+		"pi__subagents__tools__list",
+		"p4__notes__notes__add",
+		"handoff",
+		"read",
+		"bash",
+		ReplyTool,
+	}
+	if got := toolNames(cleared); !slices.Equal(got, wantCleared) {
+		t.Fatalf("AllowedTools(nil) names = %v, want %v", got, wantCleared)
+	}
+
+	// 2. Empty allowlist keeps only reply and disables codemode (no KEPT subagent tools).
 	empty := AllowedTools([]string{}, snap, cmExt)
 	if empty.Cleared || empty.Codemode {
 		t.Fatalf("AllowedTools([]) = %+v", empty)
 	}
-	var emptyNames []string
-	for _, tr := range empty.Tools {
-		emptyNames = append(emptyNames, tr.ToolSchema.Name)
-	}
-	if !slices.Equal(emptyNames, []string{SubagentTool, ReplyTool}) {
-		t.Fatalf("AllowedTools([]) names = %v", emptyNames)
+	if got := toolNames(empty); !slices.Equal(got, []string{ReplyTool}) {
+		t.Fatalf("AllowedTools([]) names = %v, want [reply]", got)
 	}
 
-	// Exact namespace name grants its tools AND enables codemode; exact member name does not grant non-model tool.
+	// 3. Non-empty allowlist with direct tool keeps KEPT subagent tools (and enables codemode for them), excludes main-only tools.
+	directOnly := AllowedTools([]string{"read", "main_direct", "pi__subagents__tools__spawn"}, snap, cmExt)
+	if directOnly.Cleared || !directOnly.Codemode {
+		t.Fatalf("AllowedTools([read,...]) = %+v", directOnly)
+	}
+	wantDirect := []string{
+		durablecodemode.ToolName,
+		"pi__subagents__tools__send",
+		"pi__subagents__tools__answer",
+		"pi__subagents__tools__list",
+		"read",
+		ReplyTool,
+	}
+	if got := toolNames(directOnly); !slices.Equal(got, wantDirect) {
+		t.Fatalf("AllowedTools([read,main_direct,...]) names = %v, want %v", got, wantDirect)
+	}
+
+	// 4. Namespace member name alone does not grant non-direct tool; namespace grants non-direct members only, NOT direct sibling `handoff`.
 	memberOnly := AllowedTools([]string{"p4__notes__notes__add"}, snap, cmExt)
-	if memberOnly.Codemode {
-		t.Fatal("member-only name must not enable codemode")
+	if slices.Contains(toolNames(memberOnly), "p4__notes__notes__add") {
+		t.Fatal("namespace member must not be granted by member name alone")
 	}
-	for _, tr := range memberOnly.Tools {
-		if tr.ToolSchema.Name == "p4__notes__notes__add" {
-			t.Fatal("namespace member must not be granted by member name alone")
-		}
-	}
-
 	withNS := AllowedTools([]string{"read", "p4__notes__notes"}, snap, cmExt)
 	if !withNS.Codemode {
 		t.Fatal("namespace in allowlist should enable codemode")
 	}
-	gotNames := make(map[string]bool)
-	for _, tr := range withNS.Tools {
-		gotNames[tr.ToolSchema.Name] = true
+	wantNS := []string{
+		durablecodemode.ToolName,
+		"pi__subagents__tools__send",
+		"pi__subagents__tools__answer",
+		"pi__subagents__tools__list",
+		"p4__notes__notes__add",
+		"read",
+		ReplyTool,
 	}
-	for _, want := range []string{durablecodemode.ToolName, SubagentTool, ReplyTool, "read", "p4__notes__notes__add"} {
-		if !gotNames[want] {
-			t.Fatalf("missing %q in AllowedTools result: %v", want, gotNames)
-		}
+	if got := toolNames(withNS); !slices.Equal(got, wantNS) {
+		t.Fatalf("AllowedTools([read,p4__notes__notes]) names = %v, want %v", got, wantNS)
 	}
-	if gotNames["bash"] {
-		t.Fatal("bash must not be in allowlist result")
+
+	// 5. Direct tool inside a namespaced extension is granted only by its own name.
+	withHandoff := AllowedTools([]string{"handoff"}, snap, cmExt)
+	if !slices.Contains(toolNames(withHandoff), "handoff") || slices.Contains(toolNames(withHandoff), "p4__notes__notes__add") {
+		t.Fatalf("AllowedTools([handoff]) names = %v, want handoff without p4__notes__notes__add", toolNames(withHandoff))
+	}
+
+	// 6. Without KEPT subagent tools installed, direct-only allowlist disables codemode.
+	reg.Uninstall(subExt)
+	noSubDirect := AllowedTools([]string{"read"}, reg.Snapshot(), cmExt)
+	if noSubDirect.Codemode {
+		t.Fatalf("AllowedTools([read]) without KEPT subagent tools enabled codemode")
+	}
+	if got := toolNames(noSubDirect); !slices.Equal(got, []string{"read", ReplyTool}) {
+		t.Fatalf("AllowedTools([read]) without KEPT names = %v, want [read reply]", got)
+	}
+
+	// 7. Direct custom Callers preserved: model-only is granted by exact name, tools-only is not granted by exact name.
+	callersExt := &durable.Extension{
+		Name: "p4.callers",
+		Tools: []*durable.ToolRegistration{
+			InstalledTool(HarnessTool{
+				Direct:           true,
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "model_only"}, Callers: []durable.ToolCaller{durable.CallerModel}},
+			}),
+			InstalledTool(HarnessTool{
+				Direct:           true,
+				ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "tools_only"}, Callers: []durable.ToolCaller{durable.CallerTools}},
+			}),
+		},
+	}
+	_ = reg.Install(callersExt)
+	byName := AllowedTools([]string{"model_only", "tools_only"}, reg.Snapshot(), cmExt)
+	if got := toolNames(byName); !slices.Equal(got, []string{ReplyTool, "model_only"}) {
+		t.Fatalf("AllowedTools([model_only,tools_only]) names = %v, want [reply model_only]", got)
+	}
+	// Replacing ext with a non-main-only tool restores visibility in the new snapshot while keeping old snapshot isolated.
+	snapMain := reg.Snapshot()
+	if slices.Contains(toolNames(AllowedTools(nil, snapMain, cmExt)), "main_direct") {
+		t.Fatal("snapMain must exclude Scope=main main_direct")
+	}
+	notesReplaced := &durable.Extension{
+		Name:      "p4.notes",
+		Namespace: notesExt.Namespace,
+		Tools: []*durable.ToolRegistration{
+			InstalledTool(HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "main_direct"}}}),
+		},
+	}
+	_ = reg.Install(notesReplaced)
+	if slices.Contains(toolNames(AllowedTools(nil, snapMain, cmExt)), "main_direct") {
+		t.Fatal("old snapMain must still exclude main_direct after replacement")
+	}
+	if !slices.Contains(toolNames(AllowedTools(nil, reg.Snapshot(), cmExt)), "main_direct") {
+		t.Fatal("new snapshot must include replaced non-main-only main_direct")
 	}
 
 	// Verify reply tool execution + ReplyGiven task in a real Durable harness.

@@ -1,13 +1,23 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamharness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
+	"github.com/Pi-in-Go/PiG/durable"
+	durablecodemode "github.com/Pi-in-Go/PiG/durable/codemode"
+	durableharness "github.com/Pi-in-Go/PiG/durable/harness"
 )
 
 func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
@@ -123,7 +133,7 @@ func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &harnessResp); err != nil {
 		t.Fatalf("unmarshal harness tools: %v", err)
 	}
-	if harnessResp.Plugin != "p4.harness" || harnessResp.ReplyTool != "reply" || harnessResp.SubagentTool != "subagent" || harnessResp.AllowedCleared || !harnessResp.ReplyExtensionActive || harnessResp.CheckedToolRefusal != "" {
+	if harnessResp.Plugin != "p4.harness" || harnessResp.ReplyTool != "reply" || harnessResp.SubagentTool != "subagent" || harnessResp.AllowedCleared || harnessResp.ReplyExtensionActive || len(harnessResp.AllowedToolNames) != 0 || harnessResp.CheckedToolRefusal != "" {
 		t.Fatalf("unexpected harness tools: %+v", harnessResp)
 	}
 
@@ -419,4 +429,104 @@ func TestCLIExtensionsDiagnosticsEndpoints(t *testing.T) {
 	t.Run("opt-in exposes active user CLI extensions", func(t *testing.T) {
 		check(t, true, []string{"pig-fold.ts"})
 	})
+}
+
+func TestP4HarnessToolsReflectsLiveDurableRegistry(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	reg := durableharness.CreateRegistry()
+	baseExt := &durable.Extension{
+		Name: "custom.base",
+		Tools: []*durable.ToolRegistration{
+			roamharness.InstalledTool(roamharness.HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "read"}}}),
+			roamharness.InstalledTool(roamharness.HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "write"}}}),
+			roamharness.InstalledTool(roamharness.HarnessTool{Direct: true, Scope: "main", ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "admin_only"}}}),
+		},
+	}
+	if err := reg.Install(baseExt); err != nil {
+		t.Fatalf("install baseExt: %v", err)
+	}
+
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := runtime.Start(ctx, runtime.Options{
+		Name: "harness-tools-live", IsolatedRoot: root, CWD: work, DisableChord: true,
+		Harness: durableharness.HarnessOptions{Registry: reg},
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	t.Cleanup(func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer closeCancel()
+		_ = rt.Close(closeCtx)
+	})
+
+	srv, err := New(Config{Host: "127.0.0.1", Port: 0, CWD: work, IsolatedRoot: root, Runtime: rt})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h := srv.Handler()
+
+	type payload struct {
+		AllowedCleared       bool     `json:"allowedCleared"`
+		AllowedCodemode      bool     `json:"allowedCodemode"`
+		AllowedToolNames     []string `json:"allowedToolNames"`
+		ReplyExtensionActive bool     `json:"replyExtensionActive"`
+	}
+	assertQuery := func(t *testing.T, target string, wantCleared, wantCM, wantReply bool, wantTools []string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d body=%s", target, rec.Code, rec.Body.String())
+		}
+		var got payload
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal %s: %v", target, err)
+		}
+		if got.AllowedCleared != wantCleared || got.AllowedCodemode != wantCM || got.ReplyExtensionActive != wantReply || !slices.Equal(got.AllowedToolNames, wantTools) {
+			t.Fatalf("GET %s = %+v, want cleared=%v codemode=%v reply=%v tools=%v", target, got, wantCleared, wantCM, wantReply, wantTools)
+		}
+	}
+
+	// 1. Initial state: read & write exposed, main-only admin_only excluded, no codemode/reply/bash.
+	assertQuery(t, "/api/p4/harness/tools", true, false, false, []string{"read", "write"})
+	assertQuery(t, "/api/p4/harness/tools?allow=read,bash,admin_only", false, false, false, []string{"read"})
+
+	// 2. Live add: extra direct tool, namespaced deferred+direct tools, codemode, and reply extension.
+	extraExt := &durable.Extension{
+		Name:  "custom.extra",
+		Tools: []*durable.ToolRegistration{roamharness.InstalledTool(roamharness.HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "grep"}}})},
+	}
+	notesExt := &durable.Extension{
+		Name:      "p4.notes",
+		Namespace: &durable.ToolNamespace{Name: "p4__notes__notes", Description: "Notes."},
+		Tools: []*durable.ToolRegistration{
+			roamharness.InstalledTool(roamharness.HarnessTool{ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "p4__notes__notes__add"}}}),
+			roamharness.InstalledTool(roamharness.HarnessTool{Direct: true, ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "handoff"}}}),
+		},
+	}
+	modelsFalse := false
+	cmExt := durablecodemode.CreateExtension(durablecodemode.ToolOptions{Models: &modelsFalse})
+	replyExt := roamharness.ReplyExtension("conv-live", map[string]any{"type": "object"})
+	for _, ext := range []*durable.Extension{extraExt, notesExt, cmExt, replyExt} {
+		if err := reg.Install(ext); err != nil {
+			t.Fatalf("install %s: %v", ext.Name, err)
+		}
+	}
+	assertQuery(t, "/api/p4/harness/tools", true, true, true, []string{"read", "write", "grep", "p4__notes__notes__add", "handoff", durablecodemode.ToolName, roamharness.ReplyTool})
+	assertQuery(t, "/api/p4/harness/tools?allow=", false, false, true, []string{roamharness.ReplyTool})
+	assertQuery(t, "/api/p4/harness/tools?allow=grep,p4__notes__notes", false, true, true, []string{"grep", "p4__notes__notes__add", durablecodemode.ToolName, roamharness.ReplyTool})
+
+	// 3. Live remove: uninstalled tools, codemode, and reply extension disappear immediately.
+	reg.Uninstall(extraExt)
+	reg.Uninstall(cmExt)
+	reg.Uninstall(replyExt)
+	assertQuery(t, "/api/p4/harness/tools", true, false, false, []string{"read", "write", "p4__notes__notes__add", "handoff"})
+	assertQuery(t, "/api/p4/harness/tools?allow=read,grep", false, false, false, []string{"read"})
 }

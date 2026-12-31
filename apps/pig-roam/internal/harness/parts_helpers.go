@@ -3,7 +3,10 @@ package harness
 import (
 	"context"
 	"fmt"
+	goruntime "runtime"
+	"slices"
 	"sync"
+	"weak"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/chord/delta"
@@ -38,11 +41,52 @@ func SendersExtension() *durable.Extension {
 	}
 }
 
+var (
+	mainOnlyMu    sync.RWMutex
+	mainOnlyTools = make(map[weak.Pointer[durable.ToolRegistration]]struct{})
+)
+
+func cleanupMainOnlyTool(wp weak.Pointer[durable.ToolRegistration]) {
+	mainOnlyMu.Lock()
+	delete(mainOnlyTools, wp)
+	mainOnlyMu.Unlock()
+}
+
+func markMainOnlyTool(reg *durable.ToolRegistration) {
+	if reg == nil {
+		return
+	}
+	wp := weak.Make(reg)
+	mainOnlyMu.Lock()
+	_, existed := mainOnlyTools[wp]
+	if !existed {
+		mainOnlyTools[wp] = struct{}{}
+	}
+	mainOnlyMu.Unlock()
+	if !existed {
+		goruntime.AddCleanup(reg, cleanupMainOnlyTool, wp)
+	}
+}
+
+// IsMainOnlyTool reports whether reg was installed with Scope="main"
+// (apps/roam/plugins/harness/installed-tool.ts:24).
+func IsMainOnlyTool(reg *durable.ToolRegistration) bool {
+	if reg == nil {
+		return false
+	}
+	wp := weak.Make(reg)
+	mainOnlyMu.RLock()
+	_, ok := mainOnlyTools[wp]
+	mainOnlyMu.RUnlock()
+	return ok
+}
+
 // InstalledTool wraps a HarnessTool for installation into Durable's registry
-// (apps/p4/plugins/harness/installed-tool.ts:22):
+// (apps/roam/plugins/harness/installed-tool.ts:30):
 //   - Non-direct tools are hidden behind codemode (Deferred=true, Callers=["tools"]).
-//   - Direct tools have Deferred=false and Callers=nil (offered to the model).
-//   - Scope="main" wraps Execute to refuse calls in task-owned (subagent) conversations.
+//   - Direct tools clear Deferred and preserve their Callers (offered to the model).
+//   - Scope="main" wraps Execute to refuse calls in task-owned (subagent) conversations
+//     and marks the installed registration as main-only.
 func InstalledTool(tool HarnessTool) *durable.ToolRegistration {
 	if tool.ToolRegistration == nil {
 		return nil
@@ -68,12 +112,18 @@ func InstalledTool(tool HarnessTool) *durable.ToolRegistration {
 	}
 	if tool.Direct {
 		cp.Deferred = false
-		cp.Callers = nil
+		if cp.Callers != nil {
+			cp.Callers = slices.Clone(cp.Callers)
+		}
 	} else {
 		cp.Deferred = true
 		cp.Callers = []durable.ToolCaller{durable.CallerTools}
 	}
-	return &cp
+	out := &cp
+	if tool.Scope == "main" {
+		markMainOnlyTool(out)
+	}
+	return out
 }
 
 // EffectsOf returns the HarnessEffects surface over durable (apps/p4/plugins/harness/effects.ts:8).

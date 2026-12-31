@@ -275,9 +275,10 @@ type Runtime struct {
 	leftOut           map[string]string     // the plugins that ended their process, and why; the plugin app runs without them
 	resuming          sync.WaitGroup        // the starts of the plugins without one that ended their process
 
-	durableStorage *durablesqlite.SqliteStorage
-	durableSession durableharness.Harness
-	factsMu        sync.Mutex
+	durableStorage  *durablesqlite.SqliteStorage
+	durableSession  durableharness.Harness
+	durableRegistry durableharness.RegistryReader
+	factsMu         sync.Mutex
 	facts          map[durable.ConversationId]conversationFacts
 	durableActive  bool
 	durableError   string
@@ -533,6 +534,7 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 	rt.durableStorage = storage
 	rt.durableSession = h
+	rt.durableRegistry = harnessOptions.Registry
 	rt.durableActive = true
 	h.Resume()
 
@@ -1425,6 +1427,13 @@ func (r *Runtime) DurableHarness() durableharness.Harness {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.durableSession
+}
+
+// DurableRegistry returns the live Durable extension registry backing DurableHarness.
+func (r *Runtime) DurableRegistry() durableharness.RegistryReader {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.durableRegistry
 }
 
 // ChordApp returns the underlying Chord App (nil if Chord is inactive).

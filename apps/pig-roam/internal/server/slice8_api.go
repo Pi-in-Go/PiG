@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/environments"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/hostbridge"
@@ -25,7 +24,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/subagents"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transcript"
 	"github.com/Pi-in-Go/PiG/durable"
-	durableharness "github.com/Pi-in-Go/PiG/durable/harness"
+	durablecodemode "github.com/Pi-in-Go/PiG/durable/codemode"
 )
 
 const maxSlice8BodyBytes = 64 * 1024
@@ -208,35 +207,36 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	reg := durableharness.CreateRegistry()
-	cmExt := &durable.Extension{
-		Name: "p4.codemode",
-		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: "codemode"}},
-		},
+	var snap durable.RegistrySnapshot
+	if s.cfg.Runtime != nil {
+		if reg := s.cfg.Runtime.DurableRegistry(); reg != nil {
+			snap = reg.Snapshot()
+		}
 	}
-	subExt := &durable.Extension{
-		Name: "pi.subagents",
-		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: roamharness.SubagentTool}},
-		},
+	var cmExt *durable.Extension
+	replyExtensionActive := false
+	if snap != nil {
+		for _, ext := range snap.Installed() {
+			if ext == nil {
+				continue
+			}
+			if roamharness.IsReplyExtension(ext.Name) {
+				replyExtensionActive = true
+			}
+			if cmExt == nil {
+				if ext.Name == durablecodemode.ToolName {
+					cmExt = ext
+				} else {
+					for _, tr := range ext.Tools {
+						if tr != nil && tr.ToolSchema.Name == durablecodemode.ToolName {
+							cmExt = ext
+							break
+						}
+					}
+				}
+			}
+		}
 	}
-	codingExt := &durable.Extension{
-		Name: "p4.tools",
-		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: "read"}},
-			{ToolSchema: ai.ToolSchema{Name: "write"}},
-			{ToolSchema: ai.ToolSchema{Name: "edit"}},
-			{ToolSchema: ai.ToolSchema{Name: "bash"}},
-		},
-	}
-	replyExt := roamharness.ReplyExtension("1", map[string]any{"type": "object"})
-	_ = reg.Install(cmExt)
-	_ = reg.Install(subExt)
-	_ = reg.Install(codingExt)
-	_ = reg.Install(roamharness.RepliesExtension())
-	_ = reg.Install(replyExt)
-	snap := reg.Snapshot()
 
 	var allowlist roamharness.ToolsAllowlist
 	if rawAllow, present := q["allow"]; present {
@@ -277,11 +277,11 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 		"kindToolsRegistry":    roamharness.KindTools.Name,
 		"messageCount":         len(roamharness.EnglishCatalog),
 		"allowedCleared":       allowedRes.Cleared,
-		"allowedCodemode":      allowedRes.Codemode,
+		"allowedCodemode":      allowedRes.Codemode && cmExt != nil,
 		"allowedToolNames":     grantedNames,
 		"checkedTool":          checkTool,
 		"checkedToolRefusal":   refusal,
-		"replyExtensionActive": roamharness.IsReplyExtension(replyExt.Name),
+		"replyExtensionActive": replyExtensionActive,
 		"cliExtensions":        s.cliExtensionDiagnostics(),
 	})
 }
