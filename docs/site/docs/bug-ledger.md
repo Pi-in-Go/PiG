@@ -2066,6 +2066,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c3656e5](#bf-c3656e5) | Files ending in `.dart`, `.nix`, `.groovy` and `.gradle` are now syntax highlighted in the read and write… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c371a13](#bf-c371a13) | OpenAI Responses requests keep the prompt cache across tool changes (Pi #11142) | PiG's own defect | All platforms | 0.5.2 |
 | [BF-c3a6eca](#bf-c3a6eca) | Markdown rendering follows Pi for lines made only of Unicode spaces (U+00A0, U+3000, U+2003 and the others… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-c3c3a84](#bf-c3c3a84) | After a packed handler waits, the next handler sees the latest session state | PiG's own defect | All platforms | Unreleased |
 | [BF-c416945](#bf-c416945) | fix(ai): tool-argument member order keeps a key with an escaped lone surrogate | PiG's own defect | All platforms | Unreleased |
 | [BF-c43c991](#bf-c43c991) | Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in… | PiG's own defect | Windows | 0.9.6 |
 | [BF-c44cf25](#bf-c44cf25) | Extension `ctx.ui.pasteToEditor()` and `ctx.ui.setEditorText()` calls now marshal onto the interactive owner… | A fix Pi shipped that PiG ported | All platforms | 0.9.0 |
@@ -31077,6 +31078,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `c3a6eca380` (2026-10-11)
 - **Tests:** `tui/assistant_message_render_oracle_test.go::TestAssistantMessageComponentRenderMatchesPi`, `tui/basic_components_oracle_test.go::TestBasicComponentsRenderLikePi`, `tui/markdown_unicode_space_oracle_test.go::TestMarkdownUnicodeSpaceLinesMatchPi`, `tui/model_selector_oracle_test.go::TestModelSelectorInputMatchesPi`, `tui/user_message_render_oracle_test.go::TestUserMessageComponentRenderMatchesPi`
 - **Release note:** Markdown rendering follows Pi for lines made only of Unicode spaces (U+00A0, U+3000, U+2003 and the others JavaScript's trim removes) in and after lists, a list item whose first line is one such space, a heading line holding U+2028 or U+2029, a table whose last line is such a space at a narrow width, and a `$$` or `\[` block whose text is only whitespace.
+
+### BF-c3c3a84
+
+**After a packed handler waits, the next handler sees the latest session state**
+
+- **Source:** PiG's own defect
+- **Symptom:** After a packed handler waits, the next handler sees the latest session state.
+- **Root cause:** Shared dispatch kept the earlier state across a wait and associated the lead member with an unattributed exit.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c3c3a846a9` (2026-12-31)
+- **Tests:** `coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputCrashBlamesNoOtherMember`, `coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputReadsStateChangedDuringAWait`, `coding/extension/host/subprocess/packed_turn_state_test.go::TestPackedTurnHooksMatchIsolated`
+- **Release note:** After a packed handler waits, the next handler sees the latest session state. A shared process exit without an identified cause no longer blames the first extension in the request.
 
 ### BF-c416945
 
