@@ -2,7 +2,9 @@ package coding
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -160,6 +162,47 @@ func TestSDKForwardsProviderStreamEventsToExtensions(t *testing.T) {
 	want := []extension.ProviderStreamEvent{{Type: "provider_stream_event", Provider: "capture-provider", API: "openai-completions", Model: "capture-model", Data: providerEvent}}
 	if !reflect.DeepEqual(extensionEvents, want) {
 		t.Fatalf("extension events = %#v, want %#v", extensionEvents, want)
+	}
+}
+
+// agent.ts:481-490 captures onProviderStreamEvent for the run. sdk.ts:381-419 checks for extension listeners inside the original observer, never on its replacement.
+func TestSessionReplacedProviderObserverOwnsItsEvents(t *testing.T) {
+	for _, api := range closedConnectionAPIs() {
+		t.Run(api.name, func(t *testing.T) {
+			server, requests := closedConnectionServer(t, api, 0)
+			h := closedConnectionHarness(t, api, server, `{"retry":{"enabled":false}}`)
+			a := h.session.Agent()
+			var observed, rejected int
+			a.SetOnProviderStreamEvent(func(_ context.Context, data any, model *ai.Model) error {
+				if frame, ok := data.(map[string]any); !ok || len(frame) == 0 || model == nil {
+					return errors.New("missing provider frame or model")
+				}
+				observed++
+				if observed == 1 {
+					a.SetOnProviderStreamEvent(func(context.Context, any, *ai.Model) error {
+						rejected++
+						return errors.New("replacement observer stopped this request")
+					})
+				}
+				return nil
+			})
+			boundaryPrompt(t, h, "observe")
+			want := strings.Count(api.okBody, "data: ") - strings.Count(api.okBody, "data: [DONE]")
+			if observed != want || rejected != 0 {
+				t.Fatalf("first run: observed %d/%d frames, replacement received %d", observed, want, rejected)
+			}
+			boundaryPrompt(t, h, "reject")
+			messages := h.session.Messages()
+			last := messages[len(messages)-1].Assistant
+			if rejected != 1 || observed != want || last == nil || last.StopReason != ai.StopReasonError || !strings.Contains(last.ErrorMessage, "replacement observer stopped this request") {
+				t.Fatalf("second run: observed %d, rejected %d, assistant %+v", observed, rejected, last)
+			}
+			a.SetOnProviderStreamEvent(nil)
+			boundaryPrompt(t, h, "recover")
+			if got := h.session.LastAssistantText(); got == nil || *got != "recovered after retry" || rejected != 1 || observed != want || requests.Load() != 3 {
+				t.Fatalf("cleared observer: text %v, observed %d, rejected %d, requests %d", got, observed, rejected, requests.Load())
+			}
+		})
 	}
 }
 
