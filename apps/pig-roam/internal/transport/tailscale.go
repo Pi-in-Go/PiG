@@ -205,8 +205,7 @@ func NewTailscaleBackend(client *TailscaleClient) *TailscaleBackend {
 // Kind implements Backend.
 func (b *TailscaleBackend) Kind() BackendKind { return BackendTSNet }
 
-// Start validates lane policy (including Headscale control_url requirements in Secure Micro),
-// queries tailscaled LocalAPI status, and publishes the MagicDNS origin.
+// Start checks the control server policy before querying tailscaled for the MagicDNS origin.
 func (b *TailscaleBackend) Start(ctx context.Context, cfg BackendConfig, bridge *LoopbackBridge) error {
 	policy := cfg.EffectivePolicy()
 	if err := policy.ValidateBackend(BackendTSNet, cfg); err != nil {

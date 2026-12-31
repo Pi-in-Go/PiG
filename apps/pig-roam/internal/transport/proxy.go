@@ -12,9 +12,7 @@ import (
 	"sync"
 )
 
-// ProxyBackend implements the sovereign on-premises HTTPS reverse proxy transport
-// (e.g. Caddy, nginx, Envoy in Secure Micro). It enforces a strict Host allowlist
-// (HOSTS_MAX = 32) and drops/rejects forwarded headers from untrusted peer IPs.
+// ProxyBackend accepts configured HTTPS hosts and trusts forwarded headers only from configured peers.
 type ProxyBackend struct {
 	mu           sync.RWMutex
 	locked       bool

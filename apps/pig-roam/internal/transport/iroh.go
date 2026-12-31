@@ -342,8 +342,7 @@ func (b *IrohBackend) Kind() BackendKind { return BackendIroh }
 // Pairing returns the backend's PairingManager.
 func (b *IrohBackend) Pairing() *PairingManager { return b.pairing }
 
-// Start validates lane policy (blocking public n0 relays and pkarr in Secure Micro),
-// starts the IrohDriver, and publishes the endpoint status.
+// Start checks the relay and discovery policy before starting the endpoint.
 func (b *IrohBackend) Start(ctx context.Context, cfg BackendConfig, bridge *LoopbackBridge) error {
 	policy := cfg.EffectivePolicy()
 	if err := policy.ValidateBackend(BackendIroh, cfg); err != nil {
