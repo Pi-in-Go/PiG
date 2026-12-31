@@ -241,7 +241,9 @@ func TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt(t *te
 	if err := first.Release(); err != nil {
 		t.Fatal(err)
 	}
+	firstReleased := time.Now()
 	second := <-secondResult
+	secondTaken := time.Now()
 	if err := second.Release(); err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +251,7 @@ func TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt(t *te
 		t.Fatal("the second taker never took the lock")
 	}
 	if elapsed := time.Since(released); elapsed >= 100*time.Millisecond {
-		t.Fatalf("the waiter took the lock %v after the release, want under 100ms (told by close, not polling)", elapsed)
+		t.Fatalf("lock handoff and release took %v, want under 100ms (first release %v, wait for second %v, second release %v)", elapsed, firstReleased.Sub(released), secondTaken.Sub(firstReleased), elapsed-secondTaken.Sub(released))
 	}
 }
 
@@ -305,8 +307,7 @@ func TestProcessLockReleasesOnceHoweverOftenItIsAsked(t *testing.T) {
 	}
 }
 
-// A holder's Release returns after a waiter's abort, every time: a Windows pipe listener's Close waited forever for the
-// accepting goroutine in one of a few thousand of these (internal/chord/winpipe).
+// A holder's Release returns after a waiter's abort, even when a pending pipe connection ends during Close.
 func TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime(t *testing.T) {
 	for round := range 2000 {
 		name := fmt.Sprintf("chord-test-lock-rounds-%d-%d-%d", os.Getpid(), time.Now().UnixNano(), round)
