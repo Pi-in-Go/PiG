@@ -35,7 +35,7 @@ export async function probeSignedIn(
   token: string
 ): Promise<boolean> {
   try {
-    const res = await fetchFn("/_p4/signed-in", {
+    const res = await fetchFn("/_pig-roam/signed-in", {
       headers: { Authorization: `Bearer ${token}` },
     });
     return res.status !== 401;
