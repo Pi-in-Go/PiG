@@ -1954,6 +1954,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b59b9db](#bf-b59b9db) | fix(durable/core): a Session-mode read that stored held changes answers when the Storage settles the commit… | PiG's own defect | All platforms | Unreleased |
 | [BF-b5a660a](#bf-b5a660a) | Group-commit publication no longer publishes the next part of a storage call before a wait's continuation has… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b5b7b43](#bf-b5b7b43) | Frontmatter YAML parsing matches the `yaml` library on text outside ASCII and on unterminated quotes: an… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-b5bc56e](#bf-b5bc56e) | Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no… | PiG's own defect | Windows | Unreleased |
 | [BF-b5ea193](#bf-b5ea193) | fix(chord,durable): drop first-revision retention and stale mount reuse on observers (Pi ERNDL-1289) | PiG's own defect | All platforms | Unreleased |
 | [BF-b5ebeb5](#bf-b5ebeb5) | A resumed session draws its `!` and `!!` command blocks, as Pi does | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b5fb4aa](#bf-b5fb4aa) | fix(tui): a streamed Markdown is not resumed past a paragraph that a later LaTeX closer clips; keep wraps… | PiG's own defect | All platforms | Unreleased |
@@ -29535,6 +29536,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `10e9b5c109` (2026-10-09), `24232ef878` (2026-10-09), `2b3403045b` (2026-10-09), `ba3f1c51ac` (2026-10-09), `d07038cb99` (2026-10-09), `919575a79c` (2026-10-10), `b5b7b43f82` (2026-10-10)
 - **Tests:** `ai/classifier_answers_oracle_test.go::TestClassifierAnswersMatchPi`, `ai/provider_retry_matrix_oracle_test.go::TestProviderRetryMatchesPi`, `ai/system_one_shared_test.go::TestSystemOneSharedFailureMessages`, `coding/nested_recorder_oracle_test.go::TestNestedCallRecorderMatchesPi`, `coding/rpcclient/jsonl_reader_oracle_test.go::TestJSONLReaderMatchesPi`, `internal/codingagent/compaction/compaction_oracle_test.go::TestCompactionMatchesPi`, `internal/codingagent/paths_oracle_test.go::TestPathsMatchPi`, `internal/codingagent/session_file_bytes_oracle_test.go::TestSessionFileBytesMatchPi` and 11 more in docs/bug-ledger.json
 - **Release note:** Frontmatter YAML parsing matches the `yaml` library on text outside ASCII and on unterminated quotes: an unterminated quoted scalar reports its error at the end of the input, a line that starts with a non-ASCII character no longer changes the continuation indent of the lines after it, `Invalid escape sequence` quotes UTF-16 units, an implicit key's 1024-character limit counts UTF-16 units, anchors may not contain Unicode whitespace, and `-0` is `0` as an `!!omap` or `!!set` key.
+
+### BF-b5bc56e
+
+**Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no function.
+- **Root cause:** Calling a missing function raised a hardware exception instead of a normal plugin error.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `b5bc56e867` (2026-12-31)
+- **Tests:** `chord/next/surfaces/surfaces_client_test.go::TestKeepsAPluginsOldFacetWhenItsNewScriptPanicsOrHasNoFunctionAndReportsIt`
+- **Release note:** Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no function. It no longer relies on recovering a processor fault on Windows.
 
 ### BF-b5ea193
 

@@ -52413,6 +52413,28 @@
       ]
     },
     {
+      "id": "BF-b5bc56e",
+      "title": "Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no…",
+      "symptom": "Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no function.",
+      "rootCause": "Calling a missing function raised a hardware exception instead of a normal plugin error.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no function. It no longer relies on recovering a processor fault on Windows.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b5bc56e867",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/surfaces/surfaces_client_test.go::TestKeepsAPluginsOldFacetWhenItsNewScriptPanicsOrHasNoFunctionAndReportsIt"
+      ]
+    },
+    {
       "id": "BF-b5ea193",
       "title": "fix(chord,durable): drop first-revision retention and stale mount reuse on observers (Pi ERNDL-1289)",
       "symptom": "fix(chord,durable): drop first-revision retention and stale mount reuse on observers (Pi ERNDL-1289)",
