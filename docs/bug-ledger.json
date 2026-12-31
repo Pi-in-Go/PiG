@@ -6962,6 +6962,30 @@
       ]
     },
     {
+      "id": "BF-1d5c051",
+      "title": "On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash",
+      "symptom": "On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash.",
+      "rootCause": "Windows reported the same exit code for a terminated job and a worker that failed while closing. The runner now recognizes a forced stop only when job termination succeeded and the resulting code matches.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash. A worker that fails its own shutdown still reports the failure.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1d5c0516ab",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runner/process_windows_test.go::TestWindowsProcessTreeKillRaceWithOwnExitCode1",
+        "apps/pig-roam/internal/runner/process_windows_test.go::TestWorkerProcessStopKillsParentAndStuckChildSubprocess",
+        "apps/pig-roam/internal/runner/runner_test.go::TestWorkerProcessStopExitClassification"
+      ]
+    },
+    {
       "id": "BF-1d62f7b",
       "title": "fix(chord): FormatTime reads the platform locale only when the tag has no table entry",
       "symptom": "fix(chord): FormatTime reads the platform locale only when the tag has no table entry",

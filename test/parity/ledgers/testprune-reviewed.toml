@@ -279,3 +279,9 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "1d5c0516ab"
+path = "apps/pig-roam/internal/runner/process_windows_test.go"
+class = "NOBEHAVIOR"
+reason = "The three existing helper constants retain their values; adding the failed-close mode changed their alignment. Both existing stop cases still require ExitClean, and normal stop still requires two zero exit codes. The new assertions also verify both forced exit codes and a failed close, following apps/roam/plugins/runner/worker-process.ts:273-275."
