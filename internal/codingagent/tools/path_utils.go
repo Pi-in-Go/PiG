@@ -12,12 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
+	"github.com/Pi-in-Go/PiG/internal/nodeurl"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -122,22 +122,18 @@ func spellings(filePath string) []string {
 // name by name, each name written back percent-encoded (preserving ':' for drive letters).
 // None for a malformed URL, which placing reports as before.
 func urlForms(href string) []string {
-	u, err := url.Parse(href)
-	if err != nil || u.Scheme != "file" {
+	u, err := nodeurl.ParseURL(href)
+	if err != nil {
 		return nil
 	}
-	rawPath := u.EscapedPath()
-	segments := strings.Split(rawPath, "/")
+	segments := strings.Split(u.Pathname, "/")
 	names := make([][]string, len(segments))
 	for i, seg := range segments {
-		decoded, err := url.PathUnescape(seg)
+		decoded, err := nodeurl.DecodeURIComponent(seg)
 		if err != nil {
 			return nil
 		}
 		names[i] = forms(decoded)
-	}
-	if len(names) == 0 || len(names[0]) == 0 {
-		return nil
 	}
 	seen := make(map[string]struct{})
 	var changed []string
@@ -157,10 +153,7 @@ func urlForms(href string) []string {
 		for i, name := range names {
 			encodedSegs[i] = encodeURIComponentPreserveColon(name[form])
 		}
-		varied := *u
-		varied.RawPath = strings.Join(encodedSegs, "/")
-		varied.Path, _ = url.PathUnescape(varied.RawPath)
-		variedHref := varied.String()
+		variedHref := u.WithPathname(strings.Join(encodedSegs, "/"))
 		if _, dup := seen[variedHref]; !dup {
 			seen[variedHref] = struct{}{}
 			changed = append(changed, variedHref)
