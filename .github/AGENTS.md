@@ -64,7 +64,7 @@ To enable `label` mode once the light-tier guards are on `main`, run `gh variabl
 
 | Check | Tier | Min | What stays out of the light run |
 |---|---|---|---|
-| Changed paths, Bookkeeping, Project documents, CI result, Linux verification, Prune superseded caches | always | 5 | |
+| Changed paths, Bookkeeping, Project documents, CI result, Prune superseded caches | always | 5 | CI result verifies the Linux shards directly. |
 | Linux / preflight, Linux / preflight-platforms | always | 20 | Two parallel compile-gate jobs: `preflight` runs `build`, native vet, and tagged vet after Bookkeeping; `preflight-platforms` runs cross-platform vet for both Windows architectures and Android in parallel with Bookkeeping |
 | Linux / test-fast-sharded, test-fast-sharded-2 | pr | 31 | Two balanced halves of the sharded fast packages (`./ai`, `./tui`, `./tui/internal/hljs` in half 1; the remaining sharded fast packages in half 2) |
 | Linux / alloc-ratchet | pr | 25 | `make ci-alloc-ratchet`: the nightly's allocation baseline for only the hot packages the change touches or imports (`make alloc-baseline-changed`); about 2.5 min for `coding/cli`, about 22 min for `ai` or `tui`, nothing when the change touches no hot package; blocks through Linux verification and CI result like every shard |
