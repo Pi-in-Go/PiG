@@ -51,8 +51,27 @@ func setupSyntheticProfile(t *testing.T) (root, profile string) {
 	return root, profile
 }
 
+// apps/roam/test/files.test.ts:453-458
+func TestWindowsInsideFolder(t *testing.T) {
+	const profile = `C:\Users\ann`
+	for path, want := range map[string]bool{
+		`C:\Users\ann\AppData\Local\Pi\pis\default`: true,
+		`c:\users\ANN\pi`:        true,
+		profile:                  false,
+		`C:\Users\anna\pi`:       false,
+		`D:\pi`:                  false,
+		`C:\Users\ann\..\bob\pi`: false,
+	} {
+		if got := insideFolder(path, profile); got != want {
+			t.Errorf("insideFolder(%q, %q) = %v, want %v", path, profile, got, want)
+		}
+	}
+}
+
 func TestWindowsDataDirProfileBoundaries(t *testing.T) {
 	root, profile := setupSyntheticProfile(t)
+	// Node's Windows homedir uses USERPROFILE even when a Unix shell sets a different HOME.
+	t.Setenv("HOME", root)
 	sep := string(filepath.Separator)
 
 	t.Run("missing", func(t *testing.T) {
@@ -135,7 +154,10 @@ func TestWindowsPrivateFixtureSocketLifecycle(t *testing.T) {
 	ctx := context.Background()
 	sock := ServerSocketPath(dataDir)
 	taken, err := TakeSocket(sock, ctx, func(any) (any, error) {
-		return ServerAnswer{Kind: "running", PID: os.Getpid(), Port: DefaultPort}, nil
+		return map[string]any{
+			"kind": "running", "pid": os.Getpid(), "workers": []int{},
+			"port": DefaultPort, "version": "fixture", "startedAt": 1,
+		}, nil
 	})
 	if err != nil || taken.Kind != TakeTaken {
 		t.Fatalf("TakeSocket = (%v, %v), want taken", taken, err)

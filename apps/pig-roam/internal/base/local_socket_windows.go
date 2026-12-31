@@ -4,14 +4,11 @@ package base
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net"
 	"os"
-	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -52,10 +49,6 @@ func TakeSocket(path string, ctx context.Context, answer SocketAnswer) (Taken, e
 
 	// Remove stale socket file before binding on Windows.
 	_ = os.Remove(path)
-
-	var rnd [9]byte
-	_, _ = rand.Read(rnd[:])
-	_ = filepath.Join(filepath.Dir(path), "."+base64.RawURLEncoding.EncodeToString(rnd[:]))
 
 	ln, err := net.Listen("unix", path)
 	if err != nil {
