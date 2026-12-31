@@ -9,11 +9,17 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+_RELEASE_DIR = Path(__file__).resolve().parents[1] / "release"
+if str(_RELEASE_DIR) not in sys.path:
+    sys.path.insert(0, str(_RELEASE_DIR))
+
+from mygo_pin import resolve_mygo_cli
 
 
 APP = Path(__file__).resolve().parents[2] / "cmd/pig-roam-desktop"
-MYGO = "github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13"
 
 
 def required(name):
@@ -76,6 +82,7 @@ def main():
     if not re.fullmatch(r"[1-9][0-9]{0,9}", build) or int(build) > 2100000000:
         raise SystemExit("MOBILE_BUILD must be a positive integer up to 2100000000")
     out = Path(required("DIST_DIR")).resolve()
+    mygo_cli = resolve_mygo_cli(APP / "go.mod")
     config = json.loads((APP / "mygo.json").read_text())
     # Stay inside the desktop Go module so its relative replace still resolves.
     config.update(main="..", icon=str(APP / config["icon"]))
@@ -110,7 +117,7 @@ def main():
         run(
             "go",
             "run",
-            MYGO,
+            mygo_cli,
             "build",
             "-platform",
             platform,

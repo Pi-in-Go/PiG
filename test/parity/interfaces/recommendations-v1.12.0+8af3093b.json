@@ -437415,7 +437415,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "9 normalized-name Pig candidates are ambiguous."
+        "10 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -437433,6 +437433,7 @@
         "go:github.com/Pi-in-Go/PiG/coding/packagecontent#packageGlobPattern.key",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui#Key",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine#Key",
+        "go:github.com/Pi-in-Go/PiG/internal/codingagent#ResourcePathKeyCache.Key",
         "go:github.com/Pi-in-Go/PiG/tui#Key"
       ],
       "missingClosure": [

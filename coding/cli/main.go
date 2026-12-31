@@ -40,7 +40,6 @@ import (
 
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/installchange"
-	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/nodeurl"
@@ -156,34 +155,14 @@ func loadSkills(skillInputs []string, noSkills bool) ([]*codingagent.SkillDef, [
 	if noSkills || len(skillInputs) == 0 {
 		return nil, nil, nil
 	}
-	var skillDefs []*codingagent.SkillDef
-	var warnings []extension.ResourceDiagnostic
-	for _, input := range skillInputs {
-		if input == "" {
-			continue
-		}
-		if _, err := os.Stat(input); err == nil {
-			loaded, err := codingagent.LoadSkills(codingagent.LoadSkillsOptions{AgentDir: codingagent.DefaultAgentDir(), SkillPaths: []string{input}})
-			if err != nil {
-				return skillDefs, nil, err
-			}
-			warnings = append(warnings, loaded.Diagnostics...)
-			skillDefs = append(skillDefs, loaded.Skills...)
-			continue
-		}
-		def, err := codingagent.LoadSkill(codingagent.DefaultSkillsDir(), input)
-		if err != nil {
-			return skillDefs, nil, fmt.Errorf("--skill %q: %w", input, err)
-		}
-		for _, diagnostic := range codingagent.SkillDiagnostics(def) {
-			warnings = append(warnings, extension.ResourceDiagnostic{Type: extension.DiagnosticWarning, Message: diagnostic, Path: def.FilePath})
-		}
-		if jsstring.Trim(def.Description) != "" {
-			skillDefs = append(skillDefs, def)
-		}
+	loaded, err := codingagent.LoadSkillInputs(codingagent.LoadSkillsOptions{
+		AgentDir:   codingagent.DefaultAgentDir(),
+		SkillPaths: skillInputs,
+	})
+	if err != nil {
+		return loaded.Skills, nil, err
 	}
-	defs, collisions := codingagent.DeduplicateSkillsWithDiagnostics(skillDefs)
-	return defs, append(warnings, collisions...), nil
+	return loaded.Skills, loaded.Diagnostics, nil
 }
 
 // ─── Initial Message ──────────────────────────────────────────────────────────

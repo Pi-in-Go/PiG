@@ -424,7 +424,11 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 		return nil, cliCLIError("%v", err)
 	}
 	// The resources' source metadata reuses the -e sources, prompts, themes, and validation already completed above.
-	build.SourceInfo = resourceSourceInfosValidatedIn(skillScan, cwd, b.agentDir, services.SettingsManager(), resourceFlags, build.PromptPaths, build.ThemePaths, collectExtensionConfigsWith(cliExtensions, cwd, b.agentDir, services.SettingsManager(), resourceFlags, nil, resolver.Resolve), resolver.Resolve)
+	sourceExtConfigs := extraExtConfigs
+	if extensionScopes != nil {
+		sourceExtConfigs = collectExtensionConfigsWith(cliExtensions, cwd, b.agentDir, services.SettingsManager(), resourceFlags, nil, resolver.Resolve)
+	}
+	build.SourceInfo = resourceSourceInfosValidatedIn(skillScan, cwd, b.agentDir, services.SettingsManager(), resourceFlags, build.PromptPaths, build.ThemePaths, sourceExtConfigs, resolver.Resolve)
 
 	applyPigletPreStart(b.activePiglet, &flags)
 

@@ -321,8 +321,9 @@ func collectConfigResourceItemsValidatedIn(scan *codingagent.AgentsSkillScan, cw
 		for _, entry := range plain {
 			resolved = append(resolved, resolveSettingsPath(baseDir, entry))
 		}
-		enabledPaths := applyResourcePatterns(collectResourceFilesFromPaths(resolved, kind), patterns, baseDir, kind)
-		for _, path := range collectResourceFilesFromPaths(resolved, kind) {
+		collected := collectResourceFilesFromPaths(resolved, kind)
+		enabledPaths := applyResourcePatterns(collected, patterns, baseDir, kind)
+		for _, path := range collected {
 			addItem(tui.ResourceItem{
 				Path:         path,
 				Enabled:      slices.Contains(enabledPaths, path),
@@ -363,20 +364,20 @@ func collectConfigResourceItemsValidatedIn(scan *codingagent.AgentsSkillScan, cw
 	}
 	userAgentsSkills := filepath.Join(home, ".agents", "skills")
 	if projectResourcesEnabled {
-		appendTopLevel(project.Extensions, "project", "auto", projectBase, "extensions", collectAutoDiscoveredResourcePaths(filepath.Join(projectBase, "extensions"), "extensions"))
-		appendTopLevel(project.Skills, "project", "auto", projectBase, "skills", collectAutoDiscoveredResourcePaths(filepath.Join(projectBase, "skills"), "skills"))
+		appendTopLevel(project.Extensions, "project", "auto", projectBase, "extensions", scan.AutoDiscovered(filepath.Join(projectBase, "extensions"), packagecontent.Extensions))
+		appendTopLevel(project.Skills, "project", "auto", projectBase, "skills", scan.AutoDiscovered(filepath.Join(projectBase, "skills"), packagecontent.Skills))
 		// Pi collects the ancestor .agents/skills directories only for a trusted project (package-manager.ts collectAncestorAgentsSkillDirs).
 		for _, dir := range scan.Dirs() {
 			appendTopLevel(project.Skills, "project", "auto", filepath.Dir(dir.Dir), "skills", dir.Skills)
 		}
-		appendTopLevel(project.Prompts, "project", "auto", projectBase, "prompts", collectAutoDiscoveredResourcePaths(filepath.Join(projectBase, "prompts"), "prompts"))
-		appendTopLevel(project.Themes, "project", "auto", projectBase, "themes", collectAutoDiscoveredResourcePaths(filepath.Join(projectBase, "themes"), "themes"))
+		appendTopLevel(project.Prompts, "project", "auto", projectBase, "prompts", scan.AutoDiscovered(filepath.Join(projectBase, "prompts"), packagecontent.Prompts))
+		appendTopLevel(project.Themes, "project", "auto", projectBase, "themes", scan.AutoDiscovered(filepath.Join(projectBase, "themes"), packagecontent.Themes))
 	}
-	appendTopLevel(global.Extensions, "user", "auto", userBase, "extensions", collectAutoDiscoveredResourcePaths(filepath.Join(userBase, "extensions"), "extensions"))
-	appendTopLevel(global.Skills, "user", "auto", userBase, "skills", collectAutoDiscoveredResourcePaths(filepath.Join(userBase, "skills"), "skills"))
-	appendTopLevel(global.Skills, "user", "auto", filepath.Dir(userAgentsSkills), "skills", discoverSkillDir(userAgentsSkills))
-	appendTopLevel(global.Prompts, "user", "auto", userBase, "prompts", collectAutoDiscoveredResourcePaths(filepath.Join(userBase, "prompts"), "prompts"))
-	appendTopLevel(global.Themes, "user", "auto", userBase, "themes", collectAutoDiscoveredResourcePaths(filepath.Join(userBase, "themes"), "themes"))
+	appendTopLevel(global.Extensions, "user", "auto", userBase, "extensions", scan.AutoDiscovered(filepath.Join(userBase, "extensions"), packagecontent.Extensions))
+	appendTopLevel(global.Skills, "user", "auto", userBase, "skills", scan.AutoDiscovered(filepath.Join(userBase, "skills"), packagecontent.Skills))
+	appendTopLevel(global.Skills, "user", "auto", filepath.Dir(userAgentsSkills), "skills", scan.AgentSkillDirs(userAgentsSkills))
+	appendTopLevel(global.Prompts, "user", "auto", userBase, "prompts", scan.AutoDiscovered(filepath.Join(userBase, "prompts"), packagecontent.Prompts))
+	appendTopLevel(global.Themes, "user", "auto", userBase, "themes", scan.AutoDiscovered(filepath.Join(userBase, "themes"), packagecontent.Themes))
 
 	pkgItems, err := packagemanager.CollectResolvedPackageResourceItems(cwd, sm.AgentDir(), sm, nil, true, resolvers...)
 	if err != nil {
@@ -387,7 +388,7 @@ func collectConfigResourceItemsValidatedIn(scan *codingagent.AgentsSkillScan, cw
 	}
 	// pig additive (D92): a stripped skills, prompt-templates or themes feature lists no resource of its type.
 	items = slices.DeleteFunc(items, configResourceTypeStripped)
-	return canonicalResourceItems(items), nil
+	return canonicalResourceItemsIn(scan, items), nil
 }
 
 // configResourceTypeStripped reports whether item's resource type belongs to a feature this process strips.
