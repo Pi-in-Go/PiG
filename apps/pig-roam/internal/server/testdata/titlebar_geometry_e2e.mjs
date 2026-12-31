@@ -2,14 +2,11 @@
 // interactive controls and native OS window-controls safe areas on Windows and macOS.
 // Run via: bun internal/server/testdata/titlebar_geometry_e2e.mjs
 import { signIn } from "./sign_in.mjs";
-import { spawn, spawnSync } from "node:child_process";
+import { roamBinary } from "./roam_binary.mjs";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
-import { fileURLToPath } from "node:url";
-
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(scriptDir, "../../..");
 const chromeBin = process.env.CHROME_BIN || [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/google-chrome",
@@ -110,20 +107,7 @@ fs.mkdirSync(workDir, { recursive: true });
 fs.mkdirSync(isolatedRoot, { recursive: true });
 fs.mkdirSync(chromeProfile, { recursive: true });
 
-let roamBin = process.env.PIG_ROAM_BIN ? path.resolve(process.env.PIG_ROAM_BIN) : "";
-if (!roamBin || !fs.existsSync(roamBin)) {
-  roamBin = path.join(tmpDir, "pig-roam");
-  const build = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
-    cwd: repoRoot,
-    env: { ...process.env, CGO_ENABLED: "0", GOWORK: "off", GOFLAGS: "-p=2" },
-    stdio: "inherit",
-  });
-  if (build.status !== 0) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    process.exit(build.status ?? 1);
-  }
-}
-
+const roamBin = roamBinary(tmpDir, { pureGo: true });
 const port = await getFreePort("127.0.0.1");
 const cdpPort = await getFreePort("127.0.0.1");
 const baseUrl = `http://127.0.0.1:${port}`;

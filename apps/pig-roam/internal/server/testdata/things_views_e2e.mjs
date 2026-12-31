@@ -3,12 +3,12 @@
 // PersonView (header marks + PersonDetails + /me account link), and GroupView (header + Add/Remove member).
 // Run via: bun internal/server/testdata/things_views_e2e.mjs
 import { signIn } from "./sign_in.mjs";
-import { spawn, spawnSync } from "node:child_process";
+import { roamBinary } from "./roam_binary.mjs";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 
-const repoRoot = path.resolve(import.meta.dir, "../../..");
 const chromeBin = process.env.CHROME_BIN || [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/google-chrome",
@@ -105,13 +105,7 @@ fs.mkdirSync(workDir, { recursive: true });
 fs.mkdirSync(isolatedRoot, { recursive: true });
 fs.mkdirSync(chromeProfile, { recursive: true });
 
-const roamBin = path.join(tmpDir, "pig-roam");
-const build = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
-  cwd: repoRoot,
-  env: { ...process.env, GOWORK: "off", GOFLAGS: "-p=2" },
-  stdio: "inherit",
-});
-if (build.status !== 0) process.exit(build.status ?? 1);
+const roamBin = roamBinary(tmpDir);
 
 const port = await getFreePort("127.0.0.1");
 const cdpPort = await getFreePort("127.0.0.1");

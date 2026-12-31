@@ -42896,6 +42896,29 @@
       ]
     },
     {
+      "id": "BF-94496e3",
+      "title": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…",
+      "symptom": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
+      "rootCause": "The page requested assets from the server root and the browser host generated retired sign-in paths.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "94496e31cc",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost",
+        "apps/pig-roam/internal/webui/handler_test.go::TestHandlerPerRequestCSPNonceAndHeaders"
+      ]
+    },
+    {
       "id": "BF-9486493",
       "title": "The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on…",
       "symptom": "The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on GPT-6.2 models instead of invalidating the cache on every turn: the system prompt is sent as the leading `developer` input item and top-level `instructions` is omitted (`ConvertResponsesMessagesOptions.IncludeSystemPrompt` is removed).",
