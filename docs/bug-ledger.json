@@ -39298,6 +39298,28 @@
       "tests": []
     },
     {
+      "id": "BF-8d0084f",
+      "title": "Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result",
+      "symptom": "Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result.",
+      "rootCause": "A second caller could see the released flag before the first caller finished closing the listener and published its error.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8d0084f6bf",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/workers/workers_lock_test.go::TestProcessLockConcurrentReleaseWaitsForFirstCloseAndSharesItsError"
+      ]
+    },
+    {
       "id": "BF-8d008eb",
       "title": "fix(interactive): paint the requested first frame before the color wait returns",
       "symptom": "fix(interactive): paint the requested first frame before the color wait returns",

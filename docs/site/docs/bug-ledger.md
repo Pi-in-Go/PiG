@@ -1475,6 +1475,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8c7bacf-3](#bf-8c7bacf-3) | `PathError` and `UnsafePathError` messages print paths as `JSON.stringify` does: `<`, `>`, `&`, U+2028 and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8c829e2](#bf-8c829e2) | Closing a Durable Harness while a tool waited on a nested call could leave an abort mark on that nested call… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-8cfd25f](#bf-8cfd25f) | A Rust extension that registers a flag after load (`Context::register_flag` from a handler) now reads its… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-8d0084f](#bf-8d0084f) | Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result | PiG's own defect | All platforms | Unreleased |
 | [BF-8d008eb](#bf-8d008eb) | fix(interactive): paint the requested first frame before the color wait returns | PiG's own defect | All platforms | Unreleased |
 | [BF-8d23cfc](#bf-8d23cfc) | Saving a setting keeps the key order of the existing `settings.json`, at the top level and inside a patched… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8d315aa](#bf-8d315aa) | fix(sdk): move rate-throttle pattern to retryable lists and add SDK drift test | PiG's own defect | All platforms | Unreleased |
@@ -22857,6 +22858,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `8cfd25fa19` (2026-10-25)
 - **Tests:** None recorded.
 - **Release note:** A Rust extension that registers a flag after load (`Context::register_flag` from a handler) now reads its default through `Context::get_flag` before any value is set, as the Go, Node, Python and Lisp SDKs do and as Pi's `registerFlag` does. The Rust SDK kept flag defaults only from the load-time snapshot, so a flag registered later read `None`.
+
+### BF-8d0084f
+
+**Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result**
+
+- **Source:** PiG's own defect
+- **Symptom:** Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result.
+- **Root cause:** A second caller could see the released flag before the first caller finished closing the listener and published its error.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `8d0084f6bf` (2026-12-31)
+- **Tests:** `chord/nextnode/workers/workers_lock_test.go::TestProcessLockConcurrentReleaseWaitsForFirstCloseAndSharesItsError`
+- **Release note:** Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result.
 
 ### BF-8d008eb
 
