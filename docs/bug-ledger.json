@@ -66037,6 +66037,28 @@
       ]
     },
     {
+      "id": "BF-e31190e",
+      "title": "A provider stream observer installed on a Session’s Agent now receives events even when no extension…",
+      "symptom": "A provider stream observer installed on a Session’s Agent now receives events even when no extension subscribes.",
+      "rootCause": "The Session added its extension-listener predicate to every provider request, so an observer installed on the Agent silently lost all events when no extension subscribed.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A provider stream observer installed on a Session’s Agent now receives events even when no extension subscribes. Replacing the observer clears its predecessor’s `ProviderStreamEventWanted` hint for the next run.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e31190e119",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/sdk_stream_options_upstream_test.go::TestSessionReplacedProviderObserverOwnsItsEvents"
+      ]
+    },
+    {
       "id": "BF-e32c60c",
       "title": "A Piglet or Package installed under a symlinked agent directory keeps the origin integrity recorded in its…",
       "symptom": "A Piglet or Package installed under a symlinked agent directory keeps the origin integrity recorded in its npm lockfile.",

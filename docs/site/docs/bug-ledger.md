@@ -2413,6 +2413,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e2bbcc5](#bf-e2bbcc5) | A lone UTF-16 surrogate now keeps its unit through the coding paths that still went through `encoding/json`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e2db931](#bf-e2db931) | On Windows, refreshing an MCP server's OAuth token no longer fails with `EPERM` when another `pig` process is… | PiG's own defect | Windows | 0.5.0 |
 | [BF-e2e5706](#bf-e2e5706) | fix(tools): type the D252 and D253 call-site markers | PiG's own defect | All platforms | Unreleased |
+| [BF-e31190e](#bf-e31190e) | A provider stream observer installed on a Session’s Agent now receives events even when no extension… | PiG's own defect | All platforms | Unreleased |
 | [BF-e32c60c](#bf-e32c60c) | A Piglet or Package installed under a symlinked agent directory keeps the origin integrity recorded in its… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-e33dbb0](#bf-e33dbb0) | fix(chord/delta): textTails remembers buffers weakly so a released text costs nothing | PiG's own defect | All platforms | Unreleased |
 | [BF-e35933e](#bf-e35933e) | A WebSocket that receives an oversized frame is left closing while its handlers run, as Pi's is, so the peer… | PiG's own defect | All platforms | 0.8.0 |
@@ -35882,6 +35883,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `e2e5706337` (2026-11-05)
 - **Tests:** `test/extension-conformance/builtin_tool_delegate_test.go::TestConformance_BuiltinToolDelegationAcrossSDKs`, `test/extension-conformance/truncation_helpers_test.go::TestConformance_TruncationHelpersAgreeAcrossSDKs`
+
+### BF-e31190e
+
+**A provider stream observer installed on a Session’s Agent now receives events even when no extension…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A provider stream observer installed on a Session’s Agent now receives events even when no extension subscribes.
+- **Root cause:** The Session added its extension-listener predicate to every provider request, so an observer installed on the Agent silently lost all events when no extension subscribed.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `e31190e119` (2026-12-31)
+- **Tests:** `coding/sdk_stream_options_upstream_test.go::TestSessionReplacedProviderObserverOwnsItsEvents`
+- **Release note:** A provider stream observer installed on a Session’s Agent now receives events even when no extension subscribes. Replacing the observer clears its predecessor’s `ProviderStreamEventWanted` hint for the next run.
 
 ### BF-e32c60c
 
