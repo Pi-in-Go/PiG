@@ -17,8 +17,8 @@ func TestServeForwardsFeatureAndOps(t *testing.T) {
 	p := startServe(t, Options{Forwards: fwds})
 	p.request(1, Object{"op": "hello", "protocol": float64(1)}, nil)
 	features, _ := object(t, p.reply(1))["features"].([]any)
-	if !slices.Equal(features, []any{"listFiles", "process", "fsyncdir", "forwards"}) {
-		t.Fatalf("hello features = %v, want [listFiles process fsyncdir forwards]", features)
+	if !slices.Equal(features, []any{"listFiles", "process", "fsyncdir", "search", "forwards"}) {
+		t.Fatalf("hello features = %v, want [listFiles process fsyncdir search forwards]", features)
 	}
 
 	p.request(2, Object{"op": "forwardSet", "port": float64(3000), "name": "dev", "public": true}, nil)

@@ -80,6 +80,7 @@ type server struct {
 	mu         sync.Mutex
 	files      map[uint64]*fileHandle
 	dirs       map[uint64]*dirHandle
+	searches   map[uint64]*fileSearch
 	nextHandle uint64
 	controls   map[uint32]*control
 	runs       map[*node.NodeExecutionEnv]struct{}
@@ -87,7 +88,7 @@ type server struct {
 	terminals map[uint32]*terminal
 	// processes are the running `process` requests by id.
 	processes map[uint32]*runningProcess
-	// requests joins the requests that run on their own goroutines, which an ended connection cancels.
+	// Join the frame workers and long-running requests before closing the session's handles.
 	requests sync.WaitGroup
 }
 
@@ -174,54 +175,100 @@ func (s *server) file(request Object) (*fileHandle, *Failure) {
 	if handle, ok := s.files[id]; ok {
 		return handle, nil
 	}
-	if _, ok := s.dirs[id]; ok {
+	if s.dirs[id] != nil || s.searches[id] != nil {
 		return nil, newFailure("EBADF", "not a file handle")
 	}
 	return nil, newFailure("EBADF", "unknown handle")
 }
 
-func (s *server) insertFile(file *os.File, path string) (uint64, *Failure) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.files)+len(s.dirs) >= maxHandles {
+// All handle kinds share one budget and one ID space. The caller holds s.mu through insertion.
+func (s *server) reserveHandle() (uint64, *Failure) {
+	if len(s.files)+len(s.dirs)+len(s.searches) >= maxHandles {
 		return 0, newFailure("EMFILE", "EMFILE: too many open files")
 	}
 	id := s.nextHandle
 	s.nextHandle++
-	s.files[id] = &fileHandle{file: file, path: path}
 	return id, nil
+}
+
+func (s *server) insertFile(file *os.File, path string) (uint64, *Failure) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, failure := s.reserveHandle()
+	if failure == nil {
+		s.files[id] = &fileHandle{file: file, path: path}
+	}
+	return id, failure
 }
 
 func (s *server) insertDir(handle *dirHandle) (uint64, *Failure) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.files)+len(s.dirs) >= maxHandles {
-		return 0, newFailure("EMFILE", "EMFILE: too many open files")
+	id, failure := s.reserveHandle()
+	if failure == nil {
+		s.dirs[id] = handle
 	}
-	id := s.nextHandle
-	s.nextHandle++
-	s.dirs[id] = handle
-	return id, nil
+	return id, failure
+}
+
+func (s *server) searchOpen(request Object) (Object, *Failure) {
+	search, failure := openSearch(request)
+	if failure != nil {
+		return nil, failure
+	}
+	s.mu.Lock()
+	id, failure := s.reserveHandle()
+	if failure == nil {
+		if s.searches == nil {
+			s.searches = make(map[uint64]*fileSearch)
+		}
+		s.searches[id] = search
+	}
+	s.mu.Unlock()
+	if failure != nil {
+		search.close()
+		return nil, failure
+	}
+	return Object{"handle": id}, nil
+}
+
+func (s *server) searchQuery(request Object) (Object, *Failure) {
+	id, failure := number(request, "handle")
+	if failure != nil {
+		return nil, failure
+	}
+	s.mu.Lock()
+	search := s.searches[id]
+	s.mu.Unlock()
+	if search == nil {
+		return nil, newFailure("EBADF", "not a search handle")
+	}
+	return search.query(request)
 }
 
 func (s *server) closeHandle(id uint64) {
 	s.mu.Lock()
 	file, isFile := s.files[id]
 	dir, isDir := s.dirs[id]
+	search := s.searches[id]
 	delete(s.files, id)
 	delete(s.dirs, id)
+	delete(s.searches, id)
 	s.mu.Unlock()
 	switch {
 	case isFile:
 		_ = file.file.Close()
 	case isDir:
 		_ = dir.file.Close()
+	case search != nil:
+		search.close()
 	}
 }
 
 func (s *server) closeAll() {
 	s.mu.Lock()
-	files, dirs := s.files, s.dirs
+	files, dirs, searches := s.files, s.dirs, s.searches
+	s.searches = nil
 	s.files, s.dirs = map[uint64]*fileHandle{}, map[uint64]*dirHandle{}
 	s.mu.Unlock()
 	for _, handle := range files {
@@ -229,6 +276,9 @@ func (s *server) closeAll() {
 	}
 	for _, handle := range dirs {
 		_ = handle.file.Close()
+	}
+	for _, search := range searches {
+		search.close()
 	}
 }
 
@@ -357,6 +407,10 @@ func (s *server) dispatch(id uint32, request any, payload []byte, ctl *control) 
 		return plain(s.readDir(object))
 	case "listFiles":
 		return opListFiles(object, ctl)
+	case "searchOpen":
+		return plain(s.searchOpen(object))
+	case "searchQuery":
+		return plain(s.searchQuery(object))
 	case "close":
 		id, failure := number(object, "handle")
 		if failure != nil {
@@ -418,9 +472,9 @@ func (s *server) hello() Object {
 
 func (s *server) features() []any {
 	if s.options.Forwards != nil {
-		return []any{"listFiles", "process", "fsyncdir", "forwards"}
+		return []any{"listFiles", "process", "fsyncdir", "search", "forwards"}
 	}
-	return []any{"listFiles", "process", "fsyncdir"}
+	return []any{"listFiles", "process", "fsyncdir", "search"}
 }
 
 // osName is Rust's std::env::consts::OS for this system.
@@ -757,13 +811,12 @@ func recoverThreadPanic() {
 	}
 }
 
-// serveFrames reads requests until input ends. Frame workers are joined by the caller through the returned wait.
+// serveFrames stops taking requests on EOF. The caller cancels active operations and joins the workers before disposing handles, including searches opened by queued frames.
 func (s *server) serveFrames(input io.Reader) error {
 	queue := newJobQueue()
 	defer queue.close()
 	for range workers {
-		//portlint:allow golifetime ends when queue.close, deferred above, ends queue.next, as a Rust worker ends when its job channel's sender drops (daemon/src/main.rs:334-341)
-		go func() {
+		s.requests.Go(func() {
 			defer recoverThreadPanic()
 			for {
 				job, ok := queue.next()
@@ -772,7 +825,7 @@ func (s *server) serveFrames(input io.Reader) error {
 				}
 				job()
 			}
-		}()
+		})
 	}
 	for {
 		request, err := ReadFrame(input)

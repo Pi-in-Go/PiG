@@ -269311,8 +269311,24 @@
     },
     {
       "id": "pkg:durable/env#ExecutionEnv::property:openFileSearch",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:af9b477a0d706e91df92946abdbe22b30b8db6038a06b347a00c2619248e3080"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:af9b477a0d706e91df92946abdbe22b30b8db6038a06b347a00c2619248e3080",
+      "rationale": "Derived by the interface gap detector: ExecutionEnv::property:openFileSearch is Go durable/env/env.go#FileSystem.OpenFileSearch (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSystem.OpenFileSearch"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSystem.OpenFileSearch"
+      ],
+      "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#ExecutionEnv::property:openTextLineReader",
@@ -270390,28 +270406,110 @@
     },
     {
       "id": "pkg:durable/env#FileSearch",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:86a539f0ca6b1f2a82ec985cfacc46d8df8e7148d52cd0ca78ece9f2cb89cae9"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:86a539f0ca6b1f2a82ec985cfacc46d8df8e7148d52cd0ca78ece9f2cb89cae9",
+      "rationale": "Derived by the interface gap detector: FileSearch is Go durable/env/env.go#FileSearch (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSearch"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/env/node/node.go#NodeExecutionEnv.OpenFileSearch"
+      ],
+      "evidence": [
+        "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSearch::property:close",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:857c6cc04d7f06b229c637f4364eada529cc15dfff1940d45931a4c8aa5f19b9"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:857c6cc04d7f06b229c637f4364eada529cc15dfff1940d45931a4c8aa5f19b9",
+      "rationale": "Derived by the interface gap detector: FileSearch::property:close is Go durable/env/env.go#FileSearch.Close (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSearch.Close"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSearch.Close"
+      ],
+      "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSearch::property:close::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:dd1140ca0b327cdd5f41bc1b9810f9ffa44d096d8c1261b15b28ea9774b1b48e"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:dd1140ca0b327cdd5f41bc1b9810f9ffa44d096d8c1261b15b28ea9774b1b48e",
+      "rationale": "Derived by the interface gap detector: FileSearch::property:close::call:0 is Go durable/env/env.go#FileSearch.Close (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSearch.Close"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSearch.Close"
+      ],
+      "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSearch::property:query",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:7064f4075efe6d6153b81050260024e7e5654b014fae941855bf85acb8cbba10"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:7064f4075efe6d6153b81050260024e7e5654b014fae941855bf85acb8cbba10",
+      "rationale": "Derived by the interface gap detector: FileSearch::property:query is Go durable/env/env.go#FileSearch.Query (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSearch.Query"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSearch.Query"
+      ],
+      "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSearch::property:query::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:c5e6b2c45aab5fc0dd4e84c43b3f4137ec6ee0eab401db1a79021e67d36d966d"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:c5e6b2c45aab5fc0dd4e84c43b3f4137ec6ee0eab401db1a79021e67d36d966d",
+      "rationale": "Derived by the interface gap detector: FileSearch::property:query::call:0 is Go durable/env/env.go#FileSearch.Query (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSearch.Query"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSearch.Query"
+      ],
+      "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSearchMatch",
@@ -270431,6 +270529,7 @@
       ],
       "evidence": [
         "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
         "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
       ]
     },
@@ -270493,6 +270592,7 @@
       ],
       "evidence": [
         "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
         "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
       ]
     },
@@ -270514,7 +270614,7 @@
       ],
       "evidence": [
         "test:durable/env/node/flush_dir_test.go#TestNodeExecutionEnvFlushDir",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
         "test:env/file_search_test.go#TestOpenFileSearchValidationAndErrors"
       ]
     },
@@ -270535,7 +270635,7 @@
         "call:env/file_search.go#openFileSearchOver"
       ],
       "evidence": [
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270555,7 +270655,7 @@
         "call:env/file_search.go#openFileSearchOver"
       ],
       "evidence": [
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270575,7 +270675,7 @@
         "call:env/file_search.go#openFileSearchOver"
       ],
       "evidence": [
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270595,7 +270695,7 @@
         "call:env/file_search.go#openFileSearchOver"
       ],
       "evidence": [
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
         "test:env/file_search_test.go#TestOpenFileSearchValidationAndErrors"
       ]
     },
@@ -270617,7 +270717,8 @@
       ],
       "evidence": [
         "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270638,7 +270739,8 @@
       ],
       "evidence": [
         "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270659,7 +270761,8 @@
       ],
       "evidence": [
         "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270680,7 +270783,8 @@
       ],
       "evidence": [
         "test:durable/env/env_interface_test.go#TestFileSearchInterfaceQueryAndClose",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -270700,6 +270804,8 @@
         "call:env/file_search.go#remoteFileSearch.Query"
       ],
       "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
         "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
       ]
     },
@@ -271380,8 +271486,24 @@
     },
     {
       "id": "pkg:durable/env#FileSystem::property:openFileSearch",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:af9b477a0d706e91df92946abdbe22b30b8db6038a06b347a00c2619248e3080"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:af9b477a0d706e91df92946abdbe22b30b8db6038a06b347a00c2619248e3080",
+      "rationale": "Derived by the interface gap detector: FileSystem::property:openFileSearch is Go durable/env/env.go#FileSystem.OpenFileSearch (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSystem.OpenFileSearch"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSystem.OpenFileSearch"
+      ],
+      "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSystem::property:openTextLineReader",
@@ -286052,8 +286174,8 @@
       ],
       "evidence": [
         "test:env/conformance_test.go#TestLocalExecutionEnvConformance",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal",
-        "test:env/ssh_test.go#TestSSHBootstrap"
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
+        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
       ]
     },
     {
@@ -287347,7 +287469,7 @@
       "evidence": [
         "test:env/conformance_test.go#TestLocalExecutionEnvConformance",
         "test:env/daemon_commands_test.go#TestDaemonCommandsExecutionEnvRunsCommandsInDaemonAndFilesLocally",
-        "test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"
+        "test:env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime"
       ]
     },
     {
@@ -288964,8 +289086,9 @@
         "call:env/remote_env.go#RemoteExecutionEnv.OpenFileSearch"
       ],
       "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
         "test:env/file_search_test.go#TestOpenFileSearchNotSupported",
-        "test:env/file_search_test.go#TestOpenFileSearchValidationAndErrors"
+        "test:env/file_search_test.go#TestOpenFileSearchReplacementKeepsItsOwnHandle"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -288986,8 +289109,9 @@
         "call:env/remote_env.go#RemoteExecutionEnv.OpenFileSearch"
       ],
       "evidence": [
+        "test:env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
         "test:env/file_search_test.go#TestOpenFileSearchNotSupported",
-        "test:env/file_search_test.go#TestOpenFileSearchValidationAndErrors"
+        "test:env/file_search_test.go#TestOpenFileSearchReplacementKeepsItsOwnHandle"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },

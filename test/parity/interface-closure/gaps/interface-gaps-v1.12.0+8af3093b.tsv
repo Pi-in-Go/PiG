@@ -294,16 +294,9 @@ pkg:durable/.#recordUsage::call:0	durable	undecidable	durable/harness/usage.go#R
 pkg:durable/env#ExecutionEnv	durable	child-gap	durable/env/env.go#ExecutionEnv
 pkg:durable/env#ExecutionEnv::property:flushDir	durable	not-exercised	durable/env/env.go#FileSystem.FlushDir
 pkg:durable/env#ExecutionEnv::property:flushDir::call:0	durable	not-exercised	durable/env/env.go#FileSystem.FlushDir
-pkg:durable/env#ExecutionEnv::property:openFileSearch	durable	not-exercised	durable/env/env.go#FileSystem.OpenFileSearch
-pkg:durable/env#FileSearch	durable	child-gap	durable/env/env.go#FileSearch
-pkg:durable/env#FileSearch::property:close	durable	not-exercised	durable/env/env.go#FileSearch.Close
-pkg:durable/env#FileSearch::property:close::call:0	durable	not-exercised	durable/env/env.go#FileSearch.Close
-pkg:durable/env#FileSearch::property:query	durable	not-exercised	durable/env/env.go#FileSearch.Query
-pkg:durable/env#FileSearch::property:query::call:0	durable	not-exercised	durable/env/env.go#FileSearch.Query
 pkg:durable/env#FileSystem	durable	child-gap	durable/env/env.go#FileSystem
 pkg:durable/env#FileSystem::property:flushDir	durable	not-exercised	durable/env/env.go#FileSystem.FlushDir
 pkg:durable/env#FileSystem::property:flushDir::call:0	durable	not-exercised	durable/env/env.go#FileSystem.FlushDir
-pkg:durable/env#FileSystem::property:openFileSearch	durable	not-exercised	durable/env/env.go#FileSystem.OpenFileSearch
 pkg:durable/images/pi-images#createPiImages	durable	child-gap	durable/images/piimages/piimages.go#CreatePiImages
 pkg:durable/images/pi-images#createPiImages::call:0	durable	signature-mismatch	durable/images/piimages/piimages.go#CreatePiImages
 pkg:env/.#ConnectionFetch	env	child-gap	env/http.go#ConnectionFetch

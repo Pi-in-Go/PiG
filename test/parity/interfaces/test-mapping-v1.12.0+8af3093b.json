@@ -11039,10 +11039,12 @@
       "upstreamTestHash": "sha256:6325752848ad36eb75e4596799dbf102a42db1d59106d263186806b2021c5722",
       "evidence": [
         "env/file_search_test.go#TestOpenFileSearchRemoteAndLocal",
+        "env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
+        "env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
         "env/file_search_test.go#TestOpenFileSearchValidationAndErrors",
         "env/file_search_test.go#TestOpenFileSearchNotSupported"
       ],
-      "rationale": "Ported in env/file_search_test.go for Pi v1.9.1 fuzzy file search client API and match marks."
+      "rationale": "Both clients search the upstream fixture through the Go daemon. Generated names and query patterns compare rank order, marks and scan state against the pinned Rust daemon. The old-daemon fixture verifies capability refusal."
     },
     {
       "path": "packages/env/test/http.test.ts",
