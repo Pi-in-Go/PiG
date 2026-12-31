@@ -48,6 +48,7 @@ func generateFireworksModels(t *testing.T, options map[string][]reasoningOption)
 			}
 		}
 		model := sourceModel("accounts/fireworks/models/"+id, map[string]any{})
+		model["name"] = id
 		model["capabilities"] = map[string]any{"tools": map[string]any{"supported": true}, "reasoning": reasoning}
 		models = append(models, model)
 	}
@@ -59,7 +60,16 @@ func generateFireworksModels(t *testing.T, options map[string][]reasoningOption)
 	if stderr != "" {
 		t.Fatalf("generator stderr = %q, want empty", stderr)
 	}
-	return decodeJSONObject(t, filepath.Join(output, "providers", "fireworks.json"))
+	generated := decodeJSONObject(t, filepath.Join(output, "providers", "fireworks.json"))
+	if len(generated) != len(options) {
+		t.Fatalf("generated %d models for %d source entries", len(generated), len(options))
+	}
+	for id := range options {
+		if _, ok := generated["accounts/fireworks/models/"+id]; !ok {
+			t.Errorf("missing source model %q", id)
+		}
+	}
+	return generated
 }
 
 func requireMessagesModel(t *testing.T, raw json.RawMessage) {
@@ -75,19 +85,15 @@ func TestFireworksModelGeneration(t *testing.T) {
 		models := generateFireworksModels(t, map[string][]reasoningOption{
 			"deepseek-v4-flash-0731":       {toggleOption(), effortOption("low", "high", "max")},
 			"deepseek-v4-flash-vision-exp": {toggleOption(), effortOption("low", "high", "max")},
-			"deepseek-v4-pro-0813":         {toggleOption(), effortOption("high", "max")},
 			"qwen3p8-max":                  {toggleOption()},
 			"qwen3p8-2p4t-a95b":            {effortOption("low", "medium", "xhigh")},
 			"kimi-k2p6":                    {toggleOption()},
 		})
-		for _, id := range []string{"deepseek-v4-flash-0731", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro-0813"} {
+		for _, id := range []string{"deepseek-v4-flash-0731", "deepseek-v4-flash-vision-exp"} {
 			assertGeneratedJSON(t, generatedModelField(t, models["accounts/fireworks/models/"+id], "thinkingLevelMap"), `{"off":"none","minimal":null,"low":"low","medium":null,"high":"high","xhigh":null,"max":"max"}`)
 		}
 		for _, id := range []string{"qwen3p8-max", "qwen3p8-2p4t-a95b"} {
 			assertGeneratedJSON(t, generatedModelField(t, models["accounts/fireworks/models/"+id], "thinkingLevelMap"), `{"off":"none","minimal":null,"low":"low","medium":"medium","high":null,"xhigh":"xhigh","max":null}`)
-		}
-		if len(models) != 6 {
-			t.Errorf("generated %d models, want 6", len(models))
 		}
 		for id, model := range models {
 			requireMessagesModel(t, model)
@@ -108,7 +114,7 @@ func TestFireworksModelGeneration(t *testing.T) {
 	})
 
 	// Regression for #9323: new effort-capable models must not require an allowlist update.
-	// upstream: packages/ai/test/fireworks-model-generation.test.ts:103
+	// upstream: packages/ai/test/fireworks-model-generation.test.ts:102
 	t.Run("automatically sends native effort for newly cataloged Messages models", func(t *testing.T) {
 		models := generateFireworksModels(t, map[string][]reasoningOption{"new-reasoner": {toggleOption(), effortOption("low", "max")}})
 		raw := models["accounts/fireworks/models/new-reasoner"]
@@ -137,6 +143,7 @@ func TestFireworksModelGeneration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(services.Close)
 		var payload map[string]json.RawMessage
 		ctx := extension.WithModelStreamRequest(t.Context(), extension.ModelStreamRequest{API: true})
 		result := services.ModelRuntime().CompleteSimple(ctx, model, ai.Context{Messages: []ai.Message{ai.UserMessage{Content: ai.UserText("test"), Timestamp: 0}}}, ai.StreamOptions{
@@ -160,15 +167,12 @@ func TestFireworksModelGeneration(t *testing.T) {
 		assertGeneratedJSON(t, payload["output_config"], `{"effort":"max"}`)
 	})
 
-	// upstream: packages/ai/test/fireworks-model-generation.test.ts:124
+	// upstream: packages/ai/test/fireworks-model-generation.test.ts:123
 	t.Run("does not infer adaptive thinking from toggle, budget, or missing metadata", func(t *testing.T) {
 		min := 1024.0
 		models := generateFireworksModels(t, map[string][]reasoningOption{
 			"toggle-only": {toggleOption()}, "budget-only": {{kind: "budget_tokens", min: &min}}, "fixed-reasoning": {}, "missing-metadata": nil,
 		})
-		if len(models) != 4 {
-			t.Errorf("generated %d models, want 4", len(models))
-		}
 		for id, model := range models {
 			requireMessagesModel(t, model)
 			if got := generatedModelField(t, generatedModelField(t, model, "compat"), "forceAdaptiveThinking"); got != nil {
@@ -181,12 +185,27 @@ func TestFireworksModelGeneration(t *testing.T) {
 	})
 
 	// Regression for #9323: full hardcoded maps must not override updated catalog efforts.
-	// upstream: packages/ai/test/fireworks-model-generation.test.ts:139
+	// upstream: packages/ai/test/fireworks-model-generation.test.ts:138
 	t.Run("prefers updated upstream efforts over fixed maps and the Qwen fallback", func(t *testing.T) {
 		models := generateFireworksModels(t, map[string][]reasoningOption{
 			"deepseek-v4-flash-0731": {effortOption("high", "max")}, "qwen3p8-max": {toggleOption(), effortOption("medium", "xhigh")},
 		})
 		assertGeneratedJSON(t, generatedModelField(t, models["accounts/fireworks/models/deepseek-v4-flash-0731"], "thinkingLevelMap"), `{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":"max"}`)
 		assertGeneratedJSON(t, generatedModelField(t, models["accounts/fireworks/models/qwen3p8-max"], "thinkingLevelMap"), `{"off":"none","minimal":null,"low":null,"medium":"medium","high":null,"xhigh":"xhigh","max":null}`)
+	})
+
+	t.Run("DeepSeek efforts are never invented", func(t *testing.T) {
+		models := generateFireworksModels(t, map[string][]reasoningOption{
+			"deepseek-v4-pro-0813":   {toggleOption(), effortOption("high", "max")},
+			"deepseek-v4-flash-0731": {toggleOption()},
+		})
+		pro := models["accounts/fireworks/models/deepseek-v4-pro-0813"]
+		requireMessagesModel(t, pro)
+		assertGeneratedJSON(t, generatedModelField(t, generatedModelField(t, pro, "compat"), "forceAdaptiveThinking"), `true`)
+		assertGeneratedJSON(t, generatedModelField(t, pro, "thinkingLevelMap"), `{"off":"none","minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":"max"}`)
+		flash := models["accounts/fireworks/models/deepseek-v4-flash-0731"]
+		if got := generatedModelField(t, generatedModelField(t, flash, "compat"), "forceAdaptiveThinking"); got != nil {
+			t.Errorf("toggle-only Flash forces adaptive thinking: %s", got)
+		}
 	})
 }

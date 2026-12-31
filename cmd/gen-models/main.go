@@ -35,8 +35,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 	"github.com/Pi-in-Go/PiG/internal/jsonopts"
+	"github.com/Pi-in-Go/PiG/internal/modelgen"
 )
 
 type modelRow struct {
@@ -470,7 +470,7 @@ type jsonCost struct {
 type jsNumber float64
 
 func (n jsNumber) MarshalJSON() ([]byte, error) {
-	return jsnumber.JSON(float64(n)), nil
+	return modelgen.Stringify(float64(n), ""), nil
 }
 
 // MarshalJSON writes the cost the way JSON.stringify writes it, so a NaN price (an unparsable OpenRouter price string) is null.

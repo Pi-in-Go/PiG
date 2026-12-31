@@ -46,7 +46,7 @@ func basetenGlm52Levels() *Obj {
 }
 
 func basetenGlm52ModelIDs(id string) bool {
-	return id == "zai-org/GLM-5.2" || id == "zai-org/GLM-5.2-Fast"
+	return id == "zai-org/GLM-5.2"
 }
 
 func baseten() ProviderDefinition {
