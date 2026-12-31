@@ -2642,6 +2642,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f98d129-3](#bf-f98d129-3) | A request carries at most the model's `inputLimits.images.maxPerRequest` images | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-f9d4cff](#bf-f9d4cff) | A `-p`, `--mode json` or `--mode rpc` run over a large session no longer sometimes keeps the Go GC target of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-fa0eadb](#bf-fa0eadb) | A Lisp extension no longer ignores an `events.dispatch` request that the host sends after registration and… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-fa2bcdd](#bf-fa2bcdd) | Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send… | PiG's own defect | All platforms | Unreleased |
 | [BF-fa3da97](#bf-fa3da97) | A wake the scheduler took at a change is still delivered to `OnWake` when the Session fails and seals before… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-fa3da97-10](#bf-fa3da97-10) | A model reply with many tool calls no longer slows down as calls finish: finished calls are not parsed again… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-fa3da97-11](#bf-fa3da97-11) | Durable task-graph and view watches no longer send or rebuild the whole graph or view on each commit: a… | PiG's own defect | All platforms | 0.5.2 |
@@ -39056,6 +39057,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `fa0eadbe18` (2026-10-30)
 - **Tests:** None recorded.
 - **Release note:** A Lisp extension no longer ignores an `events.dispatch` request that the host sends after registration and before `ready`: the request was read and dropped, so the host waited for an answer that never came. The Lisp SDK now answers it once, under its own request ID, with its own payload, as the Go, Rust, Python and Node SDKs do.
+
+### BF-fa2bcdd
+
+**Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send longer requests just because of its label.
+- **Root cause:** Buffon included the arm name in the working directory sent as part of the prompt. Different name lengths increased the measured request size for one build.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `fa2bcddd8a` (2026-12-31)
+- **Tests:** `automation/perf/buffon/test_buffon_lane.py`
+- **Release note:** Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send longer requests just because of its label.
 
 ### BF-fa3da97
 

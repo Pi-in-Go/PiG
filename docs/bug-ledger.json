@@ -72980,6 +72980,28 @@
       "tests": []
     },
     {
+      "id": "BF-fa2bcdd",
+      "title": "Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send…",
+      "symptom": "Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send longer requests just because of its label.",
+      "rootCause": "Buffon included the arm name in the working directory sent as part of the prompt. Different name lengths increased the measured request size for one build.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send longer requests just because of its label.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fa2bcddd8a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "automation/perf/buffon/test_buffon_lane.py"
+      ]
+    },
+    {
       "id": "BF-fa3da97",
       "title": "A wake the scheduler took at a change is still delivered to `OnWake` when the Session fails and seals before…",
       "symptom": "A wake the scheduler took at a change is still delivered to `OnWake` when the Session fails and seals before the goroutine publishing it runs, as Pi's microtask ran first; a failing recovery pass no longer loses the host's active wake.",
