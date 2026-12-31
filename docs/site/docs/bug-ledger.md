@@ -2310,6 +2310,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-db5d71f](#bf-db5d71f) | fix(chord/nextnode/workers): a lock holder reads its waiters' connections and forgets one that closed | PiG's own defect | All platforms | Unreleased |
 | [BF-db7007d](#bf-db7007d) | A Radius gateway model's `samplingParamsByThinkingLevel` now reaches the `pi-messages` model and the composed… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-db8955f](#bf-db8955f) | A terminal sandbox chunk holding valid frames before a malformed one delivered the valid messages before… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-db8f33d](#bf-db8f33d) | PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths | PiG's own defect | Windows | Unreleased |
 | [BF-db9a315](#bf-db9a315) | Codemode peak memory is now measured and guarded through the normal tool path in a fresh process with 40… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-dbce96c](#bf-dbce96c) | On macOS, reading or writing a named pipe (FIFO) through the read, edit, write and grep tools, the node and… | PiG's own defect | macOS | 0.7.0 |
 | [BF-dbe1ad3](#bf-dbe1ad3) | `pig setup` now flags a go on PATH older than Go 1.26, the extension SDK minimum, naming the version found… | PiG's own defect | All platforms | 0.5.0 |
@@ -34456,6 +34457,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `db8955f3f6` (2026-11-08)
 - **Tests:** None recorded.
 - **Release note:** A terminal sandbox chunk holding valid frames before a malformed one delivered the valid messages before failing; it now delivers none of that chunk's messages, as Pi does.
+
+### BF-db8f33d
+
+**PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths.
+- **Root cause:** The runtime skipped socket acquisition when a path exceeded the Unix address limit, and Windows used the same length-limited socket addresses.
+- **User impact:** An operation failed or was rejected
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `db8f33d57e` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/base/local_pipe_windows_test.go::TestWindowsPipeLongPathStartAndAsk`, `apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketBindAskAndRelease`, `apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketExactLimit`, `apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartOwnsLongInstanceChannel`, `apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRefusesUnreachableInstance`
+- **Release note:** PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths. Startup fails if the instance cannot own its control channel, instead of starting a server that `status` and `stop` cannot reach.
 
 ### BF-db9a315
 
