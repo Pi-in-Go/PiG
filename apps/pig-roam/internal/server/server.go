@@ -51,19 +51,19 @@ type Config struct {
 	AllowRemoteTerminal    bool
 	AllowUserCLIExtensions bool
 	CWD                    string
-	HomeDir             string
-	IsolatedRoot        string
-	SSHConfigPath       string
-	BinDirs             []string
-	Runtime             *runtime.Runtime
-	OnStop              func()
+	HomeDir                string
+	IsolatedRoot           string
+	SSHConfigPath          string
+	BinDirs                []string
+	Runtime                *runtime.Runtime
+	OnStop                 func()
 	// Relaunch starts the app again; nil where nothing does that.
 	Relaunch func()
 
 	// Roam v2 transport wiring (optional; defaults to transport.LanePersonal + loopback).
-	Lane              transport.Lane
-	TransportBridge   *transport.LoopbackBridge
-	Transport         transport.Backend
+	Lane                transport.Lane
+	TransportBridge     *transport.LoopbackBridge
+	Transport           transport.Backend
 	TransportBackends   []transport.Backend
 	TransportSpecs      []TransportBackendSpec
 	PlatformRelayPolicy platform.RelayPolicy
@@ -79,40 +79,41 @@ type Server struct {
 	routes    []RegisteredRoute
 	http      *http.Server
 
-	cwdMu         sync.RWMutex
-	activeCWD     string
-	proxyMu       sync.Mutex
-	proxyURL      string
-	chordProxy    *httputil.ReverseProxy
-	extrasOnce    sync.Once
-	extras        *skinExtrasState
-	startedAt     time.Time
-	chatLines     chatLines
-	batchOnce     sync.Once
-	batch         *shellBatchState
-	fallbackReqMu sync.Mutex
-	fallbackReq   *runtime.RequestStore
-	bgRunsWg      sync.WaitGroup
-	convOnce      sync.Once
-	convSessions  *conversationSessions
-	life          context.Context // done once Shutdown begins
-	endLife       context.CancelFunc
-	tunnels       portTunnels
+	cwdMu            sync.RWMutex
+	activeCWD        string
+	proxyMu          sync.Mutex
+	proxyURL         string
+	chordProxy       *httputil.ReverseProxy
+	extrasOnce       sync.Once
+	extras           *skinExtrasState
+	startedAt        time.Time
+	chatLines        chatLines
+	batchOnce        sync.Once
+	batch            *shellBatchState
+	fallbackReqMu    sync.Mutex
+	fallbackReq      *runtime.RequestStore
+	bgRunsWg         sync.WaitGroup
+	convOnce         sync.Once
+	convSessions     *conversationSessions
+	life             context.Context // done once Shutdown begins
+	endLife          context.CancelFunc
+	tunnels          portTunnels
 	updates          *updates      // nil where newer versions are not looked for
 	codeColors       chan struct{} // owner places for coloring code
 	codeColorsShared chan struct{} // non-owner place for coloring code
-	startMu       sync.Mutex    // orders startRun against Shutdown
-	unusedMu      sync.Mutex
-	unused        map[net.Conn]struct{} // connected, nothing sent yet
-	gzipped       gzipCache
-	a2aRuns       a2aDeliveries
-	mcpChecks     mcpChecks
+	startMu          sync.Mutex    // orders startRun against Shutdown
+	unusedMu         sync.Mutex
+	unused           map[net.Conn]struct{} // connected, nothing sent yet
+	gzipped          gzipCache
+	a2aRuns          a2aDeliveries
+	mcpChecks        mcpChecks
 
-	lane              transport.Lane
-	transportPolicy   transport.LanePolicy
-	transportBridge   *transport.LoopbackBridge
-	transportBackends []transport.Backend
-	pairingManager    *transport.PairingManager
+	lane               transport.Lane
+	transportPolicy    transport.LanePolicy
+	transportBridge    *transport.LoopbackBridge
+	transportBackends  []transport.Backend
+	managedTransports  []*managedTransportBackend
+	transportOpMu      sync.Mutex
 	transportKernelMu  sync.Mutex
 	transportKernel    kerneltransport.State
 	platformRegistries *platform.Registries
@@ -180,11 +181,11 @@ func New(cfg Config) (*Server, error) {
 	}
 	cfg.CWD = resolvedFolder(cfg.CWD)
 	s := &Server{
-		cfg:        cfg,
-		activeCWD:  cfg.CWD,
-		runner:     harness.NewRunner(),
-		terminals:  newTerminalManager(defaultMaxTerminals),
-		mux:        http.NewServeMux(),
+		cfg:              cfg,
+		activeCWD:        cfg.CWD,
+		runner:           harness.NewRunner(),
+		terminals:        newTerminalManager(defaultMaxTerminals),
+		mux:              http.NewServeMux(),
 		startedAt:        time.Now(),
 		codeColors:       make(chan struct{}, 4),
 		codeColorsShared: make(chan struct{}, 1),
@@ -193,15 +194,17 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	if !isLoopbackHost(cfg.Host) {
-		authReady := s.signInWorks() || cfg.Runtime == nil
-		if err := s.ValidateTransportBackend(transport.BackendLAN, transport.BackendConfig{
+		bindCfg := transport.BackendConfig{
 			Lane:        s.lane,
 			BindHost:    cfg.Host,
 			TrustedLAN:  true,
 			TLSRequired: false,
-			AuthEnabled: authReady,
-			HasOwner:    authReady,
-		}); err != nil {
+		}
+		if cfg.Runtime != nil {
+			if err := s.ValidateTransportBackend(transport.BackendLAN, bindCfg); err != nil {
+				return nil, fmt.Errorf("non-loopback bind %q rejected by lane %q: %w", cfg.Host, s.lane, err)
+			}
+		} else if err := s.transportPolicy.ValidateBackend(transport.BackendLAN, bindCfg); err != nil {
 			return nil, fmt.Errorf("non-loopback bind %q rejected by lane %q: %w", cfg.Host, s.lane, err)
 		}
 	}
@@ -291,11 +294,24 @@ func (s *Server) Listen() (net.Listener, string, error) {
 
 // Serve serves HTTP requests on ln until Shutdown or error.
 func (s *Server) Serve(ln net.Listener) error {
+	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok && tcpAddr.Port > 0 {
+		s.listenPort.Store(int64(tcpAddr.Port))
+	}
+	if err := s.startTransportBackends(s.life); err != nil {
+		_ = ln.Close()
+		return err
+	}
 	s.openSavedForwards(ln.Addr().String())
 	s.resumeA2ADeliveries()
 	err := s.http.Serve(ln)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
+	}
+	stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopErr := s.stopTransportBackends(stopCtx)
+	stopCancel()
+	if stopErr != nil {
+		return errors.Join(err, stopErr)
 	}
 	return err
 }
@@ -386,7 +402,8 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.terminals.closeAll()
 	s.tunnels.closeAll()
 	s.closeUnused()
-	err := s.http.Shutdown(ctx)
+	httpErr := s.http.Shutdown(ctx)
+	transportErr := s.stopTransportBackends(ctx)
 	waitDone := make(chan struct{})
 	go func() {
 		s.bgRunsWg.Wait()
@@ -396,7 +413,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	case <-waitDone:
 	case <-ctx.Done():
 	}
-	return err
+	return errors.Join(httpErr, transportErr)
 }
 func (s *Server) registerRoute(pattern string, audience RouteAudience, handler http.HandlerFunc) {
 	s.routes = append(s.routes, RegisteredRoute{Pattern: pattern, Audience: audience})

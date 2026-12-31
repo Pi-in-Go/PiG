@@ -176,9 +176,12 @@ func (b *ProxyBackend) ValidateRequest(r *http.Request) error {
 	return nil
 }
 
+// ErrPairingUnsupported indicates that a transport backend does not support pairing ticket minting.
+var ErrPairingUnsupported = fmt.Errorf("pairing %w", errors.ErrUnsupported)
+
 // Pair is not supported on reverse-proxy backends (handled by enterprise IdP / Roam sign-in).
 func (b *ProxyBackend) Pair(_ context.Context, _ PairOptions) (PairArtifact, error) {
-	return PairArtifact{}, errors.New("proxy backend does not mint pairing tickets")
+	return PairArtifact{}, fmt.Errorf("proxy backend does not mint pairing tickets: %w", ErrPairingUnsupported)
 }
 
 // Revoke records subject revocation for proxy-bridged identities.
