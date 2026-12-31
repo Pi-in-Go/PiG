@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/tui/widthx"
@@ -137,6 +138,10 @@ func TestAltScreenJumpToEndIndicatorIsClickable(t *testing.T) {
 }
 
 func TestAltScreenJumpToEndIndicatorStaysCenteredAsScrollbarHides(t *testing.T) {
+	synctest.Test(t, checkJumpToEndIndicatorScrollbar)
+}
+
+func checkJumpToEndIndicatorScrollbar(t *testing.T) {
 	const label = " ↓ Jump to latest message · End "
 	h := newAltHarness(t, 80, 6, TuiAltScreenOptions{ScrollToEndIndicator: func() string { return label }})
 	zero := 0
@@ -155,7 +160,7 @@ func TestAltScreenJumpToEndIndicatorStaysCenteredAsScrollbarHides(t *testing.T) 
 
 	// Leaving the track lets the auto-hide timer expire without changing content.
 	h.send("\x1b[<35;79;1M")
-	time.Sleep(20 * time.Millisecond)
+	synctest.Wait()
 	h.render()
 	if transcript.IsScrollbarVisible() || transcript.ScrollTop() != scrollTop {
 		t.Fatalf("after leaving: visible=%v top=%d", transcript.IsScrollbarVisible(), transcript.ScrollTop())
@@ -299,6 +304,10 @@ func TestAltScreenRightClickPasteOnlyOnWindowsOutsideVSCode(t *testing.T) {
 }
 
 func TestAltScreenRevealsHiddenAutoScrollbarOnHover(t *testing.T) {
+	synctest.Test(t, checkAutoScrollbarHover)
+}
+
+func checkAutoScrollbarHover(t *testing.T) {
 	h := newAltHarness(t, 10, 5, TuiAltScreenOptions{})
 	delay := 20
 	scrollView := NewScrollView(NewText(numberedLines(20)), ScrollViewOptions{Primary: true, Scrollbar: "auto", ScrollbarHideDelayMs: &delay})
@@ -314,11 +323,30 @@ func TestAltScreenRevealsHiddenAutoScrollbarOnHover(t *testing.T) {
 	if !slices.ContainsFunc(h.viewport(), func(row string) bool { return strings.ContainsAny(row, "│█") }) {
 		t.Fatalf("scrollbar glyphs missing: %q", h.viewport())
 	}
+	// Pi starts the delay on leaving, not on the first hover. A second hover cancels the pending hide.
+	wait := func(ms int) {
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		synctest.Wait()
+	}
+	wait(delay)
+	if !scrollView.IsScrollbarVisible() {
+		t.Fatal("the scrollbar hid under the pointer")
+	}
 	h.send("\x1b[<35;9;3M")
-	time.Sleep(40 * time.Millisecond)
+	wait(delay - 1)
+	if scrollView.IsScrollbarActive() || !scrollView.IsScrollbarVisible() {
+		t.Fatal("leaving must deactivate the track without hiding it early")
+	}
+	h.send("\x1b[<35;10;3M")
+	wait(1)
+	if !scrollView.IsScrollbarVisible() || !scrollView.IsScrollbarActive() {
+		t.Fatal("the first deadline hid a reactivated track")
+	}
+	h.send("\x1b[<35;9;3M")
+	wait(delay)
 	h.render()
-	if scrollView.IsScrollbarVisible() {
-		t.Fatal("leaving the track lets the scrollbar hide")
+	if scrollView.IsScrollbarVisible() || slices.ContainsFunc(h.viewport(), func(row string) bool { return strings.ContainsAny(row, "│█") }) {
+		t.Fatalf("scrollbar remained after its deadline: %q", h.viewport())
 	}
 }
 
