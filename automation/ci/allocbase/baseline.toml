@@ -2086,12 +2086,12 @@ allocs = 18807
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSkillResourceMetadata/1"
-allocs = 570
+allocs = 350
 
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSkillResourceMetadata/1000"
-allocs = 221520
+allocs = 68407
 
 [[benchmark]]
 package = "./coding/cli"

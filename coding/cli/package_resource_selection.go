@@ -3,6 +3,7 @@ package cli
 import (
 	"slices"
 
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/tui"
 )
@@ -27,14 +28,17 @@ func resourcePrecedenceRank(item tui.ResourceItem) int {
 	return rank
 }
 
-// canonicalResourceItems applies toResolvedPaths: stable precedence sorting precedes canonical-path deduplication, retaining the winning spelling and metadata.
-func canonicalResourceItems(items []tui.ResourceItem) []tui.ResourceItem {
+// canonicalResourceItemsIn applies toResolvedPaths: stable precedence sorting precedes canonical-path deduplication, retaining the winning spelling and metadata.
+func canonicalResourceItemsIn(scan *codingagent.AgentsSkillScan, items []tui.ResourceItem) []tui.ResourceItem {
+	if len(items) <= 1 {
+		return items
+	}
 	sortx.Stable(items, func(a, b tui.ResourceItem) int {
 		return resourcePrecedenceRank(a) - resourcePrecedenceRank(b)
 	})
 	seen := make(map[string]bool, len(items))
 	return slices.DeleteFunc(items, func(item tui.ResourceItem) bool {
-		key := configItemKey(item)
+		key := string(item.ResourceType) + "\x00" + scan.PathKey(item.Path)
 		duplicate := seen[key]
 		seen[key] = true
 		return duplicate

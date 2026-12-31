@@ -241,14 +241,85 @@ type AgentsSkillDir struct {
 // collectAncestorAgentsSkillDirs, without the user's ~/.agents/skills, :2466-2468) and the skills discovered in each
 // (:2505-2519). Pi's resolve() walks them once; a scan made for one resolve gives every consumer of that resolve, the skills it
 // loads and their source infos, the same walk. It walks on first use.
+type autoDiscoverEntry struct {
+	dir   string
+	kind  packagecontent.Kind
+	paths []string
+}
+
+type agentSkillEntry struct {
+	dir   string
+	paths []string
+}
+
 type AgentsSkillScan struct {
 	cwd  string
 	once sync.Once
 	dirs []AgentsSkillDir
+
+	mu              sync.Mutex
+	autoEntries     [10]autoDiscoverEntry
+	autoCount       int
+	agentEntries    [2]agentSkillEntry
+	agentSkillCount int
+	pathKeyCache    *ResourcePathKeyCache
 }
 
 // NewAgentsSkillScan returns the scan of cwd's ancestor .agents/skills directories.
 func NewAgentsSkillScan(cwd string) *AgentsSkillScan { return &AgentsSkillScan{cwd: cwd} }
+
+// AutoDiscovered caches packagecontent.DiscoverAutomatic(dir, kind) for the lifetime of this scan.
+func (s *AgentsSkillScan) AutoDiscovered(dir string, kind packagecontent.Kind) []string {
+	s.mu.Lock()
+	for i := range s.autoCount {
+		if s.autoEntries[i].dir == dir && s.autoEntries[i].kind == kind {
+			paths := s.autoEntries[i].paths
+			s.mu.Unlock()
+			return paths
+		}
+	}
+	s.mu.Unlock()
+	paths := packagecontent.DiscoverAutomatic(dir, kind)
+	s.mu.Lock()
+	if s.autoCount < len(s.autoEntries) {
+		s.autoEntries[s.autoCount] = autoDiscoverEntry{dir: dir, kind: kind, paths: paths}
+		s.autoCount++
+	}
+	s.mu.Unlock()
+	return paths
+}
+
+// AgentSkillDirs caches packagecontent.DiscoverAgentSkillDirs(dir) for the lifetime of this scan.
+func (s *AgentsSkillScan) AgentSkillDirs(dir string) []string {
+	s.mu.Lock()
+	for i := range s.agentSkillCount {
+		if s.agentEntries[i].dir == dir {
+			paths := s.agentEntries[i].paths
+			s.mu.Unlock()
+			return paths
+		}
+	}
+	s.mu.Unlock()
+	paths := packagecontent.DiscoverAgentSkillDirs(dir)
+	s.mu.Lock()
+	if s.agentSkillCount < len(s.agentEntries) {
+		s.agentEntries[s.agentSkillCount] = agentSkillEntry{dir: dir, paths: paths}
+		s.agentSkillCount++
+	}
+	s.mu.Unlock()
+	return paths
+}
+
+// PathKey returns ResourcePathKey(path), memoized for the lifetime of this scan.
+func (s *AgentsSkillScan) PathKey(path string) string {
+	s.mu.Lock()
+	if s.pathKeyCache == nil {
+		s.pathKeyCache = NewResourcePathKeyCache(16)
+	}
+	key := s.pathKeyCache.Key(path)
+	s.mu.Unlock()
+	return key
+}
 
 // Dirs returns the scanned directories, nearest first.
 func (s *AgentsSkillScan) Dirs() []AgentsSkillDir {
@@ -275,7 +346,7 @@ func AmbientSkillResourcesIn(scan *AgentsSkillScan, cwd, agentDir string, sm *Se
 		projectRoot := ProjectConfigDir(cwd)
 		projectSettings := sm.GetProjectSettings().Skills
 		inputs = append(inputs, resolvedResources(packagecontent.ResolveConfiguredStates(projectSettings, projectRoot, packagecontent.Skills), PathMetadata{Source: "local", Scope: "project", Origin: "top-level"})...)
-		projectAuto := packagecontent.DiscoverAutomatic(filepath.Join(projectRoot, "skills"), packagecontent.Skills)
+		projectAuto := scan.AutoDiscovered(filepath.Join(projectRoot, "skills"), packagecontent.Skills)
 		inputs = append(inputs, resolvedResources(automaticStates(projectAuto, projectSettings, projectRoot, packagecontent.Skills), PathMetadata{Source: "auto", Scope: "project", Origin: "top-level", BaseDir: projectRoot})...)
 
 		for _, dir := range scan.Dirs() {
@@ -285,10 +356,10 @@ func AmbientSkillResourcesIn(scan *AgentsSkillScan, cwd, agentDir string, sm *Se
 	if user {
 		userSettings := sm.GetGlobalSettings().Skills
 		inputs = append(inputs, resolvedResources(packagecontent.ResolveConfiguredStates(userSettings, agentDir, packagecontent.Skills), PathMetadata{Source: "local", Scope: "user", Origin: "top-level"})...)
-		userAuto := packagecontent.DiscoverAutomatic(filepath.Join(agentDir, "skills"), packagecontent.Skills)
+		userAuto := scan.AutoDiscovered(filepath.Join(agentDir, "skills"), packagecontent.Skills)
 		inputs = append(inputs, resolvedResources(automaticStates(userAuto, userSettings, agentDir, packagecontent.Skills), PathMetadata{Source: "auto", Scope: "user", Origin: "top-level", BaseDir: agentDir})...)
 		if userAgentsSkills, ok := userAgentsSkillsDir(); ok {
-			inputs = append(inputs, resolvedResources(automaticStates(packagecontent.DiscoverAgentSkillDirs(userAgentsSkills), userSettings, filepath.Dir(userAgentsSkills), packagecontent.Skills), PathMetadata{Source: "auto", Scope: "user", Origin: "top-level", BaseDir: filepath.Dir(userAgentsSkills)})...)
+			inputs = append(inputs, resolvedResources(automaticStates(scan.AgentSkillDirs(userAgentsSkills), userSettings, filepath.Dir(userAgentsSkills), packagecontent.Skills), PathMetadata{Source: "auto", Scope: "user", Origin: "top-level", BaseDir: filepath.Dir(userAgentsSkills)})...)
 		}
 	}
 	return inputs
@@ -309,7 +380,7 @@ func AmbientSkillPathsIn(scan *AgentsSkillScan, cwd, agentDir string, sm *Settin
 			directories[resource.Path] = ambient[i].Path
 		}
 	}
-	paths := ResourcePaths(OrderResolvedResources(nil, named))
+	paths := ResourcePaths(orderResolvedResourcesWithScan(nil, named, scan))
 	for i, path := range paths {
 		if directory, ok := directories[path]; ok {
 			paths[i] = directory
@@ -437,6 +508,10 @@ func isUnderPath(target, root string) bool {
 
 // OrderResolvedResources is DefaultPackageManager.resolve's result for one resource type: the Packages' resources, then the settings entries (project, then user), then the auto-discovered resources fill a first-wins accumulator keyed by path, which keeps the earliest source's metadata and enabled state for a path several reach; the accumulator is stably sorted by resourcePrecedenceRank and reduced to the first resource of each canonical path (package-manager.ts:927-961, 2555-2565, 2576-2594). ambient is in AmbientSkillResources or AmbientPromptResources order.
 func OrderResolvedResources(packages, ambient []ResolvedResource) []ResolvedResource {
+	return orderResolvedResourcesWithScan(packages, ambient, nil)
+}
+
+func orderResolvedResourcesWithScan(packages, ambient []ResolvedResource, scan *AgentsSkillScan) []ResolvedResource {
 	settingsEntries := make([]ResolvedResource, 0, len(ambient))
 	autoDiscovered := make([]ResolvedResource, 0, len(ambient))
 	for _, resource := range ambient {
@@ -455,13 +530,25 @@ func OrderResolvedResources(packages, ambient []ResolvedResource) []ResolvedReso
 		byPath[resource.Path] = struct{}{}
 		accumulated = append(accumulated, resource)
 	}
+	if len(accumulated) <= 1 {
+		return accumulated
+	}
 	sortx.Stable(accumulated, func(a, b ResolvedResource) int {
 		return ResourcePrecedenceRank(a.Metadata) - ResourcePrecedenceRank(b.Metadata)
 	})
+	var localCache *ResourcePathKeyCache
+	if scan == nil {
+		localCache = NewResourcePathKeyCache(len(accumulated))
+	}
 	ordered := make([]ResolvedResource, 0, len(accumulated))
 	seen := make(map[string]struct{}, len(accumulated))
 	for _, resource := range accumulated {
-		pathKey := ResourcePathKey(resource.Path)
+		var pathKey string
+		if scan != nil {
+			pathKey = scan.PathKey(resource.Path)
+		} else {
+			pathKey = localCache.Key(resource.Path)
+		}
 		if _, duplicate := seen[pathKey]; duplicate {
 			continue
 		}
@@ -494,7 +581,7 @@ func ResourcePrecedenceRank(metadata PathMetadata) int {
 func SkillEntryResources(resources []ResolvedResource) []ResolvedResource {
 	named := make([]ResolvedResource, len(resources))
 	for i, resource := range resources {
-		if isDirectoryPath(resource.Path) {
+		if resource.Path != "" {
 			if file := filepath.Join(resource.Path, "SKILL.md"); isRegularFilePath(file) {
 				resource.Path = file
 			}
@@ -502,11 +589,6 @@ func SkillEntryResources(resources []ResolvedResource) []ResolvedResource {
 		named[i] = resource
 	}
 	return named
-}
-
-func isDirectoryPath(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func isRegularFilePath(path string) bool {
