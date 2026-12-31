@@ -23,9 +23,10 @@ import (
 )
 
 const (
-	winWorkerHelperFlag = "--pig-roam-win-worker-helper"
-	winWorkerModeNormal = "normal"
-	winWorkerModeForced = "forced"
+	winWorkerHelperFlag    = "--pig-roam-win-worker-helper"
+	winWorkerModeNormal    = "normal"
+	winWorkerModeForced    = "forced"
+	winWorkerModeFailClose = "fail-close"
 )
 
 func TestMain(m *testing.M) {
@@ -36,16 +37,25 @@ func TestMain(m *testing.M) {
 }
 
 func runWinWorkerHelper(args []string) int {
-	if len(args) < 2 {
+	if len(args) < 1 {
 		return 2
 	}
 	switch args[0] {
+	case "exit1":
+		if _, err := fmt.Fprintln(os.Stdout, "ready"); err != nil {
+			return 24
+		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return 1
 	case "worker":
 		if len(args) < 3 {
 			return 2
 		}
 		return runWinWorkerParentHelper(args[1], args[2])
 	case "child":
+		if len(args) < 2 {
+			return 2
+		}
 		return runWinWorkerChildHelper(args[1])
 	default:
 		return 2
@@ -107,12 +117,19 @@ func runWinWorkerParentHelper(mode, addr string) int {
 			_ = childCmd.Wait()
 			return 0
 		}
-		if msg.Kind == ToWorkerShutdown && mode == winWorkerModeNormal {
-			_ = childStdin.Close()
-			if err := childCmd.Wait(); err != nil {
-				return 18
+		if msg.Kind == ToWorkerShutdown {
+			switch mode {
+			case winWorkerModeNormal:
+				_ = childStdin.Close()
+				if err := childCmd.Wait(); err != nil {
+					return 18
+				}
+				return 0
+			case winWorkerModeFailClose:
+				_ = childStdin.Close()
+				_ = childCmd.Wait()
+				return 1
 			}
-			return 0
 		}
 	}
 }
@@ -197,22 +214,35 @@ func TestWorkerProcessStopKillsParentAndStuckChildSubprocess(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name                 string
-		mode                 string
-		graceMs              time.Duration
-		expectCleanExitCodes bool
+		name               string
+		mode               string
+		graceMs            time.Duration
+		wantExitKind       ExitKind
+		wantExitReason     string
+		wantParentExitCode uint32
+		wantChildExitCode  uint32
 	}{
 		{
-			name:                 "normal_stop",
-			mode:                 winWorkerModeNormal,
-			graceMs:              2 * time.Second,
-			expectCleanExitCodes: true,
+			name:         "normal_stop",
+			mode:         winWorkerModeNormal,
+			graceMs:      2 * time.Second,
+			wantExitKind: ExitClean,
 		},
 		{
-			name:                 "forced_parent_and_child_stop",
-			mode:                 winWorkerModeForced,
-			graceMs:              50 * time.Millisecond,
-			expectCleanExitCodes: false,
+			name:               "forced_parent_and_child_stop",
+			mode:               winWorkerModeForced,
+			graceMs:            50 * time.Millisecond,
+			wantExitKind:       ExitClean,
+			wantParentExitCode: windowsManagedKillExitCode,
+			wantChildExitCode:  windowsManagedKillExitCode,
+		},
+		{
+			name:               "graceful_shutdown_failure_exit_1",
+			mode:               winWorkerModeFailClose,
+			graceMs:            2 * time.Second,
+			wantExitKind:       ExitCrash,
+			wantExitReason:     "exited (code 1)",
+			wantParentExitCode: 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -342,20 +372,93 @@ func TestWorkerProcessStopKillsParentAndStuckChildSubprocess(t *testing.T) {
 			parentExitCode := waitProcessHandleGone(t, parentHandle, "parent worker", 2*time.Second)
 			childExitCode := waitProcessHandleGone(t, childHandle, "child subprocess", 2*time.Second)
 
-			if ex.Kind != ExitClean {
-				t.Fatalf("Stop() exit = %+v, want ExitClean (parentExitCode=%d, childExitCode=%d)", ex, parentExitCode, childExitCode)
+			if ex.Kind != tc.wantExitKind {
+				t.Fatalf("Stop() exit = %+v, want %q (parentExitCode=%d, childExitCode=%d)", ex, tc.wantExitKind, parentExitCode, childExitCode)
+			}
+			if tc.wantExitReason != "" && ex.Reason != tc.wantExitReason {
+				t.Fatalf("Stop() exit reason = %q, want %q (exit=%+v, parentExitCode=%d, childExitCode=%d)", ex.Reason, tc.wantExitReason, ex, parentExitCode, childExitCode)
 			}
 			if elapsed > 2*time.Second {
 				t.Fatalf("Stop() took %v, expected prompt termination", elapsed)
 			}
-			if tc.expectCleanExitCodes {
-				if parentExitCode != 0 {
-					t.Fatalf("normal stop parent exit code = %d, want 0", parentExitCode)
-				}
-				if childExitCode != 0 {
-					t.Fatalf("normal stop child exit code = %d, want 0", childExitCode)
-				}
+			if parentExitCode != tc.wantParentExitCode || childExitCode != tc.wantChildExitCode {
+				t.Fatalf("parent and child exit codes = (%d, %d), want (%d, %d)", parentExitCode, childExitCode, tc.wantParentExitCode, tc.wantChildExitCode)
 			}
 		})
+	}
+}
+
+func TestWindowsProcessTreeKillRaceWithOwnExitCode1(t *testing.T) {
+	exePath, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() failed: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exePath, winWorkerHelperFlag, "exit1")
+	detachCmd(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("StdinPipe() failed: %v", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		t.Fatalf("StdoutPipe() failed: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		t.Fatalf("cmd.Start() failed: %v", err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			_ = stdin.Close()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	}()
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || strings.TrimSpace(line) != "ready" {
+		_ = stdin.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("exit1 helper ready handshake failed: line=%q err=%v", line, err)
+	}
+
+	tree, err := captureProcessTree(cmd)
+	if err != nil {
+		_ = stdin.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("captureProcessTree() failed: %v", err)
+	}
+	t.Cleanup(func() { tree.close() })
+
+	handle, err := openTestProcessHandle(cmd.Process.Pid)
+	if err != nil {
+		_ = stdin.Close()
+		t.Fatalf("OpenProcess(pid=%d) failed: %v", cmd.Process.Pid, err)
+	}
+	t.Cleanup(func() { cleanupTestProcessHandle(handle) })
+
+	// Let the child exit on its own with code 1 while the job handle is still open.
+	_ = stdin.Close()
+	if exitCode := waitProcessHandleGone(t, handle, "exit1 helper", 5*time.Second); exitCode != 1 {
+		t.Fatalf("exit1 helper exit code = %d, want 1", exitCode)
+	}
+
+	// Simulate grace timer racing with the already-exited code-1 process before cmd.Wait/close.
+	tree.kill()
+
+	waitErr := cmd.Wait()
+	code, sig := tree.exitStatus(cmd.ProcessState, waitErr)
+	tree.close()
+
+	// Closing the job must serialize safely against any subsequent kill call.
+	tree.kill()
+
+	if code != 1 || sig != "" {
+		t.Fatalf("exitStatus() after racing kill on own code-1 exit = (%d, %q), want (1, \"\")", code, sig)
 	}
 }

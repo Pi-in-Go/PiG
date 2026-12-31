@@ -13,10 +13,17 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// windowsManagedKillExitCode is a customer-defined NTSTATUS error code passed to
+// TerminateJobObject so processExitStatus can distinguish an owned KillGroup
+// termination from a worker's own non-zero exit code (such as code 1).
+const windowsManagedKillExitCode uint32 = 0xE0000101
+
 type osProcessTree struct {
-	mu  sync.Mutex
-	pid int
-	job windows.Handle
+	mu     sync.Mutex
+	pid    int
+	job    windows.Handle
+	killed bool
+	closed bool
 }
 
 func detachCmd(cmd *exec.Cmd) {
@@ -67,13 +74,19 @@ func (t *osProcessTree) kill() {
 		return
 	}
 	t.mu.Lock()
-	job := t.job
-	pid := t.pid
-	t.mu.Unlock()
-	if job != 0 {
-		_ = windows.TerminateJobObject(job, 1)
+	if t.closed {
+		t.mu.Unlock()
 		return
 	}
+	if t.job != 0 {
+		if err := windows.TerminateJobObject(t.job, windowsManagedKillExitCode); err == nil {
+			t.killed = true
+		}
+		t.mu.Unlock()
+		return
+	}
+	pid := t.pid
+	t.mu.Unlock()
 	if pid > 0 {
 		kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
 		kill.SysProcAttr = &syscall.SysProcAttr{
@@ -84,21 +97,41 @@ func (t *osProcessTree) kill() {
 	}
 }
 
+func (t *osProcessTree) confirmedKill(exitCode uint32) bool {
+	if t == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.killed && exitCode == windowsManagedKillExitCode
+}
+
 func (t *osProcessTree) close() {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.closed = true
 	if t.job != 0 {
 		_ = windows.CloseHandle(t.job)
 		t.job = 0
 	}
 }
 
-func processExitStatus(state *os.ProcessState, _ error) (int, string) {
+func (t *osProcessTree) exitStatus(state *os.ProcessState, _ error) (int, string) {
 	if state == nil {
 		return -1, ""
 	}
-	return state.ExitCode(), ""
+	code := state.ExitCode()
+	var rawCode uint32
+	if ws, ok := state.Sys().(syscall.WaitStatus); ok {
+		rawCode = ws.ExitCode
+	} else {
+		rawCode = uint32(code)
+	}
+	if t != nil && t.confirmedKill(rawCode) {
+		return -1, "SIGKILL"
+	}
+	return code, ""
 }
