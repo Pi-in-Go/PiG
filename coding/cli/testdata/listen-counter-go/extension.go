@@ -31,21 +31,27 @@ func Extension() *sdk.Extension {
 	text := func(value string) map[string]any { return map[string]any{"content": value} }
 
 	ext := sdk.New("listen-counter-" + name)
-	// A child session's extension process records its pid and the process's load number for the --listen child-cell tests. pig additive (D232, D671).
-	ext.OnLoaded(func(ctx sdk.Context) {
+	// A child session's extension process records its pid and the process's load number when its session starts, for the --listen child-cell tests. pig additive (D232, D671).
+	ext.OnEvent(sdk.EventSessionStart, func(ctx sdk.Context, _ map[string]any) (any, error) {
 		if depth, _ := ctx.ChildSessionDepth(); depth <= 0 {
-			return
+			return nil, nil
 		}
 		base := os.Getenv("LISTEN_FIXTURE_LOG")
 		if base == "" {
-			return
+			fmt.Fprintln(os.Stderr, "listen-counter-go: LISTEN_FIXTURE_LOG is unset in a child session cell")
+			return nil, nil
 		}
-		f, err := os.OpenFile(base+".child-cells", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		path := base + ".child-cells"
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
-			return
+			fmt.Fprintf(os.Stderr, "listen-counter-go: open %s: %v\n", path, err)
+			return nil, nil
 		}
 		defer f.Close()
-		_, _ = fmt.Fprintf(f, "%d:%d\n", os.Getpid(), load)
+		if _, err := fmt.Fprintf(f, "%d:%d\n", os.Getpid(), load); err != nil {
+			fmt.Fprintf(os.Stderr, "listen-counter-go: write %s: %v\n", path, err)
+		}
+		return nil, nil
 	})
 	_, _ = ext.Events().On("listen-counter", func(_ sdk.Context, data any) error {
 		from, _ := data.(map[string]any)["from"].(string)

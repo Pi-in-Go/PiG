@@ -1213,18 +1213,21 @@ func (h *Host) acceptPackedExt(ctx context.Context, me *managedExt, ln net.Liste
 	readyPayload := &ReadyPayload{Group: h.Group(), Cwd: h.cwd, Mode: h.mode, SourceInfo: h.readySourceInfo(me)}
 	var stateEpoch uint64
 	// activateNode takes the deferred ready snapshot after all factories finish, including any state changes made by later members.
-	if h.uiBridge != nil && !me.packedProcess.node {
-		stateEpoch = h.readyStateEpoch(conn)
-		// Same contract as the isolated path: a registering extension gets the
-		// whole log once, then only what is new.
-		me.entryCursorMu.Lock()
-		me.entryCursor = 0
-		me.entryPairCursor = 0
-		readyPayload.State = h.uiBridge.Snapshot(registered.flagNames, 0, h.subscribedToSessionLog(me.config.Name))
-		if readyPayload.State.Session != nil {
-			me.entryCursor = readyPayload.State.Session.EntryCount
+	if h.uiBridge != nil {
+		readyPayload.ChildSessionDepth, readyPayload.MaxChildSessionDepth = h.uiBridge.ChildSessionDepth()
+		if !me.packedProcess.node {
+			stateEpoch = h.readyStateEpoch(conn)
+			// Same contract as the isolated path: a registering extension gets the
+			// whole log once, then only what is new.
+			me.entryCursorMu.Lock()
+			me.entryCursor = 0
+			me.entryPairCursor = 0
+			readyPayload.State = h.uiBridge.Snapshot(registered.flagNames, 0, h.subscribedToSessionLog(me.config.Name))
+			if readyPayload.State.Session != nil {
+				me.entryCursor = readyPayload.State.Session.EntryCount
+			}
+			me.entryCursorMu.Unlock()
 		}
-		me.entryCursorMu.Unlock()
 	}
 	if me.packedProcess.node {
 		me.pendingReady = &Envelope{Type: MsgReady, Ready: readyPayload}
