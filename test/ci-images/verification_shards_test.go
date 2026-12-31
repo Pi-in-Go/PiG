@@ -419,7 +419,7 @@ func TestBookkeepingKeepsAutofixGatesAndMovesHeavyNonAutofixToBuild(t *testing.T
 }
 
 func TestLinuxAggregateRejectsUnsuccessfulShards(t *testing.T) {
-	job := verificationJobs(t)["verify"]
+	job := verificationJobs(t)["result"]
 	if !slices.Contains(job.Needs, "linux") || !strings.Contains(job.If, "always()") {
 		t.Fatal("Linux aggregate must run even when matrix jobs fail or are skipped")
 	}
@@ -434,6 +434,7 @@ func TestLinuxAggregateRejectsUnsuccessfulShards(t *testing.T) {
 	}
 	for _, result := range []string{"success", "failure", "cancelled", "skipped", ""} {
 		t.Run(result, func(t *testing.T) {
+			t.Setenv("IMPACT_FULL", "true")
 			t.Setenv("RESULT", result)
 			cmd := exec.CommandContext(t.Context(), testenv.Bash(t), "-euo", "pipefail", "-c", script)
 			output, err := cmd.CombinedOutput()
@@ -441,6 +442,38 @@ func TestLinuxAggregateRejectsUnsuccessfulShards(t *testing.T) {
 				t.Fatalf("aggregate for %q: %v\n%s", result, err, output)
 			}
 		})
+	}
+}
+
+func TestLinuxResultRequiresEveryPlannedImpactShard(t *testing.T) {
+	var script string
+	for _, step := range verificationJobs(t)["result"].Steps {
+		if step.Env["RESULT"] == "${{ needs.linux.result }}" {
+			script = step.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("missing Linux verification step")
+	}
+	for _, tc := range []struct {
+		linux, portmap, linuxResult, portmapResult string
+		pass                                       bool
+	}{
+		{"true", "true", "success", "success", true},
+		{"true", "false", "success", "skipped", true},
+		{"false", "true", "skipped", "success", true},
+		{"false", "false", "skipped", "skipped", true},
+		{"true", "true", "skipped", "success", false},
+		{"true", "true", "success", "skipped", false},
+		{"true", "true", "cancelled", "success", false},
+		{"true", "true", "success", "failure", false},
+		{"false", "false", "failure", "skipped", false},
+	} {
+		cmd := exec.CommandContext(t.Context(), testenv.Bash(t), "-euo", "pipefail", "-c", script)
+		cmd.Env = append(os.Environ(), "IMPACT_FULL=false", "CHANGES=success", "LINUX_IMPACT_PLANNED="+tc.linux, "PORTMAP_CHANGED="+tc.portmap, "IMPACT_RESULT="+tc.linuxResult, "PORTMAP_RESULT="+tc.portmapResult)
+		if out, err := cmd.CombinedOutput(); (err == nil) != tc.pass {
+			t.Fatalf("%+v: %v\n%s", tc, err, out)
+		}
 	}
 }
 
