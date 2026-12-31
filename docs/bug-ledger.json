@@ -30363,6 +30363,30 @@
       ]
     },
     {
+      "id": "BF-6a64bac",
+      "title": "A model added in `models.json` now uses its registered chat API when the native provider neither declares…",
+      "symptom": "A model added in `models.json` now uses its registered chat API when the native provider neither declares that API nor lists a chat model that uses it.",
+      "rootCause": "The composer reused the base chat stream without checking which APIs it implemented.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A model added in `models.json` now uses its registered chat API when the native provider neither declares that API nor lists a chat model that uses it.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "6a64bace0f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/provider_composer_routing_test.go::TestConfiguredChatAPIRoutesThroughTheLiveBaseCatalog",
+        "coding/provider_composer_routing_test.go::TestProviderComposerChatRouting",
+        "coding/provider_composer_routing_test.go::TestProviderComposerResolvesEachStreamModeAtRequestTime"
+      ]
+    },
+    {
       "id": "BF-6a6fffa",
       "title": "A session message whose integer member, such as `timestamp`, a usage count or `durationMs`, is spelled with a…",
       "symptom": "PiG dropped the message from the session context and RPC `get_messages`.",
