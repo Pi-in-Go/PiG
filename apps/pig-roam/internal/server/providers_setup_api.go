@@ -50,20 +50,29 @@ func (s *Server) providerSetup() *providers.SetupStore {
 	return providers.OpenSetup(s.agentDir(), s.cfg.Runtime.DataDir())
 }
 
-// vaultKeys are the names the server's vault holds.
-func (s *Server) vaultKeys() map[string]bool {
+func (s *Server) loadVaultKeys() (map[string]bool, error) {
 	held := map[string]bool{}
 	if s.cfg.Runtime == nil {
-		return held
+		return held, nil
 	}
 	list, err := s.cfg.Runtime.ListSecrets()
 	if err != nil {
-		s.recordLog("error", "server", "the vault could not be read: "+err.Error())
+		return nil, err
 	}
 	for _, item := range list {
 		if item.Source == "vault" {
 			held[item.Key] = true
 		}
+	}
+	return held, nil
+}
+
+// vaultKeys are the names the server's vault holds.
+func (s *Server) vaultKeys() map[string]bool {
+	held, err := s.loadVaultKeys()
+	if err != nil {
+		s.recordLog("error", "server", "the vault could not be read: "+err.Error())
+		return map[string]bool{}
 	}
 	return held
 }
@@ -559,9 +568,15 @@ func (s *Server) disconnectProvider(store *providers.SetupStore, id string) erro
 	if err != nil {
 		return err
 	}
-	held := s.vaultKeys()
+	held, err := s.loadVaultKeys()
+	if err != nil {
+		return err
+	}
 	names := slices.DeleteFunc(providerVaultCandidateKeys(id), func(name string) bool { return !held[name] })
-	inAuthFile := s.hasProviderInAuthFile(id)
+	inAuthFile, err := s.checkProviderInAuthFile(id)
+	if err != nil {
+		return err
+	}
 	if len(names) == 0 && !inAuthFile && setup.Revision == "none" {
 		if envVars := providerActiveEnvVars(id); len(envVars) > 0 {
 			joined := strings.Join(envVars, ", ")
@@ -575,14 +590,14 @@ func (s *Server) disconnectProvider(store *providers.SetupStore, id string) erro
 			return err
 		}
 	}
-	for _, name := range names {
-		if err := s.cfg.Runtime.DeleteSecret(name); err != nil {
+	if inAuthFile {
+		if err := s.removeProviderFromAuthFile(id); err != nil {
 			return err
 		}
 	}
-	if inAuthFile {
-		if err := s.removeProviderFromAuthFile(id); err != nil {
-			s.recordLog("error", "server", "failed to remove credential from auth.json for "+id+": "+err.Error())
+	for _, name := range names {
+		if err := s.cfg.Runtime.DeleteSecret(name); err != nil {
+			return err
 		}
 	}
 	return nil
