@@ -1112,6 +1112,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-6753e9c](#bf-6753e9c) | fix(chord): tui scope ends its watches in Dispose; settle the test's change counter | PiG's own defect | All platforms | Unreleased |
 | [BF-677ded1](#bf-677ded1) | An indented line after a quoted heading, rule or fence in a blockquote renders as the code block Pi shows | PiG's own defect | All platforms | 0.5.0 |
 | [BF-6785b03](#bf-6785b03) | The pi-env daemon ended by SIGTERM, SIGINT or SIGHUP could end with status 1 and a stray `pi-env: read… | PiG's own defect | macOS | 0.8.0 |
+| [BF-67b27e4](#bf-67b27e4) | PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials | PiG's own defect | All platforms | Unreleased |
 | [BF-67eccd7](#bf-67eccd7) | Opening the model selector no longer composes the whole model catalog, OpenRouter's `:nitro` and `:floor`… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-6835163](#bf-6835163) | A terminal that answers the start-up Device Attributes query at once no longer has `CSI > 4 ; 2 m` (the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-68457ed](#bf-68457ed) | Startup now paints the resumed transcript before the startup diagnostics, the models.json error, the model… | PiG's own defect | All platforms | 0.8.0 |
@@ -17827,6 +17828,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `6785b03919` (2026-11-12)
 - **Tests:** `env/daemon/server_unix_test.go::TestServeDoesNotReturnWhileTheSignalExitEndsTheProcess`
 - **Release note:** The pi-env daemon ended by SIGTERM, SIGINT or SIGHUP could end with status 1 and a stray `pi-env: read /dev/stdin: file already closed` instead of 128 plus the signal number (143 for SIGTERM). The signal exit gives the daemon's stdin back by closing the descriptor the serving loop is reading; the loop returned that read error to `main`, which ended the process with status 1 whenever it got there before the signal exit did (a loaded or slow-to-wake host, macOS most often). The signal exit now claims the process first, and the serving loop waits for it to end it.
+
+### BF-67b27e4
+
+**PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials.
+- **Root cause:** The server treated read errors as missing credentials and reported success after a failed deletion.
+- **User impact:** Credential or permission exposure
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `67b27e40ab` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectHandlesOtherCredentialSources`, `apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectReportsAuthJSONUpdateFailureAndSucceedsOnRetryAcrossShapes`, `apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectReportsUnreadableAuthJSONWithoutLoggingSecrets`
+- **Release note:** PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials. You can retry after correcting the file error.
 
 ### BF-67eccd7
 

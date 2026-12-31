@@ -29346,6 +29346,30 @@
       ]
     },
     {
+      "id": "BF-67b27e4",
+      "title": "PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials",
+      "symptom": "PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials.",
+      "rootCause": "The server treated read errors as missing credentials and reported success after a failed deletion.",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials. You can retry after correcting the file error.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "67b27e40ab",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectHandlesOtherCredentialSources",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectReportsAuthJSONUpdateFailureAndSucceedsOnRetryAcrossShapes",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectReportsUnreadableAuthJSONWithoutLoggingSecrets"
+      ]
+    },
+    {
       "id": "BF-67eccd7",
       "title": "Opening the model selector no longer composes the whole model catalog, OpenRouter's `:nitro` and `:floor`…",
       "symptom": "Opening the model selector no longer composes the whole model catalog, OpenRouter's `:nitro` and `:floor` variants included, to read each scoped model, and the registry no longer derives those variants for a provider it lists no model of.",
