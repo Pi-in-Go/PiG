@@ -2619,13 +2619,13 @@ SCRUTINIZED:approved 2026-12-21 text-sha256:0582a5dcba2eb0e9 for implementation 
 
 ## D671 Child sessions share extension cell processes per cwd
 
-Summary: child sessions built by `createAgentSession` join one process-wide cell registry, so every child session in a pig process that uses the same cwd and config root shares one extension process per cell while keeping its own extension instance, registration, replicated state, `session_start` and context. Root-session Hosts join only with `--listen-share-extensions` (D232); a different cwd or an extension-constructed session-graph loader keeps its own processes.
+Summary: child sessions built by `createAgentSession` share one extension process per cell and cwd within a pig process while each session keeps its own extension instance and state.
 
 Audience: runtime
 
 Stock disposition: required substrate. This restores Pi's shared-module process model for child sessions, where Pi's in-process extension imports share module-level state by construction. It is default-on for child-session loaders with no new flag; a nil registry keeps the old per-loader process behavior.
 
-What: `coding.DefaultResourceLoaderOptions.Cells` passes a `*subprocess.CellRegistry` to the default extension load, which calls `host.ShareCells` before loading. `cli.Main` creates one registry per run, passes it through `BindChildSessions` and `ChildSessionFactory` into every child (including recursive grandchildren), and closes it on every exit path. Quarantined cells remain unshared because the existing `unsharedCellKey` path is unchanged. D4 is declined: an extension-constructed `DefaultResourceLoader` over the session graph does not join the registry, because its lifetime belongs to the extension's handle rather than the process's child-session tree.
+What: `coding.DefaultResourceLoaderOptions.Cells` passes a `*subprocess.CellRegistry` to the default extension load, which calls `host.ShareCells` before loading. `cli.Main` creates one registry per run, passes it through `BindChildSessions` and `ChildSessionFactory` into every child (including recursive grandchildren), and closes it on every exit path. Root-session Hosts join only with `--listen-share-extensions` (D232); a different cwd or an extension-constructed session-graph loader keeps its own processes. Quarantined cells remain unshared because the existing `unsharedCellKey` path is unchanged. D4 is declined: an extension-constructed `DefaultResourceLoader` over the session graph does not join the registry, because its lifetime belongs to the extension's handle rather than the process's child-session tree.
 
 Why: Pi serves child-session extensions from its own process, so module-level state is shared by construction. Pig's child-session path built a bare `subprocess.Host` and spawned a fresh set of extension processes per child; joining the process registry restores the topology without changing per-session extension semantics.
 
@@ -2636,3 +2636,4 @@ Locked by: `TestChildSessionsShareExtensionCellsByCwd` (`coding/cli`): two same-
 Remove when: Pi changes child sessions to a process-per-session extension model, or PiG replaces subprocess cells with an in-process extension runtime.
 
 Approval: pending owner review.
+SCRUTINIZED:approved text-sha256:5a0b620a160da6a5
