@@ -278,14 +278,8 @@ func TestRequiredCheckWaitsForEveryJobOfItsWorkflow(t *testing.T) {
 				aggregator = append(aggregator, id)
 			}
 		}
-		// linux is waited for through verify; cache-prune only prunes caches.
-		covered := map[string]string{"linux": "verify", "cache-prune": ""}
 		for id := range workflow.Jobs {
-			if slices.Contains(aggregator, id) {
-				continue
-			}
-			via, ok := covered[id]
-			if !ok || (via != "" && !slices.Contains(aggregator, via)) {
+			if id != "cache-prune" && !slices.Contains(aggregator, id) {
 				t.Errorf("%s: the required check does not wait for job %s", file, id)
 			}
 		}
@@ -649,6 +643,9 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		pass bool
 	}{
 		{"merge group with every job", nil, true},
+		{"failed Linux verification", map[string]string{"VERIFY": "failure"}, false},
+		{"missing Linux verification", map[string]string{"VERIFY": ""}, false},
+		{"skipped Linux verification", map[string]string{"VERIFY": "skipped"}, false},
 		{"merge group skipped queue-only job", map[string]string{"NODE_RUNTIME": "skipped"}, false},
 		{"merge group skipped chord surfaces", map[string]string{"CHORD": "skipped"}, false},
 		{"merge group failed chord surfaces", map[string]string{"CHORD": "failure"}, false},
