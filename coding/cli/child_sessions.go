@@ -20,18 +20,18 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
-// BindChildSessions lets the extensions of bridge's host create child agent sessions. A child shares the model runtime of services (Pi's `modelRuntime: ctx.modelRegistry.runtime`), so every provider the extensions registered is available to it, and its tools, settings and resources are its own.
-func BindChildSessions(bridge *subprocess.UIBridge, services *coding.AgentSessionServices) {
+// BindChildSessions lets the extensions of bridge's host create child agent sessions. A child shares the model runtime of services (Pi's `modelRuntime: ctx.modelRegistry.runtime`), so every provider the extensions registered is available to it, and its tools, settings and resources are its own. cells is the process's shared cell registry, which child-session loaders join; nil keeps each child's own extension processes.
+func BindChildSessions(bridge *subprocess.UIBridge, services *coding.AgentSessionServices, cells *subprocess.CellRegistry) {
 	if bridge == nil || services == nil {
 		return
 	}
-	bridge.SetHostAction("createChildSession", ChildSessionFactory(services))
+	bridge.SetHostAction("createChildSession", ChildSessionFactory(services, cells))
 }
 
-// ChildSessionFactory is the factory BindChildSessions installs: it builds each session over services' model runtime.
-func ChildSessionFactory(services *coding.AgentSessionServices) subprocess.ChildSessionFactory {
+// ChildSessionFactory is the factory BindChildSessions installs: it builds each session over services' model runtime and the shared cell registry cells.
+func ChildSessionFactory(services *coding.AgentSessionServices, cells *subprocess.CellRegistry) subprocess.ChildSessionFactory {
 	return func(ctx context.Context, request subprocess.ChildSessionRequest) (subprocess.ChildSession, error) {
-		return newChildSession(ctx, services, request)
+		return newChildSession(ctx, services, request, cells)
 	}
 }
 
@@ -46,7 +46,7 @@ type childSession struct {
 }
 
 // newChildSession is sdk.ts createAgentSession over the parent's model runtime.
-func newChildSession(ctx context.Context, parent *coding.AgentSessionServices, request subprocess.ChildSessionRequest) (subprocess.ChildSession, error) {
+func newChildSession(ctx context.Context, parent *coding.AgentSessionServices, request subprocess.ChildSessionRequest, cells *subprocess.CellRegistry) (subprocess.ChildSession, error) {
 	runtime := parent.ModelRuntime()
 	if request.ModelRuntime != nil {
 		shared, ok := request.ModelRuntime.(*coding.GraphModelRuntime)
@@ -105,13 +105,15 @@ func newChildSession(ctx context.Context, parent *coding.AgentSessionServices, r
 		}
 		loaderOpts.ChildSessionDepth = depth
 		loaderOpts.MaxChildSessionDepth = request.MaxDepth
+		// pig additive (D671): child-session loaders join the process's cell registry; nil keeps per-loader processes.
+		loaderOpts.Cells = cells
 		options.ResourceLoaderOptions = loaderOpts
 	}
 	services, err := coding.CreateAgentSessionServices(options)
 	if err != nil {
 		return nil, err
 	}
-	child, err := createChildSession(ctx, services, runtime, request)
+	child, err := createChildSession(ctx, services, runtime, request, cells)
 	if err != nil {
 		services.Close()
 		return nil, err
@@ -120,7 +122,7 @@ func newChildSession(ctx context.Context, parent *coding.AgentSessionServices, r
 	return child, nil
 }
 
-func createChildSession(ctx context.Context, services *coding.AgentSessionServices, runtime *coding.ModelRuntime, request subprocess.ChildSessionRequest) (*childSession, error) {
+func createChildSession(ctx context.Context, services *coding.AgentSessionServices, runtime *coding.ModelRuntime, request subprocess.ChildSessionRequest, cells *subprocess.CellRegistry) (*childSession, error) {
 	depth := request.Depth
 	if depth <= 0 {
 		depth = 1
@@ -131,7 +133,7 @@ func createChildSession(ctx context.Context, services *coding.AgentSessionServic
 		ExcludeTools:        request.ExcludeTools,
 		NoTools:             request.NoTools,
 		CustomTools:         request.ToolDefinitions,
-		ChildSessionFactory: ChildSessionFactory(services),
+		ChildSessionFactory: ChildSessionFactory(services, cells),
 	}
 	// Only stamp depth onto the child's own loader bridge; a caller-supplied shared ResourceLoader
 	// belongs to the parent session and must keep its own nesting depth.

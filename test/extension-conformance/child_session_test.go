@@ -112,9 +112,9 @@ func newChildSessionHostWith(t *testing.T, sentinel bool, wrap func(subprocess.C
 	bridge := subprocess.NewUIBridge(func() {})
 	host.SetUIBridge(bridge)
 	if wrap == nil {
-		cli.BindChildSessions(bridge, services)
+		cli.BindChildSessions(bridge, services, nil)
 	} else {
-		factory := cli.ChildSessionFactory(services)
+		factory := cli.ChildSessionFactory(services, nil)
 		bridge.SetHostAction("createChildSession", subprocess.ChildSessionFactory(func(ctx context.Context, request subprocess.ChildSessionRequest) (subprocess.ChildSession, error) {
 			session, err := factory(ctx, request)
 			if err != nil {

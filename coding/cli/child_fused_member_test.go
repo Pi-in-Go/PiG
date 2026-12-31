@@ -32,7 +32,7 @@ func (r *fusedStub) FusedServe(cfg subprocess.ExtConfig) (func(net.Conn) error, 
 // childOver creates a child session over parent with resources and returns it with the paths of its extensions and its load errors.
 func childOver(t *testing.T, parent *coding.AgentSessionServices, resources *subprocess.ChildSessionResources) (*childSession, []string, []string) {
 	t.Helper()
-	child, err := newChildSession(context.Background(), parent, subprocess.ChildSessionRequest{InMemory: true, Resources: resources})
+	child, err := newChildSession(context.Background(), parent, subprocess.ChildSessionRequest{InMemory: true, Resources: resources}, nil)
 	if err != nil {
 		t.Fatalf("newChildSession: %v", err)
 	}
