@@ -191,45 +191,12 @@ func DefaultLanePolicy(lane Lane) LanePolicy {
 			AllowedIrohRelayModes:      []RelayMode{RelayModeCustom, RelayModeNone},
 			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryNone, DiscoveryMDNS},
 		}
-	case LaneEnterprise:
-		return LanePolicy{
-			Lane:   LaneEnterprise,
-			Locked: false,
-			AllowedBackends: map[BackendKind]bool{
-				BackendLAN:    true,
-				BackendProxy:  true,
-				BackendTSNet:  true,
-				BackendIroh:   true,
-				BackendPortal: true,
-			},
-			AllowPublicRelays:          true,
-			AllowPortal:                true,
-			AllowTrustedLAN:            true,
-			RequireHeadscaleControlURL: false,
-			AllowedIrohRelayModes:      []RelayMode{RelayModeDefault, RelayModeCustom, RelayModeNone},
-			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryPkarr, DiscoveryMDNS, DiscoveryNone},
-		}
-	case LaneSandbox:
-		return LanePolicy{
-			Lane:   LaneSandbox,
-			Locked: false,
-			AllowedBackends: map[BackendKind]bool{
-				BackendLAN:    true,
-				BackendProxy:  true,
-				BackendTSNet:  true,
-				BackendIroh:   true,
-				BackendPortal: true,
-			},
-			AllowPublicRelays:          true,
-			AllowPortal:                true,
-			AllowTrustedLAN:            true,
-			RequireHeadscaleControlURL: false,
-			AllowedIrohRelayModes:      []RelayMode{RelayModeDefault, RelayModeCustom, RelayModeNone},
-			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryPkarr, DiscoveryMDNS, DiscoveryNone},
-		}
 	default:
+		if lane != LaneEnterprise && lane != LaneSandbox {
+			lane = LanePersonal
+		}
 		return LanePolicy{
-			Lane:   LanePersonal,
+			Lane:   lane,
 			Locked: false,
 			AllowedBackends: map[BackendKind]bool{
 				BackendLAN:    true,
