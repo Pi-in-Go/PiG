@@ -35,7 +35,7 @@ func (stream *AssistantMessageEventStream) publishPartialLocked(message *Assista
 		// pig divergence (D82): a producer outside the JavaScript-order executor publishes an immutable emission-time snapshot. A live view would expose whatever revision a free-running goroutine reached when a consumer happened to observe it.
 		// A tool call whose arguments hold a long string that grows is not validated from its start at each push: the string the last snapshot found valid is the prefix the next one skips (plainWalk.knownValid).
 		validated := ""
-		snapshot := cloneAssistantMessageWith(*message, func(value any) any {
+		cloneArguments := func(value any) any {
 			walk := plainWalk{knownValid: stream.validated}
 			copied, ok := clonePlainJSON(value, &walk)
 			if !ok {
@@ -45,9 +45,21 @@ func (stream *AssistantMessageEventStream) publishPartialLocked(message *Assista
 				validated = walk.longest
 			}
 			return copied
-		})
+		}
+		var snapshot *AssistantMessage
+		var counters *usageCounters
+		if hasUsageCounters(message.Usage) {
+			holder := new(struct {
+				message  AssistantMessage
+				counters usageCounters
+			})
+			snapshot, counters = &holder.message, &holder.counters
+		} else {
+			snapshot = new(AssistantMessage)
+		}
+		*snapshot = cloneAssistantMessageInto(*message, cloneArguments, counters)
 		stream.validated = validated
-		return &snapshot
+		return snapshot
 	}
 	if stream.publications == nil {
 		stream.publications = make(assistantPublications)

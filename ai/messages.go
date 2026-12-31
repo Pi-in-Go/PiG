@@ -177,9 +177,18 @@ func clonePublishedAssistantMessage(message AssistantMessage) AssistantMessage {
 }
 
 func cloneAssistantMessageWith(message AssistantMessage, cloneArguments func(any) any) AssistantMessage {
+	return cloneAssistantMessageInto(message, cloneArguments, nil)
+}
+
+// A snapshot with inline counter storage owns the optional usage values without allocating each pointee separately.
+func cloneAssistantMessageInto(message AssistantMessage, cloneArguments func(any) any, counters *usageCounters) AssistantMessage {
 	message.observation = nil
 	message.Content = cloneAssistantContentWith(message.Content, cloneArguments)
-	message.Usage = cloneUsage(message.Usage)
+	if counters != nil {
+		message.Usage = counters.copyOf(message.Usage)
+	} else {
+		message.Usage = cloneUsage(message.Usage)
+	}
 	message.Diagnostics = cloneDiagnostics(message.Diagnostics)
 	message.Deferred = cloneDeferredHandle(message.Deferred)
 	if message.EndTurn != nil {
