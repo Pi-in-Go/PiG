@@ -53524,6 +53524,30 @@
       ]
     },
     {
+      "id": "BF-bb216d0",
+      "title": "PiG Roam now honors saved network settings in both the server and desktop app",
+      "symptom": "PiG Roam now honors saved network settings in both the server and desktop app.",
+      "rootCause": "The server read the saved port but not the saved network settings, and desktop resolved the profile separately.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now honors saved network settings in both the server and desktop app. A command-line or environment override cannot replace a locked deployment profile.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "bb216d0b74",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopNetworkConfig",
+        "apps/pig-roam/internal/base/startup_config_test.go::TestResolveStartupConfig",
+        "apps/pig-roam/internal/cli/cli_test.go::TestServerCLIStartupConfigParity"
+      ]
+    },
+    {
       "id": "BF-bb324f7",
       "title": "A JavaScript or TypeScript extension loads when its `registerCommand` options carry a member Pi does not…",
       "symptom": "A JavaScript or TypeScript extension loads when its `registerCommand` options carry a member Pi does not define, such as `args`.",

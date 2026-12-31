@@ -1995,6 +1995,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-baacd45](#bf-baacd45) | A request that fails because the server's TLS certificate does not name the host now shows the reason after… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-bada2af](#bf-bada2af) | Session and crash timestamps are read like Date.parse of a JavaScript string: U+00A0 and U+FEFF between… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-bb1c920](#bf-bb1c920) | A Go, Rust, Python or Lisp extension's `stdout` and `stderr` now reach the terminal as Pi's `console.log` and… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-bb216d0](#bf-bb216d0) | PiG Roam now honors saved network settings in both the server and desktop app | PiG's own defect | All platforms | Unreleased |
 | [BF-bb324f7](#bf-bb324f7) | A JavaScript or TypeScript extension loads when its `registerCommand` options carry a member Pi does not… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-bb3d661](#bf-bb3d661) | An extension served in-process now refuses to serve a second connection while it serves one, with the error… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-bb70e6b](#bf-bb70e6b) | When a shared extension cell fails to build or start, each member that then runs in its own process shows… | PiG's own defect | All platforms | 0.7.0 |
@@ -30103,6 +30104,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `bb1c920e97` (2026-11-06)
 - **Tests:** `coding/extension/host/subprocess/console_output_test.go::TestConsolePipeFlushAfterFinishReturns`, `coding/extension/host/subprocess/console_output_test.go::TestConsolePipeFlushReachesWhatTheProcessWrote`, `coding/extension/host/subprocess/console_output_test.go::TestConsolePipeForwardsEveryByteAroundMarkers`, `coding/extension/host/subprocess/console_output_test.go::TestExtensionConsoleSurvivesAnUnwritableTerminal`, `coding/extension/host/subprocess/console_output_test.go::TestExtensionHeadlessConsoleUsesOneOrderedPipe`, `coding/extension/host/subprocess/console_output_test.go::TestExtensionOutputReachesTheTerminalInPiOrder`, `test/extension-conformance/console_output_test.go::TestConformance_ExtensionConsoleReachesTheTerminalInEverySDK`
 - **Release note:** A Go, Rust, Python or Lisp extension's `stdout` and `stderr` now reach the terminal as Pi's `console.log` and `console.error` do, in print, JSON, RPC and interactive mode: stderr always on stderr, stdout on stderr in the headless modes (in one pipe, so the two keep the order the extension wrote them) and on stdout in interactive mode. Only Node extensions did before: the others' stderr went to a log file removed unless a load failure named it, so a notice such as Posthorse's automatic-rollover failure report never reached the user. A packed runner's failure cause is still read from the log: the host flushes the output pipe before it reads.
+
+### BF-bb216d0
+
+**PiG Roam now honors saved network settings in both the server and desktop app**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam now honors saved network settings in both the server and desktop app.
+- **Root cause:** The server read the saved port but not the saved network settings, and desktop resolved the profile separately.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `bb216d0b74` (2026-12-30)
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopNetworkConfig`, `apps/pig-roam/internal/base/startup_config_test.go::TestResolveStartupConfig`, `apps/pig-roam/internal/cli/cli_test.go::TestServerCLIStartupConfigParity`
+- **Release note:** PiG Roam now honors saved network settings in both the server and desktop app. A command-line or environment override cannot replace a locked deployment profile.
 
 ### BF-bb324f7
 
