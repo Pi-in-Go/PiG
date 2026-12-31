@@ -245,9 +245,9 @@ func TestScheduledUnchangedMainSkipWiring(t *testing.T) {
 		t.Error("ci.yml changes job does not invoke automation/ci/check-unchanged-main.py ci")
 	}
 
-	// Verify that Linux verification (verify) accepts skipped Linux shards ONLY on schedule with SKIP_UNCHANGED=true
+	// The Linux verification step accepts skipped Linux shards ONLY on schedule with SKIP_UNCHANGED=true
 	// (or docs-only PRODUCT=false), and fails closed for workflow_dispatch / merge_group / pull_request.
-	verify := ci.Jobs["verify"]
+	verify := ci.Jobs["result"]
 	var verifyScript string
 	for _, step := range verify.Steps {
 		if step.Env["RESULT"] == "${{ needs.linux.result }}" {
@@ -255,7 +255,7 @@ func TestScheduledUnchangedMainSkipWiring(t *testing.T) {
 		}
 	}
 	if verifyScript == "" {
-		t.Fatal("ci.yml verify job has no Linux shard check step")
+		t.Fatal("CI result has no Linux shard check step")
 	}
 	for _, tc := range []struct {
 		name  string
