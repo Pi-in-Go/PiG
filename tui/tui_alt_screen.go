@@ -68,13 +68,17 @@ type TuiAltScreen struct {
 	previousScreen []string
 	// previousRows holds the rows of previousScreen as they were before the line resets and the width clamp.
 	previousRows         []string
+	screenWork           []string
+	rowsWork             []string
 	lastDocument         []string
 	previousScreenWidth  int
 	previousScreenHeight int
 	// previousFrameBytes is the length of the last frame written, the capacity the next frame's buffer starts with.
 	previousFrameBytes int
-	layoutRoot         Component
-	currentLayout      *LayoutFrame
+	// frameBuf is reused across frames (under mu/outMu) so drawFrame does not allocate a new output buffer per frame.
+	frameBuf      []byte
+	layoutRoot    Component
+	currentLayout *LayoutFrame
 
 	implicitDocument   Component
 	implicitScrollView *ScrollView
@@ -626,10 +630,19 @@ func (t *TuiAltScreen) renderDocument(width int) []string {
 // that frame's result (previousScreen), which the same two steps produced, so an unchanged row costs one comparison.
 // A result equal to the last frame's was cut to the width then, so it fits now.
 func resetAndClampRows(rows, previousRows, previousScreen []string, sameWidth bool, width int) []string {
+	return resetAndClampRowsInto(nil, rows, previousRows, previousScreen, sameWidth, width)
+}
+
+func resetAndClampRowsInto(dst, rows, previousRows, previousScreen []string, sameWidth bool, width int) []string {
 	if len(rows) == 0 {
 		return rows
 	}
-	out := make([]string, len(rows))
+	var out []string
+	if cap(dst) >= len(rows) {
+		out = dst[:len(rows)]
+	} else {
+		out = make([]string, len(rows))
+	}
 	for i, row := range rows {
 		if sameWidth && i < len(previousRows) && i < len(previousScreen) && row == previousRows[i] {
 			out[i] = previousScreen[i]
@@ -891,7 +904,13 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 	if t.refreshSearch(&nextLayout) {
 		nextLayout = RenderLayoutFrame(root, width, height, t.requestRenderFromLayout, nextLayout.RenderCache)
 	}
-	screen := make([]string, len(nextLayout.Lines))
+	var screen []string
+	if cap(t.rowsWork) >= len(nextLayout.Lines) {
+		screen = t.rowsWork[:len(nextLayout.Lines)]
+	} else {
+		screen = make([]string, len(nextLayout.Lines))
+	}
+	t.rowsWork = nil
 	for i, line := range nextLayout.Lines {
 		screen[i] = stripOsc133ZonePrefix(line)
 	}
@@ -909,7 +928,9 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 
 	cursorPos, hasCursor := widthx.ExtractCursorPosition(screen, height)
 	rows := screen
-	screen = resetAndClampRows(rows, t.previousRows, t.previousScreen, t.previousScreenWidth == width, width)
+	screenWork := t.screenWork
+	t.screenWork = nil
+	screen = resetAndClampRowsInto(screenWork, rows, t.previousRows, t.previousScreen, t.previousScreenWidth == width, width)
 
 	fullRedraw := len(t.previousScreen) == 0 || t.previousScreenWidth != width || t.previousScreenHeight != height
 	changed := func(row int) bool { return row >= len(t.previousScreen) || screen[row] != t.previousScreen[row] }
@@ -953,29 +974,32 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 		preparedLines, evictedImageDeletion = t.prepareKittyScreen(screen)
 	}
 
-	var buf strings.Builder
-	// A frame is about as long as the one before; growing to that once replaces the builder's doublings.
-	buf.Grow(t.previousFrameBytes)
-	buf.WriteString(altBeginSynchronizedOutput)
+	buf := t.frameBuf[:0]
+	// A frame is about as long as the one before; growing to that once replaces slice doublings.
+	if cap(buf) < t.previousFrameBytes {
+		buf = slices.Grow(buf, t.previousFrameBytes)
+	}
+	buf = append(buf, altBeginSynchronizedOutput...)
 	switch {
 	case fullRedraw:
 		t.fullRedrawCount.Add(1) // tui-alt-screen.ts:1725
 		if t.imageProtocol == "kitty" && hadUploadedKittyImages {
 			// Kitty frees image data without placements on ED 2, which would break placement-only reuse.
 			// Every row is cleared with EL 2 below, so keep the uploads and skip the screen clear.
-			buf.WriteString(DeleteAllKittyPlacements())
+			buf = append(buf, DeleteAllKittyPlacements()...)
 		} else {
-			buf.WriteString(t.deleteKittyImages() + "\x1b[2J")
+			buf = append(buf, t.deleteKittyImages()...)
+			buf = append(buf, "\x1b[2J"...)
 		}
 	case imagesNeedRedraw:
 		switch t.imageProtocol {
 		case "iterm2":
-			buf.WriteString("\x1b[2J")
+			buf = append(buf, "\x1b[2J"...)
 		case "kitty":
-			buf.WriteString(DeleteAllKittyPlacements())
+			buf = append(buf, DeleteAllKittyPlacements()...)
 		}
 	}
-	buf.WriteString(evictedImageDeletion)
+	buf = append(buf, evictedImageDeletion...)
 
 	// some terminals store Kitty images in the cells they cover (WezTerm, xterm.js's image addon in
 	// Orca), so clearing or writing a covered row erases that part of the image, and every Kitty terminal draws images last. Draw image placements after every clear and text write so
@@ -990,16 +1014,16 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 	if drawKittyImagesLast {
 		for row := range height {
 			if repaint(row) {
-				writeCursorTo(&buf, row+1, 1)
-				buf.WriteString("\x1b[2K")
+				buf = appendCursorTo(buf, row+1, 1)
+				buf = append(buf, "\x1b[2K"...)
 			}
 		}
 		for _, images := range []bool{false, true} {
 			for row := range height {
 				line := altScreenRow(preparedLines, row)
 				if repaint(row) && widthx.IsImageLine(line) == images {
-					writeCursorTo(&buf, row+1, 1)
-					buf.WriteString(line)
+					buf = appendCursorTo(buf, row+1, 1)
+					buf = append(buf, line...)
 				}
 			}
 		}
@@ -1010,7 +1034,7 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 			moved, scrolled = findMovedRows(screen, t.previousScreen, height)
 		}
 		if scrolled {
-			writeRowsMove(&buf, moved)
+			buf = appendRowsMove(buf, moved)
 		}
 		for row := range height {
 			if scrolled {
@@ -1020,28 +1044,33 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 			} else if !repaint(row) {
 				continue
 			}
-			writeCursorTo(&buf, row+1, 1)
-			buf.WriteString("\x1b[2K")
-			buf.WriteString(altScreenRow(preparedLines, row))
+			buf = appendCursorTo(buf, row+1, 1)
+			buf = append(buf, "\x1b[2K"...)
+			buf = append(buf, altScreenRow(preparedLines, row)...)
 		}
 	}
 
 	if hasCursor {
-		writeCursorTo(&buf, cursorPos.Row+1, min(width, cursorPos.Col)+1)
+		buf = appendCursorTo(buf, cursorPos.Row+1, min(width, cursorPos.Col)+1)
 		if t.showHardwareCursor {
-			buf.WriteString("\x1b[?25h")
+			buf = append(buf, "\x1b[?25h"...)
 		} else {
-			buf.WriteString("\x1b[?25l")
+			buf = append(buf, "\x1b[?25l"...)
 		}
 	} else {
-		buf.WriteString("\x1b[?25l")
+		buf = append(buf, "\x1b[?25l"...)
 	}
-	buf.WriteString(altEndSynchronizedOutput)
-	t.previousFrameBytes = buf.Len()
+	buf = append(buf, altEndSynchronizedOutput...)
+	t.previousFrameBytes = len(buf)
 	// The frame is one write; it takes the terminal writer for it, so a cursor or raw write from another goroutine is before the frame or after it.
 	t.outMu.Lock()
-	WriteToTerminal(t.out, buf.String())
+	writeBytesToTerminal(t.out, buf)
 	t.outMu.Unlock()
+	if cap(buf) <= maxRetainedRenderBuf {
+		t.frameBuf = buf[:0]
+	} else {
+		t.frameBuf = nil
+	}
 
 	changedWidth, changedHeight := 0, 0
 	if t.previousScreenWidth > 0 && t.previousScreenWidth != width {
@@ -1051,6 +1080,14 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 		changedHeight = height
 	}
 	t.queueGeometryLocked(changedWidth, changedHeight)
+	if cap(t.previousScreen) > 0 && (len(screen) == 0 || len(t.previousScreen) == 0 || &t.previousScreen[0] != &screen[0]) {
+		clear(t.previousScreen)
+		t.screenWork = t.previousScreen[:0]
+	}
+	if cap(t.previousRows) > 0 && (len(rows) == 0 || len(t.previousRows) == 0 || &t.previousRows[0] != &rows[0]) {
+		clear(t.previousRows)
+		t.rowsWork = t.previousRows[:0]
+	}
 	t.previousScreen = screen
 	t.previousRows = rows
 	t.previousScreenWidth = width
@@ -1068,14 +1105,13 @@ func altScreenRow(screen []string, row int) string {
 	return ""
 }
 
-// writeCursorTo writes CSI row;col H, the cursor position sequence, without fmt's boxing of each argument.
-func writeCursorTo(buf *strings.Builder, row, col int) {
-	var digits [20]byte
-	buf.WriteString("\x1b[")
-	buf.Write(strconv.AppendInt(digits[:0], int64(row), 10))
-	buf.WriteByte(';')
-	buf.Write(strconv.AppendInt(digits[:0], int64(col), 10))
-	buf.WriteByte('H')
+// appendCursorTo appends CSI row;col H, the cursor position sequence, without fmt's boxing of each argument.
+func appendCursorTo(buf []byte, row, col int) []byte {
+	buf = append(buf, '\x1b', '[')
+	buf = strconv.AppendInt(buf, int64(row), 10)
+	buf = append(buf, ';')
+	buf = strconv.AppendInt(buf, int64(col), 10)
+	return append(buf, 'H')
 }
 
 // compositeOverlays uses the same state snapshot, geometry, and terminal-cell

@@ -66,12 +66,18 @@ func markdownStylePrefix(style func(string) string) string {
 	}
 	return before
 }
+
+var identityInlineStyle = func(s string) string { return s }
+
 func (m *Markdown) defaultInlineStyleContext() inlineStyleContext {
+	if m.defaultStyleIsIdentity() {
+		return inlineStyleContext{applyText: identityInlineStyle, stylePrefix: "", identity: true}
+	}
 	if !m.hasDefaultStylePrefix {
 		m.defaultStylePrefix = markdownStylePrefix(m.applyDefaultStyle)
 		m.hasDefaultStylePrefix = true
 	}
-	return inlineStyleContext{applyText: m.applyDefaultStyle, stylePrefix: m.defaultStylePrefix, identity: m.defaultStyleIsIdentity()}
+	return inlineStyleContext{applyText: m.applyDefaultStyle, stylePrefix: m.defaultStylePrefix, identity: false}
 }
 
 // defaultStyleIsIdentity reports whether applyDefaultStyle leaves text unchanged.

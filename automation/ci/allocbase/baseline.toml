@@ -3841,12 +3841,12 @@ allocs = 62
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenDoRender"
-allocs = 14
+allocs = 11
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenFirstFrameLongTranscript"
-allocs = 440420
+allocs = 280000
 
 [[benchmark]]
 package = "./tui"
@@ -3871,22 +3871,22 @@ allocs = 351
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrame"
-allocs = 46
+allocs = 41
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrameLongTranscript/entries-0"
-allocs = 28
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrameLongTranscript/entries-1000"
-allocs = 28
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrameLongTranscript/entries-4000"
-allocs = 28
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
@@ -4236,17 +4236,17 @@ allocs = 65
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongAnswerStream/20000"
-allocs = 108482
+allocs = 70000
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongAnswerStream/5000"
-allocs = 28451
+allocs = 17500
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongAnswerStream/60000"
-allocs = 313697
+allocs = 210000
 
 [[benchmark]]
 package = "./tui"
@@ -4261,12 +4261,12 @@ allocs = 3378634
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMainScreenLargeFrames/differential"
-allocs = 9
+allocs = 2
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMainScreenLargeFrames/full"
-allocs = 8
+allocs = 2
 
 [[benchmark]]
 package = "./tui"
@@ -5131,15 +5131,15 @@ allocs = 0
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkWrapTextWithAnsi/inline"
-allocs = 27
+allocs = 11
 
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkWrapTextWithAnsi/plain"
-allocs = 26
+allocs = 11
 
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkWrapTextWithAnsi/styled"
-allocs = 61
+allocs = 11
 

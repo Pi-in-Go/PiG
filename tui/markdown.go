@@ -501,13 +501,21 @@ func (m *Markdown) renderDocument(content string, width, contentWidth int, borro
 	state := markedInlineStates.Get().(*markedInlineState)
 	state.startDocument()
 	m.inlineState = state
-	m.holdMemos()
-	m.startInlines()
-	m.startLexedInlines()
-	m.startHighlights()
-	key, resumable := m.resumeKey(width, contentWidth)
-	previous := m.resume
-	m.resume = nil
+	// A finished Markdown with no prior memos drops everything at the end of render(), so building resume points,
+	// wrap maps, and inline/highlight caches would only allocate and discard them.
+	useMemos := !m.finished || m.memos() != nil
+	var key resumeKey
+	resumable := false
+	var previous *resumeState
+	if useMemos {
+		m.holdMemos()
+		m.startInlines()
+		m.startLexedInlines()
+		m.startHighlights()
+		key, resumable = m.resumeKey(width, contentWidth)
+		previous = m.resume
+		m.resume = nil
+	}
 	var run documentRun
 	if resumable && previous != nil && previous.key == key {
 		if from := previous.pick(content); from != nil {
@@ -518,19 +526,23 @@ func (m *Markdown) renderDocument(content string, width, contentWidth int, borro
 	}
 	if !run.ok {
 		state.startDocument()
-		run = m.renderDocumentFrom(content, width, contentWidth, resumable)
+		// When finished, even if resuming from a prior memo fell through, do not record new resume points that dropStreamingMemos will discard.
+		record := resumable && !m.finished
+		run = m.renderDocumentFrom(content, width, contentWidth, record)
 		if state.relex {
 			state.restartWithLinks()
 			run = m.renderDocumentFrom(content, width, contentWidth, false)
 		}
 	}
-	m.endInlines()
-	m.endLexedInlines(len(state.links) > 0)
-	m.endHighlights()
+	if useMemos {
+		m.endInlines()
+		m.endLexedInlines(len(state.links) > 0)
+		m.endHighlights()
+	}
 	m.inlineState = nil
 	state.release()
 	rows, starts := run.rows, run.rowStart
-	if run.points != nil {
+	if useMemos && run.points != nil {
 		m.resume = &resumeState{key: key, raw: content, stable: run.stable, out: run.loopOut, rows: rows, rowStart: starts, points: run.points}
 	}
 	extra := run.final[run.finalBase:]
@@ -538,20 +550,25 @@ func (m *Markdown) renderDocument(content string, width, contentWidth int, borro
 	if len(extra) > 0 {
 		tail, _ = m.layoutRows(nil, nil, extra, width, contentWidth)
 	}
-	m.keepWraps()
-	m.releaseMemos()
+	if useMemos {
+		m.keepWraps()
+		m.releaseMemos()
+	}
 	body := rows[:starts[run.finalBase]]
 	var padding []string
 	if m.defaultTextStyle != nil && m.defaultTextStyle.BgColor != nil {
 		// The background function runs once per row, in order, then once per padding row, as markdown.ts renderBlock and render call it.
 		background := m.defaultTextStyle.BgColor
 		body, tail = applyMarkdownBackground(body, background), applyMarkdownBackground(tail, background)
-		padding = make([]string, max(m.paddingY, 0))
-		for i := range padding {
-			padding[i] = background(strings.Repeat(" ", width))
+		if m.paddingY > 0 {
+			padding = make([]string, m.paddingY)
+			blank := strings.Repeat(" ", width)
+			for i := range padding {
+				padding[i] = background(blank)
+			}
 		}
-	} else {
-		padding = slices.Repeat([]string{strings.Repeat(" ", width)}, max(m.paddingY, 0))
+	} else if m.paddingY > 0 {
+		padding = slices.Repeat([]string{strings.Repeat(" ", width)}, m.paddingY)
 	}
 	if len(padding)*2+len(body)+len(tail) == 0 {
 		// markdown.ts render returns [""] when text that is not blank renders no lines (only link definitions).
