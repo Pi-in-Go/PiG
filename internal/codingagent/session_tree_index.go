@@ -296,9 +296,15 @@ func (s *Session) lazyTree() ([]*SessionTreeNode, *lazyTree) {
 		parent.Children = append(parent.Children, n)
 	}
 	stack := slices.Clone(roots)
+	seen := make([]bool, len(s.slots))
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		slot := lt.nodes[n].slot
+		if seen[slot] {
+			continue
+		}
+		seen[slot] = true
 		if len(n.Children) > 1 {
 			slices.SortStableFunc(n.Children, func(a, b *SessionTreeNode) int {
 				return cmpDates(s.slots[lt.nodes[a].slot].ts, s.slots[lt.nodes[b].slot].ts)
@@ -307,6 +313,7 @@ func (s *Session) lazyTree() ([]*SessionTreeNode, *lazyTree) {
 		stack = append(stack, n.Children...)
 	}
 	// Pre-order iterative walk so deep linear trees do not grow a multi-megabyte goroutine stack.
+	clear(seen)
 	stack = stack[:0]
 	for _, root := range slices.Backward(roots) {
 		stack = append(stack, root)
@@ -315,6 +322,10 @@ func (s *Session) lazyTree() ([]*SessionTreeNode, *lazyTree) {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		ln := lt.nodes[n]
+		if seen[ln.slot] {
+			continue
+		}
+		seen[ln.slot] = true
 		if facts := ln.facts; facts != nil {
 			for _, id := range facts.callIDs {
 				lt.callSlots[id] = ln.slot

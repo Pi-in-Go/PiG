@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"encoding"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/agent"
@@ -21,6 +24,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
+	"github.com/Pi-in-Go/PiG/internal/fspublish"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 	"github.com/Pi-in-Go/PiG/internal/sessionentry"
@@ -263,6 +267,9 @@ type Session struct {
 
 	// revision changes, under mu, whenever the entries or the leaf change, so a caller can reuse a value derived from the branch until the log moves.
 	revision uint64
+
+	// fileHooks is nil in production; tests set it on a specific Session to inject scoped write, close, or publish faults.
+	fileHooks *sessionFileHooks
 }
 
 // sessionClock is the time a new session's header and a compaction entry record; tests replace it to make two sessions share a timestamp, as Pi's `new Date()` does for two sessions created in one millisecond.
@@ -512,6 +519,7 @@ type recordWrite struct {
 	raw      []byte
 	lines    [][]byte
 	snapshot *sessionSnapshot
+	hooks    *sessionFileHooks
 	skip     bool
 }
 
@@ -526,7 +534,7 @@ type writtenRecord struct {
 // planRecordWriteLocked is the write of the entry whose record is raw, given whether the session then holds a conversation. held reports that
 // the entry is already one of the session's, and not yet when it is the entry about to join. The caller holds s.mu.
 func (s *Session) planRecordWriteLocked(raw []byte, held, hasConversation bool) recordWrite {
-	write := recordWrite{path: s.path, raw: raw, snapshot: s.snapshot}
+	write := recordWrite{path: s.path, raw: raw, snapshot: s.snapshot, hooks: s.fileHooks}
 	if s.path == "" || !s.flushed && !hasConversation {
 		write.skip = true
 		return write
@@ -552,7 +560,14 @@ func writeRecord(write recordWrite) (writtenRecord, error) {
 		return writtenRecord{off: -1}, nil
 	}
 	if write.lines != nil {
-		if err := createSessionFile(write.path, write.lines); err != nil {
+		if err := writeSessionRecordsExclusive(write.path, sessionWriteBufferFor(write.lines), write.hooks, func(emit func(...[]byte) error) error {
+			for _, line := range write.lines {
+				if err := emit(line); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
 			return writtenRecord{}, err
 		}
 		snapshot, err := newSessionSnapshot(write.path)
@@ -633,12 +648,10 @@ func writeSessionLines(path string, lines [][]byte) error {
 	return writeSessionFile(path, lines, os.O_TRUNC)
 }
 
-// createSessionFile writes header + all buffered entries as a new file and
-// fails, leaving an existing file untouched, when the path exists. Mirrors
-// upstream's openSync(file, "wx") flush on the first user or assistant
-// message (session-manager.ts:1175).
-func createSessionFile(path string, lines [][]byte) error {
-	return writeSessionFile(path, lines, os.O_EXCL)
+// sessionFileHooks allows tests to inject scoped write, close, or publish faults into O_EXCL creation on a single Session or SessionManager.
+type sessionFileHooks struct {
+	wrapWriter func(path string, f *os.File) io.WriteCloser
+	publish    func(stagePath, targetPath string) error
 }
 
 func writeSessionFile(path string, lines [][]byte, mode int) error {
@@ -652,22 +665,19 @@ func writeSessionFile(path string, lines [][]byte, mode int) error {
 	})
 }
 
-// writeSessionRecords opens path as writeSessionFile does and passes fill an emit that writes one record, the concatenation of its parts, and
-// its newline through a buffer of bufferSize bytes. fill's error ends the write and is returned as it is; the file stays as written so far.
-func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(parts ...[]byte) error) error) error {
+func ensureSessionDir(path string) error {
 	// Session directories are created when the first session file is written, not when SessionManager is constructed (Pi 9063e9d1f0, #12702).
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := MkdirSessionDir(dir); err != nil {
-			return err
-		}
+		return MkdirSessionDir(dir)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|mode, 0o644)
-	if err != nil {
-		return sessionPersistenceError(err, "open", path)
-	}
-	defer func() { _ = f.Close() }()
-	w := bufio.NewWriterSize(f, bufferSize)
-	err = fill(func(parts ...[]byte) error {
+	return nil
+}
+
+// emitSessionRecords writes records produced by fill to dst through a buffer of bufferSize bytes and closes dst.
+// When flushOnError is true (O_TRUNC), records emitted before a fill error are flushed to dst before returning.
+func emitSessionRecords(dst io.WriteCloser, bufferSize int, flushOnError bool, fill func(emit func(parts ...[]byte) error) error) error {
+	w := bufio.NewWriterSize(dst, bufferSize)
+	err := fill(func(parts ...[]byte) error {
 		for _, part := range parts {
 			if _, err := w.Write(part); err != nil {
 				return sessionPersistenceError(err, "write", "")
@@ -679,14 +689,141 @@ func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(
 		return nil
 	})
 	if err != nil {
-		// Pi writes each record as it goes (session-manager.ts _rewriteFile), so the file holds every record emitted before the error.
-		_ = w.Flush()
+		if flushOnError {
+			// Pi writes each record as it goes (session-manager.ts _rewriteFile), so the file holds every record emitted before the error.
+			_ = w.Flush()
+		}
 		return err
 	}
 	if err := w.Flush(); err != nil {
 		return sessionPersistenceError(err, "write", "")
 	}
+	if err := dst.Close(); err != nil {
+		return sessionPersistenceError(err, "close", "")
+	}
 	return nil
+}
+
+// writeSessionRecords opens path as writeSessionFile does and passes fill an emit that writes one record, the concatenation of its parts, and
+// its newline through a buffer of bufferSize bytes. fill's error ends the write and is returned as it is; in O_TRUNC mode the file stays as
+// written so far. In O_EXCL mode, records are written to a same-directory stage file, flushed, closed, and atomically published to path without
+// replacing an existing file (fspublish.Publish), so a failed write/flush/close never exposes a partial file at path and never unlinks an
+// unrelated file placed at path.
+func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(parts ...[]byte) error) error) error {
+	if mode&os.O_EXCL != 0 {
+		return writeSessionRecordsExclusive(path, bufferSize, nil, fill)
+	}
+	if err := ensureSessionDir(path); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|mode, 0o644)
+	if err != nil {
+		return sessionPersistenceError(err, "open", path)
+	}
+	if err := emitSessionRecords(f, bufferSize, true, fill); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return nil
+}
+
+// createSessionStageFile opens a private stage file in dir with mode 0644 masked by the process umask,
+// matching direct os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644).
+func createSessionStageFile(dir string) (*os.File, error) {
+	var raw [8]byte
+	for range 64 {
+		if _, err := rand.Read(raw[:]); err != nil {
+			return nil, err
+		}
+		stagePath := filepath.Join(dir, ".session-stage-"+hex.EncodeToString(raw[:])+".tmp")
+		f, err := os.OpenFile(stagePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return f, err
+	}
+	return nil, &os.PathError{Op: "open", Path: dir, Err: os.ErrExist}
+}
+
+// writeSessionRecordsExclusive implements O_EXCL creation by writing to a same-directory stage file with mode 0644 (masked by umask),
+// closing it, and publishing it to path with fspublish.Publish (hard link, or RENAME_NOREPLACE on Linux). If the filesystem does not support
+// atomic no-replace publication, it falls back to fspublish.LinkOrCopy, which creates target with O_EXCL and removes partial copies on failure.
+func writeSessionRecordsExclusive(path string, bufferSize int, hooks *sessionFileHooks, fill func(emit func(parts ...[]byte) error) error) error {
+	if err := ensureSessionDir(path); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return sessionPersistenceError(&os.PathError{Op: "open", Path: path, Err: syscall.EEXIST}, "open", path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+	}
+	stage, err := createSessionStageFile(filepath.Dir(path))
+	if err != nil {
+		return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+	}
+	stagePath := stage.Name()
+	defer func() { _ = os.Remove(stagePath) }()
+	defer func() { _ = stage.Close() }()
+
+	var dst io.WriteCloser = stage
+	if hooks != nil && hooks.wrapWriter != nil {
+		dst = hooks.wrapWriter(path, stage)
+	}
+	if err := emitSessionRecords(dst, bufferSize, false, fill); err != nil {
+		return err
+	}
+	if dst != stage {
+		if err := stage.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+			return sessionPersistenceError(err, "close", "")
+		}
+	}
+
+	publish := fspublish.Publish
+	if hooks != nil && hooks.publish != nil {
+		publish = hooks.publish
+	}
+	if err := publish(stagePath, path); err != nil {
+		if !errors.Is(err, os.ErrExist) && publishUnsupported(err) {
+			if copyErr := fspublish.LinkOrCopy(stagePath, path); copyErr != nil {
+				return exclusiveCopyError(copyErr, path)
+			}
+			return nil
+		}
+		return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+	}
+	return nil
+}
+
+func exclusiveCopyError(err error, path string) error {
+	var pe *os.PathError
+	if errors.As(err, &pe) && (pe.Op == "write" || pe.Op == "close") {
+		return sessionPersistenceError(err, pe.Op, "")
+	}
+	return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+}
+
+func rewritePathError(err error, op, path string) error {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return &os.PathError{Op: op, Path: path, Err: pe.Err}
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return &os.PathError{Op: op, Path: path, Err: le.Err}
+	}
+	return &os.PathError{Op: op, Path: path, Err: err}
+}
+
+func publishUnsupported(err error) bool {
+	if errors.Is(err, errors.ErrUnsupported) {
+		return true
+	}
+	switch tools.NodeErrorCode(err) {
+	case "EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV":
+		return true
+	default:
+		return false
+	}
 }
 
 // sessionWriteBuffer is the largest buffer a whole session file is written through.
