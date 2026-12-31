@@ -169,7 +169,7 @@ func buildNode(ctx context.Context, cacheRoot, srcPath, outPath string) error {
 	}
 	runtimeDir := outPath + ".runtime"
 	_ = os.RemoveAll(runtimeDir)
-	if err := os.MkdirAll(filepath.Join(runtimeDir, "shims"), 0o755); err != nil {
+	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		return err
 	}
 	if err := materializeNodeRuntime(ctx, cacheRoot, runtimeDir); err != nil {

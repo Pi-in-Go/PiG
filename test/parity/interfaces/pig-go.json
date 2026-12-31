@@ -159579,6 +159579,17 @@
       "shapeHash": "sha256:0d4a15e44c788cac7b9c9b5bd906efdfb9e70f81a8bf253d93c594dfdfa75ca2"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#cleanDirPrefix",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "cleanDirPrefix",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cleanPath string) string"
+      },
+      "shapeHash": "sha256:d08884247c2c6e55947c48481954e4ff29350dfb86ce6db6c217034a7a58d849"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#clipboardCopier",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "clipboardCopier",
@@ -166413,6 +166424,17 @@
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#maxGroupedNames",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "maxGroupedNames",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped int"
+      },
+      "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#maxLinkWorkers",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "maxLinkWorkers",
       "kind": "constant",
       "exported": false,
       "shape": {
