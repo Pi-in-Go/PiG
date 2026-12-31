@@ -13,7 +13,6 @@ import (
 
 // OpenAI-compatible endpoints reject the long prompt-cache retention parameter for these models.
 var opencodeLongCacheRetentionUnsupportedModels = map[string]bool{
-	"opencode:deepseek-v4-flash":   true,
 	"opencode:deepseek-v4.1-flash": true,
 	"opencode:deepseek-v4-pro":     true,
 	"opencode:minimax-m2.7":        true,
@@ -80,8 +79,6 @@ func opencodeAPI(ctx *ProviderContext, source *ModelsDevModel) (*opencodeServed,
 	}
 }
 
-var opencodeAnthropicSuffix = regexp.MustCompile(`/anthropic$`)
-
 // opencodeModels returns OpenCode Zen and Go models, on the endpoints models.dev lists for them.
 func opencodeModels(ctx *ProviderContext) ([]ChatModel, error) {
 	provider := ctx.ProviderID
@@ -105,14 +102,6 @@ func opencodeModels(ctx *ProviderContext) ([]ChatModel, error) {
 			if provider == "opencode" && id == "grok-build-0.1" {
 				compat = Spread(compat, O("supportsReasoningEffort", false))
 			}
-			// models.dev reports these as @ai-sdk/anthropic, but OpenCode Go serves
-			// them through the OpenAI-compatible /openai/v1/chat/completions path.
-			if provider == "opencode-go" && api == "anthropic-messages" && (id == "qwen3.5-plus" || id == "qwen3.6-plus") {
-				api = "openai-completions"
-				baseURL = opencodeAnthropicSuffix.ReplaceAllString(baseURL, "/openai/v1")
-				// Qwen/DashScope uses enable_thinking at the top level.
-				compat = Spread(compat, O("thinkingFormat", "qwen"))
-			}
 			if api == "openai-completions" {
 				compat = Spread(compat, O("maxTokensField", "max_tokens"))
 				if opencodeLongCacheRetentionUnsupportedModels[provider+":"+id] {
@@ -132,12 +121,7 @@ func opencodeModels(ctx *ProviderContext) ([]ChatModel, error) {
 			if compat != nil {
 				result.Set("compat", compat)
 			}
-			// OpenCode variants list Claude Sonnet 4/4.5 with 1M context, actual limit is 200K.
-			if id == "claude-sonnet-4-5" || id == "claude-sonnet-4" {
-				result.Set("contextWindow", 200000)
-			}
-			switch id {
-			case "claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4.6", "claude-sonnet-4.6":
+			if id == "claude-opus-4-6" || id == "claude-sonnet-4-6" {
 				result.Set("contextWindow", 1000000)
 			}
 			if id == "gpt-5.4" {
@@ -157,9 +141,6 @@ func opencodeCompletionsCompat() *Obj {
 // finalizeOpencodeModel is the behavior shared by OpenCode Zen and Go.
 func finalizeOpencodeModel(model ChatModel) {
 	provider, id, api := model.Str("provider"), model.Str("id"), model.Str("api")
-	if provider == "opencode-go" && id == "glm-5.2" {
-		MergeThinking(model, O("off", nil, "minimal", nil, "low", nil, "medium", nil, "high", "high", "max", "max"))
-	}
 	if provider == "opencode" && id == "grok-build-0.1" {
 		// OpenCode Zen Grok Build reasons by default but rejects explicit reasoningEffort.
 		MergeThinking(model, O("off", nil, "minimal", nil, "low", nil, "medium", nil))

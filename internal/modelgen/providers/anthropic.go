@@ -15,7 +15,13 @@ var anthropicAllowedFallbackModels = []struct {
 }
 
 var anthropicModelsWith1MContext = map[string]bool{"claude-opus-4-6": true, "claude-sonnet-4-6": true}
-var anthropicModels55 = map[string]bool{"claude-opus-5-5": true, "claude-sonnet-5-5": true, "claude-haiku-5-5": true}
+var anthropicModels55 = map[string]bool{
+	"claude-opus-5-5":   true,
+	"claude-sonnet-5-5": true,
+	"claude-haiku-5-5":  true,
+	"claude-opus-5-6":   true,
+	"claude-sonnet-5-6": true,
+}
 
 // Released 2026-11-09; models.dev does not list it for Anthropic yet.
 // https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2
@@ -33,6 +39,25 @@ func anthropicClaudeFable52() ChatModel {
 		"maxTokens", 128000,
 		// Without a models.dev entry the shared rule cannot tell; Fable rejects `thinking: {type: "disabled"}`.
 		"thinkingLevelMap", O("off", nil),
+	)
+}
+
+// Released 2026-12-21; models.dev does not list it for Anthropic yet.
+// https://platform.claude.com/docs/en/models/sonnet-5-6/overview
+func anthropicClaudeSonnet56() ChatModel {
+	return O(
+		"id", "claude-sonnet-5-6",
+		"name", "Claude Sonnet 5.6",
+		"api", "anthropic-messages",
+		"baseUrl", "https://api.anthropic.com",
+		"provider", "anthropic",
+		"reasoning", true,
+		"input", Strings("text", "image"),
+		"cost", O("input", 2, "output", 10, "cacheRead", 0.1, "cacheWrite", 2.5),
+		"contextWindow", 1000000,
+		"maxTokens", 128000,
+		// Without a models.dev entry the shared rule cannot tell; Sonnet 5.6 rejects `thinking: {type: "disabled"}`.
+		"thinkingLevelMap", Spread(Claude55ThinkingLevels(), O("off", nil)),
 	)
 }
 
@@ -57,7 +82,7 @@ func anthropic() ProviderDefinition {
 			if err != nil {
 				return nil, err
 			}
-			return AddMissing(models, []ChatModel{anthropicClaudeFable52()}), nil
+			return AddMissing(models, []ChatModel{anthropicClaudeFable52(), anthropicClaudeSonnet56()}), nil
 		},
 		Finalize: func(model ChatModel, _ *ProviderContext) {
 			if model.Str("api") != "anthropic-messages" {

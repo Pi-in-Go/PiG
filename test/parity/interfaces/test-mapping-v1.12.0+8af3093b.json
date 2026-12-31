@@ -558,8 +558,12 @@
     },
     {
       "path": "packages/ai/test/catalog-import-boundary.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:bf7e50af36b7c56cf56c9339bdfb5cde349c7c8f1df418fa648436be34fe17e1"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:bf7e50af36b7c56cf56c9339bdfb5cde349c7c8f1df418fa648436be34fe17e1",
+      "evidence": [
+        "cmd/gen-models/catalog_import_boundary_test.go#TestCatalogImportBoundary"
+      ],
+      "rationale": "The production Go dependency graph is the analogue of the esbuild input graph. It must include the generator itself and no other workspace product package, even transitively. Test-only imports do not enter that graph."
     },
     {
       "path": "packages/ai/test/clamp-max-tokens.test.ts",
@@ -782,8 +786,12 @@
     },
     {
       "path": "packages/ai/test/fireworks-model-generation.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:c04eb61f45055fb8dc127e9047e9788dc033c19721e4c2e8c0a6fc5dc3d72476"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:c04eb61f45055fb8dc127e9047e9788dc033c19721e4c2e8c0a6fc5dc3d72476",
+      "evidence": [
+        "cmd/gen-models/fireworks_model_generation_test.go#TestFireworksModelGeneration"
+      ],
+      "rationale": "All four cases run the generator over the specified efforts, toggles, budgets and missing metadata. The generated Messages model reaches a request whose captured payload checks adaptive thinking and max effort. Changed effort lists take precedence over provider fallbacks."
     },
     {
       "path": "packages/ai/test/fireworks-models.test.ts",
@@ -865,8 +873,13 @@
     },
     {
       "path": "packages/ai/test/google-model-generation.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:7ed4bc37934ac69082d04b44a5b460e650974c322932eb4c71e2bf83cf8a4196"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:7ed4bc37934ac69082d04b44a5b460e650974c322932eb4c71e2bf83cf8a4196",
+      "evidence": [
+        "cmd/gen-models/google_model_generation_test.go#TestGoogleModelGeneration",
+        "internal/modelgen/family_test.go#TestApplyGoogleFamilyRules"
+      ],
+      "rationale": "Generate Google and Vertex catalogs from both effort tables, including a rolling alias with distinct levels, unversioned Gemini, Gemini 2.5 and Gemma 4. The family cases check a versioned ID without effort metadata and an explicit false provider flag overriding the default."
     },
     {
       "path": "packages/ai/test/google-raw-stop-reason.test.ts",

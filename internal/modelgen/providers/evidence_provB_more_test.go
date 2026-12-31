@@ -92,14 +92,14 @@ func TestProvBOpencode(t *testing.T) {
 		{"alpha", "compat", `{"sessionAffinityFormat":"openai-nosession"}`},
 		{"beta", "api", `"anthropic-messages"`},
 		{"beta", "baseUrl", `"https://opencode.ai/zen"`},
-		{"claude-sonnet-4-5", "contextWindow", "200000"},
+		{"claude-sonnet-4-5", "contextWindow", "1000000"},
 		{"claude-opus-4-6", "contextWindow", "1000000"},
 		{"gpt-5.4", "contextWindow", "272000"},
 		{"gpt-5.4", "maxTokens", "128000"},
 		{"gamma", "compat", defaults + `,"cacheControlFormat":"anthropic","maxTokensField":"max_tokens"}`},
 		{"delta", "compat", defaults + `,"maxTokensField":"max_tokens"}`},
 		{"delta", "baseUrl", `"` + provBZen + `"`},
-		{"deepseek-v4-flash", "compat", noLongDeepSeek},
+		{"deepseek-v4-flash", "compat", defaults + `,"maxTokensField":"max_tokens","requiresReasoningContentOnAssistantMessages":true}`},
 		{"deepseek-v4.1-flash", "compat", noLongDeepSeek},
 		{"deepseek-v4-pro", "compat", noLongDeepSeek},
 		{"kimi-k2.5", "compat", defaults + `,"maxTokensField":"max_tokens"}`},
@@ -135,9 +135,8 @@ func TestProvBOpencodeGo(t *testing.T) {
 	defaults := `{"supportsStore":false,"supportsStrictMode":true`
 	sources := &CatalogSources{ModelsDev: provBModelsDev(t, map[string][]provBSpec{"opencode-go": {
 		{ID: "kimi-k2.6", API: provBOpenCodeAPIs("chat-completions", provBGoV1, "")},
-		// Only "opencode:deepseek-v4-flash" is rejected; the Go endpoint takes long cache retention.
+		// Only OpenCode Zen models in LONG_CACHE_RETENTION_UNSUPPORTED_MODELS reject long cache retention.
 		{ID: "deepseek-v4-flash", API: provBOpenCodeAPIs("chat-completions", provBGoV1, "")},
-		// models.dev reports these as @ai-sdk/anthropic, but Go serves them through /openai/v1/chat/completions.
 		{ID: "qwen3.5-plus", API: provBOpenCodeAPIs("messages", "https://opencode.ai/zen/go/anthropic", "")},
 		{ID: "qwen3.6-plus", API: provBOpenCodeAPIs("messages", "https://opencode.ai/zen/go/anthropic", "")},
 		{ID: "glm-5.2", Reasoning: `"supported":true,"toggle":true`, API: provBOpenCodeAPIs("chat-completions", provBGoV1, "")},
@@ -154,11 +153,11 @@ func TestProvBOpencodeGo(t *testing.T) {
 		// OpenCode Go exposes Kimi K2.6 thinking as on/off.
 		{"kimi-k2.6", "thinkingLevelMap", "undefined"},
 		{"deepseek-v4-flash", "compat", defaults + `,"maxTokensField":"max_tokens","requiresReasoningContentOnAssistantMessages":true,"thinkingFormat":"deepseek"}`},
-		{"qwen3.5-plus", "api", `"openai-completions"`},
-		{"qwen3.5-plus", "baseUrl", `"https://opencode.ai/zen/go/openai/v1"`},
-		{"qwen3.5-plus", "compat", defaults + `,"thinkingFormat":"qwen","maxTokensField":"max_tokens"}`},
-		{"qwen3.6-plus", "baseUrl", `"https://opencode.ai/zen/go/openai/v1"`},
-		{"glm-5.2", "thinkingLevelMap", `{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","max":"max"}`},
+		{"qwen3.5-plus", "api", `"anthropic-messages"`},
+		{"qwen3.5-plus", "baseUrl", `"https://opencode.ai/zen/go/anthropic"`},
+		{"qwen3.5-plus", "compat", "undefined"},
+		{"qwen3.6-plus", "baseUrl", `"https://opencode.ai/zen/go/anthropic"`},
+		{"glm-5.2", "thinkingLevelMap", "undefined"},
 		{"deepseek-v4.1-flash", "thinkingLevelMap", `{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":"max"}`},
 		// grok-build-0.1 is only special on OpenCode Zen.
 		{"grok-build-0.1", "compat", defaults + `,"maxTokensField":"max_tokens"}`},
@@ -272,9 +271,10 @@ func TestProvBQwenTokenPlans(t *testing.T) {
 		{"qwen3.7-plus", "thinkingLevelMap", `{"off":null,"minimal":null,"low":"low","medium":null,"high":"high","xhigh":null,"max":null}`},
 		{"qwen3.7-max", "compat", without},
 		{"qwen3.7-max", "thinkingLevelMap", "undefined"},
-		// glm-5 and glm-5.1 accept reasoning_effort but models.dev lists no verified values.
-		{"glm-5", "compat", withLevels},
-		{"glm-5", "thinkingLevelMap", fallback},
+		// glm-5.1 accepts reasoning_effort even when models.dev lists no verified values; glm-5 and glm-5.2 do not.
+		{"glm-5", "compat", without},
+		{"glm-5", "thinkingLevelMap", "undefined"},
+		{"glm-5.1", "compat", withLevels},
 		{"glm-5.1", "thinkingLevelMap", fallback},
 		{"glm-5.2", "compat", without},
 		{"glm-5.2", "thinkingLevelMap", "undefined"},
@@ -426,7 +426,7 @@ func TestProvBXai(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provBIDsEqual(t, provBIDs(catalog), "grok-4", "grok-4-toggle", "grok-plain", "grok-4-fast")
+	provBIDsEqual(t, provBIDs(catalog), "grok-3", "grok-3-fast", "grok-build-0.1", "grok-code-fast-1", "grok-4", "grok-4-toggle", "grok-plain", "grok-4-fast")
 	unverified := `{"off":null,"minimal":null}`
 	provBCheck(t, provBModelsOf(catalog), []provBWant{
 		{"grok-4", "api", `"openai-responses"`},
@@ -491,20 +491,15 @@ func TestProvBZai(t *testing.T) {
 	}
 	paygModels := []provBSpec{{ID: "glm-5.2", Cost: payg}, {ID: "glm-5.2-highspeed", Cost: payg}, {ID: "glm-5.1", Cost: payg}, {ID: "glm-4.5", Cost: payg}, {ID: "glm-4.5-air", Cost: payg}, {ID: "glm-4.5-flash", Cost: payg}, {ID: "glm-4.5v", Cost: payg}, {ID: "glm-4.7", Cost: payg}}
 	sources := &CatalogSources{ModelsDev: provBModelsDev(t, map[string][]provBSpec{"zai-coding-plan": planModels, "zhipuai-coding-plan": planModels, "zai": paygModels, "zhipuai": {{ID: "plan-only", Cost: payg}}})}
-	// supportsReasoningEffort and zaiToolStream follow the models: only models with verified effort levels take the effort;
-	// the GLM-4.5 generation rejects tool_stream.
-	compat := func(effort, toolStream bool) string {
+	// Only models with verified effort levels set supportsReasoningEffort; all Z.AI models enable zaiToolStream.
+	compat := func(effort bool) string {
 		out := `{"supportsStore":false,"supportsReasoningEffort":`
 		if effort {
 			out += "true"
 		} else {
 			out += "false"
 		}
-		out += `,"maxTokensField":"max_tokens","thinkingFormat":"zai","supportsStrictMode":true`
-		if toolStream {
-			out += `,"zaiToolStream":true`
-		}
-		return out + "}"
+		return out + `,"maxTokensField":"max_tokens","thinkingFormat":"zai","supportsStrictMode":true,"zaiToolStream":true}`
 	}
 	paygCost := `{"input":5,"output":10,"cacheRead":0.5,"cacheWrite":0}`
 	for id, baseURL := range map[string]string{
@@ -517,18 +512,17 @@ func TestProvBZai(t *testing.T) {
 		}
 		provBCheck(t, provBModelsOf(catalog), []provBWant{
 			{"glm-5.2", "baseUrl", `"` + baseURL + `"`},
-			// GLM 5.2 turns thinking off with "none".
-			{"glm-5.2", "thinkingLevelMap", `{"off":"none","minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null}`},
-			{"glm-5.2-highspeed", "thinkingLevelMap", `{"off":"none","minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null}`},
+			{"glm-5.2", "thinkingLevelMap", `{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null}`},
+			{"glm-5.2-highspeed", "thinkingLevelMap", `{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null}`},
 			{"glm-5.1", "thinkingLevelMap", `{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null}`},
-			{"glm-5.2", "compat", compat(true, true)},
-			{"glm-5.1", "compat", compat(true, true)},
-			{"glm-4.7", "compat", compat(false, true)},
+			{"glm-5.2", "compat", compat(true)},
+			{"glm-5.1", "compat", compat(true)},
+			{"glm-4.7", "compat", compat(false)},
 			{"glm-4.7", "thinkingLevelMap", "undefined"},
-			{"glm-4.5", "compat", compat(false, false)},
-			{"glm-4.5-air", "compat", compat(false, false)},
-			{"glm-4.5-flash", "compat", compat(false, false)},
-			{"glm-4.5v", "compat", compat(false, false)},
+			{"glm-4.5", "compat", compat(false)},
+			{"glm-4.5-air", "compat", compat(false)},
+			{"glm-4.5-flash", "compat", compat(false)},
+			{"glm-4.5v", "compat", compat(false)},
 			// Coding-plan entries carry plan prices; the pay-as-you-go rates are shown instead when the API model has a price.
 			{"glm-5.2", "cost", paygCost},
 			{"glm-4.5v", "cost", paygCost},

@@ -97,7 +97,9 @@ func TestOpenRouterCostMatchesAI(t *testing.T) {
 func TestCloudflareBaseURLsMatchAI(t *testing.T) {
 	const chat = `"type":"chat","capabilities":{"tools":{"supported":true}},"modalities":{"input":["text"],"output":["text"]},"limit":{"context":1000,"output":100}`
 	sources := &modelgen.CatalogSources{ModelsDev: mustParseObj(t, `{
-		"cloudflare-workers-ai":{"models":{"@cf/own":{"id":"@cf/own","name":"Own",`+chat+`}}},
+		"cloudflare-workers-ai":{"models":{
+			"@cf/own":{"id":"@cf/own","name":"Own",`+chat+`},
+			"@cf/cloudflare/clef":{"id":"@cf/cloudflare/clef","type":"decision","modalities":{"input":["text","image"]},"limit":{"input":32000},"api":{"workers-ai-run":{"base_url":"https://example.invalid/ai/run"}}}}},
 		"cloudflare-ai-gateway":{"models":{
 			"openai/gpt-5.5":{"id":"openai/gpt-5.5","name":"GPT",`+chat+`},
 			"anthropic/claude-opus-5.5":{"id":"anthropic/claude-opus-5.5","name":"Claude",`+chat+`},
@@ -128,6 +130,7 @@ func TestCloudflareBaseURLsMatchAI(t *testing.T) {
 	for _, tc := range []struct{ key, want string }{
 		{"cloudflare-workers-ai/@cf/own", ai.CloudflareWorkersAIBaseURL},
 		{"cloudflare-workers-ai/classifier/@cf/cloudflare/clef", ai.CloudflareWorkersAIRESTBaseURL},
+		{"cloudflare-workers-ai/classifier/typesafe/jev", ai.CloudflareWorkersAIRESTBaseURL},
 		{"cloudflare-ai-gateway/gpt-5.5", ai.CloudflareAIGatewayOpenAIBaseURL},
 		{"cloudflare-ai-gateway/claude-opus-5-5", ai.CloudflareAIGatewayAnthropicBaseURL},
 		{"cloudflare-ai-gateway/workers-ai/@cf/listed", ai.CloudflareAIGatewayCompatBaseURL},

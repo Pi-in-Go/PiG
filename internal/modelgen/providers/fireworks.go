@@ -42,11 +42,8 @@ func fireworksKimiK3Compat() *Obj {
 // Fall back to verified support when models.dev omits effort metadata; this is
 // not an allowlist. Any Fireworks Messages model advertising effort uses adaptive thinking.
 var fireworksAdaptiveThinkingFallbackModels = map[string]bool{
-	"accounts/fireworks/models/deepseek-v4-flash-0731":       true,
-	"accounts/fireworks/models/deepseek-v4-flash-vision-exp": true,
-	"accounts/fireworks/models/deepseek-v4-pro-0813":         true,
-	"accounts/fireworks/models/qwen3p8-max":                  true,
-	"accounts/fireworks/models/qwen3p8-2p4t-a95b":            true,
+	"accounts/fireworks/models/qwen3p8-max":       true,
+	"accounts/fireworks/models/qwen3p8-2p4t-a95b": true,
 }
 
 func fireworks() ProviderDefinition {
@@ -98,9 +95,6 @@ func fireworks() ProviderDefinition {
 					// The 2.4T alias omits the verified toggle in models.dev.
 					id == "accounts/fireworks/models/qwen3p8-2p4t-a95b" {
 					MergeThinking(model, O("off", "none"))
-				}
-				if id == "accounts/fireworks/models/deepseek-v4-pro-0813" {
-					MergeThinking(model, O("low", "low"))
 				}
 			}
 			if strings.Contains(id, "glm-5p2") {
