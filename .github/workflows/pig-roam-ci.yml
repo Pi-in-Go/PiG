@@ -269,6 +269,28 @@ jobs:
           cp go.work.sum "$GOWORK.sum"
           go vet ./apps/pig-roam/...
 
+      - name: Check kernel purity and negative controls (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          go run ./cmd/roam-verify purity internal/kernel
+          go run ./cmd/roam-verify negcontrol internal/kernel
+
+      - name: Cache pinned tla2tools.jar v1.8.0 (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/tla2tools
+          key: tla2tools-v1.8.0-649f217632db06cd5ae2f6e4fc82a0ea0872e6471f7b6b59fe19a3e02db5abdf
+
+      - name: Run TLC specs, killing mutants, and model table drift check (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          export TLA2TOOLS_JAR="$HOME/.cache/tla2tools/tla2tools-v1.8.0.jar"
+          mkdir -p "$(dirname "$TLA2TOOLS_JAR")"
+          bash proof/tla/verify.sh
+
       - name: Save Go module cache (main/release dispatch only)
         if: env.CACHE_SAVE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

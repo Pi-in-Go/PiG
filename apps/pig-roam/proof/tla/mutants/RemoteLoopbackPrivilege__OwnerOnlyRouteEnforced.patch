@@ -1,0 +1,11 @@
+--- RemoteLoopbackPrivilege.tla
++++ RemoteLoopbackPrivilege.tla
+@@ -58,7 +58,7 @@
+          [] action = "ROUTE_SIGNED_IN" ->
+                 (auth \in {"SIGNED_IN", "OWNER"} \/ effectiveTrusted)
+          [] action = "ROUTE_OWNER" ->
+-                (auth = "OWNER" \/ effectiveTrusted)
++                (auth \in {"SIGNED_IN", "OWNER"} \/ effectiveTrusted)
+          [] action = "TERMINAL" ->
+                 (auth # "SIGNED_IN") /\ (local \/ allowRemTerm)
+          [] action = "REMOTE_PRIVILEGE" ->

@@ -1,0 +1,11 @@
+--- RemoteLoopbackPrivilege.tla
++++ RemoteLoopbackPrivilege.tla
+@@ -66,7 +66,7 @@
+          [] action = "WORKSPACE_FOLDER" ->
+                 (local \/ allowRemTerm \/ folderOk)
+          [] action = "REVEAL_OWNER_LINK" ->
+-                (local /\ (auth = "OWNER" \/ effectiveTrusted))
++                (auth = "OWNER" \/ effectiveTrusted)
+ 
+ \* Pure MayAsk trust boundary bound 1:1 to internal/sessions.MayAsk.
+ MayAskDecision(role, cPerson, cSession, tCaller, tSession) ==

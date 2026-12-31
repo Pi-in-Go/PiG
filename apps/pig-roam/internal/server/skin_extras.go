@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/admission"
 )
 
 const (
@@ -102,7 +104,7 @@ func (s *Server) requireStrictMutationHeaders(w http.ResponseWriter, r *http.Req
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	secFetch := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
 	if origin != "" {
-		if !sameOriginHost(origin, r.Host) {
+		if !sameRequestOrigin(r, origin) {
 			writeJSONError(w, http.StatusForbidden, "cross-origin mutation refused")
 			return false
 		}
@@ -287,7 +289,11 @@ func (s *Server) openActiveWorkspaceRoot() (*os.Root, string, error) {
 }
 
 func (s *Server) requireRemoteTerminalOptIn(w http.ResponseWriter, r *http.Request, action string) bool {
-	if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && !s.cfg.AllowRemoteTerminal {
+	if !admission.Decide(admission.Input{
+		Origin:              s.requestOrigin(r),
+		Action:              admission.ActionRemotePrivilege,
+		AllowRemoteTerminal: s.cfg.AllowRemoteTerminal,
+	}).Allowed {
 		writeJSONError(w, http.StatusForbidden, "remote "+action+" requires --allow-remote-terminal")
 		return false
 	}

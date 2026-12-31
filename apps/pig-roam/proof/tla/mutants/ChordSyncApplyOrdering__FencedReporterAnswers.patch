@@ -1,0 +1,11 @@
+--- ChordSyncApplyOrdering.tla
++++ ChordSyncApplyOrdering.tla
+@@ -83,7 +83,7 @@
+     /\ LET nextEp == reporterEpoch + 1
+            kind == IF reporterState = "NEED_WHOLE" THEN "whole" ELSE "changes"
+        IN /\ FenceDecision(TRUE, serverEpoch, kind, nextEp, TRUE) = "apply"
+-          /\ reporterEpoch' = nextEp
++          /\ reporterEpoch' = reporterEpoch
+           /\ serverEpoch' = nextEp
+           /\ reporterState' = "DELTA_OK"
+     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,

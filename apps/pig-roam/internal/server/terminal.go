@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/admission"
 	"github.com/gorilla/websocket"
 )
 
@@ -304,22 +305,26 @@ func (s *Server) buildTerminalEnv() []string {
 }
 
 func (s *Server) requireTerminalLoopbackOrOptIn(w http.ResponseWriter, r *http.Request) bool {
-	// Terminals are strictly owner-only: refuse any authenticated non-owner principal even on loopback
-	// or when --allow-remote-terminal is enabled.
-	if p := s.principalOf(r); p != nil && !s.isOwnerPrincipal(p) {
+	dec := admission.Decide(admission.Input{
+		Origin:              s.requestOrigin(r),
+		Action:              admission.ActionTerminal,
+		AllowRemoteTerminal: s.cfg.AllowRemoteTerminal,
+		Auth:                s.requestAuthLevel(r),
+	})
+	if dec.Allowed {
+		return true
+	}
+	if dec.Reason == admission.ReasonOwnerRequired {
 		writeJSONError(w, http.StatusForbidden, "owner access required")
 		return false
 	}
-	if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && !s.cfg.AllowRemoteTerminal {
-		writeJSON(w, http.StatusForbidden, map[string]any{
-			"ok":        false,
-			"supported": false,
-			"reason":    remoteTerminalDeniedMsg,
-			"error":     remoteTerminalDeniedMsg,
-		})
-		return false
-	}
-	return true
+	writeJSON(w, http.StatusForbidden, map[string]any{
+		"ok":        false,
+		"supported": false,
+		"reason":    remoteTerminalDeniedMsg,
+		"error":     remoteTerminalDeniedMsg,
+	})
+	return false
 }
 
 func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
@@ -606,7 +611,7 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request, id str
 			if origin == "" {
 				return true
 			}
-			return sameOriginHost(origin, req.Host)
+			return sameRequestOrigin(req, origin)
 		},
 	}
 	conn, err := upgrader.Upgrade(w, r, nil)

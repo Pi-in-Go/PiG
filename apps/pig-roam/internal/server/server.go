@@ -12,6 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/files"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/admission"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/platform"
 	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/pluginlib"
@@ -51,19 +52,19 @@ type Config struct {
 	AllowRemoteTerminal    bool
 	AllowUserCLIExtensions bool
 	CWD                    string
-	HomeDir             string
-	IsolatedRoot        string
-	SSHConfigPath       string
-	BinDirs             []string
-	Runtime             *runtime.Runtime
-	OnStop              func()
+	HomeDir                string
+	IsolatedRoot           string
+	SSHConfigPath          string
+	BinDirs                []string
+	Runtime                *runtime.Runtime
+	OnStop                 func()
 	// Relaunch starts the app again; nil where nothing does that.
 	Relaunch func()
 
 	// Roam v2 transport wiring (optional; defaults to transport.LanePersonal + loopback).
-	Lane              transport.Lane
-	TransportBridge   *transport.LoopbackBridge
-	Transport         transport.Backend
+	Lane                transport.Lane
+	TransportBridge     *transport.LoopbackBridge
+	Transport           transport.Backend
 	TransportBackends   []transport.Backend
 	TransportSpecs      []TransportBackendSpec
 	PlatformRelayPolicy platform.RelayPolicy
@@ -79,40 +80,40 @@ type Server struct {
 	routes    []RegisteredRoute
 	http      *http.Server
 
-	cwdMu         sync.RWMutex
-	activeCWD     string
-	proxyMu       sync.Mutex
-	proxyURL      string
-	chordProxy    *httputil.ReverseProxy
-	extrasOnce    sync.Once
-	extras        *skinExtrasState
-	startedAt     time.Time
-	chatLines     chatLines
-	batchOnce     sync.Once
-	batch         *shellBatchState
-	fallbackReqMu sync.Mutex
-	fallbackReq   *runtime.RequestStore
-	bgRunsWg      sync.WaitGroup
-	convOnce      sync.Once
-	convSessions  *conversationSessions
-	life          context.Context // done once Shutdown begins
-	endLife       context.CancelFunc
-	tunnels       portTunnels
+	cwdMu            sync.RWMutex
+	activeCWD        string
+	proxyMu          sync.Mutex
+	proxyURL         string
+	chordProxy       *httputil.ReverseProxy
+	extrasOnce       sync.Once
+	extras           *skinExtrasState
+	startedAt        time.Time
+	chatLines        chatLines
+	batchOnce        sync.Once
+	batch            *shellBatchState
+	fallbackReqMu    sync.Mutex
+	fallbackReq      *runtime.RequestStore
+	bgRunsWg         sync.WaitGroup
+	convOnce         sync.Once
+	convSessions     *conversationSessions
+	life             context.Context // done once Shutdown begins
+	endLife          context.CancelFunc
+	tunnels          portTunnels
 	updates          *updates      // nil where newer versions are not looked for
 	codeColors       chan struct{} // owner places for coloring code
 	codeColorsShared chan struct{} // non-owner place for coloring code
-	startMu       sync.Mutex    // orders startRun against Shutdown
-	unusedMu      sync.Mutex
-	unused        map[net.Conn]struct{} // connected, nothing sent yet
-	gzipped       gzipCache
-	a2aRuns       a2aDeliveries
-	mcpChecks     mcpChecks
+	startMu          sync.Mutex    // orders startRun against Shutdown
+	unusedMu         sync.Mutex
+	unused           map[net.Conn]struct{} // connected, nothing sent yet
+	gzipped          gzipCache
+	a2aRuns          a2aDeliveries
+	mcpChecks        mcpChecks
 
-	lane              transport.Lane
-	transportPolicy   transport.LanePolicy
-	transportBridge   *transport.LoopbackBridge
-	transportBackends []transport.Backend
-	pairingManager    *transport.PairingManager
+	lane               transport.Lane
+	transportPolicy    transport.LanePolicy
+	transportBridge    *transport.LoopbackBridge
+	transportBackends  []transport.Backend
+	pairingManager     *transport.PairingManager
 	transportKernelMu  sync.Mutex
 	transportKernel    kerneltransport.State
 	platformRegistries *platform.Registries
@@ -180,11 +181,11 @@ func New(cfg Config) (*Server, error) {
 	}
 	cfg.CWD = resolvedFolder(cfg.CWD)
 	s := &Server{
-		cfg:        cfg,
-		activeCWD:  cfg.CWD,
-		runner:     harness.NewRunner(),
-		terminals:  newTerminalManager(defaultMaxTerminals),
-		mux:        http.NewServeMux(),
+		cfg:              cfg,
+		activeCWD:        cfg.CWD,
+		runner:           harness.NewRunner(),
+		terminals:        newTerminalManager(defaultMaxTerminals),
+		mux:              http.NewServeMux(),
 		startedAt:        time.Now(),
 		codeColors:       make(chan struct{}, 4),
 		codeColorsShared: make(chan struct{}, 1),
@@ -654,9 +655,9 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 			pr.Out.Header.Del("X-Forwarded-Host")
 			pr.Out.Header.Del("X-Forwarded-Proto")
 			pr.Out.Header.Del("Forwarded")
-			// Only rewrite Origin after wrapAPIHostGuard has verified it matches r.Host (same-origin);
+			// Only rewrite Origin after wrapAPIHostGuard has verified it matches the request origin (same-origin);
 			// Chord rejects any Origin that differs from its own internal loopback listen address.
-			if orig := strings.TrimSpace(pr.In.Header.Get("Origin")); orig != "" && sameOriginHost(orig, pr.In.Host) {
+			if orig := strings.TrimSpace(pr.In.Header.Get("Origin")); orig != "" && sameRequestOrigin(pr.In, orig) {
 				pr.Out.Header.Set("Origin", targetStr)
 			} else {
 				pr.Out.Header.Del("Origin")
@@ -986,7 +987,12 @@ func (s *Server) handleRuntime(w http.ResponseWriter, r *http.Request) {
 	}
 	st := s.cfg.Runtime.Status()
 	st.CWD = s.currentCWD()
-	if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) {
+	if !admission.Decide(admission.Input{
+		Origin:        s.requestOrigin(r),
+		Action:        admission.ActionRevealOwnerLink,
+		Auth:          s.requestAuthLevel(r),
+		TrustedCaller: trustedCaller(r),
+	}).Allowed {
 		// Match /api/signin?reveal=1: never return Chord's one-time ownerLink to non-loopback peers.
 		st.OwnerLink = ""
 	}
@@ -1361,7 +1367,11 @@ func (s *Server) handleWorkspaceSelect(w http.ResponseWriter, r *http.Request) {
 	}
 	// Non-loopback callers may only switch to an already-known recent workspace or
 	// subdirectory of the current workspace unless --allow-remote-terminal is enabled.
-	if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && !s.cfg.AllowRemoteTerminal {
+	if !admission.Decide(admission.Input{
+		Origin:              s.requestOrigin(r),
+		Action:              admission.ActionWorkspaceFolder,
+		AllowRemoteTerminal: s.cfg.AllowRemoteTerminal,
+	}).Allowed {
 		abs, err := filepath.Abs(strings.TrimSpace(req.Path))
 		if err != nil {
 			writeJSONError(w, http.StatusForbidden, "remote workspace selection refused")
@@ -2237,9 +2247,9 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	isLoopback := r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr)
+	origin := s.requestOrigin(r)
 	authMode := "local-owner"
-	if !isLoopback {
+	if !admission.IsLocalOrigin(origin) {
 		authMode = "remote-owner"
 	}
 	signedIn, principal := false, ""
@@ -2249,7 +2259,12 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		signedIn, principal = true, "owner"
 	}
 	// An owner link signs in for good, so only the owner at this computer may ask for one.
-	mayReveal := isLoopback && s.signInWorks() && s.isOwner(r)
+	mayReveal := s.signInWorks() && admission.Decide(admission.Input{
+		Origin:        origin,
+		Action:        admission.ActionRevealOwnerLink,
+		Auth:          s.requestAuthLevel(r),
+		TrustedCaller: trustedCaller(r),
+	}).Allowed
 	resp := map[string]any{
 		"principal":    principal,
 		"authMode":     authMode,

@@ -193,6 +193,50 @@ func TestLoopbackBridgeMarkAndHeaderScrubbing(t *testing.T) {
 			t.Fatalf("okCount = %d, want 24", okCount.Load())
 		}
 	})
+
+	t.Run("preserves canonical verified browser origin across Forward and Middleware", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "https://roam.studio.internal/api/workspace/select", nil)
+		req.Host = "roam.studio.internal"
+		req.RemoteAddr = "127.0.0.1:54321"
+		req.Header.Set("Origin", "https://roam.studio.internal")
+		req.Header.Set("X-Forwarded-Host", "evil.example")
+		req.Header.Set("X-PiG-Transport-Origin", "https://evil.example")
+
+		rec := httptest.NewRecorder()
+		bridge.Forward(rec, req, VerifiedIdentity{
+			Provider: "iroh",
+			Subject:  "peer-ed25519-nav",
+			RoleHint: "owner",
+			Origin:   "HTTPS://Roam.Studio.Internal:443/",
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Forward status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if !gotHasID {
+			t.Fatalf("expected VerifiedIdentity in context")
+		}
+		if gotID.Origin != "https://roam.studio.internal" {
+			t.Fatalf("gotID.Origin = %q, want https://roam.studio.internal", gotID.Origin)
+		}
+		if gotHeaders.Get("Origin") != "https://roam.studio.internal" {
+			t.Fatalf("downstream Origin header = %q, want https://roam.studio.internal", gotHeaders.Get("Origin"))
+		}
+		if !MatchesVerifiedOrigin(gotHeaders.Get("Origin"), gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to accept same-origin navigation")
+		}
+		if MatchesVerifiedOrigin("https://evil.example", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject cross-origin host")
+		}
+		if MatchesVerifiedOrigin("http://roam.studio.internal", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject downgraded scheme")
+		}
+		if MatchesVerifiedOrigin("http://127.0.0.1", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject loopback origin when configured origin is remote")
+		}
+		if MatchesVerifiedOrigin("https://roam.studio.internal/path", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject path in Origin header")
+		}
+	})
 }
 
 func TestFourLanePolicyEnforcement(t *testing.T) {

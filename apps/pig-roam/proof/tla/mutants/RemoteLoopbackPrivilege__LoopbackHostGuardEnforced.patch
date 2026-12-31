@@ -1,0 +1,11 @@
+--- RemoteLoopbackPrivilege.tla
++++ RemoteLoopbackPrivilege.tla
+@@ -52,7 +52,7 @@
+     LET local == origin \in LocalOrigins
+         effectiveTrusted == trusted /\ local
+     IN CASE action = "HOST_GUARD" ->
+-                IF (~local /\ allowRem) \/ hostOk THEN TRUE ELSE FALSE
++                IF allowRem \/ hostOk THEN TRUE ELSE FALSE
+          [] action = "ROUTE_PUBLIC" ->
+                 TRUE
+          [] action = "ROUTE_SIGNED_IN" ->

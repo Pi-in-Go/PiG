@@ -1,0 +1,12 @@
+--- ThingsCapabilityGraph.tla
++++ ThingsCapabilityGraph.tla
+@@ -125,8 +125,7 @@
+     /\ c \in Callers
+     /\ <<g, c>> \notin seesGroup
+     /\ seesGroup' = seesGroup \cup {<<g, c>>}
+-    /\ groupAccess' = [groupAccess EXCEPT ![<<g, c>>] =
+-         IF <<g, c>> \in managesGroup THEN "change" ELSE "see"]
++    /\ groupAccess' = [groupAccess EXCEPT ![<<g, c>>] = "change"]
+     /\ graphEpoch' = graphEpoch + 1
+     /\ memoValid' = FALSE
+     /\ UNCHANGED <<liveWS, parentOf, present, explicitMutate, effectiveMutate,

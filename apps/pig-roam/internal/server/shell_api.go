@@ -16,21 +16,31 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/admission"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 )
 
-// requireHostGuard prevents DNS rebinding attacks:
-//   - When --allow-remote is false, Host must be loopback or match the configured bind host.
-//   - Even when --allow-remote is true, a loopback peer (127.0.0.1 / ::1) must present a
-//     loopback Host or the configured bind host so a hostile page cannot DNS-rebind to
-//     loopback and bypass remote authentication.
-func (s *Server) requireHostGuard(w http.ResponseWriter, r *http.Request) bool {
-	isLoopbackPeer := r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr)
-	if s.cfg.AllowRemote && !isLoopbackPeer {
-		return true
+func (s *Server) requestOrigin(r *http.Request) admission.Origin {
+	if _, ok := transport.IdentityFromContext(r.Context()); ok {
+		return admission.OriginRemote
 	}
+	return admission.ClassifyOrigin(r.RemoteAddr == "", isLoopbackRemoteAddr(r.RemoteAddr))
+}
+
+func (s *Server) requestAuthLevel(r *http.Request) admission.AuthLevel {
+	p := s.principalOf(r)
+	if p == nil {
+		return admission.AuthNone
+	}
+	if s.isOwnerPrincipal(p) {
+		return admission.AuthOwner
+	}
+	return admission.AuthSignedIn
+}
+
+func (s *Server) hostMatchesLoopbackOrBind(r *http.Request) bool {
 	host := strings.TrimSpace(r.Host)
 	if host == "" {
 		return true
@@ -40,7 +50,22 @@ func (s *Server) requireHostGuard(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	cfgHost := extractHostname(strings.TrimSpace(s.cfg.Host))
-	if cfgHost != "" && cfgHost != "0.0.0.0" && cfgHost != "::" && strings.EqualFold(hostname, cfgHost) {
+	return cfgHost != "" && cfgHost != "0.0.0.0" && cfgHost != "::" && strings.EqualFold(hostname, cfgHost)
+}
+
+// requireHostGuard prevents DNS rebinding attacks:
+//   - When --allow-remote is false, Host must be loopback or match the configured bind host.
+//   - Even when --allow-remote is true, a loopback peer (127.0.0.1 / ::1) must present a
+//     loopback Host or the configured bind host so a hostile page cannot DNS-rebind to
+//     loopback and bypass remote authentication.
+func (s *Server) requireHostGuard(w http.ResponseWriter, r *http.Request) bool {
+	dec := admission.Decide(admission.Input{
+		Origin:                    s.requestOrigin(r),
+		Action:                    admission.ActionHostGuard,
+		AllowRemote:               s.cfg.AllowRemote,
+		HostMatchesLoopbackOrBind: s.hostMatchesLoopbackOrBind(r),
+	})
+	if dec.Allowed {
 		return true
 	}
 	writeJSONError(w, http.StatusForbidden, "invalid Host header (DNS rebinding refused)")
@@ -162,15 +187,23 @@ func (s *Server) requireAudience(w http.ResponseWriter, r *http.Request, audienc
 		return true
 	}
 
-	if principal := s.principalOf(r); principal != nil {
-		if audience == AudienceOwner && !s.isOwnerPrincipal(principal) {
-			writeJSONError(w, http.StatusForbidden, "owner access required")
-			return false
-		}
+	act := admission.ActionRouteOwner
+	if audience == AudienceSignedIn || audience == AudienceChat {
+		act = admission.ActionRouteSignedIn
+	}
+	dec := admission.Decide(admission.Input{
+		Origin:        s.requestOrigin(r),
+		Action:        act,
+		AllowRemote:   s.cfg.AllowRemote,
+		Auth:          s.requestAuthLevel(r),
+		TrustedCaller: trustedCaller(r),
+	})
+	if dec.Allowed {
 		return true
 	}
-	if trustedCaller(r) {
-		return true
+	if dec.Reason == admission.ReasonOwnerRequired {
+		writeJSONError(w, http.StatusForbidden, "owner access required")
+		return false
 	}
 	if !s.signInWorks() {
 		writeJSONError(w, http.StatusUnauthorized, s.signInOff())
@@ -322,14 +355,14 @@ func (s *Server) wrapAPIHostGuard(next http.Handler) http.Handler {
 			return
 		}
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
-		if origin != "" && !sameOriginHost(origin, r.Host) {
+		if origin != "" && !sameRequestOrigin(r, origin) {
 			writeJSONError(w, http.StatusForbidden, "cross-origin request refused")
 			return
 		}
 		if r.URL.Path == "/chord" || strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket") {
 			// WebSocket upgrades bypass CORS; require an explicit same-origin Origin header
-			// (non-empty and matching r.Host) so hostile pages cannot hijack /chord.
-			if origin == "" || !sameOriginHost(origin, r.Host) {
+			// (non-empty and matching r.Host or the verified transport origin) so hostile pages cannot hijack /chord.
+			if origin == "" || !sameRequestOrigin(r, origin) {
 				writeJSONError(w, http.StatusForbidden, "same-origin Origin header required for WebSocket upgrade")
 				return
 			}
@@ -347,7 +380,7 @@ func (s *Server) requireMutationGuard(w http.ResponseWriter, r *http.Request) bo
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	secFetch := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
 	if origin != "" {
-		if !sameOriginHost(origin, r.Host) {
+		if !sameRequestOrigin(r, origin) {
 			writeJSONError(w, http.StatusForbidden, "cross-origin mutation refused")
 			return false
 		}
@@ -396,6 +429,18 @@ func extractHostname(hostport string) string {
 		return strings.Trim(h, "[]")
 	}
 	return strings.Trim(hostport, "[]")
+}
+
+// sameRequestOrigin compares a browser Origin header against the authoritative
+// verified transport origin when present in request context, rather than any
+// client-supplied forwarding headers, and otherwise falls back to r.Host.
+func sameRequestOrigin(r *http.Request, origin string) bool {
+	if id, ok := transport.IdentityFromContext(r.Context()); ok {
+		if verified := transport.CanonicalOrigin(id.Origin); verified != "" {
+			return transport.MatchesVerifiedOrigin(origin, verified)
+		}
+	}
+	return sameOriginHost(origin, r.Host)
 }
 
 func sameOriginHost(origin, reqHost string) bool {

@@ -10,21 +10,30 @@ ASSUME MaxSeq \in Nat /\ MaxSeq >= 2
 ASSUME MaxEpoch \in Nat /\ MaxEpoch >= 2
 
 VARIABLES
-    nextSeq,         \* Monotonic next apply sequence number
-    publishedSeq,    \* Latest sequence published in memory
-    diskSeq,         \* Latest sequence flushed to disk
-    pendingWrite,    \* Pending write seq in 1..MaxSeq or NONE
-    reporterEpoch,   \* Reporter epoch counter
-    serverEpoch,     \* Server acknowledged epoch counter
-    reporterState,   \* "NEED_WHOLE" | "DELTA_OK" | "GONE"
-    holdingState,    \* "SETTLING" | "LIVE" | "HANDING_OVER" | "RELEASED"
-    publishedInHandover \* BOOLEAN (must always remain FALSE)
+    nextSeq,          \* Monotonic next apply sequence number
+    publishedSeq,     \* Latest sequence published in memory
+    diskSeq,          \* Latest sequence flushed to disk
+    pendingWrite,     \* Pending write seq in 1..MaxSeq or NONE
+    reporterEpoch,    \* Reporter epoch counter
+    serverEpoch,      \* Server acknowledged epoch counter
+    reporterState,    \* "NEED_WHOLE" | "DELTA_OK" | "GONE"
+    holdingState,     \* "SETTLING" | "LIVE" | "HANDING_OVER" | "RELEASED"
+    lastPublishState  \* HoldingStates \cup {"NONE"} (state at which last publish occurred)
 
 vars == <<nextSeq, publishedSeq, diskSeq, pendingWrite, reporterEpoch,
-          serverEpoch, reporterState, holdingState, publishedInHandover>>
+          serverEpoch, reporterState, holdingState, lastPublishState>>
 
 ReporterStates == {"NEED_WHOLE", "DELTA_OK", "GONE"}
 HoldingStates == {"SETTLING", "LIVE", "HANDING_OVER", "RELEASED"}
+
+\* Pure fencing decision bound 1:1 to internal/sessions.Fence.
+FenceDecision(sameInc, rowSeq, reportKind, reportSeq, current) ==
+    IF ~current THEN "stale"
+    ELSE IF ~sameInc THEN
+        IF reportKind = "whole" THEN "apply" ELSE "sendWhole"
+    ELSE IF reportSeq <= rowSeq THEN "behind"
+    ELSE IF reportKind = "whole" \/ reportSeq = rowSeq + 1 THEN "apply"
+    ELSE "sendWhole"
 
 TypeOK ==
     /\ nextSeq \in 1..(MaxSeq + 1)
@@ -35,7 +44,7 @@ TypeOK ==
     /\ serverEpoch \in 0..MaxEpoch
     /\ reporterState \in ReporterStates
     /\ holdingState \in HoldingStates
-    /\ publishedInHandover \in BOOLEAN
+    /\ lastPublishState \in HoldingStates \cup {"NONE"}
 
 Init ==
     /\ nextSeq = 1
@@ -46,7 +55,7 @@ Init ==
     /\ serverEpoch = 0
     /\ reporterState = "NEED_WHOLE"
     /\ holdingState = "SETTLING"
-    /\ publishedInHandover = FALSE
+    /\ lastPublishState = "NONE"
 
 \* Record a new apply entry: advances nextSeq, updates publishedSeq, and coalesces pendingWrite.
 RecordApply ==
@@ -56,7 +65,7 @@ RecordApply ==
           /\ publishedSeq' = seq
           /\ pendingWrite' = seq
     /\ UNCHANGED <<diskSeq, reporterEpoch, serverEpoch, reporterState,
-                   holdingState, publishedInHandover>>
+                   holdingState, lastPublishState>>
 
 \* Flush pendingWrite to disk; stale earlier writes were overwritten by RecordApply.
 FlushDisk ==
@@ -65,55 +74,60 @@ FlushDisk ==
     /\ diskSeq' = pendingWrite
     /\ pendingWrite' = NONE
     /\ UNCHANGED <<nextSeq, publishedSeq, reporterEpoch, serverEpoch,
-                   reporterState, holdingState, publishedInHandover>>
+                   reporterState, holdingState, lastPublishState>>
 
 \* Reporter sends a whole or delta report unless permanently GONE.
 ReporterEmit ==
     /\ reporterState \in {"NEED_WHOLE", "DELTA_OK"}
     /\ reporterEpoch < MaxEpoch
-    /\ reporterEpoch' = reporterEpoch + 1
-    /\ serverEpoch' = reporterEpoch'
-    /\ reporterState' = "DELTA_OK"
+    /\ LET nextEp == reporterEpoch + 1
+           kind == IF reporterState = "NEED_WHOLE" THEN "whole" ELSE "changes"
+       IN /\ FenceDecision(TRUE, serverEpoch, kind, nextEp, TRUE) = "apply"
+          /\ reporterEpoch' = nextEp
+          /\ serverEpoch' = nextEp
+          /\ reporterState' = "DELTA_OK"
     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
-                   holdingState, publishedInHandover>>
+                   holdingState, lastPublishState>>
 
 \* Server answers sendWhole (resets reporter to NEED_WHOLE without regressing serverEpoch).
 ServerAskWhole ==
     /\ reporterState = "DELTA_OK"
     /\ reporterState' = "NEED_WHOLE"
     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
-                   reporterEpoch, serverEpoch, holdingState, publishedInHandover>>
+                   reporterEpoch, serverEpoch, holdingState, lastPublishState>>
 
 \* Server answers gone (permanently fences reporter).
 ServerMarkGone ==
     /\ reporterState # "GONE"
     /\ reporterState' = "GONE"
     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
-                   reporterEpoch, serverEpoch, holdingState, publishedInHandover>>
+                   reporterEpoch, serverEpoch, holdingState, lastPublishState>>
 
 \* Holdings lifecycle: SETTLING -> LIVE -> HANDING_OVER -> RELEASED.
 HoldingGoLive ==
     /\ holdingState = "SETTLING"
     /\ holdingState' = "LIVE"
     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
-                   reporterEpoch, serverEpoch, reporterState, publishedInHandover>>
+                   reporterEpoch, serverEpoch, reporterState, lastPublishState>>
 
 HoldingStartHandover ==
     /\ holdingState \in {"SETTLING", "LIVE"}
     /\ holdingState' = "HANDING_OVER"
     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
-                   reporterEpoch, serverEpoch, reporterState, publishedInHandover>>
+                   reporterEpoch, serverEpoch, reporterState, lastPublishState>>
 
 HoldingRelease ==
     /\ holdingState = "HANDING_OVER"
     /\ holdingState' = "RELEASED"
     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
-                   reporterEpoch, serverEpoch, reporterState, publishedInHandover>>
+                   reporterEpoch, serverEpoch, reporterState, lastPublishState>>
 
-\* Publish a holding snapshot only while LIVE (forbidden once HANDING_OVER).
+\* Publish a holding snapshot only while LIVE (forbidden once HANDING_OVER or RELEASED).
 PublishHolding ==
     /\ holdingState = "LIVE"
-    /\ UNCHANGED vars
+    /\ lastPublishState' = holdingState
+    /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
+                   reporterEpoch, serverEpoch, reporterState, holdingState>>
 
 Next ==
     \/ RecordApply
@@ -141,5 +155,5 @@ FencedReporterAnswers ==
     serverEpoch <= reporterEpoch
 
 HandOverStopsPublish ==
-    ~publishedInHandover
+    lastPublishState \notin {"HANDING_OVER", "RELEASED"}
 ================================================================================

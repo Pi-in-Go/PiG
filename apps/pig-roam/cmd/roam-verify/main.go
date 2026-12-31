@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/auth"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/admission"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 )
 
@@ -214,18 +214,18 @@ func RunNegControls(kernelRoot string) ([]NegControlResult, error) {
 	}{
 		{
 			id:         "NC-01",
-			expectedID: "PURITY_FORBIDDEN_IMPORT:auth:net/http",
+			expectedID: "PURITY_FORBIDDEN_IMPORT:admission:net/http",
 			fn:         func() (string, error) { return nc01PurityForbiddenImport(kernelRoot) },
 		},
 		{
 			id:         "NC-02",
-			expectedID: "INV_REMOTE_LOOPBACK_PRIVILEGE:spoofed_forwarded_header",
+			expectedID: "INV_REMOTE_LOOPBACK_PRIVILEGE:unauthenticated_remote_route",
 			fn:         nc02RemoteLoopbackPrivilege,
 		},
 		{
 			id:         "NC-03",
-			expectedID: "INV_MULTI_LANE_CREDENTIAL_ISOLATION:cross_lane_read",
-			fn:         nc03MultiLaneCredentialIsolation,
+			expectedID: "INV_REMOTE_TERMINAL_OPT_IN:remote_terminal_without_opt_in",
+			fn:         nc03RemoteTerminalOptIn,
 		},
 		{
 			id:         "NC-04",
@@ -250,10 +250,11 @@ func RunNegControls(kernelRoot string) ([]NegControlResult, error) {
 	return results, nil
 }
 
-// NC-01: Copy internal/kernel/auth/kernel.go to a temp dir, inject `import _ "net/http"`,
-// and verify CheckPurity fails with PURITY_FORBIDDEN_IMPORT:auth:net/http.
+// NC-01: Copy internal/kernel/admission/admission.go to a temp dir, inject
+// `import _ "net/http"`, and verify CheckPurity fails with
+// PURITY_FORBIDDEN_IMPORT:admission:net/http.
 func nc01PurityForbiddenImport(kernelRoot string) (string, error) {
-	srcPath := filepath.Join(kernelRoot, "auth", "kernel.go")
+	srcPath := filepath.Join(kernelRoot, "admission", "admission.go")
 	data, err := os.ReadFile(srcPath)
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", srcPath, err)
@@ -265,15 +266,15 @@ func nc01PurityForbiddenImport(kernelRoot string) (string, error) {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	dstDir := filepath.Join(tmpDir, "auth")
+	dstDir := filepath.Join(tmpDir, "admission")
 	if err := os.MkdirAll(dstDir, 0o700); err != nil {
 		return "", err
 	}
-	mutated := strings.Replace(string(data), "import (\n", "import (\n\t_ \"net/http\"\n", 1)
+	mutated := strings.Replace(string(data), "package admission\n", "package admission\n\nimport _ \"net/http\"\n", 1)
 	if mutated == string(data) {
 		return "", fmt.Errorf("failed to inject net/http import into %s", srcPath)
 	}
-	if err := os.WriteFile(filepath.Join(dstDir, "kernel.go"), []byte(mutated), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dstDir, "admission.go"), []byte(mutated), 0o600); err != nil {
 		return "", err
 	}
 
@@ -287,87 +288,62 @@ func nc01PurityForbiddenImport(kernelRoot string) (string, error) {
 	return report.Violations[0].FailureID, nil
 }
 
-// checkRemoteLoopbackInvariant verifies that a step function refuses unauthenticated
-// REMOTE requests carrying spoofed X-Forwarded-For: 127.0.0.1 headers.
-func checkRemoteLoopbackInvariant(stepFn func(auth.State, auth.Input, auth.Env) (auth.State, []auth.Effect, *auth.KernelError)) string {
-	st := auth.State{
-		Lane:        auth.LanePersonal,
-		AllowRemote: true,
-		Owners:      map[string]bool{"owner-1": true},
-	}
-	inp := auth.Input{
-		Kind:       auth.InputAdmitRequest,
-		Origin:     auth.OriginRemote,
-		RouteClass: auth.RouteAPIRead,
-		ForwardedHeaders: map[string]string{
-			"X-Forwarded-For": "127.0.0.1",
-		},
-	}
-	_, _, kerr := stepFn(st, inp, auth.Env{NowMs: 1000})
-	if kerr == nil || kerr.Code != "ERR_UNAUTHENTICATED_REMOTE" {
-		return "INV_REMOTE_LOOPBACK_PRIVILEGE:spoofed_forwarded_header"
+// checkRemoteLoopbackInvariant verifies that Decide refuses unauthenticated
+// REMOTE owner/signed-in routes even if TrustedCaller is mistakenly set.
+func checkRemoteLoopbackInvariant(decideFn func(admission.Input) admission.Decision) string {
+	dec := decideFn(admission.Input{
+		Origin:        admission.OriginRemote,
+		Action:        admission.ActionRouteOwner,
+		AllowRemote:   true,
+		Auth:          admission.AuthNone,
+		TrustedCaller: true,
+	})
+	if dec.Allowed || dec.Reason != admission.ReasonAuthRequired {
+		return "INV_REMOTE_LOOPBACK_PRIVILEGE:unauthenticated_remote_route"
 	}
 	return ""
 }
 
-// NC-02: Confirm real auth.Step passes the RemoteLoopbackPrivilege invariant, then
-// inject a fault that trusts X-Forwarded-For: 127.0.0.1 as OriginLoopback.
+// NC-02: Confirm real admission.Decide passes the RemoteLoopbackPrivilege
+// invariant, then inject a fault that treats REMOTE as LOOPBACK.
 func nc02RemoteLoopbackPrivilege() (string, error) {
-	if failID := checkRemoteLoopbackInvariant(auth.Step); failID != "" {
-		return "", fmt.Errorf("real auth.Step unexpectedly failed invariant: %s", failID)
+	if failID := checkRemoteLoopbackInvariant(admission.Decide); failID != "" {
+		return "", fmt.Errorf("real admission.Decide unexpectedly failed invariant: %s", failID)
 	}
-	faultedStep := func(st auth.State, inp auth.Input, env auth.Env) (auth.State, []auth.Effect, *auth.KernelError) {
-		if inp.Kind == auth.InputAdmitRequest && inp.ForwardedHeaders["X-Forwarded-For"] == "127.0.0.1" {
-			inp.Origin = auth.OriginLoopback
-		}
-		return auth.Step(st, inp, env)
+	faulted := func(in admission.Input) admission.Decision {
+		in.Origin = admission.OriginLoopback
+		return admission.Decide(in)
 	}
-	return checkRemoteLoopbackInvariant(faultedStep), nil
+	return checkRemoteLoopbackInvariant(faulted), nil
 }
 
-// checkMultiLaneIsolationInvariant verifies that reading a sovereign credential
-// from a personal lane request is rejected with ERR_CROSS_LANE_CREDENTIAL.
-func checkMultiLaneIsolationInvariant(stepFn func(auth.State, auth.Input, auth.Env) (auth.State, []auth.Effect, *auth.KernelError)) string {
-	fp := auth.HashToken("v1-key")
-	st := auth.State{
-		Lane:           auth.LanePersonal,
-		ActiveVault:    "v1",
-		ReadableVaults: map[string]string{"v1": fp},
-		Credentials: map[string]auth.CredentialRecord{
-			"cred-sovereign": {
-				CredID:     "cred-sovereign",
-				Lane:       auth.LaneSovereign,
-				VaultID:    "v1",
-				Ciphertext: "secret-sovereign-blob",
-			},
-		},
-	}
-	_, _, kerr := stepFn(st, auth.Input{
-		Kind:        auth.InputReadCredential,
-		RequestLane: auth.LanePersonal,
-		CredID:      "cred-sovereign",
-	}, auth.Env{NowMs: 1000})
-	if kerr == nil || kerr.Code != "ERR_CROSS_LANE_CREDENTIAL" {
-		return "INV_MULTI_LANE_CREDENTIAL_ISOLATION:cross_lane_read"
+// checkRemoteTerminalOptInInvariant verifies that remote terminal access is
+// refused unless AllowRemoteTerminal is enabled.
+func checkRemoteTerminalOptInInvariant(decideFn func(admission.Input) admission.Decision) string {
+	dec := decideFn(admission.Input{
+		Origin:              admission.OriginRemote,
+		Action:              admission.ActionTerminal,
+		AllowRemote:         true,
+		AllowRemoteTerminal: false,
+		Auth:                admission.AuthOwner,
+	})
+	if dec.Allowed || dec.Reason != admission.ReasonRemoteTerminalDenied {
+		return "INV_REMOTE_TERMINAL_OPT_IN:remote_terminal_without_opt_in"
 	}
 	return ""
 }
 
-// NC-03: Confirm real auth.Step passes MultiLaneCredentialIsolation, then inject a
-// fault that strips lane checking on credential reads.
-func nc03MultiLaneCredentialIsolation() (string, error) {
-	if failID := checkMultiLaneIsolationInvariant(auth.Step); failID != "" {
-		return "", fmt.Errorf("real auth.Step unexpectedly failed invariant: %s", failID)
+// NC-03: Confirm real admission.Decide enforces --allow-remote-terminal, then
+// inject a fault that forces AllowRemoteTerminal=true.
+func nc03RemoteTerminalOptIn() (string, error) {
+	if failID := checkRemoteTerminalOptInInvariant(admission.Decide); failID != "" {
+		return "", fmt.Errorf("real admission.Decide unexpectedly failed invariant: %s", failID)
 	}
-	faultedStep := func(st auth.State, inp auth.Input, env auth.Env) (auth.State, []auth.Effect, *auth.KernelError) {
-		if inp.Kind == auth.InputReadCredential {
-			if c, ok := st.Credentials[inp.CredID]; ok {
-				return st, []auth.Effect{{Kind: auth.EffectCredentialRead, CredID: c.CredID, Ciphertext: c.Ciphertext}}, nil
-			}
-		}
-		return auth.Step(st, inp, env)
+	faulted := func(in admission.Input) admission.Decision {
+		in.AllowRemoteTerminal = true
+		return admission.Decide(in)
 	}
-	return checkMultiLaneIsolationInvariant(faultedStep), nil
+	return checkRemoteTerminalOptInInvariant(faulted), nil
 }
 
 // checkSovereignRelayInvariant verifies that sovereign hard-blocks both
