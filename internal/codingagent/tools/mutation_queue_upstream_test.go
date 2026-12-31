@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -321,77 +322,80 @@ func TestFileMutationQueueWithMultipleAndVariantSpellingUpstream(t *testing.T) {
 		c := filepath.Join(dir, "c")
 		d := filepath.Join(dir, "d")
 
-		q := NewFileMutationQueue()
-		firstEntered := make(chan struct{})
-		releaseFirst := make(chan struct{})
-		var mu sync.Mutex
-		var order []int
-		record := func(n int) {
+		synctest.Test(t, func(t *testing.T) {
+			q := NewFileMutationQueue()
+			firstEntered := make(chan struct{})
+			releaseFirst := make(chan struct{})
+			var mu sync.Mutex
+			var order []int
+			record := func(n int) {
+				mu.Lock()
+				order = append(order, n)
+				mu.Unlock()
+			}
+
+			firstDone := make(chan error, 1)
+			go func() {
+				firstDone <- q.WithMultiple([]string{a, b, a}, func() error {
+					record(1)
+					close(firstEntered)
+					<-releaseFirst
+					return fmt.Errorf("first failed")
+				})
+			}()
+			<-firstEntered
+
+			secondDone := make(chan error, 1)
+			go func() {
+				secondDone <- q.WithMultiple([]string{c, b}, func() error {
+					record(2)
+					return nil
+				})
+			}()
+			// The second call must already be waiting on b when the third registers for c.
+			synctest.Wait()
+
+			thirdDone := make(chan error, 1)
+			go func() {
+				thirdDone <- q.WithMultiple([]string{a, c}, func() error {
+					record(3)
+					return nil
+				})
+			}()
+
+			synctest.Wait()
+			if err := q.WithMultiple([]string{d}, func() error {
+				record(4)
+				return nil
+			}); err != nil {
+				t.Fatalf("disjoint mutation error = %v", err)
+			}
+
 			mu.Lock()
-			order = append(order, n)
+			mid := slices.Clone(order)
 			mu.Unlock()
-		}
+			if !slices.Equal(mid, []int{1, 4}) {
+				t.Fatalf("order before release = %v, want [1 4]", mid)
+			}
 
-		firstDone := make(chan error, 1)
-		go func() {
-			firstDone <- q.WithMultiple([]string{a, b, a}, func() error {
-				record(1)
-				close(firstEntered)
-				<-releaseFirst
-				return fmt.Errorf("first failed")
-			})
-		}()
-		<-firstEntered
+			close(releaseFirst)
+			if err := <-firstDone; err == nil || err.Error() != "first failed" {
+				t.Fatalf("first error = %v, want first failed", err)
+			}
+			if err := <-secondDone; err != nil {
+				t.Fatalf("second error = %v", err)
+			}
+			if err := <-thirdDone; err != nil {
+				t.Fatalf("third error = %v", err)
+			}
 
-		secondDone := make(chan error, 1)
-		go func() {
-			secondDone <- q.WithMultiple([]string{c, b}, func() error {
-				record(2)
-				return nil
-			})
-		}()
-		// Give second a moment to enqueue before third.
-		time.Sleep(10 * time.Millisecond)
-
-		thirdDone := make(chan error, 1)
-		go func() {
-			thirdDone <- q.WithMultiple([]string{a, c}, func() error {
-				record(3)
-				return nil
-			})
-		}()
-
-		if err := q.WithMultiple([]string{d}, func() error {
-			record(4)
-			return nil
-		}); err != nil {
-			t.Fatalf("disjoint mutation error = %v", err)
-		}
-
-		mu.Lock()
-		mid := slices.Clone(order)
-		mu.Unlock()
-		if !slices.Equal(mid, []int{1, 4}) {
-			t.Fatalf("order before release = %v, want [1 4]", mid)
-		}
-
-		close(releaseFirst)
-		if err := <-firstDone; err == nil || err.Error() != "first failed" {
-			t.Fatalf("first error = %v, want first failed", err)
-		}
-		if err := <-secondDone; err != nil {
-			t.Fatalf("second error = %v", err)
-		}
-		if err := <-thirdDone; err != nil {
-			t.Fatalf("third error = %v", err)
-		}
-
-		mu.Lock()
-		got := slices.Clone(order)
-		mu.Unlock()
-		if !slices.Equal(got, []int{1, 4, 2, 3}) {
-			t.Fatalf("final order = %v, want [1 4 2 3]", got)
-		}
+			mu.Lock()
+			got := slices.Clone(order)
+			mu.Unlock()
+			if !slices.Equal(got, []int{1, 4, 2, 3}) {
+				t.Fatalf("final order = %v, want [1 4 2 3]", got)
+			}
+		})
 	})
 
 	for _, tc := range []struct {
@@ -418,18 +422,75 @@ func TestFileMutationQueueWithMultipleAndVariantSpellingUpstream(t *testing.T) {
 				"path":    tc.writePath,
 				"content": "before replacement",
 			})
-			var wg sync.WaitGroup
-			wg.Go(func() {
-				assertMutationResult(t, edit, t.Context(), editArgs, false)
+			synctest.Test(t, func(t *testing.T) {
+				// Hold only the written spelling. The edit must reserve the fallback too, before it can probe either spelling.
+				held, err := q.Reserve(filepath.Join(dir, tc.editPath))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var wg sync.WaitGroup
+				wg.Go(func() { assertMutationResult(t, edit, t.Context(), editArgs, false) })
+				synctest.Wait()
+				wg.Go(func() { assertMutationResult(t, write, t.Context(), writeArgs, false) })
+				synctest.Wait()
+				data, err := os.ReadFile(filepath.Join(dir, tc.writePath))
+				held.Release()
+				wg.Wait()
+				if err != nil || string(data) != "before" {
+					t.Errorf("file changed before admission: %q, %v", data, err)
+				}
 			})
-			time.Sleep(5 * time.Millisecond)
-			wg.Go(func() {
-				assertMutationResult(t, write, t.Context(), writeArgs, false)
-			})
-			wg.Wait()
 			assertMutationFile(t, filepath.Join(dir, tc.writePath), "before replacement")
 		})
 	}
+
+	t.Run("another file can change during spelling lookup", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "meeting notes.md")
+		if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Test(t, func(t *testing.T) {
+			q := NewFileMutationQueue()
+			edit := &EditTool{CWD: dir, Queue: q}
+			ops := edit.operations()
+			lookup, release := make(chan struct{}), make(chan struct{})
+			ops.Access = func(path string) error {
+				if strings.HasSuffix(path, "meeting\u3000notes.md") {
+					close(lookup)
+					<-release
+				}
+				return accessReadWrite(path)
+			}
+			edit.Operations = &ops
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				assertMutationResult(t, edit, t.Context(), json.RawMessage(`{"path":"meeting\u3000notes.md","edits":[{"oldText":"before","newText":"after"}]}`), false)
+			})
+			<-lookup
+			write := &WriteTool{CWD: dir, Queue: q}
+			assertMutationResult(t, write, t.Context(), json.RawMessage(`{"path":"other.md","content":"other"}`), false)
+			close(release)
+			wg.Wait()
+		})
+		assertMutationFile(t, filepath.Join(dir, "other.md"), "other")
+		assertMutationFile(t, path, "after")
+	})
+
+	t.Run("never fails on an overlong spelling unused by lookup", func(t *testing.T) {
+		dir := t.TempDir()
+		name := strings.Repeat("a", 250) + " AM.x"
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args, err := json.Marshal(editParams{Path: name, Edits: []editEntry{{OldText: "before", NewText: "after"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertMutationResult(t, &EditTool{CWD: dir, Queue: NewFileMutationQueue()}, t.Context(), args, false)
+		assertMutationFile(t, path, "after")
+	})
 
 	t.Run("never fails on a link loop spelling unused by lookup", func(t *testing.T) {
 		dir := t.TempDir()
