@@ -51318,6 +51318,53 @@
       ]
     },
     {
+      "id": "BF-b079d3e",
+      "title": "PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks…",
+      "symptom": "PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information.",
+      "rootCause": "The server recorded transport metadata without managing provider lifetimes or delegating pairing.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information. Pairing now reports an unavailable provider instead of creating a ticket from the HTTP host.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b079d3e3ea",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportDefaultLoopbackOnlyAndUnconfiguredPairing",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPartialStartupRollbackAndServeFailureCleanup",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportRealBackendLifecyclePairingAndRedemption"
+      ]
+    },
+    {
+      "id": "BF-b079d3e-2",
+      "title": "Invite links and server URLs now prefer the same configured or active origin",
+      "symptom": "Invite links and server URLs now prefer the same configured or active origin.",
+      "rootCause": "Two resolvers applied different fallback rules and started LAN discovery unnecessarily.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Invite links and server URLs now prefer the same configured or active origin. Explicit loopback addresses and local relative links remain distinct.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b079d3e3ea",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL",
+        "apps/pig-roam/internal/server/transport_json_test.go::TestV2TransportStatusJSONContract"
+      ]
+    },
+    {
       "id": "BF-b098679",
       "title": "Markdown quotes, lists, paragraphs, tables and display math now lex exactly as Pi's marked lexer does: the…",
       "symptom": "Markdown quotes, lists, paragraphs, tables and display math now lex exactly as Pi's marked lexer does: the block lexer is a port of `Lexer.blockTokens` with the `blockquote`, `list`, `paragraph` and `table` tokenizers and the display-math clipping of paragraphs.",

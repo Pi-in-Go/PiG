@@ -1917,6 +1917,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b04bb32](#bf-b04bb32) | fix(coding): hold the session-graph run tracker's lock across the extension's getSignal answer, so answers… | PiG's own defect | All platforms | Unreleased |
 | [BF-b0608a9](#bf-b0608a9) | OpenRouter generated-image data URLs are matched exactly as Pi does (`^data:([^;]+);base64,(.+)$`): a URL… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b06ad92](#bf-b06ad92) | An MCP server `url` can use environment variables (`"url": "${TOOLS_URL}"`): PiG checks and connects to the… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-b079d3e](#bf-b079d3e) | PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks… | PiG's own defect | All platforms | Unreleased |
+| [BF-b079d3e-2](#bf-b079d3e-2) | Invite links and server URLs now prefer the same configured or active origin | PiG's own defect | All platforms | Unreleased |
 | [BF-b098679](#bf-b098679) | Markdown quotes, lists, paragraphs, tables and display math now lex exactly as Pi's marked lexer does: the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b0ab4cd](#bf-b0ab4cd) | Chord: a `Writable.Set` from outside a section of its owner's loop enters one, so its commit and the derives… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b1469a5](#bf-b1469a5) | fix(chord/sync): keep FlushScheduler backoff floor across incoming commits and re-vendor chord node/client to… | PiG's own defect | All platforms | Unreleased |
@@ -29029,6 +29031,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `b06ad928d7` (2026-10-09)
 - **Tests:** `coding/extension/mcp_url_expansion_test.go::TestExpandMcpURL`, `coding/extension/mcp_url_expansion_test.go::TestValidateMcpServerConfigChecksTheExpandedURL`, `coding/mcpext/connection_test.go::TestMCPConnectionsExpandTheServerURLReferences`
 - **Release note:** An MCP server `url` can use environment variables (`"url": "${TOOLS_URL}"`): PiG checks and connects to the expanded URL, as it does for `headers` and `env` (Pi #10654).
+
+### BF-b079d3e
+
+**PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information.
+- **Root cause:** The server recorded transport metadata without managing provider lifetimes or delegating pairing.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b079d3e3ea` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportDefaultLoopbackOnlyAndUnconfiguredPairing`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPartialStartupRollbackAndServeFailureCleanup`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportRealBackendLifecyclePairingAndRedemption`
+- **Release note:** PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information. Pairing now reports an unavailable provider instead of creating a ticket from the HTTP host.
+
+### BF-b079d3e-2
+
+**Invite links and server URLs now prefer the same configured or active origin**
+
+- **Source:** PiG's own defect
+- **Symptom:** Invite links and server URLs now prefer the same configured or active origin.
+- **Root cause:** Two resolvers applied different fallback rules and started LAN discovery unnecessarily.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b079d3e3ea` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL`, `apps/pig-roam/internal/server/transport_json_test.go::TestV2TransportStatusJSONContract`
+- **Release note:** Invite links and server URLs now prefer the same configured or active origin. Explicit loopback addresses and local relative links remain distinct.
 
 ### BF-b098679
 
