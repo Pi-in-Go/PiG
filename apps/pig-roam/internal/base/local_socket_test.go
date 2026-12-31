@@ -1,6 +1,7 @@
 package base
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -244,6 +245,32 @@ func TestLocalSocketCancelWhileWaitingForGuard(t *testing.T) {
 	}
 }
 
+// A Windows pipe need not buffer writes. Read the complete request before sending even a deliberately malformed or partial reply, as the real holder does.
+func answerRawRequest(t *testing.T, ln net.Listener, reply func(net.Conn) error) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			done <- err
+			return
+		}
+		line, err := bufio.NewReader(c).ReadString('\n')
+		if err == nil && line != "{}\n" {
+			err = fmt.Errorf("unexpected request: %q", line)
+		}
+		if err == nil {
+			err = reply(c)
+		}
+		done <- errors.Join(err, c.Close())
+	}()
+	t.Cleanup(func() {
+		if err := <-done; err != nil {
+			t.Errorf("raw socket holder: %v", err)
+		}
+	})
+}
+
 // Ports apps/p4/test/local-socket.test.ts:127,143,150,178,190
 func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 	dir := shortTempDir(t, "p4-sock-")
@@ -284,15 +311,10 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln2.Close()
-	go func() {
-		if c, err := ln2.Accept(); err == nil {
-			// Read request line before writing answer so client Write doesn't hit EPIPE/ECONNRESET.
-			buf := make([]byte, 256)
-			_, _ = c.Read(buf)
-			_, _ = c.Write([]byte("not json\n"))
-			_ = c.Close()
-		}
-	}()
+	answerRawRequest(t, ln2, func(c net.Conn) error {
+		_, err := c.Write([]byte("not json\n"))
+		return err
+	})
 	if _, err := Exchange(path2, map[string]any{}, AskTimeout); err == nil || !strings.Contains(err.Error(), "answered no JSON") {
 		t.Fatalf("expected 'answered no JSON' error, got %v", err)
 	}
@@ -306,14 +328,14 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 	defer ln3.Close()
 	rawLine, _ := json.Marshal("Grüße")
 	rawLine = append(rawLine, '\n')
-	go func() {
-		if c, err := ln3.Accept(); err == nil {
-			_, _ = c.Write(rawLine[:4])
-			time.Sleep(15 * time.Millisecond)
-			_, _ = c.Write(rawLine[4:])
-			_ = c.Close()
+	answerRawRequest(t, ln3, func(c net.Conn) error {
+		if _, err := c.Write(rawLine[:4]); err != nil {
+			return err
 		}
-	}()
+		time.Sleep(15 * time.Millisecond)
+		_, err := c.Write(rawLine[4:])
+		return err
+	})
 	rep3, err := Exchange(path3, map[string]any{}, AskTimeout)
 	if err != nil || rep3.Kind != ReplyAnswered || rep3.Answer != "Grüße" {
 		t.Fatalf("expected Grüße across split reads, got (%v, %v)", rep3, err)
@@ -344,17 +366,15 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln4.Close()
-	go func() {
-		if c, err := ln4.Accept(); err == nil {
-			defer c.Close()
-			for i := 0; i < 40; i++ {
-				if _, err := c.Write([]byte(" ")); err != nil {
-					return
-				}
-				time.Sleep(10 * time.Millisecond)
+	answerRawRequest(t, ln4, func(c net.Conn) error {
+		for range 40 {
+			if _, err := c.Write([]byte(" ")); err != nil {
+				return nil // Exchange closes the connection at its deadline.
 			}
+			time.Sleep(10 * time.Millisecond)
 		}
-	}()
+		return nil
+	})
 	start := time.Now()
 	trickleRep, err := Exchange(path4, map[string]any{}, 100*time.Millisecond)
 	if err != nil || trickleRep.Kind != ReplySilent {
