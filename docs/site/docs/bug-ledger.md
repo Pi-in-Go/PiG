@@ -1763,6 +1763,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-D657](#bf-d657) | Every handler of an event gets its own copy of the payload, in every SDK; Pi's handlers of one emit share one… | A Pi defect that PiG fixed first | All platforms | Unreleased |
 | [BF-D658](#bf-d658) | The Go, Rust, Python and Lisp SDKs invoke handlers in request arrival order, but a descheduled thread can run… | A Pi defect that PiG fixed first | All platforms | Unreleased |
 | [BF-a076a50](#bf-a076a50) | A model request on a reused connection gets the full HTTP idle timeout to receive its first response bytes… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-a08b785](#bf-a08b785) | Local and remote environments can now search files through PiG’s `pi-env` daemon | PiG's own defect | All platforms | Unreleased |
 | [BF-a09da26](#bf-a09da26) | `pi.getSettings()` in a subprocess extension lists the settings in Pi's order: the global settings file's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a09da26-2](#bf-a09da26-2) | A bash or PowerShell tool card reads the result's `truncation` details by their exact keys, as Pi does: a… | PiG's own defect | Windows | 0.5.0 |
 | [BF-a0a1c37](#bf-a0a1c37) | fix(sdk-rs): the Call envelope carried the command_context attribute twice; regenerate the Rust SDK bundle | PiG's own defect | All platforms | Unreleased |
@@ -26905,6 +26906,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Commit that wrote the release note (the fix commit is not identified):** `a076a50576` (2026-10-10)
 - **Tests:** `ai/http_transport_reuse_test.go::TestReusedStreamingConnectionGivesTheNextRequestTheFullIdleTimeout`
 - **Release note:** A model request on a reused connection gets the full HTTP idle timeout to receive its first response bytes, as in Pi. Before, the time the connection had spent idle in the pool was deducted from the next request's timeout.
+
+### BF-a08b785
+
+**Local and remote environments can now search files through PiG’s `pi-env` daemon**
+
+- **Source:** PiG's own defect
+- **Symptom:** Local and remote environments can now search files through PiG’s `pi-env` daemon.
+- **Root cause:** The clients supported file search but the daemon did not expose or implement the search operations. The client tests used fixed responses.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a08b78510b` (2026-12-31)
+- **Tests:** `env/daemon/search_handles_test.go::TestSearchCloseRacingDeferredFocus`, `env/file_search_test.go::TestOpenFileSearchMatchesPinnedDaemon`, `env/file_search_test.go::TestOpenFileSearchRemoteAndLocal`, `env/file_search_test.go::TestOpenFileSearchReplacementKeepsItsOwnHandle`
+- **Release note:** Local and remote environments can now search files through PiG’s `pi-env` daemon. Results include ranked paths, matching character positions and the walk’s progress.
 
 ### BF-a09da26
 

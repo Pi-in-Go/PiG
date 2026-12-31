@@ -47202,6 +47202,31 @@
       ]
     },
     {
+      "id": "BF-a08b785",
+      "title": "Local and remote environments can now search files through PiG’s `pi-env` daemon",
+      "symptom": "Local and remote environments can now search files through PiG’s `pi-env` daemon.",
+      "rootCause": "The clients supported file search but the daemon did not expose or implement the search operations. The client tests used fixed responses.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Local and remote environments can now search files through PiG’s `pi-env` daemon. Results include ranked paths, matching character positions and the walk’s progress.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a08b78510b",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "env/daemon/search_handles_test.go::TestSearchCloseRacingDeferredFocus",
+        "env/file_search_test.go::TestOpenFileSearchMatchesPinnedDaemon",
+        "env/file_search_test.go::TestOpenFileSearchRemoteAndLocal",
+        "env/file_search_test.go::TestOpenFileSearchReplacementKeepsItsOwnHandle"
+      ]
+    },
+    {
       "id": "BF-a09da26",
       "title": "`pi.getSettings()` in a subprocess extension lists the settings in Pi's order: the global settings file's…",
       "symptom": "`pi.getSettings()` in a subprocess extension lists the settings in Pi's order: the global settings file's members as written (after the legacy-key migration), then members only the project file sets, with nested objects merged the same way and setters and overrides adding members after the others.",
