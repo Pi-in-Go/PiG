@@ -131,9 +131,7 @@ func (s *Server) initV2Transport(cfg Config) error {
 	relayPolicy := cfg.PlatformRelayPolicy
 	if policy.Locked {
 		relayPolicy.PolicyLocked = true
-	}
-	if relayPolicy.PolicyLocked && len(relayPolicy.AllowedKinds) == 0 && len(relayPolicy.AllowedProviders) == 0 {
-		allowedKinds := make(map[string]bool, len(policy.AllowedBackends))
+		laneAllowedKinds := make(map[string]bool, len(policy.AllowedBackends))
 		for k, v := range policy.AllowedBackends {
 			if !v {
 				continue
@@ -141,9 +139,36 @@ func (s *Server) initV2Transport(cfg Config) error {
 			if k == transport.BackendPortal && !policy.AllowPortal {
 				continue
 			}
-			allowedKinds[string(k)] = true
+			norm := strings.ToLower(strings.TrimSpace(string(k)))
+			if norm != "" {
+				laneAllowedKinds[norm] = true
+			}
 		}
-		relayPolicy.AllowedKinds = allowedKinds
+		if len(relayPolicy.AllowedKinds) == 0 {
+			if len(laneAllowedKinds) == 0 {
+				relayPolicy.DenyAll = true
+				relayPolicy.AllowedKinds = nil
+			} else {
+				relayPolicy.AllowedKinds = laneAllowedKinds
+			}
+		} else {
+			intersected := make(map[string]bool, len(relayPolicy.AllowedKinds))
+			for k, v := range relayPolicy.AllowedKinds {
+				if !v {
+					continue
+				}
+				norm := strings.ToLower(strings.TrimSpace(k))
+				if norm != "" && laneAllowedKinds[norm] {
+					intersected[norm] = true
+				}
+			}
+			if len(intersected) == 0 {
+				relayPolicy.DenyAll = true
+				relayPolicy.AllowedKinds = nil
+			} else {
+				relayPolicy.AllowedKinds = intersected
+			}
+		}
 	}
 
 	s.lane = lane

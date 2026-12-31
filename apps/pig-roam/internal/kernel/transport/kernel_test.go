@@ -7,13 +7,13 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/reach"
 )
 
-func TestSecureMicroPolicyLocks(t *testing.T) {
+func TestSovereignPolicyLocks(t *testing.T) {
 	tr := reach.Enable()
 	defer reach.Disable()
 
 	env := Env{NowMs: 1000}
 	st := State{
-		Lane:         LaneSecureMicro,
+		Lane:         LaneSovereign,
 		PolicyLocked: true,
 		AllowedBackends: map[BackendKind]bool{
 			BackendProxy: true,
@@ -25,16 +25,16 @@ func TestSecureMicroPolicyLocks(t *testing.T) {
 		HasOwner:    true,
 	}
 
-	// 1. Portal is hard-blocked in secure-micro.
+	// 1. Portal is hard-blocked in sovereign.
 	_, _, err := Step(st, Input{
 		Kind:    InputConfigureBackend,
 		Backend: BackendConfig{Kind: BackendPortal},
 	}, env)
 	if err == nil || err.Code != "ERR_POLICY_LOCKED" {
-		t.Fatalf("expected ERR_POLICY_LOCKED for portal in secure-micro, got %v", err)
+		t.Fatalf("expected ERR_POLICY_LOCKED for portal in sovereign, got %v", err)
 	}
 
-	// 2. Iroh with public default relay is hard-blocked in secure-micro.
+	// 2. Iroh with public default relay is hard-blocked in sovereign.
 	_, _, err = Step(st, Input{
 		Kind: InputConfigureBackend,
 		Backend: BackendConfig{
@@ -43,11 +43,11 @@ func TestSecureMicroPolicyLocks(t *testing.T) {
 			DiscoveryMode: DiscoveryNone,
 		},
 	}, env)
-	if err == nil || err.Code != "ERR_SECURE_MICRO_PUBLIC_RELAY" {
-		t.Fatalf("expected ERR_SECURE_MICRO_PUBLIC_RELAY, got %v", err)
+	if err == nil || err.Code != "ERR_SOVEREIGN_PUBLIC_RELAY" {
+		t.Fatalf("expected ERR_SOVEREIGN_PUBLIC_RELAY, got %v", err)
 	}
 
-	// 3. Iroh with pkarr discovery is hard-blocked in secure-micro.
+	// 3. Iroh with pkarr discovery is hard-blocked in sovereign.
 	_, _, err = Step(st, Input{
 		Kind: InputConfigureBackend,
 		Backend: BackendConfig{
@@ -57,8 +57,8 @@ func TestSecureMicroPolicyLocks(t *testing.T) {
 			DiscoveryMode: DiscoveryPkarr,
 		},
 	}, env)
-	if err == nil || err.Code != "ERR_SECURE_MICRO_PUBLIC_RELAY" {
-		t.Fatalf("expected ERR_SECURE_MICRO_PUBLIC_RELAY for pkarr, got %v", err)
+	if err == nil || err.Code != "ERR_SOVEREIGN_PUBLIC_RELAY" {
+		t.Fatalf("expected ERR_SOVEREIGN_PUBLIC_RELAY for pkarr, got %v", err)
 	}
 
 	// 4. Iroh with custom self-hosted relay and no public discovery succeeds.
@@ -72,10 +72,10 @@ func TestSecureMicroPolicyLocks(t *testing.T) {
 		},
 	}, env)
 	if err != nil {
-		t.Fatalf("expected custom self-hosted iroh in secure-micro to succeed, got %v", err)
+		t.Fatalf("expected custom self-hosted iroh in sovereign to succeed, got %v", err)
 	}
 
-	// 5. Plaintext trusted_lan is forbidden in secure-micro.
+	// 5. Plaintext trusted_lan is forbidden in sovereign.
 	_, _, err = Step(st, Input{
 		Kind: InputConfigureBackend,
 		Backend: BackendConfig{
@@ -84,19 +84,19 @@ func TestSecureMicroPolicyLocks(t *testing.T) {
 			TrustedLAN:  true,
 		},
 	}, env)
-	if err == nil || err.Code != "ERR_SECURE_MICRO_PLAINTEXT_LAN" {
-		t.Fatalf("expected ERR_SECURE_MICRO_PLAINTEXT_LAN, got %v", err)
+	if err == nil || err.Code != "ERR_SOVEREIGN_PLAINTEXT_LAN" {
+		t.Fatalf("expected ERR_SOVEREIGN_PLAINTEXT_LAN, got %v", err)
 	}
 
-	// 6. tsnet without self-hosted Headscale control_url is forbidden in secure-micro.
+	// 6. tsnet without self-hosted Headscale control_url is forbidden in sovereign.
 	_, _, err = Step(st, Input{
 		Kind: InputConfigureBackend,
 		Backend: BackendConfig{
 			Kind: BackendTSNet,
 		},
 	}, env)
-	if err == nil || err.Code != "ERR_SECURE_MICRO_SAAS_TSNET" {
-		t.Fatalf("expected ERR_SECURE_MICRO_SAAS_TSNET, got %v", err)
+	if err == nil || err.Code != "ERR_SOVEREIGN_SAAS_TSNET" {
+		t.Fatalf("expected ERR_SOVEREIGN_SAAS_TSNET, got %v", err)
 	}
 
 	// 7. Non-loopback without auth is refused.
@@ -114,16 +114,16 @@ func TestSecureMicroPolicyLocks(t *testing.T) {
 	}
 
 	missing := tr.Missing([]string{
-		"transport.secure_micro.portal_hard_block",
-		"transport.secure_micro.public_relay_hard_block",
-		"transport.secure_micro.pkarr_hard_block",
-		"transport.secure_micro.plaintext_lan_hard_block",
-		"transport.secure_micro.saas_tsnet_hard_block",
+		"transport.sovereign.portal_hard_block",
+		"transport.sovereign.public_relay_hard_block",
+		"transport.sovereign.pkarr_hard_block",
+		"transport.sovereign.plaintext_lan_hard_block",
+		"transport.sovereign.saas_tsnet_hard_block",
 		"transport.backend.non_loopback_no_auth_deny",
 		"transport.backend.configured_ok",
 	})
 	if len(missing) > 0 {
-		t.Fatalf("unreached secure-micro checkpoints: %v", missing)
+		t.Fatalf("unreached sovereign checkpoints: %v", missing)
 	}
 }
 

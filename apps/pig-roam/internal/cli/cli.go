@@ -256,7 +256,7 @@ func RunServer(args []string) int {
 	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup (sessions, harnesses, agent dir, data) under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding to non-loopback addresses")
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow non-loopback clients to open integrated PTY terminals (default off; bypasses harness approvals)")
-	laneFlag := fs.String("lane", "", "deployment lane: personal, mainstai, game-ade, or secure-micro (env: PIG_ROAM_LANE)")
+	laneFlag := fs.String("lane", "", "deployment lane: personal, enterprise, sandbox, or sovereign (env: PIG_ROAM_LANE)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

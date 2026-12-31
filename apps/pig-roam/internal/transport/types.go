@@ -50,10 +50,10 @@ const (
 type Lane string
 
 const (
-	LanePersonal    Lane = "personal"
-	LaneMainstAI    Lane = "mainstai"
-	LaneGameADE     Lane = "game-ade"
-	LaneSecureMicro Lane = "secure-micro"
+	LanePersonal   Lane = "personal"
+	LaneEnterprise Lane = "enterprise"
+	LaneSandbox    Lane = "sandbox"
+	LaneSovereign  Lane = "sovereign"
 )
 
 // RelayMode controls relay usage for P2P transports such as Iroh.
@@ -79,14 +79,14 @@ func ParseLane(raw string) (Lane, error) {
 	switch Lane(strings.ToLower(strings.TrimSpace(raw))) {
 	case "", LanePersonal:
 		return LanePersonal, nil
-	case LaneMainstAI:
-		return LaneMainstAI, nil
-	case LaneGameADE:
-		return LaneGameADE, nil
-	case LaneSecureMicro:
-		return LaneSecureMicro, nil
+	case LaneEnterprise:
+		return LaneEnterprise, nil
+	case LaneSandbox:
+		return LaneSandbox, nil
+	case LaneSovereign:
+		return LaneSovereign, nil
 	default:
-		return "", fmt.Errorf("invalid lane %q (expected personal, mainstai, game-ade, or secure-micro)", raw)
+		return "", fmt.Errorf("invalid lane %q (expected personal, enterprise, sandbox, or sovereign)", raw)
 	}
 }
 
@@ -103,7 +103,7 @@ type Status struct {
 // transport identity and the per-process RemoteMark secret.
 type VerifiedIdentity struct {
 	Provider string // e.g. "iroh", "tsnet", "portal", "proxy-oidc"
-	Subject  string // e.g. Ed25519 EndpointId, Tailscale login, MainstAI user ID
+	Subject  string // e.g. Ed25519 EndpointId, Tailscale login, enterprise SSO user ID
 	RoleHint string // "owner" | "peer" | "guest" | "joining"
 	Origin   string // Public origin of the channel
 }
@@ -173,9 +173,9 @@ type LanePolicy struct {
 // DefaultLanePolicy returns the canonical zero-trust policy for lane.
 func DefaultLanePolicy(lane Lane) LanePolicy {
 	switch lane {
-	case LaneSecureMicro:
+	case LaneSovereign:
 		return LanePolicy{
-			Lane:   LaneSecureMicro,
+			Lane:   LaneSovereign,
 			Locked: true,
 			AllowedBackends: map[BackendKind]bool{
 				BackendLAN:    true,
@@ -191,9 +191,9 @@ func DefaultLanePolicy(lane Lane) LanePolicy {
 			AllowedIrohRelayModes:      []RelayMode{RelayModeCustom, RelayModeNone},
 			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryNone, DiscoveryMDNS},
 		}
-	case LaneMainstAI:
+	case LaneEnterprise:
 		return LanePolicy{
-			Lane:   LaneMainstAI,
+			Lane:   LaneEnterprise,
 			Locked: false,
 			AllowedBackends: map[BackendKind]bool{
 				BackendLAN:    true,
@@ -209,9 +209,9 @@ func DefaultLanePolicy(lane Lane) LanePolicy {
 			AllowedIrohRelayModes:      []RelayMode{RelayModeDefault, RelayModeCustom, RelayModeNone},
 			AllowedIrohDiscovery:       []DiscoveryMode{DiscoveryPkarr, DiscoveryMDNS, DiscoveryNone},
 		}
-	case LaneGameADE:
+	case LaneSandbox:
 		return LanePolicy{
-			Lane:   LaneGameADE,
+			Lane:   LaneSandbox,
 			Locked: false,
 			AllowedBackends: map[BackendKind]bool{
 				BackendLAN:    true,

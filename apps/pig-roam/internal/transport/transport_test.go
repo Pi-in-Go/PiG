@@ -197,7 +197,7 @@ func TestLoopbackBridgeMarkAndHeaderScrubbing(t *testing.T) {
 
 func TestFourLanePolicyEnforcement(t *testing.T) {
 	// Verify all four canonical lanes parse cleanly.
-	for _, raw := range []string{"personal", "mainstai", "game-ade", "secure-micro"} {
+	for _, raw := range []string{"personal", "enterprise", "sandbox", "sovereign"} {
 		lane, err := ParseLane(raw)
 		if err != nil || string(lane) != raw {
 			t.Fatalf("ParseLane(%q) = (%q, %v)", raw, lane, err)
@@ -207,89 +207,89 @@ func TestFourLanePolicyEnforcement(t *testing.T) {
 		t.Fatalf("expected invalid lane to fail")
 	}
 
-	// Secure Micro hard locks.
-	sm := DefaultLanePolicy(LaneSecureMicro)
+	// Sovereign hard locks.
+	sm := DefaultLanePolicy(LaneSovereign)
 	if !sm.Locked {
-		t.Fatalf("secure-micro policy must be locked by default")
+		t.Fatalf("sovereign policy must be locked by default")
 	}
-	if err := sm.ValidateBackend(BackendPortal, BackendConfig{Lane: LaneSecureMicro}); err == nil {
-		t.Fatalf("secure-micro must hard-block portal backend")
+	if err := sm.ValidateBackend(BackendPortal, BackendConfig{Lane: LaneSovereign}); err == nil {
+		t.Fatalf("sovereign must hard-block portal backend")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeDefault,
 	}); err == nil {
-		t.Fatalf("secure-micro must hard-block iroh public default relays")
+		t.Fatalf("sovereign must hard-block iroh public default relays")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeCustom,
 		RelayURLs: []string{"https://use1-1.relay.iroh.network"},
 		Discovery: DiscoveryNone,
 	}); err == nil {
-		t.Fatalf("secure-micro must hard-block public n0 relay hostnames even in custom mode")
+		t.Fatalf("sovereign must hard-block public n0 relay hostnames even in custom mode")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeNone,
 		Discovery: DiscoveryPkarr,
 	}); err == nil {
-		t.Fatalf("secure-micro must hard-block public pkarr discovery")
+		t.Fatalf("sovereign must hard-block public pkarr discovery")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeCustom,
 		RelayURLs: []string{"https://relay.sovereign.internal"},
 		Discovery: DiscoveryMDNS,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow internal custom relay + mdns: %v", err)
+		t.Fatalf("sovereign should allow internal custom relay + mdns: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeNone,
 		Discovery: DiscoveryNone,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow relay_mode=none + discovery=none: %v", err)
+		t.Fatalf("sovereign should allow relay_mode=none + discovery=none: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendLAN, BackendConfig{
-		Lane:        LaneSecureMicro,
+		Lane:        LaneSovereign,
 		TrustedLAN:  true,
 		TLSRequired: false,
 	}); err == nil {
-		t.Fatalf("secure-micro must refuse plaintext trusted_lan")
+		t.Fatalf("sovereign must refuse plaintext trusted_lan")
 	}
 	if err := sm.ValidateBackend(BackendLAN, BackendConfig{
-		Lane:        LaneSecureMicro,
+		Lane:        LaneSovereign,
 		TLSRequired: true,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow TLS LAN: %v", err)
+		t.Fatalf("sovereign should allow TLS LAN: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendTSNet, BackendConfig{
-		Lane:       LaneSecureMicro,
+		Lane:       LaneSovereign,
 		ControlURL: "",
 	}); err == nil {
-		t.Fatalf("secure-micro must refuse tsnet without Headscale control_url")
+		t.Fatalf("sovereign must refuse tsnet without Headscale control_url")
 	}
 	if err := sm.ValidateBackend(BackendTSNet, BackendConfig{
-		Lane:       LaneSecureMicro,
+		Lane:       LaneSovereign,
 		ControlURL: "https://controlplane.tailscale.com",
 	}); err == nil {
-		t.Fatalf("secure-micro must refuse public tailscale.com control plane")
+		t.Fatalf("sovereign must refuse public tailscale.com control plane")
 	}
 	if err := sm.ValidateBackend(BackendTSNet, BackendConfig{
-		Lane:       LaneSecureMicro,
+		Lane:       LaneSovereign,
 		ControlURL: "https://headscale.sovereign.internal",
 	}); err != nil {
-		t.Fatalf("secure-micro should allow self-hosted Headscale control_url: %v", err)
+		t.Fatalf("sovereign should allow self-hosted Headscale control_url: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendProxy, BackendConfig{
-		Lane: LaneSecureMicro,
+		Lane: LaneSovereign,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow proxy backend: %v", err)
+		t.Fatalf("sovereign should allow proxy backend: %v", err)
 	}
 
 	// Non-sovereign lanes allow public relays and portal.
-	for _, lane := range []Lane{LanePersonal, LaneMainstAI, LaneGameADE} {
+	for _, lane := range []Lane{LanePersonal, LaneEnterprise, LaneSandbox} {
 		p := DefaultLanePolicy(lane)
 		if err := p.ValidateBackend(BackendPortal, BackendConfig{Lane: lane}); err != nil {
 			t.Errorf("lane %q should allow portal: %v", lane, err)
@@ -438,7 +438,7 @@ func TestLANIPSelectionPriority(t *testing.T) {
 func TestProxyBackendValidationAndLock(t *testing.T) {
 	p := NewProxyBackend()
 	if err := p.Start(context.Background(), BackendConfig{
-		Lane:              LaneSecureMicro,
+		Lane:              LaneSovereign,
 		AuthEnabled:       true,
 		HasOwner:          true,
 		Hosts:             []string{"roam.sovereign.internal"},
@@ -447,7 +447,7 @@ func TestProxyBackendValidationAndLock(t *testing.T) {
 		t.Fatalf("ProxyBackend.Start: %v", err)
 	}
 
-	// Secure Micro locks host mutations.
+	// Sovereign locks host mutations.
 	if _, err := p.UpdateHosts([]string{"other.sovereign.internal"}, nil); err == nil {
 		t.Fatalf("expected locked ProxyBackend to refuse UpdateHosts")
 	}
@@ -527,7 +527,7 @@ func TestTailscaleExternalLocalAPIClient(t *testing.T) {
 	client := NewTailscaleHTTPClient(tsAPI.URL, "https://headscale.sovereign.internal", tsAPI.Client())
 	tb := NewTailscaleBackend(client)
 	if err := tb.Start(context.Background(), BackendConfig{
-		Lane:        LaneSecureMicro,
+		Lane:        LaneSovereign,
 		AuthEnabled: true,
 		HasOwner:    true,
 		ControlURL:  "https://headscale.sovereign.internal",
@@ -594,7 +594,7 @@ func TestIrohPairingSingleUseAndImmediateRevocation(t *testing.T) {
 	}
 
 	if err := ib.Start(context.Background(), BackendConfig{
-		Lane:        LaneGameADE,
+		Lane:        LaneSandbox,
 		AuthEnabled: true,
 		HasOwner:    true,
 		RelayMode:   RelayModeCustom,

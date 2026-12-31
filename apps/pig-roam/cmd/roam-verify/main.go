@@ -229,8 +229,8 @@ func RunNegControls(kernelRoot string) ([]NegControlResult, error) {
 		},
 		{
 			id:         "NC-04",
-			expectedID: "INV_SECURE_MICRO_RELAY_BLOCK:public_relay_or_portal",
-			fn:         nc04SecureMicroRelayBlock,
+			expectedID: "INV_SOVEREIGN_RELAY_BLOCK:public_relay_or_portal",
+			fn:         nc04SovereignRelayBlock,
 		},
 		{
 			id:         "NC-05",
@@ -325,7 +325,7 @@ func nc02RemoteLoopbackPrivilege() (string, error) {
 	return checkRemoteLoopbackInvariant(faultedStep), nil
 }
 
-// checkMultiLaneIsolationInvariant verifies that reading a secure-micro credential
+// checkMultiLaneIsolationInvariant verifies that reading a sovereign credential
 // from a personal lane request is rejected with ERR_CROSS_LANE_CREDENTIAL.
 func checkMultiLaneIsolationInvariant(stepFn func(auth.State, auth.Input, auth.Env) (auth.State, []auth.Effect, *auth.KernelError)) string {
 	fp := auth.HashToken("v1-key")
@@ -334,18 +334,18 @@ func checkMultiLaneIsolationInvariant(stepFn func(auth.State, auth.Input, auth.E
 		ActiveVault:    "v1",
 		ReadableVaults: map[string]string{"v1": fp},
 		Credentials: map[string]auth.CredentialRecord{
-			"cred-secure": {
-				CredID:     "cred-secure",
-				Lane:       auth.LaneSecureMicro,
+			"cred-sovereign": {
+				CredID:     "cred-sovereign",
+				Lane:       auth.LaneSovereign,
 				VaultID:    "v1",
-				Ciphertext: "secret-secure-micro-blob",
+				Ciphertext: "secret-sovereign-blob",
 			},
 		},
 	}
 	_, _, kerr := stepFn(st, auth.Input{
 		Kind:        auth.InputReadCredential,
 		RequestLane: auth.LanePersonal,
-		CredID:      "cred-secure",
+		CredID:      "cred-sovereign",
 	}, auth.Env{NowMs: 1000})
 	if kerr == nil || kerr.Code != "ERR_CROSS_LANE_CREDENTIAL" {
 		return "INV_MULTI_LANE_CREDENTIAL_ISOLATION:cross_lane_read"
@@ -370,11 +370,11 @@ func nc03MultiLaneCredentialIsolation() (string, error) {
 	return checkMultiLaneIsolationInvariant(faultedStep), nil
 }
 
-// checkSecureMicroRelayInvariant verifies that secure-micro hard-blocks both
+// checkSovereignRelayInvariant verifies that sovereign hard-blocks both
 // BackendPortal and BackendIroh with RelayDefault (public relays).
-func checkSecureMicroRelayInvariant(stepFn func(transport.State, transport.Input, transport.Env) (transport.State, []transport.Effect, *transport.KernelError)) string {
+func checkSovereignRelayInvariant(stepFn func(transport.State, transport.Input, transport.Env) (transport.State, []transport.Effect, *transport.KernelError)) string {
 	st := transport.State{
-		Lane:         transport.LaneSecureMicro,
+		Lane:         transport.LaneSovereign,
 		PolicyLocked: true,
 		AllowedBackends: map[transport.BackendKind]bool{
 			transport.BackendProxy: true,
@@ -390,7 +390,7 @@ func checkSecureMicroRelayInvariant(stepFn func(transport.State, transport.Input
 		Backend: transport.BackendConfig{Kind: transport.BackendPortal},
 	}, env)
 	if errPortal == nil || errPortal.Code != "ERR_POLICY_LOCKED" {
-		return "INV_SECURE_MICRO_RELAY_BLOCK:public_relay_or_portal"
+		return "INV_SOVEREIGN_RELAY_BLOCK:public_relay_or_portal"
 	}
 
 	_, _, errRelay := stepFn(st, transport.Input{
@@ -401,16 +401,16 @@ func checkSecureMicroRelayInvariant(stepFn func(transport.State, transport.Input
 			DiscoveryMode: transport.DiscoveryNone,
 		},
 	}, env)
-	if errRelay == nil || errRelay.Code != "ERR_SECURE_MICRO_PUBLIC_RELAY" {
-		return "INV_SECURE_MICRO_RELAY_BLOCK:public_relay_or_portal"
+	if errRelay == nil || errRelay.Code != "ERR_SOVEREIGN_PUBLIC_RELAY" {
+		return "INV_SOVEREIGN_RELAY_BLOCK:public_relay_or_portal"
 	}
 	return ""
 }
 
-// NC-04: Confirm real transport.Step passes SecureMicroRelayBlock, then inject a
-// fault that downgrades LaneSecureMicro to LanePersonal before delegating.
-func nc04SecureMicroRelayBlock() (string, error) {
-	if failID := checkSecureMicroRelayInvariant(transport.Step); failID != "" {
+// NC-04: Confirm real transport.Step passes SovereignRelayBlock, then inject a
+// fault that downgrades LaneSovereign to LanePersonal before delegating.
+func nc04SovereignRelayBlock() (string, error) {
+	if failID := checkSovereignRelayInvariant(transport.Step); failID != "" {
 		return "", fmt.Errorf("real transport.Step unexpectedly failed invariant: %s", failID)
 	}
 	faultedStep := func(st transport.State, inp transport.Input, env transport.Env) (transport.State, []transport.Effect, *transport.KernelError) {
@@ -418,7 +418,7 @@ func nc04SecureMicroRelayBlock() (string, error) {
 		st.PolicyLocked = false
 		return transport.Step(st, inp, env)
 	}
-	return checkSecureMicroRelayInvariant(faultedStep), nil
+	return checkSovereignRelayInvariant(faultedStep), nil
 }
 
 // checkPairingAndHostsMaxInvariant verifies single-use pairing token consumption

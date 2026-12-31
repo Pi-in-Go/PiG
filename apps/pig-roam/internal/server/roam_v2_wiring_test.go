@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/platform"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/webui"
@@ -308,7 +310,7 @@ func TestRoamV2TransportStatusAndPairing(t *testing.T) {
 	wg.Wait()
 }
 
-func TestRoamV2SecureMicroRejectsDisallowedRelayAndPortal(t *testing.T) {
+func TestRoamV2SovereignRejectsDisallowedRelayAndPortal(t *testing.T) {
 	disallowed := []struct {
 		name string
 		spec TransportBackendSpec
@@ -320,7 +322,7 @@ func TestRoamV2SecureMicroRejectsDisallowedRelayAndPortal(t *testing.T) {
 				Config: transport.BackendConfig{
 					AuthEnabled: true,
 					HasOwner:    true,
-					GatewayURL:  "https://portal.mainstai.example",
+					GatewayURL:  "https://portal.enterprise.example",
 				},
 			},
 		},
@@ -380,20 +382,20 @@ func TestRoamV2SecureMicroRejectsDisallowedRelayAndPortal(t *testing.T) {
 			_, err := New(Config{
 				Host:           "127.0.0.1",
 				CWD:            t.TempDir(),
-				Lane:           transport.LaneSecureMicro,
+				Lane:           transport.LaneSovereign,
 				TransportSpecs: []TransportBackendSpec{tc.spec},
 			})
 			if err == nil {
-				t.Fatalf("expected server.New in secure-micro lane to reject %s", tc.name)
+				t.Fatalf("expected server.New in sovereign lane to reject %s", tc.name)
 			}
 		})
 	}
 
-	// Compliant self-hosted custom relay config is accepted in secure-micro lane.
+	// Compliant self-hosted custom relay config is accepted in sovereign lane.
 	srv, err := New(Config{
 		Host: "127.0.0.1",
 		CWD:  t.TempDir(),
-		Lane: transport.LaneSecureMicro,
+		Lane: transport.LaneSovereign,
 		TransportSpecs: []TransportBackendSpec{
 			{
 				Kind: transport.BackendIroh,
@@ -408,10 +410,10 @@ func TestRoamV2SecureMicroRejectsDisallowedRelayAndPortal(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("compliant secure-micro config rejected: %v", err)
+		t.Fatalf("compliant sovereign config rejected: %v", err)
 	}
 
-	// Wired status endpoint reports locked secure-micro policy.
+	// Wired status endpoint reports locked sovereign policy.
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/api/v2/transport/status", nil)
 	req.RemoteAddr = ""
 	rec := httptest.NewRecorder()
@@ -423,28 +425,143 @@ func TestRoamV2SecureMicroRejectsDisallowedRelayAndPortal(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatalf("decode status: %v", err)
 	}
-	if st.Lane != transport.LaneSecureMicro || !st.LanePolicy.Locked || st.LanePolicy.AllowPortal || st.LanePolicy.AllowPublicRelays {
-		t.Fatalf("unexpected secure-micro policy: %+v", st.LanePolicy)
+	if st.Lane != transport.LaneSovereign || !st.LanePolicy.Locked || st.LanePolicy.AllowPortal || st.LanePolicy.AllowPublicRelays {
+		t.Fatalf("unexpected sovereign policy: %+v", st.LanePolicy)
 	}
 
-	// Wired pair endpoint rejects portal backend in secure-micro lane with 403.
+	// Wired pair endpoint rejects portal backend in sovereign lane with 403.
 	pairReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/v2/transport/pair", strings.NewReader(`{"role":"viewer","backend":"portal"}`))
 	pairReq.RemoteAddr = ""
 	pairReq.Header.Set("Content-Type", "application/json")
 	pairRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(pairRec, pairReq)
 	if pairRec.Code != http.StatusForbidden {
-		t.Fatalf("POST /api/v2/transport/pair with portal in secure-micro = %d, want 403 (body=%s)", pairRec.Code, pairRec.Body.String())
+		t.Fatalf("POST /api/v2/transport/pair with portal in sovereign = %d, want 403 (body=%s)", pairRec.Code, pairRec.Body.String())
 	}
 
-	// Dynamic ValidateTransportBackend also rejects public relay in secure-micro.
+	// Dynamic ValidateTransportBackend also rejects public relay in sovereign.
 	if err := srv.ValidateTransportBackend(transport.BackendIroh, transport.BackendConfig{
 		AuthEnabled: true,
 		HasOwner:    true,
 		RelayMode:   transport.RelayModeDefault,
 	}); err == nil {
-		t.Fatalf("expected ValidateTransportBackend to reject default public relay in secure-micro")
+		t.Fatalf("expected ValidateTransportBackend to reject default public relay in sovereign")
 	}
+}
+
+func TestLockedLanePlatformRelayPolicyEnforcement(t *testing.T) {
+	newRelay := func(id, kind, provider string) platform.Relay {
+		return platform.Relay{
+			ID:             id,
+			Name:           id,
+			Kind:           kind,
+			BaseURL:        "https://" + id + ".sovereign.internal",
+			ProviderPlugin: provider,
+			Status:         platform.RelayStatusActive,
+		}
+	}
+
+	t.Run("no custom PlatformRelayPolicy enforces lane allowed kinds", func(t *testing.T) {
+		srv, err := New(Config{
+			Host: "127.0.0.1",
+			CWD:  t.TempDir(),
+			Lane: transport.LaneSovereign,
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-portal", "portal", "portal-plugin")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("portal relay err = %v, want ErrPolicyLocked", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-iroh", "iroh", "iroh-plugin")); err != nil {
+			t.Fatalf("iroh relay err = %v, want nil", err)
+		}
+	})
+
+	t.Run("AllowedProviders alone still enforces lane allowed kinds", func(t *testing.T) {
+		srv, err := New(Config{
+			Host: "127.0.0.1",
+			CWD:  t.TempDir(),
+			Lane: transport.LaneSovereign,
+			PlatformRelayPolicy: platform.RelayPolicy{
+				AllowedProviders: map[string]bool{"corp-relay": true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-portal", "portal", "corp-relay")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("portal relay from approved provider err = %v, want ErrPolicyLocked", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-iroh-ok", "iroh", "corp-relay")); err != nil {
+			t.Fatalf("iroh relay from approved provider err = %v, want nil", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-iroh-bad", "iroh", "unapproved-provider")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("iroh relay from unapproved provider err = %v, want ErrPolicyLocked", err)
+		}
+	})
+
+	t.Run("narrower AllowedKinds restricts further within lane policy", func(t *testing.T) {
+		srv, err := New(Config{
+			Host: "127.0.0.1",
+			CWD:  t.TempDir(),
+			Lane: transport.LaneSovereign,
+			PlatformRelayPolicy: platform.RelayPolicy{
+				AllowedKinds: map[string]bool{"iroh": true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-portal", "portal", "corp-relay")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("portal relay err = %v, want ErrPolicyLocked", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-lan", "lan", "corp-relay")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("lan relay err = %v, want ErrPolicyLocked", err)
+		}
+		if err := srv.PlatformRegistries().Relays.Register(newRelay("r-iroh", "iroh", "corp-relay")); err != nil {
+			t.Fatalf("iroh relay err = %v, want nil", err)
+		}
+	})
+
+	t.Run("disallowed AllowedKinds intersects with lane policy and denies all on empty intersection", func(t *testing.T) {
+		srvPartial, err := New(Config{
+			Host: "127.0.0.1",
+			CWD:  t.TempDir(),
+			Lane: transport.LaneSovereign,
+			PlatformRelayPolicy: platform.RelayPolicy{
+				AllowedKinds: map[string]bool{"portal": true, "iroh": true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New(partial): %v", err)
+		}
+		if err := srvPartial.PlatformRegistries().Relays.Register(newRelay("r-portal", "portal", "corp-relay")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("partial: portal relay err = %v, want ErrPolicyLocked", err)
+		}
+		if err := srvPartial.PlatformRegistries().Relays.Register(newRelay("r-iroh", "iroh", "corp-relay")); err != nil {
+			t.Fatalf("partial: iroh relay err = %v, want nil", err)
+		}
+
+		srvEmpty, err := New(Config{
+			Host: "127.0.0.1",
+			CWD:  t.TempDir(),
+			Lane: transport.LaneSovereign,
+			PlatformRelayPolicy: platform.RelayPolicy{
+				AllowedKinds:     map[string]bool{"portal": true},
+				AllowedProviders: map[string]bool{"corp-relay": true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("New(empty): %v", err)
+		}
+		if err := srvEmpty.PlatformRegistries().Relays.Register(newRelay("r-portal", "portal", "corp-relay")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("empty intersection: portal relay err = %v, want ErrPolicyLocked", err)
+		}
+		if err := srvEmpty.PlatformRegistries().Relays.Register(newRelay("r-iroh", "iroh", "corp-relay")); !errors.Is(err, platform.ErrPolicyLocked) {
+			t.Fatalf("empty intersection: iroh relay err = %v, want ErrPolicyLocked", err)
+		}
+	})
 }
 
 func TestOwnerLinkNonLoopbackResolvesLANOrigin(t *testing.T) {
@@ -547,35 +664,35 @@ func TestOwnerLinkNonLoopbackResolvesLANOrigin(t *testing.T) {
 	})
 }
 
-func TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind(t *testing.T) {
+func TestFablePreV1SecuritySovereignRejectsPlaintextNonLoopbackBind(t *testing.T) {
 	for _, host := range []string{"0.0.0.0", "192.168.10.25"} {
 		t.Run("rejects "+host, func(t *testing.T) {
 			_, err := New(Config{
 				Host:        host,
 				AllowRemote: true,
-				Lane:        transport.LaneSecureMicro,
+				Lane:        transport.LaneSovereign,
 				CWD:         t.TempDir(),
 			})
 			if err == nil {
-				t.Fatalf("expected server.New to reject plaintext non-loopback bind %q in secure-micro lane", host)
+				t.Fatalf("expected server.New to reject plaintext non-loopback bind %q in sovereign lane", host)
 			}
-			if !strings.Contains(err.Error(), "secure-micro") {
-				t.Fatalf("expected error to mention secure-micro, got: %v", err)
+			if !strings.Contains(err.Error(), "sovereign") {
+				t.Fatalf("expected error to mention sovereign, got: %v", err)
 			}
 		})
 	}
 
-	t.Run("allows loopback bind in secure-micro", func(t *testing.T) {
+	t.Run("allows loopback bind in sovereign", func(t *testing.T) {
 		srv, err := New(Config{
 			Host: "127.0.0.1",
-			Lane: transport.LaneSecureMicro,
+			Lane: transport.LaneSovereign,
 			CWD:  t.TempDir(),
 		})
 		if err != nil {
-			t.Fatalf("expected loopback bind in secure-micro to succeed, got: %v", err)
+			t.Fatalf("expected loopback bind in sovereign to succeed, got: %v", err)
 		}
-		if srv.lane != transport.LaneSecureMicro {
-			t.Fatalf("lane = %q, want %q", srv.lane, transport.LaneSecureMicro)
+		if srv.lane != transport.LaneSovereign {
+			t.Fatalf("lane = %q, want %q", srv.lane, transport.LaneSovereign)
 		}
 	})
 }

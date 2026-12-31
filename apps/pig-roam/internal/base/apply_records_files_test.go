@@ -274,7 +274,7 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 			"allowRemote": true,
 			"allowRemoteTerminal": false,
 			"allowUserCliExtensions": true,
-			"lane": "game-ade",
+			"lane": "sandbox",
 			"transport": {"active": ["iroh", "lan"]}
 		}`
 		if err := os.WriteFile(filepath.Join(dir, "pi.json"), []byte(initial), 0o600); err != nil {
@@ -302,8 +302,8 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 		if cfg.AllowUserCLIExtensions == nil || !*cfg.AllowUserCLIExtensions {
 			t.Fatalf("AllowUserCLIExtensions = %v, want true", cfg.AllowUserCLIExtensions)
 		}
-		if cfg.Lane != "game-ade" {
-			t.Fatalf("Lane = %q, want game-ade", cfg.Lane)
+		if cfg.Lane != "sandbox" {
+			t.Fatalf("Lane = %q, want sandbox", cfg.Lane)
 		}
 		if !strings.Contains(string(cfg.Transport), `"iroh"`) {
 			t.Fatalf("Transport = %s, want iroh preserved", string(cfg.Transport))

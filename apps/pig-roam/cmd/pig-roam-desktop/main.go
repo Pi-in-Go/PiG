@@ -104,7 +104,7 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	port := fs.Int("port", 0, "HTTP listen port (0 = ephemeral)")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding and advertising on non-loopback network addresses")
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow remote peers to open terminals")
-	lane := fs.String("lane", string(transport.LanePersonal), "deployment lane (personal, mainstai, game-ade, secure-micro)")
+	lane := fs.String("lane", string(transport.LanePersonal), "deployment lane (personal, enterprise, sandbox, sovereign)")
 	if err := fs.Parse(args); err != nil {
 		return desktopConfig{}, err
 	}

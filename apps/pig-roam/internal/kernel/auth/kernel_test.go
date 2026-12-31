@@ -30,7 +30,7 @@ func baseAuthState() State {
 			"si-other-lane": {
 				SignInID:  "si-other-lane",
 				PersonID:  "owner-1",
-				Lane:      LaneSecureMicro,
+				Lane:      LaneSovereign,
 				TokenHash: HashToken("secure-lane-token"),
 			},
 		},
@@ -50,7 +50,7 @@ func baseAuthState() State {
 			},
 			"cred-secure": {
 				CredID:     "cred-secure",
-				Lane:       LaneSecureMicro,
+				Lane:       LaneSovereign,
 				VaultID:    "v1",
 				Scope:      "provider/local",
 				Ciphertext: "enc-secure",
@@ -266,7 +266,7 @@ func TestMultiLaneCredentialIsolation(t *testing.T) {
 	if err != nil || len(effs) != 1 || effs[0].Ciphertext != "enc-personal" {
 		t.Fatalf("expected same-lane credential read, got effs=%v err=%v", effs, err)
 	}
-	if _, _, err := Step(st, Input{Kind: InputReadCredential, RequestLane: LaneSecureMicro, CredID: "cred-personal"}, env); err == nil || err.Code != "ERR_CROSS_LANE_CREDENTIAL" {
+	if _, _, err := Step(st, Input{Kind: InputReadCredential, RequestLane: LaneSovereign, CredID: "cred-personal"}, env); err == nil || err.Code != "ERR_CROSS_LANE_CREDENTIAL" {
 		t.Fatalf("expected ERR_CROSS_LANE_CREDENTIAL on cross-lane request, got %v", err)
 	}
 	if _, _, err := Step(st, Input{Kind: InputReadCredential, RequestLane: LanePersonal, CredID: "cred-secure"}, env); err == nil || err.Code != "ERR_CROSS_LANE_CREDENTIAL" {

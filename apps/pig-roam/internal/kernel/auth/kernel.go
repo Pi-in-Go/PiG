@@ -21,10 +21,10 @@ import (
 type LaneID string
 
 const (
-	LanePersonal    LaneID = "personal"
-	LaneMainstAI    LaneID = "mainstai"
-	LaneGameADE     LaneID = "game-ade"
-	LaneSecureMicro LaneID = "secure-micro"
+	LanePersonal   LaneID = "personal"
+	LaneEnterprise LaneID = "enterprise"
+	LaneSandbox    LaneID = "sandbox"
+	LaneSovereign  LaneID = "sovereign"
 )
 
 // Origin identifies the transport-verified origin of an incoming request.

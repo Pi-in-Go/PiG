@@ -112,7 +112,7 @@ func TestParseDesktopConfig(t *testing.T) {
 			"--port", "8799",
 			"--allow-remote",
 			"--allow-remote-terminal",
-			"--lane", "game-ade",
+			"--lane", "sandbox",
 		})
 		if err != nil {
 			t.Fatalf("parseDesktopConfig: %v", err)
@@ -121,7 +121,7 @@ func TestParseDesktopConfig(t *testing.T) {
 			cfg.Port != 8799 || !cfg.PortSet ||
 			!cfg.AllowRemote || !cfg.AllowRemoteSet ||
 			!cfg.AllowRemoteTerminal || !cfg.AllowRemoteTerminalSet ||
-			cfg.Lane != "game-ade" || !cfg.LaneSet {
+			cfg.Lane != "sandbox" || !cfg.LaneSet {
 			t.Fatalf("unexpected network flags: %+v", cfg)
 		}
 	})
@@ -151,13 +151,13 @@ func TestResolveDesktopNetworkConfig(t *testing.T) {
 			Port:                &port,
 			AllowRemote:         &allowTrue,
 			AllowRemoteTerminal: &allowFalse,
-			Lane:                "secure-micro",
+			Lane:                "sovereign",
 		}
 		netCfg, err := resolveDesktopNetworkConfig(cfg, piCfg)
 		if err != nil {
 			t.Fatalf("resolveDesktopNetworkConfig: %v", err)
 		}
-		if netCfg.Host != "0.0.0.0" || netCfg.Port != 9090 || !netCfg.AllowRemote || netCfg.AllowRemoteTerminal || netCfg.Lane != transport.LaneSecureMicro {
+		if netCfg.Host != "0.0.0.0" || netCfg.Port != 9090 || !netCfg.AllowRemote || netCfg.AllowRemoteTerminal || netCfg.Lane != transport.LaneSovereign {
 			t.Fatalf("unexpected netCfg: %+v", netCfg)
 		}
 	})
@@ -167,7 +167,7 @@ func TestResolveDesktopNetworkConfig(t *testing.T) {
 			"--host", "127.0.0.1",
 			"--port", "8799",
 			"--allow-remote=false",
-			"--lane", "mainstai",
+			"--lane", "enterprise",
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -176,13 +176,13 @@ func TestResolveDesktopNetworkConfig(t *testing.T) {
 			Host:        "0.0.0.0",
 			Port:        &port,
 			AllowRemote: &allowTrue,
-			Lane:        "game-ade",
+			Lane:        "sandbox",
 		}
 		netCfg, err := resolveDesktopNetworkConfig(cfg, piCfg)
 		if err != nil {
 			t.Fatalf("resolveDesktopNetworkConfig: %v", err)
 		}
-		if netCfg.Host != "127.0.0.1" || netCfg.Port != 8799 || netCfg.AllowRemote || netCfg.Lane != transport.LaneMainstAI {
+		if netCfg.Host != "127.0.0.1" || netCfg.Port != 8799 || netCfg.AllowRemote || netCfg.Lane != transport.LaneEnterprise {
 			t.Fatalf("unexpected overridden netCfg: %+v", netCfg)
 		}
 	})

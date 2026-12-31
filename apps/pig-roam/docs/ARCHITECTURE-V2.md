@@ -28,9 +28,9 @@ Every feature beyond the base host lives in a versioned plugin using standard ex
 - **`pig.skins`**: Dynamic themes and component-token overrides via external CSP-safe stylesheets.
 - **`pig.harness-adapters`**: Optional external CLI subprocess harness adapters alongside the native `PiG/durable` default.
 - **`pig.transport-mesh`**: Self-hosted multiplayer and remote access (`lan`, `proxy`, `tsnet`, `iroh`, `portal`).
-- **`pig.mainstai-portal`**: Hosted portal SSO, `RelayedIdentities`, and `host-bridge` chrome integration.
-- **`pig.game-ade`**: Dedicated Game ADE workspace kind, side views, and engine/asset tools.
-- **`pig.secure-desk`**: Sovereign air-gapped project desk with audit hooks and locked device policy.
+- **`pig.enterprise-portal`**: Hosted portal SSO, `RelayedIdentities`, and `host-bridge` chrome integration.
+- **`pig.sandbox-workspace`**: Dedicated sandbox workspace kind, side views, and asset tools.
+- **`pig.sovereign-desk`**: Sovereign air-gapped project desk with audit hooks and locked device policy.
 
 ---
 
@@ -38,11 +38,11 @@ Every feature beyond the base host lives in a versioned plugin using standard ex
 
 A **lane** is a completely independent PiG Roam instance with its own root directory, SQLite stores, `server.sock`, Chord host, worker process group, secret vault, and browser `(host, port)` origin. No lane shares mutable runtime state, credentials, or browser storage with another lane.
 
-| Dimension | Lane 1: `personal` | Lane 2: `mainstai` | Lane 3: `game-ade` | Lane 4: `secure-micro` |
+| Dimension | Lane 1: `personal` | Lane 2: `enterprise` | Lane 3: `sandbox` | Lane 4: `sovereign` |
 |---|---|---|---|---|
-| **Instance Root** | `~/.pig-roam/personal` | `~/.pig-roam/mainstai` | `~/.pig-roam/game-ade` | `/var/lib/pig-roam/secure-micro` (`0700`) |
+| **Instance Root** | `~/.pig-roam/personal` | `~/.pig-roam/enterprise` | `~/.pig-roam/sandbox` | `/var/lib/pig-roam/sovereign` (`0700`) |
 | **Credentials & Origin** | Local owner link + isolated vault; distinct loopback/LAN port | Portal-issued `RelayedIdentities`; dedicated loopback port | Local owner link + isolated vault; distinct loopback port | On-prem IdP / hardware-backed local owner link; dedicated on-prem origin |
-| **Plugin Policy** | `BASE_REQUIRED` + coding + `pig.skins` + `pig.harness-adapters` + `pig.transport-mesh` | `BASE_REQUIRED` + coding + `pig.mainstai-portal`; denies mesh/game/secure | `BASE_REQUIRED` + coding + `pig.game-ade` + `pig.skins`; denies portal/secure | `BASE_REQUIRED` + `pig.secure-desk`; `ownFolder: false`, closed signed sources |
+| **Plugin Policy** | `BASE_REQUIRED` + coding + `pig.skins` + `pig.harness-adapters` + `pig.transport-mesh` | `BASE_REQUIRED` + coding + `pig.enterprise-portal`; denies mesh/sandbox/sovereign | `BASE_REQUIRED` + coding + `pig.sandbox-workspace` + `pig.skins`; denies portal/sovereign | `BASE_REQUIRED` + `pig.sovereign-desk`; `ownFolder: false`, closed signed sources |
 | **Transport Posture** | Loopback default; opt-in `iroh`/`tsnet`/`lan`/`proxy`/`portal` | `portal` primary default; loopback-only bind | `lan` (mDNS) + `iroh` P2P QUIC multiplayer | `proxy` (mTLS/HTTPS) primary; `portal` & public relays **hard-blocked**; plaintext LAN **forbidden**; `tsnet` requires self-hosted Headscale `control_url` |
 
 ---
@@ -67,7 +67,7 @@ Replaces 30K+ lines of Go-string JS with a real TypeScript workspace (`React 19.
 ## 4. Self-Hosted Multiplayer Transport Mesh (`pig.transport-mesh`)
 
 Implements upstream `pi.public-address` (`HOSTS_MAX = 32`, atomic `HostsChange`, `Http.hosts` DNS-rebinding guard, `PublicAddresses` ranking `["relay", "host"]`) and `LoopbackBridge` (`RemoteMark` 32-byte per-process secret + header scrubbing) across five pluggable backends:
-1. **`lan`**: Explicit LAN bind + optional pure-Go mDNS + TOFU/CA TLS (plaintext `trusted_lan` blocked in `secure-micro`).
+1. **`lan`**: Explicit LAN bind + optional pure-Go mDNS + TOFU/CA TLS (plaintext `trusted_lan` blocked in `sovereign`).
 2. **`proxy`**: On-premises HTTPS/mTLS reverse proxy with strict `trusted_proxy_cidrs` header trust.
 3. **`tsnet`**: Tailscale / self-hosted Headscale (`control_url`) via WireGuard `WhoIs` identity (`-tags tsnet` embedded or external `tailscaled` IPC).
 4. **`iroh`**: Pure-Go P2P QUIC (`CGO_ENABLED=0`, Ed25519 RFC 7250 mutual TLS 1.3, NAT hole-punching, self-hosted `iroh-relay` or direct-only mode; optional companion sidecar for Rust `iroh` PQ-KEX parity).
@@ -98,5 +98,5 @@ Every security-critical protocol is split into an **AST-pure deterministic Go ke
 3. **Branch Reachability (`internal/kernel/reach`)**:
    - Zero-overhead `reach.Hit` / `reach.Sometimes` checkpoints (single nil-pointer check when inactive) active during tests and verification to guarantee every security guard and refusal branch is actually exercised.
 4. **Mandatory Negative-Control Break-Gates (`cmd/roam-verify negcontrol`)**:
-   - Programmatically injects concrete faults (`NC-01`..`NC-05`) violating purity, remote-loopback privilege, multi-lane credential isolation, `secure-micro` relay locks, and pairing/host-cap invariants.
+   - Programmatically injects concrete faults (`NC-01`..`NC-05`) violating purity, remote-loopback privilege, multi-lane credential isolation, `sovereign` relay locks, and pairing/host-cap invariants.
    - Asserts each fault fails with its exact pinned `FailureID`; if any gate fails to trip or returns an unexpected error, exits non-zero with `GATE_GREENWASH_DETECTED:<NC-ID>`.
