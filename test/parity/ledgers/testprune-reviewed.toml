@@ -279,3 +279,10 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "801ee8dd93"
+path = "apps/pig-roam/internal/roamharness/compose_names_allowlist_reply_test.go"
+class = "CITE"
+cite = "packages/durable/src/harness/agent.ts:339"
+reason = "Durable treats an omitted tool filter as every tool and an array as an ordered selection. Pi Roam's apps/roam/plugins/harness/tool-allowlist.ts:33 and :68 therefore return an explicit selection excluding main-only tools even for a null allowlist. The test now checks the granted tools rather than expecting a cleared filter. Caller restrictions follow packages/durable/src/harness/types.ts:510."
