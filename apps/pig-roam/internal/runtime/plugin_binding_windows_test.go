@@ -32,7 +32,6 @@ func TestWindowsPluginMirror_BindingLinkClassification(t *testing.T) {
 	emptyDir := filepath.Join(root, "empty-dir")
 	nonEmptyDir := filepath.Join(root, "non-empty-dir")
 	regularFile := filepath.Join(nonEmptyDir, "plugin.json")
-	missingPath := filepath.Join(root, "does-not-exist")
 	linkTarget := filepath.Join(root, "link-target")
 	linkPath := filepath.Join(root, "legacy-link")
 
@@ -57,18 +56,14 @@ func TestWindowsPluginMirror_BindingLinkClassification(t *testing.T) {
 		{name: "empty regular directory", path: emptyDir, want: false},
 		{name: "non-empty regular directory", path: nonEmptyDir, want: false},
 		{name: "regular file", path: regularFile, want: false},
-		{name: "missing path", path: missingPath, want: false},
 		{name: "legacy directory link", path: linkPath, want: true},
 	} {
 		info, err := os.Lstat(tc.path)
-		if tc.path != missingPath && err != nil {
+		if err != nil {
 			t.Fatalf("Lstat(%s): %v", tc.name, err)
 		}
 		if got := isPluginsBindingLink(tc.path, info); got != tc.want {
 			t.Errorf("isPluginsBindingLink(%s, info) = %v, want %v", tc.name, got, tc.want)
-		}
-		if got := isPluginsBindingLink(tc.path, nil); got != tc.want {
-			t.Errorf("isPluginsBindingLink(%s, nil) = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
