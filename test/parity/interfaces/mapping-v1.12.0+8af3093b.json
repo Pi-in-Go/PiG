@@ -119808,8 +119808,8 @@
       ],
       "evidence": [
         "test:chord/next/data/failure_test.go#TestFailureCauses",
-        "test:chord/next/data/failure_test.go#TestWaitingCause",
-        "test:chord/next/data/failure_test.go#TestWaitingCauseKeepsAVersionRefusal"
+        "test:chord/next/data/failure_test.go#TestSameCauseKeepsDetailOrderAndPresence",
+        "test:chord/next/data/failure_test.go#TestWaitingCause"
       ]
     },
     {
@@ -120262,6 +120262,7 @@
       ],
       "evidence": [
         "test:chord/next/data/errors_test.go#TestErrorHelpers",
+        "test:chord/next/data/failure_test.go#TestSameCauseKeepsDetailOrderAndPresence",
         "test:chord/next/host/host_ticks_erndl1304_test.go#TestMethodReplacementReceivesCurrentMembersAndRespectsGrantsERNDL1358"
       ]
     },
@@ -120283,6 +120284,7 @@
       ],
       "evidence": [
         "test:chord/next/data/errors_test.go#TestErrorHelpers",
+        "test:chord/next/data/failure_test.go#TestSameCauseKeepsDetailOrderAndPresence",
         "test:chord/next/host/host_ticks_erndl1304_test.go#TestMethodReplacementReceivesCurrentMembersAndRespectsGrantsERNDL1358"
       ]
     },
@@ -135463,7 +135465,7 @@
       "evidence": [
         "test:chord/next/contracts/schema_test.go#TestSchemaHelpers",
         "test:chord/next/host/host_list_test.go#TestListDeclarationAndMemory",
-        "test:chord/next/host/host_query_reader_test.go#TestQueryReaderWatchWaitsThroughFirstRunFailure"
+        "test:chord/next/host/host_named_query_test.go#TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments"
       ]
     },
     {

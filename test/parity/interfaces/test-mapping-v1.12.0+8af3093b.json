@@ -2572,13 +2572,26 @@
     },
     {
       "path": "packages/chord/test/data/errors.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:6a32cdbf78c88a5a550acf6295c556c40a697b6110ca786eafe696fa258a7ee9"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:6a32cdbf78c88a5a550acf6295c556c40a697b6110ca786eafe696fa258a7ee9",
+      "evidence": [
+        "chord/next/data/errors_test.go",
+        "chord/next/data/typelevel_test.go#TestChordErrorConstructorKeepsAWrongPairing",
+        "chord/next/data/kept_test.go#TestKeptErrorAndKeptCause",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go#TestNodeHostStacklessFailuresAndThrownValues",
+        "test/parity/interface-extractor/test/chord-errors.test.mjs"
+      ],
+      "rationale": "Go checks the protocol table, envelopes, details, causes, helpers and all invalid pairs at decode. The shipped Node host exercises V8 stack restoration, thrown getters and JavaScript values. The TypeScript compiler checks the constructor, negative pairings and exact narrowed types against that host's declarations, not a hand-written union."
     },
     {
       "path": "packages/chord/test/data/failure.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:9fdebcc271f3fafcc46091667df066dbc1ac0dbffae386e6f5972f267539c9ae"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:9fdebcc271f3fafcc46091667df066dbc1ac0dbffae386e6f5972f267539c9ae",
+      "evidence": [
+        "chord/next/data/failure_test.go",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go#TestNodeHostStacklessFailuresAndThrownValues"
+      ],
+      "rationale": "Go exercises failure stages, cause identity, nearest blocker, ring convergence, 2,000 links, the 500-unit clipping boundaries and comparison. The extracted Node host also checks the exact stackless waiting text and cause."
     },
     {
       "path": "packages/chord/test/data/kept.test.ts",
@@ -2610,8 +2623,14 @@
     },
     {
       "path": "packages/chord/test/data/principal.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:cbd14fbe1e0d7f1449822084256ab207d7eda4e55041710bab05e5d457689b2e"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:cbd14fbe1e0d7f1449822084256ab207d7eda4e55041710bab05e5d457689b2e",
+      "evidence": [
+        "chord/next/data/principal_test.go",
+        "chord/next/host/host_named_query_test.go#TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go#TestNodeHostCanonicalQueryArguments"
+      ],
+      "rationale": "Go checks canonical keys, strict argument rejection, shared subtrees and cycles, ordered principal wire text, walks, custom keys and collection. The shipped TypeScript exercises undefined, null prototypes, sparse arrays, RegExp matches, property descriptors and symbols. A live named query checks the shared-read boundary."
     },
     {
       "path": "packages/chord/test/data/validator.test.ts",

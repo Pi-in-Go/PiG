@@ -1,8 +1,10 @@
 package data
 
 import (
+	"bytes"
 	"strings"
 
+	"github.com/Pi-in-Go/PiG/internal/chord/chordjson"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
@@ -130,9 +132,19 @@ func rootMessage(message string) string {
 	return rest
 }
 
-// SameCause reports whether two failure causes say the same (a wake compares causes by value): kind, code, reason and
-// message.
+// SameCause compares a wake's kind, code, reason, message and details. Pi compares the serialized details, not a canonical key: field order and omitted versus null matter.
 func SameCause(a, b FailureCause) bool {
-	return a.Kind == b.Kind && a.Error.Code == b.Error.Code && a.Error.Reason == b.Error.Reason && a.Error.Message == b.Error.Message &&
-		SameJson(a.Error.Details, b.Error.Details, "")
+	left, right := a.Error, b.Error
+	if a.Kind != b.Kind || left.Code != right.Code || left.Reason != right.Reason || left.Message != right.Message || left.HasDetails != right.HasDetails {
+		return false
+	}
+	if !left.HasDetails || left == right {
+		return true
+	}
+	x, err := chordjson.Marshal(left.Details)
+	if err != nil {
+		return false
+	}
+	y, err := chordjson.Marshal(right.Details)
+	return err == nil && bytes.Equal(x, y)
 }

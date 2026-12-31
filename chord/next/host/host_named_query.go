@@ -3,9 +3,7 @@ package host
 import (
 	"context"
 	"errors"
-	"math"
 	"sort"
-	"strings"
 
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -97,7 +95,7 @@ func (q *OwnQuery) Target(args delta.JsonValue, ctx context.Context) (store.Live
 		return store.LiveTarget{}, err
 	}
 	// A schema without a type checks nothing: what is no strict JSON is refused here, in the walk that makes the key.
-	key, err := canonicalJSONOnly(args, ctx)
+	key, err := data.CanonicalJsonOnly(args, ctx)
 	if err != nil {
 		return store.LiveTarget{}, err
 	}
@@ -110,57 +108,6 @@ func (q *OwnQuery) Target(args delta.JsonValue, ctx context.Context) (store.Live
 		},
 	}, nil
 }
-
-// canonicalJSONOnly validates that value is strict JSON (rejecting NaN, Inf, non-JSON types, etc. with invalid/args)
-// and returns its canonical JSON string (-0 -> 0, keys sorted in UTF-16 order).
-func canonicalJSONOnly(value delta.JsonValue, ctx context.Context) (string, error) {
-	if err := checkStrictJSON(value); err != nil {
-		return "", err
-	}
-	return data.CanonicalJson(value, ctx), nil
-}
-
-func checkStrictJSON(value any) error {
-	switch v := value.(type) {
-	case nil, bool, string:
-		return nil
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return data.Invalid(data.ReasonArgs, "query arguments must be JSON: non-finite number")
-		}
-		return nil
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return nil
-	case []delta.JsonValue:
-		for _, item := range v {
-			if err := checkStrictJSON(item); err != nil {
-				return err
-			}
-		}
-		return nil
-	case *delta.JsonObject:
-		if v == nil {
-			return nil
-		}
-		for _, k := range v.Keys() {
-			if err := checkStrictJSON(v.Value(k)); err != nil {
-				return err
-			}
-		}
-		return nil
-	case map[string]delta.JsonValue:
-		for _, item := range v {
-			if err := checkStrictJSON(item); err != nil {
-				return err
-			}
-		}
-		return nil
-	default:
-		return data.Invalid(data.ReasonArgs, "query arguments must be JSON")
-	}
-}
-
-var _ = strings.Builder{}
 
 // PageOf is up to limit items for args after the cursor after, and the cursor of the next page when there is one.
 func (q *OwnQuery) PageOf(args delta.JsonValue, limit int64, ctx context.Context, after *string) (contracts.QueryPage[delta.JsonValue], error) {

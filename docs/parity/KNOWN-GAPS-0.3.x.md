@@ -14,7 +14,7 @@ Only `make test-porting-release` accepts the reviewed deferral tag. Unit tests, 
 
 Pi 1.12.0+8af3093b. `make known-gaps` generates this block from `go run ./test/parity/cmd/testinventorycheck -release-policy`, and `make known-gaps-drift` fails when it is stale. The block names no commit: its totals come from the [reviewed mapping](../../test/parity/interfaces/test-mapping-v1.12.0+8af3093b.json) and the [release policy](../../test/parity/interfaces/test-porting-policy-v1.12.0+8af3093b.json) at the commit that carries this file.
 
-The checker reports 1149 files: 1022 ported, 0 partial, 0 scenario-covered, 10 designed-out, 0 divergence and 117 pending. `make test-porting-release` accepts 0 approved 0.3.x known gaps and reports 1149 reviewed paths and 1022 ported (committed baseline 478). 117 files are open: 0 hot-path and 117 without a hot-path tag.
+The checker reports 1149 files: 1025 ported, 0 partial, 0 scenario-covered, 10 designed-out, 0 divergence and 114 pending. `make test-porting-release` accepts 0 approved 0.3.x known gaps and reports 1149 reviewed paths and 1025 ported (committed baseline 478). 114 files are open: 0 hot-path and 114 without a hot-path tag.
 
 | Area | Upstream test path | Status | Hot path | Follow-up |
 |---|---|---|---|---|
@@ -27,9 +27,6 @@ The checker reports 1149 files: 1022 ported, 0 partial, 0 scenario-covered, 10 d
 | extensions | `packages/chord/test/contracts/evolve.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/contracts/fingerprint.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/contracts/snapshot.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/data/errors.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/data/failure.test.ts` | pending | no | none |
-| extensions | `packages/chord/test/data/principal.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/host/attempt.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/host/ctx.test.ts` | pending | no | none |
 | extensions | `packages/chord/test/host/dependencies.test.ts` | pending | no | none |
