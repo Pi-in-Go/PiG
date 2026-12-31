@@ -191,7 +191,7 @@ allocs = 2641
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkAnthropicSSEInitialBlocks"
-allocs = 1465
+allocs = 1347
 
 [[benchmark]]
 package = "./ai"
@@ -2515,13 +2515,18 @@ allocs = 9
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateDispatch/DeltaPrepare1OptionalMetadata"
+allocs = 16
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateDispatch/DeltaPrepare4"
-allocs = 25
+allocs = 21
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateDispatch/FourSubscribers"
-allocs = 65
+allocs = 61
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2562,6 +2567,26 @@ allocs = 19771
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=3/shared=true"
 allocs = 7314
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateShareDelivery/Shareable/Consumers=1"
+allocs = 7150
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateShareDelivery/Shareable/Consumers=4"
+allocs = 7999
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateShareDelivery/Unshareable/Consumers=1"
+allocs = 11
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkMessageUpdateShareDelivery/Unshareable/Consumers=4"
+allocs = 26
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
