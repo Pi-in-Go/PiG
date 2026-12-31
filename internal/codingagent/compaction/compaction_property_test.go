@@ -706,12 +706,7 @@ emit({
 
 		for i, chk := range cutChecks {
 			for j, keep := range chk.keeps {
-				w := want.CutGroups[i][j]
-				wantCut := CutPointResult{
-					FirstKeptEntryIndex: w.FirstKeptEntryIndex,
-					TurnStartIndex:      w.TurnStartIndex,
-					IsSplitTurn:         w.IsSplitTurn,
-				}
+				wantCut := CutPointResult(want.CutGroups[i][j])
 				if chk.got[j] != wantCut {
 					t.Fatalf("case=%d keep=%d: FindCutPoint=%+v, Pi=%+v", chk.caseIdx, keep, chk.got[j], wantCut)
 				}

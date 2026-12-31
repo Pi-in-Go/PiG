@@ -178871,6 +178871,7 @@
       ],
       "evidence": [
         "test:internal/codingagent/session_context_upstream_test.go#TestBuildSessionContextUpstream",
+        "test:internal/codingagent/session_compaction_property_test.go#TestPropertySessionCompaction",
         "test:internal/codingagent/session_context_bench_test.go#TestBuildSessionContextExplicitNullLeaf"
       ]
     },
@@ -178892,6 +178893,7 @@
       ],
       "evidence": [
         "test:internal/codingagent/session_context_upstream_test.go#TestBuildSessionContextUpstream",
+        "test:internal/codingagent/session_compaction_property_test.go#TestPropertySessionCompaction",
         "test:internal/codingagent/session_context_bench_test.go#TestBuildSessionContextExplicitNullLeaf"
       ]
     },
@@ -228499,7 +228501,7 @@
       "evidence": [
         "test:bench/sessionscale/gen_test.go#TestGeneratedSessionResumesToTheReportedContext",
         "test:coding/session_readonly_manager_test.go#TestExtensionContextSessionManagerReadsTheSessionsOwnLog",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionBuildSessionContextAndContextEntriesFollowTheLeaf"
+        "test:internal/codingagent/session_compaction_property_test.go#TestPropertySessionCompaction"
       ]
     },
     {
@@ -228521,7 +228523,7 @@
       "evidence": [
         "test:bench/sessionscale/gen_test.go#TestGeneratedSessionResumesToTheReportedContext",
         "test:coding/session_readonly_manager_test.go#TestExtensionContextSessionManagerReadsTheSessionsOwnLog",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionBuildSessionContextAndContextEntriesFollowTheLeaf"
+        "test:internal/codingagent/session_compaction_property_test.go#TestPropertySessionCompaction"
       ]
     },
     {
@@ -228543,7 +228545,7 @@
       "evidence": [
         "test:internal/codingagent/resumed_tool_call_request_order_oracle_test.go#TestResumedSessionToolCallArgumentsReachEachProviderInTheStoredOrder",
         "test:bench/sessionscale/gen_test.go#TestGeneratedSessionResumesToTheReportedContext",
-        "test:internal/codingagent/perf_gate_norace_test.go#TestSessionContextCopyAllocationGate"
+        "test:internal/codingagent/compaction/compaction_property_test.go#TestPropertyCompaction"
       ]
     },
     {
@@ -228565,7 +228567,7 @@
       "evidence": [
         "test:internal/codingagent/resumed_tool_call_request_order_oracle_test.go#TestResumedSessionToolCallArgumentsReachEachProviderInTheStoredOrder",
         "test:bench/sessionscale/gen_test.go#TestGeneratedSessionResumesToTheReportedContext",
-        "test:internal/codingagent/perf_gate_norace_test.go#TestSessionContextCopyAllocationGate"
+        "test:internal/codingagent/compaction/compaction_property_test.go#TestPropertyCompaction"
       ]
     },
     {
