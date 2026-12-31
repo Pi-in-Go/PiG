@@ -604,6 +604,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4027b34](#bf-4027b34) | A finished code-mode execution no longer keeps its closed VM reachable through its stopped halt-grace timer… | PiG's own defect | Linux | 0.5.0 |
 | [BF-402f61c](#bf-402f61c) | A custom message keeps the member order of its `content` blocks everywhere the host holds it | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4058f34](#bf-4058f34) | The /fork message picker checks its keys in Pi's order (up, down, confirm, cancel) when bindings overlap | PiG's own defect | All platforms | 0.5.0 |
+| [BF-405a921](#bf-405a921) | PiG Roam reports model counts from the current provider catalog | PiG's own defect | All platforms | Unreleased |
+| [BF-405a921-2](#bf-405a921-2) | The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata | PiG's own defect | All platforms | Unreleased |
 | [BF-40b1210](#bf-40b1210) | `pig auth login` reports "Login cancelled." for any login that fails with that message, as Pi does, including… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-40b1210-2](#bf-40b1210-2) | A custom message or a compaction summary drawn live (`pi.sendMessage`, an extension's boundary compaction)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-40b1210-3](#bf-40b1210-3) | Custom messages, skill blocks, summaries and the changelog run extension Markdown transformers off the render… | PiG's own defect | All platforms | 0.8.0 |
@@ -10803,6 +10805,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `082355f166` (2026-10-07), `4058f34548` (2026-10-07), `56a0400b9c` (2026-10-07), `a7be906e71` (2026-10-07), `f2a2b3409b` (2026-10-07)
 - **Tests:** `internal/codingagent/extension_dialog_remapping_test.go::TestExtensionDialogRemappingThroughOwnerLoop`, `internal/codingagent/remote_overlay_production_review_test.go::TestRemoteOverlayProductionRejectsCachedTerminalWidth`, `internal/codingagent/session_selector_oracle_test.go::TestSessionSelectorInputMatchesPi`, `internal/codingagent/tree_row_format_test.go::TestFormatTreeRow_AllEntryTypes`, `internal/codingagent/tree_selector_oracle_test.go::TestTreeSelectorInputMatchesPi`, `internal/codingagent/trust_selector_oracle_test.go::TestTrustSelectorInputMatchesPi`, `internal/codingagent/w3_pi_test.go::TestW3SessionPiComparison`, `tui/editor_bindings_oracle_test.go::TestEditorRebindingsMatchPi` and 6 more in docs/bug-ledger.json
 - **Release note:** The /fork message picker checks its keys in Pi's order (up, down, confirm, cancel) when bindings overlap.
+
+### BF-405a921
+
+**PiG Roam reports model counts from the current provider catalog**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam reports model counts from the current provider catalog.
+- **Root cause:** The offers endpoint searched two fixed example models instead of the models available to the session.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `405a9214c3` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/providers_setup_api_test.go::TestP4ProvidersOffersRealCatalogSetupLifecycleAndRedaction`, `apps/pig-roam/internal/server/slice8_api_test.go::TestSlice8AllWave8PackagesWiredAndHardened`
+- **Release note:** PiG Roam reports model counts from the current provider catalog. Changing or disconnecting a provider updates the results.
+
+### BF-405a921-2
+
+**The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata**
+
+- **Source:** PiG's own defect
+- **Symptom:** The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata.
+- **Root cause:** The selection endpoint reported an invented primary even when no vault was open, and the panel requested metadata before inventory loading finished.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `405a9214c3` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/slice8_api_test.go::TestP4SecretsVaultSelectionRealVaultStatus`, `apps/pig-roam/internal/server/slice8_api_test.go::TestSlice8AllWave8PackagesWiredAndHardened`
+- **Release note:** The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata. Refreshing the panel clears a stale vault name.
 
 ### BF-40b1210
 

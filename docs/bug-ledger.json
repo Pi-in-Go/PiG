@@ -15720,6 +15720,52 @@
       ]
     },
     {
+      "id": "BF-405a921",
+      "title": "PiG Roam reports model counts from the current provider catalog",
+      "symptom": "PiG Roam reports model counts from the current provider catalog.",
+      "rootCause": "The offers endpoint searched two fixed example models instead of the models available to the session.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports model counts from the current provider catalog. Changing or disconnecting a provider updates the results.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "405a9214c3",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestP4ProvidersOffersRealCatalogSetupLifecycleAndRedaction",
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestSlice8AllWave8PackagesWiredAndHardened"
+      ]
+    },
+    {
+      "id": "BF-405a921-2",
+      "title": "The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata",
+      "symptom": "The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata.",
+      "rootCause": "The selection endpoint reported an invented primary even when no vault was open, and the panel requested metadata before inventory loading finished.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata. Refreshing the panel clears a stale vault name.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "405a9214c3",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestP4SecretsVaultSelectionRealVaultStatus",
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestSlice8AllWave8PackagesWiredAndHardened"
+      ]
+    },
+    {
       "id": "BF-40b1210",
       "title": "`pig auth login` reports \"Login cancelled.\" for any login that fails with that message, as Pi does, including…",
       "symptom": "`pig auth login` reports \"Login cancelled.\" for any login that fails with that message, as Pi does, including the providers that create their own cancelled error.",
