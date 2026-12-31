@@ -293,35 +293,39 @@ func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
 		t.Fatalf("unexpected backup commands: %+v", bkpResp)
 	}
 
-	// 11. GET /api/p4/subagents/tasks (AudienceOwner)
+	// 11. GET /api/p4/subagents/tasks (AudienceOwner) without attached runtime
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/subagents/tasks?action=spawn&name=researcher", nil))
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/subagents/tasks", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/p4/subagents/tasks = %d body=%s", rec.Code, rec.Body.String())
 	}
 	var subResp struct {
-		Plugin           string `json:"plugin"`
-		ToolName         string `json:"toolName"`
-		MessageCount     int    `json:"messageCount"`
-		HostTopLevel     bool   `json:"hostTopLevel"`
-		AgentCount       int    `json:"agentCount"`
-		CardWordsVerbKey string `json:"cardWordsVerbKey"`
-		CardWordsName    string `json:"cardWordsName"`
-		CardWordsSpawn   bool   `json:"cardWordsSpawn"`
-		LegacyMigration  struct {
-			OK    bool   `json:"ok"`
-			Name  string `json:"name"`
-			Phase string `json:"phase"`
-		} `json:"legacyMigration"`
+		Plugin            string `json:"plugin"`
+		ToolName          string `json:"toolName"`
+		MainSender        string `json:"mainSender"`
+		ToolsKindName     string `json:"toolsKindName"`
+		MessageCount      int    `json:"messageCount"`
+		SessionAvailable  bool   `json:"sessionAvailable"`
+		TaskCount         int    `json:"taskCount"`
+		LiveTaskCount     int    `json:"liveTaskCount"`
+		SubagentTaskCount int    `json:"subagentTaskCount"`
+		NamedCount        int    `json:"namedCount"`
+		Tasks             []any  `json:"tasks"`
+		Callers           []any  `json:"callers"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &subResp); err != nil {
 		t.Fatalf("unmarshal subagents tasks: %v", err)
 	}
-	if subResp.Plugin != "pi.subagents" || subResp.ToolName != "subagent" || subResp.MessageCount != 35 || !subResp.HostTopLevel || subResp.AgentCount != 1 || subResp.CardWordsVerbKey != "spawned" || subResp.CardWordsName != "researcher" || !subResp.CardWordsSpawn || !subResp.LegacyMigration.OK {
+	if subResp.Plugin != "pi.subagents" || subResp.ToolName != "subagent" || subResp.MainSender != "main" || subResp.ToolsKindName != "pi.subagents.tools" || subResp.MessageCount != 35 || subResp.SessionAvailable || subResp.TaskCount != 0 || subResp.LiveTaskCount != 0 || subResp.SubagentTaskCount != 0 || subResp.NamedCount != 0 || len(subResp.Tasks) != 0 || len(subResp.Callers) != 0 {
 		t.Fatalf("unexpected subagents tasks: %+v", subResp)
 	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/subagents/tasks?conversationId=invalid", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /api/p4/subagents/tasks invalid conversationId = %d, want 400", rec.Code)
+	}
 
-	// 12. GET /api/p4/sign-in/summary (AudienceSignedIn)
+	// 12. GET /api/p4/sign-in/summary (AudienceSignedIn) without attached runtime
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/sign-in/summary", nil))
 	if rec.Code != http.StatusOK {
@@ -330,12 +334,16 @@ func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
 	checkNoSecrets(t, "/api/p4/sign-in/summary", rec.Body.String())
 	var signInResp struct {
 		Plugin        string `json:"plugin"`
+		Available     bool   `json:"available"`
+		Scope         string `json:"scope"`
+		CountedPeople int    `json:"countedPeople"`
+		ActiveSignIns int    `json:"activeSignIns"`
 		TokensExposed bool   `json:"tokensExposed"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &signInResp); err != nil {
 		t.Fatalf("unmarshal sign-in summary: %v", err)
 	}
-	if signInResp.Plugin != "pi.sign-in" || signInResp.TokensExposed {
+	if signInResp.Plugin != "pi.sign-in" || signInResp.Available || signInResp.Scope != "unavailable" || signInResp.CountedPeople != 0 || signInResp.ActiveSignIns != 0 || signInResp.TokensExposed {
 		t.Fatalf("unexpected sign-in summary: %+v", signInResp)
 	}
 
