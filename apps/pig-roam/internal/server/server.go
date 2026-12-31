@@ -12,6 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/files"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/platform"
 	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/pluginlib"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
@@ -63,9 +64,10 @@ type Config struct {
 	Lane              transport.Lane
 	TransportBridge   *transport.LoopbackBridge
 	Transport         transport.Backend
-	TransportBackends []transport.Backend
-	TransportSpecs    []TransportBackendSpec
-	DiscoverLANIP     func() (net.IP, error)
+	TransportBackends   []transport.Backend
+	TransportSpecs      []TransportBackendSpec
+	PlatformRelayPolicy platform.RelayPolicy
+	DiscoverLANIP       func() (net.IP, error)
 }
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
@@ -111,10 +113,11 @@ type Server struct {
 	transportBridge   *transport.LoopbackBridge
 	transportBackends []transport.Backend
 	pairingManager    *transport.PairingManager
-	transportKernelMu sync.Mutex
-	transportKernel   kerneltransport.State
-	v2WebUI           http.Handler
-	listenPort        atomic.Int64
+	transportKernelMu  sync.Mutex
+	transportKernel    kerneltransport.State
+	platformRegistries *platform.Registries
+	v2WebUI            http.Handler
+	listenPort         atomic.Int64
 }
 
 // ValidateBind checks that non-loopback binds are rejected unless AllowRemote is true.
@@ -476,6 +479,7 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/runtime", AudienceOwner, s.handleRuntime)
 	s.registerRoute("/api/runtime/stop", AudienceOwner, s.guardMutation(s.handleRuntimeStop))
 	s.registerRoute("/api/v2/transport/pair", AudienceOwner, s.guardMutation(s.handleV2TransportPair))
+	s.registerRoute("/_v2/api/platform/registries", AudienceOwner, s.handleV2PlatformRegistries)
 	s.registerRoute("/api/update", AudienceOwner, s.guardMutation(s.handleUpdate))
 	s.registerRoute("/api/update/restart", AudienceOwner, s.guardMutation(s.handleUpdateRestart))
 	s.registerRoute("/api/plugins", AudienceOwner, s.handlePlugins)
