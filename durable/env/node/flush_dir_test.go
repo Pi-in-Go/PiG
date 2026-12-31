@@ -23,8 +23,9 @@ func stubSyncFile(t *testing.T, fn func(orig func(*os.File) error, file *os.File
 
 func assertHandleClosed(t *testing.T, file *os.File) {
 	t.Helper()
-	if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
-		t.Fatalf("directory handle after FlushDir: Stat() err = %v, want os.ErrClosed", err)
+	// Windows Stat can report ERROR_INVALID_HANDLE. A second Close checks os.File's closed state on every platform.
+	if err := file.Close(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("directory handle after FlushDir: second Close() = %v, want os.ErrClosed", err)
 	}
 }
 
