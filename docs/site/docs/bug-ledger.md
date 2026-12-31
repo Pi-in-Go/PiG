@@ -1082,6 +1082,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-648ff3e-98](#bf-648ff3e-98) | A Go or Rust extension edited while it was being built could be cached under the hash of the source from… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-648ff3e-99](#bf-648ff3e-99) | A Node extension that registers or unregisters a provider through `ctx.modelRegistry` (or… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-649bef3](#bf-649bef3) | Closing a `coding.Session` that built its own `DefaultResourceLoader` now shuts down its Extension Host (D19)… | PiG's own defect | Windows | 0.8.0 |
+| [BF-64a0e18](#bf-64a0e18) | File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling… | PiG's own defect | All platforms | Unreleased |
 | [BF-65411f7](#bf-65411f7) | fix(chord/next/documents): a transaction releases the line and tells its staged changes in one section, as… | PiG's own defect | All platforms | Unreleased |
 | [BF-65426f3](#bf-65426f3) | fix(rpc): pipelined set_models apply in input order, after the batch's synchronous responses | PiG's own defect | All platforms | Unreleased |
 | [BF-658cac2](#bf-658cac2) | PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the… | PiG's own defect | All platforms | Unreleased |
@@ -17414,6 +17415,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `649bef3ed6` (2026-11-21), `791a02dc55` (2026-11-21), `7d12dea47a` (2026-11-21), `8378518ec6` (2026-11-21), `e509719a18` (2026-11-21)
 - **Tests:** `coding/cli/child_session_owned_loader_close_unix_test.go::TestChildSessionNoResourcesCloseEndsChildExtensionHost`, `coding/session_owned_loader_close_unix_test.go::TestSessionCloseShutsDownOwnedResourceLoader`
 - **Release note:** Closing a `coding.Session` that built its own `DefaultResourceLoader` now shuts down its Extension Host (D19) when the last Session sharing it closes, and a failed `NewSession` closes that loader before returning. Previously, child sessions created by an extension with no resources of their own (one Extension Host process per child stayed until the parent exited) and Go SDK embedders who create a Session without a loader leaked extension subprocesses past `Session.Close`, blocking directory cleanup on Windows. A `Clone` of a Session that was already closed and had built its own resource loader now returns an error (previously it returned a clone that ran on the closed Session's leaked Extension Host); clone before closing, or supply a loader (a Session with a supplied loader still clones onto the caller's open loader). Affects 0.7.0.
+
+### BF-64a0e18
+
+**File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling…**
+
+- **Source:** PiG's own defect
+- **Symptom:** File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling, including URLs with `localhost`, dot segments or empty fragments.
+- **Root cause:** Alternate filenames were serialized with different URL normalization rules from the original lookup.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `64a0e18c71` (2026-12-31)
+- **Tests:** `internal/codingagent/tools/file_url_candidates_test.go::TestEditFileURLReportsTheResolvedSpelling`, `internal/codingagent/tools/file_url_candidates_test.go::TestFileURLCandidatesMatchPi`
+- **Release note:** File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling, including URLs with `localhost`, dot segments or empty fragments.
 
 ### BF-65411f7
 

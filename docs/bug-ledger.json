@@ -28266,6 +28266,29 @@
       ]
     },
     {
+      "id": "BF-64a0e18",
+      "title": "File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling…",
+      "symptom": "File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling, including URLs with `localhost`, dot segments or empty fragments.",
+      "rootCause": "Alternate filenames were serialized with different URL normalization rules from the original lookup.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling, including URLs with `localhost`, dot segments or empty fragments.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "64a0e18c71",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/tools/file_url_candidates_test.go::TestEditFileURLReportsTheResolvedSpelling",
+        "internal/codingagent/tools/file_url_candidates_test.go::TestFileURLCandidatesMatchPi"
+      ]
+    },
+    {
       "id": "BF-65411f7",
       "title": "fix(chord/next/documents): a transaction releases the line and tells its staged changes in one section, as…",
       "symptom": "fix(chord/next/documents): a transaction releases the line and tells its staged changes in one section, as Pi's finally does",
