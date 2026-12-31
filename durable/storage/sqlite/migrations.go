@@ -3,6 +3,8 @@ package sqlite
 // Ports packages/durable/src/storage/sqlite/migrations.ts
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	chordsqlite "github.com/Pi-in-Go/PiG/chord/sqlite"
@@ -199,4 +201,30 @@ func ApplySqliteMigrationsForSchema(database SqliteDatabase, schema SqliteSchema
 		migrations = CreateSqliteMigrations(schema)
 	}
 	return chordsqlite.ApplySqliteMigrations(database, migrations, chordsqlite.ApplySqliteMigrationsOptions{Table: schema.Tables.DurableSchema})
+}
+
+// verifyReadOnlySchema checks that schema's version table exists and matches CurrentSqliteSchemaVersion without
+// running DDL or DML.
+// pig additive (D671): read-only viewers verify the current schema without DDL or DML.
+func verifyReadOnlySchema(executor SqliteExecutor, schema SqliteSchema) error {
+	table := schema.Tables.DurableSchema
+	row, err := executor.Get("SELECT version FROM " + table + " WHERE singleton = 1")
+	if err != nil {
+		return err
+	}
+	if row == nil {
+		return errors.New("SQLite schema metadata is missing")
+	}
+	version, err := chordsqlite.RowInt(row, "version")
+	if err != nil {
+		return fmt.Errorf("schema version: %w", err)
+	}
+	current := int64(CurrentSqliteSchemaVersion)
+	if version < current {
+		return fmt.Errorf("schema version %d is older than current version %d; migration required", version, current)
+	}
+	if version > current {
+		return fmt.Errorf("schema version %d is newer than current version %d", version, current)
+	}
+	return nil
 }

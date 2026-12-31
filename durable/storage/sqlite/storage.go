@@ -300,6 +300,7 @@ type SqliteStorage struct {
 	statements    *commitStatements
 	mu            sync.Mutex
 	nextId        int64
+	readOnly      bool // pig additive (D671): read-only viewers skip migrations and commit state.
 	closed        bool
 	closeDone     chan struct{}
 	closeErr      error
@@ -321,31 +322,48 @@ type SqliteStorageOptions struct {
 	WorkingSetBytes int64
 }
 
-// Open initializes storage over an owned SQLite database facade. A failure closes the database.
-func Open(db SqliteDatabase, options ...SqliteStorageOptions) (*SqliteStorage, error) {
+func openStorage(
+	db SqliteDatabase,
+	options []SqliteStorageOptions,
+	init func(db SqliteDatabase, schema SqliteSchema) (*SqliteStorage, error),
+) (*SqliteStorage, error) {
 	var prefix *string
+	budget := int64(DefaultWorkingSetBytes)
 	if len(options) > 0 {
 		prefix = options[0].Prefix
+		if options[0].WorkingSetBytes != 0 {
+			budget = max(options[0].WorkingSetBytes, 0)
+		}
 	}
-	storage, err := open(db, prefix)
+	schema, err := CreateSqliteSchema(prefix)
 	if err != nil {
 		// Preserve the initialization failure.
 		_ = db.Close()
 		return nil, err
 	}
-	budget := int64(DefaultWorkingSetBytes)
-	if len(options) > 0 && options[0].WorkingSetBytes != 0 {
-		budget = max(options[0].WorkingSetBytes, 0)
+	storage, err := init(db, schema)
+	if err != nil {
+		// Preserve the initialization failure.
+		_ = db.Close()
+		return nil, err
 	}
 	storage.retained = newWorkingSet(budget, storage.schema)
 	return storage, nil
 }
 
-func open(db SqliteDatabase, prefix *string) (*SqliteStorage, error) {
-	schema, err := CreateSqliteSchema(prefix)
-	if err != nil {
-		return nil, err
-	}
+// Open initializes storage over an owned SQLite database facade. A failure closes the database.
+func Open(db SqliteDatabase, options ...SqliteStorageOptions) (*SqliteStorage, error) {
+	return openStorage(db, options, open)
+}
+
+// OpenReadOnly initializes read-only storage over an owned read-only SQLite database facade. It verifies that the
+// schema already exists at CurrentSqliteSchemaVersion without running DDL or DML. A failure closes the database.
+// pig additive (D671): Pi's SqliteStorage.open always runs migrations; PiG adds an opt-in read-only viewer.
+func OpenReadOnly(db SqliteDatabase, options ...SqliteStorageOptions) (*SqliteStorage, error) {
+	return openStorage(db, options, openReadOnly)
+}
+
+func open(db SqliteDatabase, schema SqliteSchema) (*SqliteStorage, error) {
 	if err := ApplySqliteMigrationsForSchema(db, schema, nil); err != nil {
 		return nil, err
 	}
@@ -361,6 +379,21 @@ func open(db SqliteDatabase, prefix *string) (*SqliteStorage, error) {
 		return nil, err
 	}
 	return &SqliteStorage{db: db, schema: schema, statements: newCommitStatements(schema.Tables), nextId: nextId}, nil
+}
+
+func openReadOnly(db SqliteDatabase, schema SqliteSchema) (*SqliteStorage, error) {
+	storage := &SqliteStorage{db: db, schema: schema, readOnly: true}
+	err := db.Transaction(func(tx SqliteExecutor) error {
+		if err := verifyReadOnlySchema(tx, schema); err != nil {
+			return err
+		}
+		_, _, err := storage.readMetadata(tx)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("open read-only Durable SQLite storage: %w", err)
+	}
+	return storage, nil
 }
 
 func metadataNextId(metadata SqliteRow) (int64, error) {
@@ -427,6 +460,9 @@ func (storage *SqliteStorage) Commit(
 ) (durable.CommitResult, error) {
 	if err := storage.assertOpen(); err != nil {
 		return durable.CommitResult{}, err
+	}
+	if storage.readOnly {
+		return durable.CommitResult{}, errReadOnly
 	}
 	// Pointer-form writes are normalized once, so every check below reads the value forms.
 	values := make([][]durable.StorageWrite, len(batches))
@@ -569,6 +605,9 @@ func (storage *SqliteStorage) MintId() (int64, error) {
 	defer storage.mu.Unlock()
 	if storage.closed {
 		return 0, errClosed
+	}
+	if storage.readOnly {
+		return 0, errReadOnly
 	}
 	if storage.nextId > maxSafeInteger {
 		return 0, errors.New("ID space is exhausted")
@@ -1454,6 +1493,9 @@ func (storage *SqliteStorage) resolveCopies(executor SqliteExecutor, actions *do
 }
 
 var errClosed = errors.New("SqliteStorage is closed")
+
+// pig additive (D671): read-only viewers reject mutations after checking closed state.
+var errReadOnly = errors.New("SqliteStorage is read-only")
 
 func (storage *SqliteStorage) assertOpen() error {
 	storage.mu.Lock()
