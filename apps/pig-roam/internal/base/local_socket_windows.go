@@ -1,34 +1,32 @@
 //go:build windows
 
+// SPDX-License-Identifier: MIT
+
 package base
 
 import (
+	"bufio"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net"
 	"os"
-	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
+	"github.com/Microsoft/go-winio"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/workers"
 	"golang.org/x/sys/windows"
 )
 
-// TakeSocket acquires a Windows AF_UNIX socket at path (Windows 10 1803+ supports
-// AF_UNIX sockets in Go's net package). Uses Chord's ProcessLock guard so two
-// concurrent takers cannot both win.
+// The name is a fixed length regardless of the data directory's length.
+func checkSocketPaths(string) error { return nil }
+
+// TakeSocket listens on a first-instance pipe. Only the owner of the pipe name publishes a channel key.
 func TakeSocket(path string, ctx context.Context, answer SocketAnswer) (Taken, error) {
 	if ctx == nil {
 		ctx = context.Background()
-	}
-	if err := ctx.Err(); err != nil {
-		return Taken{}, context.Cause(ctx)
 	}
 	guardCtx, cancel := context.WithTimeout(ctx, GuardTimeout)
 	defer cancel()
@@ -42,91 +40,98 @@ func TakeSocket(path string, ctx context.Context, answer SocketAnswer) (Taken, e
 		}
 		return Taken{}, err
 	}
-	defer func() { _ = guard.Release() }()
-
-	if held, err := heldAt(path); err != nil {
+	defer guard.Release()
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSocket != 0 {
+			return Taken{Kind: TakeHeld}, nil
+		}
+		return Taken{}, fmt.Errorf("pig-roam: %s is not a socket; remove it if no pig-roam runs there", path)
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return Taken{}, err
-	} else if held {
+	}
+	holder, err := listenLocalPipe(path)
+	if errors.Is(err, errPipeHeld) {
 		return Taken{Kind: TakeHeld}, nil
 	}
-
-	// Remove stale socket file before binding on Windows.
-	_ = os.Remove(path)
-
-	var rnd [9]byte
-	_, _ = rand.Read(rnd[:])
-	_ = filepath.Join(filepath.Dir(path), "."+base64.RawURLEncoding.EncodeToString(rnd[:]))
-
-	ln, err := net.Listen("unix", path)
 	if err != nil {
 		return Taken{}, err
 	}
-	tracker := newOpenConnTracker()
-	go serveLocalSocket(ln, answer, tracker.track)
-
-	return Taken{
-		Kind: TakeTaken,
-		Socket: &windowsHeldSocket{
-			path:    path,
-			ln:      ln,
-			tracker: tracker,
-		},
-	}, nil
+	go serveLocalSocket(holder.ln, answer, holder.tracker.track, holder.prove)
+	return Taken{Kind: TakeTaken, Socket: holder}, nil
 }
 
 type windowsHeldSocket struct {
-	path    string
-	ln      net.Listener
-	tracker *openConnTracker
-	once    sync.Once
-	err     error
+	path, key string
+	ln        net.Listener
+	tracker   *openConnTracker
+	once      sync.Once
+	err       error
+}
+
+var errPipeHeld = errors.New("pipe already held")
+
+func listenLocalPipe(path string) (*windowsHeldSocket, error) {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	ln, err := winio.ListenPipe(pipeOf(path), &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;" + user.User.Sid.String() + ")"})
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_PIPE_BUSY) {
+		return nil, errPipeHeld
+	}
+	if err != nil {
+		return nil, err
+	}
+	key, err := newPipeKey(path)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("publish channel key: %w", err), ln.Close())
+	}
+	return &windowsHeldSocket{path: path, key: key, ln: ln, tracker: newOpenConnTracker()}, nil
+}
+
+func (w *windowsHeldSocket) prove(c net.Conn, r *bufio.Reader) error {
+	return provePipe(c, r, w.key)
 }
 
 func (w *windowsHeldSocket) Release() error {
 	w.once.Do(func() {
-		w.err = w.ln.Close()
+		// Drop our key while we still own the name, before a successor can publish its own.
+		w.err = errors.Join(dropPipeKey(w.path, w.key), w.ln.Close())
 		w.tracker.closeAll()
-		_ = os.Remove(w.path)
 	})
 	return w.err
 }
 
-func heldAt(path string) (bool, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
-		return false, err
-	}
-	if info.Mode().IsRegular() {
-		return false, fmt.Errorf("pig-roam: %s is not a socket; remove it if no pig-roam runs there", path)
-	}
-	conn, err := net.DialTimeout("unix", path, time.Second)
-	if err != nil {
-		if isNobodyErr(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	_ = conn.Close()
-	return true, nil
-}
-
 func dialLocalSocket(path string, deadline time.Time) (net.Conn, error) {
-	d := net.Dialer{Deadline: deadline}
-	return d.Dial("unix", path)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	// A restart can replace the key between the read and connect. Only a failed proof gets a second attempt, under the original deadline.
+	for attempt := 0; ; attempt++ {
+		key, err := readPipeKey(path)
+		if err != nil && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			return nil, err
+		}
+		conn, err := winio.DialPipeContext(ctx, pipeOf(path))
+		if err != nil {
+			return nil, err
+		}
+		if err = conn.SetDeadline(deadline); err == nil {
+			err = verifyPipe(conn, key)
+		}
+		if err == nil {
+			return conn, nil
+		}
+		_ = conn.Close()
+		if attempt != 0 || !errors.Is(err, errUnproven) {
+			return nil, err
+		}
+	}
 }
 
-// Winsock reports its own error numbers; Go's portable syscall.ECONNREFUSED and friends never match them.
 func isNobodyErr(err error) bool {
-	return errors.Is(err, fs.ErrNotExist) ||
-		errors.Is(err, syscall.ENOENT) ||
-		errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, windows.WSAECONNREFUSED)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func isGoneErr(err error) bool {
-	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) ||
-		errors.Is(err, windows.WSAECONNRESET) || errors.Is(err, windows.WSAECONNABORTED)
+	return errors.Is(err, windows.ERROR_BROKEN_PIPE) || errors.Is(err, windows.ERROR_NO_DATA) || errors.Is(err, windows.ERROR_PIPE_NOT_CONNECTED)
 }

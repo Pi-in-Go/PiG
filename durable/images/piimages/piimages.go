@@ -50,6 +50,7 @@ type piImagesProcessor struct {
 
 	mu     sync.Mutex
 	active int
+	latest uint64
 	loaded bool
 	drop   *time.Timer
 }
@@ -57,7 +58,8 @@ type piImagesProcessor struct {
 func (p *piImagesProcessor) Prepare(ctx context.Context, data []byte, mimeType string, limits tools.ImageLimits) (*tools.PreparedImage, error) {
 	p.mu.Lock()
 	p.active++
-	p.loaded = true
+	p.latest++
+	request := p.latest
 	if p.drop != nil {
 		p.drop.Stop()
 		p.drop = nil
@@ -68,34 +70,27 @@ func (p *piImagesProcessor) Prepare(ctx context.Context, data []byte, mimeType s
 
 	p.mu.Lock()
 	p.active--
-	if err != nil {
-		// Drop immediately on error and notify asynchronously once the call unwinds (Pi 53fdc1b580).
-		wasLoaded := p.loaded
-		p.loaded = false
-		if p.drop != nil {
-			p.drop.Stop()
-			p.drop = nil
-		}
-		p.mu.Unlock()
-		if wasLoaded && p.onDropped != nil {
-			go p.onDropped() //portlint:allow golifetime upstream setTimeout(onDropped, 0) runs once after failure unwinds
-		}
-		return prepared, err
+	// An earlier failure drops its own instance, not the one a waiting image uses next. The callers can resume in a different order from the preparations.
+	if request == p.latest {
+		p.loaded = err == nil
 	}
 	if p.active == 0 && p.loaded {
 		p.scheduleDropLocked()
 	}
 	p.mu.Unlock()
-	return prepared, nil
+	if err != nil {
+		// upstream: packages/durable/src/images/pi-images/processor.ts:prepare notifies in a separate task after a failure.
+		time.AfterFunc(0, p.onDropped)
+	}
+	return prepared, err
 }
 
 func (p *piImagesProcessor) scheduleDropLocked() {
-	if p.drop != nil {
-		p.drop.Stop()
-	}
+	request := p.latest
 	p.drop = time.AfterFunc(p.idle, func() {
 		p.mu.Lock()
-		if p.active > 0 || !p.loaded {
+		// Stop cannot retract a callback that already began waiting for the lock.
+		if request != p.latest {
 			p.mu.Unlock()
 			return
 		}

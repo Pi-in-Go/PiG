@@ -466,9 +466,10 @@ def main(argv: list[str] | None = None) -> int:
                 fh.write(json.dumps(item, ensure_ascii=False) + "\n")
 
     print(
-        f"portmap-check PASS: {len(rows)} rows "
-        f"(ledger ported={len(ported)} >= baseline={baseline}, proven={len(PROOFS)}, "
-        f"unproven={len(ported) - len(PROOFS)}), 0 duplicates, 0 inline styles"
+        f"portmap-check PASS: historical v{UPSTREAM_VERSION} ledger, {len(rows)} rows "
+        f"(reported ported={len(ported)} >= baseline={baseline}, named evidence={len(PROOFS)}, "
+        f"no named evidence={len(ported) - len(PROOFS)}), 0 duplicates, 0 inline styles. "
+        "Declaration check only; no behavioral parity claim."
     )
     return 0
 

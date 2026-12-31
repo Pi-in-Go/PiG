@@ -398,9 +398,10 @@ func (f *FilterableList) HandleInput(data string) {
 	pageIndex, isPage := GetSelectPageIndex(kb, data, f.cursor, len(f.filtered), f.MaxVisible)
 	// up and down are checked before confirm and cancel, as in upstream SelectList, so a key bound to two actions keeps the earlier one.
 	switch {
-	case f.EnableSearch && (data == "\x7f" || data == "\b" || MatchesKeyID(data, Key.Backspace)): // Backspace: filter edit
-		if len(f.filter) > 0 {
-			f.filter = f.filter[:len(f.filter)-1]
+	case f.EnableSearch && kb.Matches(data, KBEditorDeleteCharBack): // Backspace / Shift+Backspace: filter edit (matches upstream input.ts)
+		if n := jsstring.Length(f.filter); n > 0 {
+			length := inputLastGraphemeLength(f.filter)
+			f.filter = jsstring.Slice(f.filter, 0, n-length)
 			f.applyFilter()
 		}
 	case f.EnableSearch && data == "\x15": // Ctrl+U: clear filter (editor-style, not in registry)
@@ -456,15 +457,19 @@ func (f *FilterableList) HandleInput(data string) {
 		f.cursor = max(len(f.filtered)-1, 0)
 		f.fixScroll()
 	default:
-		// Single printable rune (ignore other control sequences).
-		if f.EnableSearch && len(data) >= 1 && data[0] >= 0x20 && data[0] != 0x7f {
-			// Strip any embedded escape just in case.
-			for _, r := range data {
-				if r >= 0x20 && r != 0x7f {
-					f.filter += string(r)
+		if f.EnableSearch {
+			if printable, ok := DecodePrintableKey(data); ok {
+				f.filter += printable
+				f.applyFilter()
+			} else if len(data) >= 1 && data[0] >= 0x20 && data[0] != 0x7f {
+				// Strip any embedded escape or C1 control just in case.
+				for _, r := range data {
+					if r >= 0x20 && r != 0x7f && (r < 0x80 || r > 0x9f) {
+						f.filter += string(r)
+					}
 				}
+				f.applyFilter()
 			}
-			f.applyFilter()
 		}
 	}
 	f.Invalidate()

@@ -57,13 +57,15 @@ func (cell *assistantMessageCell) publishSharing(message *AssistantMessage, repl
 	cell.mu.RLock()
 	previous, previousUsage := cell.current.Content, cell.current.Usage
 	cell.mu.RUnlock()
-	// The snapshot's optional usage counters are copied by value, and an unchanged one keeps the previous snapshot's copy, which nothing writes through.
+	// The snapshot's optional usage counters and flags are copied by value, and an unchanged one keeps the previous snapshot's copy, which nothing writes through.
 	snapshot := *message
 	snapshot.Usage.CacheWrite1h, snapshot.Usage.Reasoning, snapshot.Usage.ImageOutput = nil, nil, nil
+	snapshot.Usage.Cost.TotalFromProvider = nil
 	next := cloneAssistantMessageSharing(snapshot, previous, streamed)
 	next.Usage.CacheWrite1h = sharedCounter(message.Usage.CacheWrite1h, previousUsage.CacheWrite1h)
 	next.Usage.Reasoning = sharedCounter(message.Usage.Reasoning, previousUsage.Reasoning)
 	next.Usage.ImageOutput = sharedCounter(message.Usage.ImageOutput, previousUsage.ImageOutput)
+	next.Usage.Cost.TotalFromProvider = sharedCounter(message.Usage.Cost.TotalFromProvider, previousUsage.Cost.TotalFromProvider)
 	cell.mu.Lock()
 	defer cell.mu.Unlock()
 	// Absent optional properties are not object references; adding or removing one is an assignment even without an explicit replacement flag.
@@ -289,10 +291,11 @@ type deliveredMessage struct {
 	blocks      [deliveredInlineBlocks]AssistantContentBlock
 }
 
-// deliveredMessageWithCounters extends deliveredMessage with inline copies of Usage's optional counters when any is set.
+// deliveredMessageWithCounters extends deliveredMessage with inline copies of Usage's optional counters and flags when any is set.
 type deliveredMessageWithCounters struct {
 	deliveredMessage
 	cacheWrite1h, reasoning, imageOutput int
+	totalFromProvider                    bool
 }
 
 // newDeliveredMessage is the independently owned copy of the cell publication current, at publication seq, that keeps its link to cell.
@@ -300,7 +303,7 @@ func newDeliveredMessage(current AssistantMessage, cell *assistantMessageCell, s
 	content, usage := current.Content, current.Usage
 	var holder *deliveredMessage
 	var withCounters *deliveredMessageWithCounters
-	if usage.CacheWrite1h != nil || usage.Reasoning != nil || usage.ImageOutput != nil {
+	if usage.CacheWrite1h != nil || usage.Reasoning != nil || usage.ImageOutput != nil || usage.Cost.TotalFromProvider != nil {
 		withCounters = new(deliveredMessageWithCounters)
 		holder = &withCounters.deliveredMessage
 	} else {
@@ -308,6 +311,7 @@ func newDeliveredMessage(current AssistantMessage, cell *assistantMessageCell, s
 	}
 	current.Content = nil
 	current.Usage.CacheWrite1h, current.Usage.Reasoning, current.Usage.ImageOutput = nil, nil, nil
+	current.Usage.Cost.TotalFromProvider = nil
 	holder.message = cloneAssistantMessageWith(current, clonePublishedJSONValue)
 	holder.message.Usage = usage
 	if withCounters != nil {
@@ -322,6 +326,10 @@ func newDeliveredMessage(current AssistantMessage, cell *assistantMessageCell, s
 		if usage.ImageOutput != nil {
 			withCounters.imageOutput = *usage.ImageOutput
 			holder.message.Usage.ImageOutput = &withCounters.imageOutput
+		}
+		if usage.Cost.TotalFromProvider != nil {
+			withCounters.totalFromProvider = *usage.Cost.TotalFromProvider
+			holder.message.Usage.Cost.TotalFromProvider = &withCounters.totalFromProvider
 		}
 	}
 	switch {

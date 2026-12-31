@@ -344,10 +344,24 @@ func TestReadOfImagesWithoutAnImageProcessor(t *testing.T) {
 }
 
 func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
+	CheckReadOfImagesWithProcessor(t, func() (tools.ImageProcessor, error) { return CreateNodePhotonImages(nil) })
+}
+
+// CheckReadOfImagesWithProcessor runs packages/durable/test/tools-images-processors.test.ts through each Node entry. The pi-images entry imports this package, so its test runs in node_test.
+func CheckReadOfImagesWithProcessor(t *testing.T, factory func() (tools.ImageProcessor, error)) {
+	create := func(t *testing.T) tools.ImageProcessor {
+		t.Helper()
+		drainWorkers(t)
+		processor, err := factory()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return processor
+	}
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:305 "passes an image that needs no change through untouched"
 	t.Run("passes an image that needs no change through untouched", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			processor := newProcessor(t, nil)
+			processor := create(t)
 			dir := t.TempDir()
 			data := encode(t, 8, 6, "png")
 			result := read(t, dir, "a.png", data, readOptions{images: processor})
@@ -363,7 +377,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:312 "scales an image down to the maximum size, and says how to map coordinates back"
 	t.Run("scales an image down to the maximum size, and says how to map coordinates back", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			processor := newProcessor(t, nil)
+			processor := create(t)
 			result := read(t, t.TempDir(), "wide.png", encode(t, 4000, 1000, "png"), readOptions{images: processor})
 			block := onlyImage(t, result)
 			if got := imageSize(decodedImage(t, block.Data)); got != (tools.ImageSize{Width: 2000, Height: 500}) {
@@ -379,7 +393,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:322 "re-encodes a PNG too large for the byte limit as JPEG at its size, and shrinks it when that is not enough"
 	t.Run("re-encodes a PNG too large for the byte limit as JPEG at its size, and shrinks it when that is not enough", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			processor := newProcessor(t, nil)
+			processor := create(t)
 			result := read(t, t.TempDir(), "big.png", noisyPhotonPNG(t, 1100, 1100), readOptions{images: processor})
 			converted := onlyImage(t, result)
 			if converted.MimeType != "image/jpeg" {
@@ -412,7 +426,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:336 "keeps at least one pixel on each side of an extreme aspect ratio"
 	t.Run("keeps at least one pixel on each side of an extreme aspect ratio", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			result := prepare(t, newProcessor(t, nil), encode(t, 6000, 2, "png"), "image/png", tools.DEFAULT_IMAGE_LIMITS)
+			result := prepare(t, create(t), encode(t, 6000, 2, "png"), "image/png", tools.DEFAULT_IMAGE_LIMITS)
 			want := tools.ImageResize{From: tools.ImageSize{Width: 6000, Height: 2}, To: tools.ImageSize{Width: 2000, Height: 1}}
 			if result == nil || result.Resized == nil || *result.Resized != want {
 				t.Fatalf("prepared = %+v, want resized %+v", result, want)
@@ -425,7 +439,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			limits := tools.DEFAULT_IMAGE_LIMITS
 			limits.MaxBytes = 8
-			if got := prepare(t, newProcessor(t, nil), encode(t, 4, 4, "png"), "image/png", limits); got != nil {
+			if got := prepare(t, create(t), encode(t, 4, 4, "png"), "image/png", limits); got != nil {
 				t.Fatalf("prepared = %+v, want none", got)
 			}
 		})
@@ -434,9 +448,31 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:346 "keeps a JPEG that must be re-encoded a JPEG"
 	t.Run("keeps a JPEG that must be re-encoded a JPEG", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			result := prepare(t, newProcessor(t, nil), withOrientation(encode(t, 40, 30, "jpeg"), 3, false, false), "image/jpeg", tools.DEFAULT_IMAGE_LIMITS)
+			result := prepare(t, create(t), withOrientation(encode(t, 40, 30, "jpeg"), 3, false, false), "image/jpeg", tools.DEFAULT_IMAGE_LIMITS)
 			if result == nil || result.MimeType != "image/jpeg" {
 				t.Fatalf("prepared = %+v", result)
+			}
+		})
+	})
+
+	// packages/durable/test/tools-images-processors.test.ts:74
+	t.Run("returns bytes unchanged only under the type they are: a BMP declared WebP becomes PNG", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			processor := create(t)
+			prepared := prepare(t, processor, bmp(4, 4), "image/webp", tools.DEFAULT_IMAGE_LIMITS)
+			if prepared == nil || prepared.MimeType != "image/png" || prepared.ConvertedFrom != "image/webp" {
+				t.Fatalf("prepared = %+v, want mimeType image/png convertedFrom image/webp", prepared)
+			}
+			declaredPng := prepare(t, processor, encode(t, 8, 6, "jpeg"), "image/png", tools.DEFAULT_IMAGE_LIMITS)
+			if declaredPng == nil || declaredPng.MimeType != "image/png" {
+				t.Fatalf("declaredPng = %+v, want mimeType image/png", declaredPng)
+			}
+			raw, err := base64.StdEncoding.DecodeString(declaredPng.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.HasPrefix(raw, []byte{0x89, 0x50, 0x4e, 0x47}) {
+				t.Fatalf("png magic = %x, want 89504e47", raw[:min(4, len(raw))])
 			}
 		})
 	})
@@ -444,7 +480,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:355 "converts a format providers do not take inline to PNG"
 	t.Run("converts a format providers do not take inline to PNG", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			result := read(t, t.TempDir(), "a.bmp", bmp(4, 4), readOptions{images: newProcessor(t, nil)})
+			result := read(t, t.TempDir(), "a.bmp", bmp(4, 4), readOptions{images: create(t)})
 			if got := onlyImage(t, result).MimeType; got != "image/png" {
 				t.Fatalf("mimeType = %q", got)
 			}
@@ -458,7 +494,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	t.Run("reports bytes it cannot decode as an error", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			broken := bytes.Clone(encode(t, 4, 4, "png")[:40])
-			result := read(t, t.TempDir(), "broken.png", broken, readOptions{images: newProcessor(t, nil)})
+			result := read(t, t.TempDir(), "broken.png", broken, readOptions{images: create(t)})
 			if result.Output == nil || len(result.Output) != 0 || result.IsError == nil || !*result.IsError {
 				t.Fatalf("result = %+v", result)
 			}
@@ -471,7 +507,7 @@ func TestReadOfImagesWithThePhotonImageProcessor(t *testing.T) {
 	// Pi 1.2.0 packages/durable/test/tools-images.test.ts:368 "is what createCodingTools({ images }) gives read"
 	t.Run("is what createCodingTools({ images }) gives read", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			extension := tools.CreateCodingTools(&tools.ReadToolOptions{Images: newProcessor(t, nil)})
+			extension := tools.CreateCodingTools(&tools.ReadToolOptions{Images: create(t)})
 			index := slices.IndexFunc(extension.Tools, func(candidate *durable.ToolRegistration) bool { return candidate.Name == "read" })
 			if index < 0 {
 				t.Fatal("createCodingTools has no read tool")

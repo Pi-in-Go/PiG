@@ -145,33 +145,63 @@ func rawLineStarts(content string) []int {
 // layoutRows lays out lines in rows of the component's width, with the margins, and appends them to rows and
 // the number of rows before each line to starts. The wraps it uses are kept for the next render by keepWraps.
 func (m *Markdown) layoutRows(rows []string, starts []int, lines []string, width, contentWidth int) ([]string, []int) {
-	if m.wrapsWidth != contentWidth {
-		clear(m.wraps)
-		m.wrapsWidth = contentWidth
+	cacheWraps := m.markdownMemos != nil
+	if cacheWraps {
+		if m.wrapsWidth != contentWidth {
+			clear(m.wraps)
+			m.wrapsWidth = contentWidth
+		}
+		if m.nextWraps == nil {
+			m.nextWraps = map[string][]string{}
+		}
 	}
-	if m.nextWraps == nil {
-		m.nextWraps = map[string][]string{}
-	}
-	margin := strings.Repeat(" ", m.paddingX)
+	padX := m.paddingX
 	add := func(row string) {
 		if widthx.IsImageLine(row) {
 			rows = append(rows, row)
 			return
 		}
-		row = margin + row + margin
-		row += strings.Repeat(" ", max(0, width-widthx.VisibleWidth(row)))
-		rows = append(rows, row)
+		trail := max(0, width-widthx.VisibleWidth(row)-2*padX)
+		if padX == 0 {
+			switch {
+			case trail == 0:
+				rows = append(rows, row)
+			case row == "" && trail <= len(staticSpaces):
+				rows = append(rows, staticSpaces[:trail])
+			case trail <= len(staticSpaces):
+				rows = append(rows, row+staticSpaces[:trail])
+			default:
+				rows = append(rows, row+strings.Repeat(" ", trail))
+			}
+			return
+		}
+		if padX <= len(staticSpaces) && padX+trail <= len(staticSpaces) {
+			rows = append(rows, staticSpaces[:padX]+row+staticSpaces[:padX+trail])
+			return
+		}
+		var b strings.Builder
+		b.Grow(len(row) + 2*padX + trail)
+		writeSpaces(&b, padX)
+		b.WriteString(row)
+		writeSpaces(&b, padX+trail)
+		rows = append(rows, b.String())
 	}
 	layout := func(line string) {
 		if widthx.IsImageLine(line) || (!strings.ContainsAny(line, "\r\n") && widthx.VisibleWidth(line) <= contentWidth) {
 			add(line)
 			return
 		}
-		wrapped, ok := m.wraps[line]
-		if !ok {
+		var wrapped []string
+		if cacheWraps {
+			var ok bool
+			wrapped, ok = m.wraps[line]
+			if !ok {
+				wrapped = wrapTextWithAnsi(line, contentWidth)
+			}
+			m.nextWraps[line] = wrapped
+		} else {
 			wrapped = wrapTextWithAnsi(line, contentWidth)
 		}
-		m.nextWraps[line] = wrapped
 		for _, row := range wrapped {
 			add(row)
 		}
@@ -193,6 +223,9 @@ func (m *Markdown) layoutRows(rows []string, starts []int, lines []string, width
 // keepWraps ends a render's layout: the rows of lines this render did not wrap are dropped, so the cache holds one render's
 // rows.
 func (m *Markdown) keepWraps() {
+	if m.markdownMemos == nil {
+		return
+	}
 	clear(m.wraps)
 	m.wraps, m.nextWraps = m.nextWraps, m.wraps
 }
@@ -203,6 +236,21 @@ func latexClipsFirstCharacter(line string) (int, bool) {
 	// slice(1) splits an astral character, and the lone surrogate it leaves cannot start the match.
 	//portlint:allow utf16units size is the first character's byte length, and the match needs it in the BMP, so line[size:] is src.slice(1)
 	return size, first <= 0xFFFF && blockLatexStart(line[size:])
+}
+
+const staticSpaces = "                                                                " +
+	"                                                                " +
+	"                                                                " +
+	"                                                                "
+
+func writeSpaces(b *strings.Builder, n int) {
+	for n >= len(staticSpaces) {
+		b.WriteString(staticSpaces)
+		n -= len(staticSpaces)
+	}
+	if n > 0 {
+		b.WriteString(staticSpaces[:n])
+	}
 }
 
 // wrapTextWithAnsi is the wrap of an overflowing rendered line.

@@ -41,10 +41,10 @@ func equalCatalogModels(a, b []*ai.Model) bool {
 		left, right := reflect.ValueOf(model).Elem(), reflect.ValueOf(b[i]).Elem()
 		for field := range left.NumField() {
 			// The snapshot leaves unexported members out (cloneCatalogInput), as the JSON encoding does.
-			if field == catalogProviderField || !left.Type().Field(field).IsExported() {
+			if field == catalogProviderField || !left.Field(field).CanInterface() {
 				continue
 			}
-			if !equalCatalogInput(left.FieldByIndex([]int{field}), right.FieldByIndex([]int{field})) {
+			if !equalCatalogInput(left.Field(field), right.Field(field)) {
 				return false
 			}
 		}
@@ -87,7 +87,7 @@ func equalCatalogInput(a, b reflect.Value) bool {
 		return true
 	case reflect.Struct:
 		for i := range a.NumField() {
-			if !equalCatalogInput(a.FieldByIndex([]int{i}), b.FieldByIndex([]int{i})) {
+			if !equalCatalogInput(a.Field(i), b.Field(i)) {
 				return false
 			}
 		}
@@ -168,10 +168,11 @@ func copyCatalogInput(out, value reflect.Value) bool {
 	case reflect.Struct:
 		for i := range value.NumField() {
 			// The snapshot feeds a JSON encoding, which ignores unexported members (a model's persisted-record shape among them).
-			if !value.Type().Field(i).IsExported() {
+			dst := out.Field(i)
+			if !dst.CanSet() {
 				continue
 			}
-			if !copyCatalogInput(out.FieldByIndex([]int{i}), value.FieldByIndex([]int{i})) {
+			if !copyCatalogInput(dst, value.Field(i)) {
 				return false
 			}
 		}

@@ -152,7 +152,7 @@ class Bump:
             rc = self.runner(["git", "rm", "-q", "--cached", "--", *outgoing], self.env, self.root)
             if rc:
                 return rc
-        rc = self.runner(["make", "--no-print-directory", "port-map-p4"], self.env, self.root)
+        rc = self.runner(["make", "--no-print-directory", "port-map-roam"], self.env, self.root)
         if rc:
             return rc
         return self.runner(["make", "--no-print-directory", "generate"], self.env, self.root)

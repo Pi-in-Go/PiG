@@ -666,6 +666,9 @@ func TestKeepsAPluginsOldFacetWhenItsNewScriptPanicsOrHasNoFunctionAndReportsIt(
 			if first.Kind != ClientPluginsError || len(first.Failed) != 1 || first.Failed[0].Plugin != "@test/a" || first.Failed[0].Error == nil {
 				t.Fatalf("error = %+v", first)
 			}
+			if broken.Run == nil && first.Failed[0].Error.Error() != "script.run is not a function" {
+				t.Fatalf("missing function: %v", first.Failed[0].Error)
+			}
 			if got := valueOf(g); got != "hello" {
 				t.Fatalf("greeting = %q", got)
 			}

@@ -27,6 +27,9 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
+// TestMain removes the directory after the last test, even on build failure. A run without process gates never builds pig.
+var pigBinaryDir string
+
 var pigBinary = sync.OnceValues(func() (string, error) {
 	root, err := testenv.ModuleRootPath()
 	if err != nil {
@@ -36,6 +39,7 @@ var pigBinary = sync.OnceValues(func() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	pigBinaryDir = dir
 	out := filepath.Join(dir, "pig")
 	if strings.HasSuffix(os.Args[0], ".exe") {
 		out += ".exe"
@@ -56,8 +60,11 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 	code := m.Run()
-	if path, err := pigBinary(); err == nil {
-		_ = os.RemoveAll(filepath.Dir(path))
+	if pigBinaryDir != "" {
+		if err := os.RemoveAll(pigBinaryDir); err != nil {
+			fmt.Fprintln(os.Stderr, "perfgate cleanup:", err)
+			code = 1
+		}
 	}
 	os.Exit(code)
 }

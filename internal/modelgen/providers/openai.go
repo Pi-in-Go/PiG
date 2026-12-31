@@ -88,11 +88,6 @@ func openaiCorrectUpstream(model ChatModel) ChatModel {
 		}
 		model.Set("cost", WithOpenAILongContextPricing(cost))
 	}
-	// models.dev reports gpt-5-pro output as 272000 (a duplicate of the input sub-limit);
-	// the actual max output is 128000. Also propagates to the derived Azure clone.
-	if id == "gpt-5-pro" {
-		model.Set("maxTokens", 128000)
-	}
 	return model
 }
 

@@ -146,6 +146,38 @@ type failingNativeSource struct {
 func (f *failingNativeSource) Value() string                    { return f.start.Value }
 func (f *failingNativeSource) Start() state.NativeStart[string] { return f.start }
 
+func TestNotifyChangesReleasesAbortedFollowersBeforeDelivery(t *testing.T) {
+	for _, end := range []bool{false, true} {
+		h := newHarness(t, nil)
+		src := &failingNativeSource{start: state.NativeStart[string]{Kind: state.StartValue, Value: "v1"}}
+		src.Init(h.batch, src)
+		ctx, abort := chordctx.WithCancel(background)
+		stop := src.NotifyChanges(func() { t.Error("aborted notification ran") }, ctx)
+		if !src.Watched() {
+			t.Fatal("notification did not follow its source")
+		}
+		if err := h.batch.Within(func() error {
+			src.start.Value = "v2"
+			src.Changed()
+			return nil
+		}, background); err != nil {
+			t.Fatal(err)
+		}
+		if end {
+			src.End()
+		}
+		if h.micro.pending() != 1 {
+			t.Fatal("missing or duplicate pending notification")
+		}
+		abort(context.Canceled)
+		if src.Watched() {
+			t.Fatal("aborted observer still attached after cancel returned")
+		}
+		h.micro.run()
+		stop()
+	}
+}
+
 func TestFollowedSourceLossAndNotifyChanges(t *testing.T) {
 	h := newHarness(t, nil)
 	src := &failingNativeSource{

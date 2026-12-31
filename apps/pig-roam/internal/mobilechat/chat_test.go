@@ -28,16 +28,19 @@ func reply(text string) *ai.AssistantMessage {
 	return &ai.AssistantMessage{StopReason: ai.StopReasonStop, Content: []ai.AssistantContentBlock{ai.TextContent{Text: text}}}
 }
 
+// Use the initial choices in mobilehost/web/app.js so both requests reach their provider on the released and working catalogs.
+const openAIModel = "gpt-4.1-mini"
+
 func TestReopenAndContinue(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	c := openChat(t, dir)
 	c.complete = func(_ context.Context, model *ai.Model, req ai.Context, opts ...ai.StreamOptions) (*ai.AssistantMessage, error) {
-		if model.ID != "gpt-5" || opts[0].APIKey != "first-key" || len(req.Messages) != 1 {
+		if model.ID != openAIModel || model.ProviderMeta.ProviderID != "openai" || opts[0].APIKey != "first-key" || len(req.Messages) != 1 {
 			t.Fatal("bad first request")
 		}
 		return reply("Paris"), nil
 	}
-	got, err := c.Send(ctx, "openai", "gpt-5", "first-key", "Capital of France?")
+	got, err := c.Send(ctx, "openai", openAIModel, "first-key", "Capital of France?")
 	if err != nil || got != (Message{"assistant", "Paris"}) {
 		t.Fatalf("first reply: %+v, %v", got, err)
 	}
@@ -64,10 +67,12 @@ func TestReopenAndContinue(t *testing.T) {
 
 func TestNoPartialTurns(t *testing.T) {
 	c := openChat(t, t.TempDir())
+	var reached bool
 	c.complete = func(context.Context, *ai.Model, ai.Context, ...ai.StreamOptions) (*ai.AssistantMessage, error) {
+		reached = true
 		return &ai.AssistantMessage{StopReason: ai.StopReasonError, ErrorMessage: "rejected secret-key"}, nil
 	}
-	if _, err := c.Send(t.Context(), "openai", "gpt-5", "secret-key", "hi"); err == nil || strings.Contains(err.Error(), "secret-key") {
+	if _, err := c.Send(t.Context(), "openai", openAIModel, "secret-key", "hi"); !reached || err == nil || strings.Contains(err.Error(), "secret-key") {
 		t.Fatalf("unsafe provider failure: %v", err)
 	}
 	started := make(chan struct{})
@@ -79,7 +84,7 @@ func TestNoPartialTurns(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, err := c.Send(ctx, "openai", "gpt-5", "key", "wait"); done <- err }()
+	go func() { _, err := c.Send(ctx, "openai", openAIModel, "key", "wait"); done <- err }()
 	select {
 	case <-started:
 	case err := <-done:
@@ -87,7 +92,7 @@ func TestNoPartialTurns(t *testing.T) {
 	}
 	queued, stop := context.WithCancel(t.Context())
 	stop()
-	if _, err := c.Send(queued, "openai", "gpt-5", "key", "queued"); !errors.Is(err, context.Canceled) {
+	if _, err := c.Send(queued, "openai", openAIModel, "key", "queued"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	cancel()

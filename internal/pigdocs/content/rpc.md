@@ -4,7 +4,12 @@
 
 RPC mode runs PiG as a headless JSON Lines process. A client writes commands to standard input and reads responses and events from standard output. The protocol is the RPC protocol of Pi 1.12.0 ([Pi's RPC protocol reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)), apart from the differences named on this page.
 
-Use the [PiG Go SDK](sdk.md) when your Go application does not need a process boundary. Use RPC mode for another language, an IDE, or a separate process.
+Use the [PiG Go SDK](sdk.md) when your Go application does not need a process boundary. For a subprocess-based Go integration, use `github.com/Pi-in-Go/PiG/coding/rpcclient`, which starts `pig --mode rpc`, correlates responses, exposes typed command methods, and delivers events to listeners.
+
+| Interface | Process boundary | Control model | Best fit |
+|---|---|---|---|
+| [PiG Go SDK](sdk.md) | In process | Direct Go methods and events | Go hosts that want complete API access |
+| RPC | Child process | JSONL commands, responses, and events | Other languages, isolated processes, IDEs, or custom clients |
 
 ## Start RPC mode
 
@@ -12,7 +17,7 @@ Use the [PiG Go SDK](sdk.md) when your Go application does not need a process bo
 pig --mode rpc [--model <provider/model>] [options]
 ```
 
-Common options:
+Normal CLI options still select the working folder, model, tools, resources, and session behavior. Common options:
 
 - `--provider <name>` selects a provider when the model argument does not include one.
 - `--model <provider/model>` selects the model.
@@ -20,6 +25,8 @@ Common options:
 - `--no-session` disables Session persistence.
 - `--session-dir <path>` selects a Session directory.
 - `--piglet <name-or-path>` selects one agent application.
+
+See [Command line](commands.md) for the complete option list; `pig --help` is authoritative for the installed version. RPC mode rejects `@file` prompt arguments (`Error: @file arguments are not supported in RPC mode`); send prompts through the [`prompt`](rpc-commands.md#prompt) command instead.
 
 PiG writes operational diagnostics to standard error. Treat standard output as protocol data only.
 
@@ -74,40 +81,92 @@ for s, f in ((a, fa), (b, fb)):
     f.close(); s.close()
 ```
 
-## Framing
+## Protocol records
 
-Each input or output record is one JSON object followed by LF (`\n`).
+The protocol has four record families:
 
-JSON and RPC mode share the event encoder. Event fields follow Pi's construction order rather than alphabetical order. The encoder writes `<`, `>`, `&`, and Unicode line separators as literal characters in JSON strings, including nested records. Parse records as JSON rather than relying on member positions.
+| Direction | Record | Purpose |
+|---|---|---|
+| stdin | Command | Ask PiG to prompt, inspect state, change configuration, or manage the session |
+| stdout | `response` | Report whether one command succeeded and return any command data |
+| stdout | Session event | Stream run, message, tool, queue, compaction, and retry activity |
+| Both | Extension UI record | Forward supported extension interactions between PiG and the client |
 
-- Split records on LF only.
-- Remove a trailing CR when you send CRLF.
-- Do not split JSON strings on Unicode line separators.
-- Keep each input command within the 16 MiB command-reader limit.
+See [RPC commands](rpc-commands.md), [JSON event stream](json.md), and [RPC extension UI](rpc-extension-ui.md) for the canonical record definitions.
 
-Every command can contain an `id`. The corresponding response repeats it:
+### Correlate commands and responses
+
+Every command accepts an optional `id`. A matching response repeats it:
 
 ```json
 {"id":"req-1","type":"get_state"}
+{"id":"req-1","type":"response","command":"get_state","success":true,"data":{"...":"..."}}
 ```
 
-```json
-{"id":"req-1","type":"response","command":"get_state","success":true,"data":{}}
-```
+Use unique IDs whenever more than one command can be outstanding. Command handling is asynchronous, so correlate responses by `id` rather than response order.
 
-A response confirms command acceptance or reports a command error. Later model or tool failures arrive as events.
+Session events generally have no command ID because they describe session activity. `bash_execution_update` is the exception: when the originating [`bash`](rpc-commands.md#bash) command has an `id`, its output events repeat that `id`.
+
+An `extension_ui_response` uses the `id` supplied by its `extension_ui_request`. It does not produce a normal command response.
+
+## Framing
+
+RPC uses strict JSONL framing. Write one complete JSON object per record and terminate it with LF (`\n`). Read stdout as a byte or UTF-8 stream and split records only on LF. Strip an optional preceding CR to accept CRLF input.
+
+Do not use a generic line reader that treats Unicode line or paragraph separators as record boundaries. In particular, Node.js `readline` also splits on `U+2028` and `U+2029`, which are valid inside JSON strings.
+
+Read stdout continuously. PiG honors stdout backpressure, but a client that stops reading can stall the process. Honor stdin backpressure when writing commands, and keep each input command within the 16 MiB command-reader limit. Stdout is reserved for protocol records; diagnostics and application logging go to stderr.
+
+JSON and RPC mode share the event encoder. Event fields follow Pi's construction order rather than alphabetical order. The encoder writes `<`, `>`, `&`, and Unicode line separators as literal characters in JSON strings, including nested records. Parse records as JSON rather than relying on member positions.
 
 A `compact` request aborts and joins the active turn before summarizing. It waits off the input loop, so the client can continue to send state queries and replies to extension dialogs. Several `compact` commands of one input batch run one after another. Pi 1.12.0 starts them at the same time (D147). A Session replacement in the same batch aborts a running compaction, which then answers one error (D148).
+
+## Run lifecycle
+
+A successful `prompt` response means the prompt was accepted, queued, or handled. It does not mean model work completed:
+
+```json
+{"id":"req-2","type":"prompt","message":"Review this repository"}
+{"id":"req-2","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+```
+
+`data.disposition` reports what happened to the prompt. If it is `"handled"`, no run started for this prompt, so do not wait for `agent_settled`. See [`prompt`](rpc-commands.md#prompt) for all values.
+
+Continue consuming [events](json.md) after that response. `agent_end` marks the end of one low-level agent run, but retries, overflow recovery, compaction, steering, or follow-up work can still follow. Wait for `agent_settled` when the client needs to know PiG will not continue automatically.
+
+Subscribe before sending a prompt to avoid missing a fast completion. `coding/rpcclient`'s `PromptAndWait()` does this internally. If you use separate `RpcClient` calls, register `OnEvent()` before `Prompt()` and call `WaitForIdle()` only while a run is active.
+
+## Errors
+
+A failed command returns one response with `success: false`:
+
+```json
+{"id":"req-3","type":"response","command":"set_model","success":false,"error":"Model not found: invalid/model"}
+```
+
+Malformed JSON produces a parse response without a request ID:
+
+```json
+{"type":"response","command":"parse","success":false,"error":"Failed to parse command: Unexpected token..."}
+```
+
+A success response only covers command acceptance. Provider failures and aborts after a prompt is accepted appear in the message and event stream.
+
+Clients must also handle child-process startup failures, unexpected exits, stderr diagnostics, cancellation, and their own deadlines. Do not parse stderr as protocol data.
+
+## Shutdown
+
+Close standard input to request an orderly shutdown. PiG cancels active prompts, Bash commands, Session transitions, model-selection handlers, retries, and extension UI requests, disposes the active runtime, and waits for pending work before exiting. Give it time to exit before killing it, and still handle process signals and unexpected exits.
+
+When standard input ends while `new_session`, `fork`, `clone` or `switch_session` is still replacing the Session, PiG finishes the replacement and writes its response before it exits. Pi 1.12.0 exits without answering that command (D146). A suspended extension command's continuation can run before its runtime stops (D85), and a settle-tail handler of a runtime that cannot report its wait holds standard input open until it finishes (D86).
+
+`SIGTERM` and `SIGHUP` also start an orderly shutdown. Once a shutdown has started, from standard input ending, a request or a signal, a later end of input or a single `SIGTERM` or `SIGHUP` does not interrupt it, so closing standard input and sending `SIGTERM` together is safe: the dispose finishes and the process exits with the status of the first trigger (0, or 128 plus the signal number). A second signal exits at once with 128 plus its number. Print mode likewise keeps handling signals during its final cleanup. Two signals the operating system delivers back to back can reach PiG as one, because the Go runtime merges a signal that arrives before it took the previous one; send a forcing second signal a short moment after the first.
+
+An extension can also request shutdown with `ctx.shutdown()`. If the session is idle and no command is being handled, PiG shuts down right away, also while the client sends nothing. Otherwise it shuts down once the current command has finished and its response is written (for `prompt`, once the prompt settles) or the active run emits `agent_settled`. A request made while an extension-started compaction runs waits for the next command or run to finish.
 
 ## Pi compatibility boundary
 
 PiG implements the command union in the pinned Pi `rpc-types.ts`. The generated test inventory fails when a pinned Pi command has no PiG dispatch branch. PiG adds one command, `get_extensions` (D101). See [RPC commands](rpc-commands.md#loaded-extensions).
-
-Close standard input to shut down RPC mode. PiG cancels active prompts, Bash commands, Session transitions, model-selection handlers, retries, and extension UI requests before it closes the process. When standard input ends while `new_session`, `fork`, `clone` or `switch_session` is still replacing the Session, PiG finishes the replacement and writes its response before it exits. Pi 1.12.0 exits without answering that command (D146). A suspended extension command's continuation can run before its runtime stops (D85), and a settle-tail handler of a runtime that cannot report its wait holds standard input open until it finishes (D86).
-
-An extension can also request shutdown with `ctx.shutdown()`. If the session is idle and no command is being handled, PiG shuts down right away, also while the client sends nothing. Otherwise it shuts down once the current command has finished and its response is written (for `prompt`, once the prompt settles) or the active run emits `agent_settled`. A request made while an extension-started compaction runs waits for the next command or run to finish.
-
-Once a shutdown has started, from standard input ending, a request or a signal, a later end of input or a single SIGTERM or SIGHUP does not interrupt it, so closing standard input and sending SIGTERM together is safe: the dispose finishes and the process exits with the status of the first trigger (0, or 128 plus the signal number). A second signal exits at once with 128 plus its number. Print mode likewise keeps handling signals during its final cleanup. Two signals the operating system delivers back to back can reach PiG as one, because the Go runtime merges a signal that arrives before it took the previous one; send a forcing second signal a short moment after the first.
 
 Go programs can use `github.com/Pi-in-Go/PiG/coding/rpcclient`, the port of Pi's TypeScript `RpcClient`. It starts `pig --mode rpc`, correlates responses, exposes typed command methods, and delivers events to listeners. Other languages use the JSONL protocol directly.
 
@@ -244,43 +303,109 @@ The parse message is the text a JavaScript JSON parser gives, as in Pi. Parse `e
 
 ## Minimal client
 
+This Python example uses a binary pipe reader, which splits on LF without treating Unicode separators as protocol boundaries:
+
 ```python
 import json
 import subprocess
 
 process = subprocess.Popen(
-    ["pig", "--mode", "rpc", "--model", "openai/gpt-5", "--no-session"],
+    ["pig", "--mode", "rpc", "--no-extensions", "--no-session"],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-    text=True,
-    bufsize=1,
 )
 
-process.stdin.write(json.dumps({
+assert process.stdin is not None
+assert process.stdout is not None
+
+command = {
     "id": "prompt-1",
     "type": "prompt",
     "message": "List the packages in this repository.",
-}) + "\n")
+}
+process.stdin.write(json.dumps(command).encode("utf-8") + b"\n")
 process.stdin.flush()
 
-for line in process.stdout:
-    event = json.loads(line)
-    print(event)
-    if event.get("type") == "agent_settled":
+while line := process.stdout.readline():
+    record = json.loads(line)
+    if record.get("type") == "response" and record.get("id") == command["id"]:
+        if not record["success"]:
+            print(record["error"])
+            break
+        if record["data"]["disposition"] == "handled":
+            break
+    elif record.get("type") == "message_update":
+        update = record["assistantMessageEvent"]
+        if update["type"] == "text_delta":
+            print(update["delta"], end="", flush=True)
+    elif record.get("type") == "agent_settled":
+        print()
         break
 
 process.stdin.close()
+process.wait()
 ```
 
-Keep reading standard error separately. A full error pipe can block a child process.
+If you redirect `stderr=subprocess.PIPE`, drain standard error separately so a full error pipe cannot block the child process.
 
 ## Reference
 
 - [RPC commands](rpc-commands.md) lists every command and its response.
 - [RPC extension UI](rpc-extension-ui.md) describes extension dialog requests and the responses a client returns.
 - [JSON event stream](json.md) describes the event records PiG also writes in JSON mode.
+- [Message types](message-types.md) describes messages and content blocks used by responses and events.
 - [Session file format](session-format.md) describes the entries that Session commands return.
+
+## Moved reference anchors
+
+The detailed references formerly on this page now have dedicated pages. These anchors preserve existing links.
+
+<a id="prompt"></a>
+<a id="steer"></a>
+<a id="follow_up"></a>
+<a id="abort"></a>
+<a id="clear_queue"></a>
+<a id="new_session"></a>
+<a id="get_state"></a>
+<a id="get_messages"></a>
+<a id="set_model"></a>
+<a id="cycle_model"></a>
+<a id="get_available_models"></a>
+<a id="set_thinking_level"></a>
+<a id="cycle_thinking_level"></a>
+<a id="get_available_thinking_levels"></a>
+<a id="set_steering_mode"></a>
+<a id="set_follow_up_mode"></a>
+<a id="compact"></a>
+<a id="set_auto_compaction"></a>
+<a id="set_auto_retry"></a>
+<a id="abort_retry"></a>
+<a id="bash"></a>
+<a id="abort_bash"></a>
+<a id="get_session_stats"></a>
+<a id="export_html"></a>
+<a id="switch_session"></a>
+<a id="fork"></a>
+<a id="clone"></a>
+<a id="get_fork_messages"></a>
+<a id="get_entries"></a>
+<a id="get_tree"></a>
+<a id="get_last_assistant_text"></a>
+<a id="set_session_name"></a>
+<a id="get_commands"></a>
+
+Command details moved to [RPC commands](rpc-commands.md).
+
+<a id="message_update-streaming"></a>
+<a id="bash_execution_update"></a>
+<a id="compaction_start--compaction_end"></a>
+<a id="summarization_retry_scheduled--summarization_retry_attempt_start--summarization_retry_finished"></a>
+
+Event details moved to [JSON event stream](json.md).
+
+<a id="extension-ui-protocol"></a>
+
+Extension interaction details moved to [RPC extension UI](rpc-extension-ui.md).
 
 ## Source references
 

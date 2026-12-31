@@ -24,8 +24,9 @@ driver = "interactive-tmux"
 [tmux]
 width = 100
 height = 35
-ready_pattern_pig = "(auto)"
-ready_pattern_pi = "(auto)"
+# Pi 8af3093b draws the footer before tool setup ends and rejects commands during startup. This no-credential fixture reports the model check after setup.
+ready_pattern_pig = "Warning: No models available."
+ready_pattern_pi = "Warning: No models available."
 ready_timeout_seconds = 25
 capture_start = "Select provider to configure"
 capture_end = "(3/42)"

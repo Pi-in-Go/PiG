@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Microsoft/go-winio"
-	"golang.org/x/sys/windows"
 
 	"github.com/Pi-in-Go/PiG/internal/chord/winpipe"
 )
@@ -22,11 +21,7 @@ import (
 func TestOpenProcessChannelWaitsForAParentThatAcceptsLate(t *testing.T) {
 	const late = 3 * time.Second // longer than go-winio's default dial deadline (2 s)
 	name := `\\.\pipe\chord-workers-late-accept-` + t.Name()
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatal(err)
-	}
-	listener, err := winpipe.Listen(name, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;" + user.User.Sid.String() + ")"})
+	listener, err := winpipe.Listen(name)
 	if err != nil {
 		t.Fatal(err)
 	}

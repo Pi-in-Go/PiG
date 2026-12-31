@@ -3,15 +3,16 @@ package data
 import (
 	"context"
 	"math"
+	"reflect"
 	"runtime"
 	"slices"
-	"strings"
 	"sync"
 	"weak"
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/internal/chord/chordjson"
+	"github.com/Pi-in-Go/PiG/internal/jsparity"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/telemetry"
 )
@@ -129,111 +130,148 @@ func (cache *principalKeys) set(principal Principal, key string) {
 // CanonicalJson is canonical JSON: sorted object keys (by UTF-16 code unit, as JavaScript's sort), `-0` written as `0`.
 // Counts one walk.
 func CanonicalJson(value delta.JsonValue, ctx context.Context) string {
-	chordctx.Telemetry(ctx).Metrics().Counter("chord.data.walks", telemetry.InstrumentOptions{}).Add(1, nil)
-	var out strings.Builder
-	writeCanonical(&out, value)
-	return out.String()
-}
-
-func writeCanonical(out *strings.Builder, value delta.JsonValue) {
-	switch typed := value.(type) {
-	case []any:
-		out.WriteByte('[')
-		for index, item := range typed {
-			if index > 0 {
-				out.WriteByte(',')
-			}
-			writeCanonical(out, item)
-		}
-		out.WriteByte(']')
-	case *delta.JsonObject:
-		writeCanonicalObject(out, typed.Keys(), func(key string) delta.JsonValue { return typed.Value(key) })
-	case map[string]any:
-		keys := make([]string, 0, len(typed))
-		for key := range typed {
-			keys = append(keys, key)
-		}
-		writeCanonicalObject(out, keys, func(key string) delta.JsonValue { return typed[key] })
-	case float64:
-		// JSON.stringify writes -0 as 0.
-		if typed == 0 {
-			typed = math.Abs(typed)
-		}
-		writeScalar(out, typed)
-	default:
-		writeScalar(out, value)
-	}
-}
-
-func writeCanonicalObject(out *strings.Builder, keys []string, member func(string) delta.JsonValue) {
-	keys = slices.Clone(keys)
-	slices.SortFunc(keys, compareUTF16)
-	out.WriteByte('{')
-	for index, key := range keys {
-		if index > 0 {
-			out.WriteByte(',')
-		}
-		writeScalar(out, key)
-		out.WriteByte(':')
-		writeCanonical(out, member(key))
-	}
-	out.WriteByte('}')
-}
-
-// writeScalar writes JSON.stringify(value) of a string, number, boolean or null.
-func writeScalar(out *strings.Builder, value any) {
-	text, err := jsstring.MarshalJSON(value)
+	text, err := canonicalText(value, ctx, nil)
 	if err != nil {
-		// Only a non-JSON value fails; canonical JSON of strict JSON never reaches here.
 		panic("data: canonical JSON of a non-JSON value: " + err.Error())
 	}
-	out.Write(text)
+	return text
+}
+
+// CanonicalJsonOnly checks named query arguments during the canonical walk. Invalid arguments have no sharing key.
+func CanonicalJsonOnly(value any, ctx context.Context) (string, error) {
+	return canonicalText(value, ctx, make(map[canonicalVisit]bool))
+}
+
+// Only ancestors are active: siblings may share an object. Slices with the same first element but different lengths are distinct views.
+type canonicalVisit struct {
+	pointer uintptr
+	length  int
+}
+
+type canonicalWriter struct {
+	out    []byte
+	active map[canonicalVisit]bool
+}
+
+func canonicalText(value any, ctx context.Context, active map[canonicalVisit]bool) (string, error) {
+	chordctx.Telemetry(ctx).Metrics().Counter("chord.data.walks", telemetry.InstrumentOptions{}).Add(1, nil)
+	w := canonicalWriter{active: active}
+	if err := w.write(value); err != nil {
+		return "", err
+	}
+	return string(w.out), nil
+}
+
+func nonJSONArgument(what string) error {
+	return Invalid(ReasonArgs, "a query's arguments are JSON only, not "+what)
+}
+
+func (w *canonicalWriter) write(value any) error {
+	switch v := value.(type) {
+	case nil:
+		w.out = append(w.out, "null"...)
+	case bool:
+		w.out = jsparity.AppendBool(w.out, v)
+	case string:
+		w.out = jsstring.AppendString(w.out, v)
+	case float64:
+		return w.number(v)
+	case float32:
+		return w.number(float64(v))
+	case int, int8, int16, int32, int64:
+		w.out = jsparity.AppendInt(w.out, reflect.ValueOf(v).Int())
+	case uint, uint8, uint16, uint32, uint64:
+		w.out = jsparity.AppendNumber(w.out, float64(reflect.ValueOf(v).Uint()))
+	case []any, *delta.JsonObject, map[string]any:
+		return w.container(v)
+	default:
+		if w.active != nil {
+			if _, bytes := v.([]byte); bytes {
+				return nonJSONArgument("bytes")
+			}
+			if reflect.TypeOf(v).Kind() == reflect.Func {
+				return nonJSONArgument("a function")
+			}
+			return nonJSONArgument("an object of a class")
+		}
+		var err error
+		w.out, err = jsstring.AppendMarshalJSON(w.out, value)
+		return err
+	}
+	return nil
+}
+
+func (w *canonicalWriter) number(n float64) error {
+	if w.active != nil {
+		switch {
+		case math.IsNaN(n):
+			return nonJSONArgument("NaN")
+		case math.IsInf(n, 1):
+			return nonJSONArgument("Infinity")
+		case math.IsInf(n, -1):
+			return nonJSONArgument("-Infinity")
+		}
+	}
+	w.out = jsparity.AppendNumber(w.out, n)
+	return nil
+}
+
+func (w *canonicalWriter) container(value any) error {
+	if w.active != nil {
+		key := canonicalVisit{pointer: reflect.ValueOf(value).Pointer()}
+		if items, ok := value.([]any); ok {
+			key.length = len(items)
+		} else if key.pointer == 0 {
+			return nonJSONArgument("an object of a class")
+		}
+		if w.active[key] {
+			return nonJSONArgument("a cycle")
+		}
+		w.active[key] = true
+		defer delete(w.active, key)
+	}
+	switch v := value.(type) {
+	case []any:
+		w.out = append(w.out, '[')
+		for i, item := range v {
+			if i != 0 {
+				w.out = append(w.out, ',')
+			}
+			if err := w.write(item); err != nil {
+				return err
+			}
+		}
+		w.out = append(w.out, ']')
+	case *delta.JsonObject:
+		return w.object(v.Keys(), v.Value)
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		return w.object(keys, func(key string) any { return v[key] })
+	}
+	return nil
+}
+
+func (w *canonicalWriter) object(keys []string, member func(string) any) error {
+	slices.SortFunc(keys, compareUTF16)
+	w.out = append(w.out, '{')
+	for i, key := range keys {
+		if i != 0 {
+			w.out = append(w.out, ',')
+		}
+		w.out = append(jsstring.AppendString(w.out, key), ':')
+		if err := w.write(member(key)); err != nil {
+			return err
+		}
+	}
+	w.out = append(w.out, '}')
+	return nil
 }
 
 // compareUTF16 orders strings by UTF-16 code unit, as JavaScript's default sort does.
 func compareUTF16(left, right string) int {
 	leftUnits, rightUnits := jsstring.ToUTF16(left), jsstring.ToUTF16(right)
 	return slices.Compare(leftUnits, rightUnits)
-}
-
-// CanonicalJsonOnly is CanonicalJson of a value that must be strict JSON (refusing bytes, non-finite numbers, and
-// non-JSON types with invalid/args): a named query's arguments.
-func CanonicalJsonOnly(value any, ctx context.Context) (string, error) {
-	if err := checkStrictJson(value); err != nil {
-		return "", err
-	}
-	return CanonicalJson(value, ctx), nil
-}
-
-func checkStrictJson(value any) error {
-	switch v := value.(type) {
-	case nil, bool, string:
-		return nil
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return Invalid(ReasonArgs, "a query's arguments are JSON only, not non-finite number")
-		}
-		return nil
-	case []byte:
-		return Invalid(ReasonArgs, "a query's arguments are JSON only, not bytes")
-	case []any:
-		for _, item := range v {
-			if err := checkStrictJson(item); err != nil {
-				return err
-			}
-		}
-		return nil
-	case *delta.JsonObject:
-		if v == nil {
-			return nil
-		}
-		for _, key := range v.Keys() {
-			if err := checkStrictJson(v.Value(key)); err != nil {
-				return err
-			}
-		}
-		return nil
-	default:
-		return Invalid(ReasonArgs, "a query's arguments are JSON only, not an unsupported value")
-	}
 }

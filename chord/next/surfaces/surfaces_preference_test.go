@@ -253,3 +253,48 @@ func TestLocaleChoiceKeepsALanguageTagOrNullPerPrincipalAndRefusesAnythingElse(t
 	}
 	choice.Release()
 }
+
+func TestLocaleChoiceIsolatesPicksPerPrincipalAndResetsToNull(t *testing.T) {
+	facet, err := LocaleChoiceFacet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, closeAll := serverWith(t, ":memory:", facet, "ada", "grace")
+	defer closeAll()
+	ada, err := clients[0].Get(bg, LocaleChoice, delta.NewJsonObject(0), host.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ada.Release()
+	grace, err := clients[1].Get(bg, LocaleChoice, delta.NewJsonObject(0), host.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer grace.Release()
+	wakeOn(t, ada.Member("pick"))
+	wakeOn(t, grace.Member("pick"))
+	if a, g := pickOf(t, ada), pickOf(t, grace); a != nil || g != nil {
+		t.Fatalf("initial picks = (%v, %v), want (nil, nil)", a, g)
+	}
+	if _, err := ada.Call("choose", "pt-BR", bg); err != nil {
+		t.Fatalf("ada choose pt-BR: %v", err)
+	}
+	until(t, func() bool { return pickOf(t, ada) == "pt-BR" })
+	if got := pickOf(t, grace); got != nil {
+		t.Fatalf("grace pick after ada chose = %v, want nil", got)
+	}
+	if _, err := grace.Call("choose", "de", bg); err != nil {
+		t.Fatalf("grace choose de: %v", err)
+	}
+	until(t, func() bool { return pickOf(t, grace) == "de" })
+	if got := pickOf(t, ada); got != "pt-BR" {
+		t.Fatalf("ada pick after grace chose = %v, want pt-BR", got)
+	}
+	if _, err := ada.Call("choose", nil, bg); err != nil {
+		t.Fatalf("ada reset to nil: %v", err)
+	}
+	until(t, func() bool { return pickOf(t, ada) == nil })
+	if got := pickOf(t, grace); got != "de" {
+		t.Fatalf("grace pick after ada reset = %v, want de", got)
+	}
+}

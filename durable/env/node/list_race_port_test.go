@@ -3,6 +3,8 @@ package node
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
 )
 
@@ -56,7 +58,13 @@ func TestListDirLeavesOutANonUTF8Name(t *testing.T) {
 	for _, entry := range entries {
 		names = append(names, entry.Name)
 	}
-	if len(names) != 1 || names[0] != "kept.txt" {
-		t.Fatalf("ListDir names = %q, want [kept.txt]", names)
+	want := []string{"kept.txt"}
+	if runtime.GOOS == "windows" {
+		// Windows creates the UTF-16 replacement character, not a raw 0xff byte. The decoded path exists.
+		want = []string{"bad-\ufffd.txt", "kept.txt"}
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, want) {
+		t.Fatalf("ListDir names = %q, want %q", names, want)
 	}
 }

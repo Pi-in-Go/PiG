@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
@@ -830,6 +831,41 @@ func (t *ProcessTerminal) Write(data string) {
 	}
 }
 
+// writeBytes emits valid UTF-8 bytes directly to the ProcessTerminal output without copying into a temporary string.
+// Invalid UTF-8 (e.g. WTF-8 lone surrogates) or an active screen translator falls back to Write.
+func (t *ProcessTerminal) writeBytes(data []byte) {
+	if !utf8.Valid(data) {
+		t.Write(string(data))
+		return
+	}
+	t.outMu.Lock()
+	defer t.outMu.Unlock()
+	if t.out == nil || t.exitRestored.Load() {
+		return
+	}
+	if screen := t.screen.Load(); screen != nil {
+		translated := screen.Translate(string(data))
+		if translated == "" {
+			return
+		}
+		t.sent.Add(1)
+		writeTerminalText(t.out, translated)
+		if t.writeLog != nil {
+			t.writeLog.append([]byte(data))
+		}
+		return
+	}
+	t.sent.Add(1)
+	if _, err := t.out.Write(data); err != nil {
+		if handler := terminalWriteErrorHandler.Load(); handler != nil {
+			(*handler)(err)
+		}
+	}
+	if t.writeLog != nil {
+		t.writeLog.append(data)
+	}
+}
+
 // writeUnlogged emits control bytes the way upstream's cursor, title, progress, start and stop methods do, straight to stdout: PI_TUI_WRITE_LOG records only Write.
 func (t *ProcessTerminal) writeUnlogged(data string) {
 	data = jsstring.StreamText(data)
@@ -874,6 +910,28 @@ func WriteToTerminal(out io.Writer, data string) {
 		screenWriterWrittenPast(out, data)
 	}
 	writeTerminalText(out, data)
+}
+
+// writeBytesToTerminal is WriteToTerminal for a reusable byte slice: valid UTF-8 reaches io.Writer.Write without allocating a string copy.
+func writeBytesToTerminal(out io.Writer, data []byte) {
+	if w, ok := out.(terminalWriter); ok {
+		if pt, ok := w.terminal.(*ProcessTerminal); ok {
+			pt.writeBytes(data)
+			return
+		}
+	}
+	if !utf8.Valid(data) {
+		WriteToTerminal(out, string(data))
+		return
+	}
+	if !encodesOwnWrites(out) && screenWriters.Load() != nil {
+		screenWriterWrittenPast(out, string(data))
+	}
+	if _, err := out.Write(data); err != nil {
+		if handler := terminalWriteErrorHandler.Load(); handler != nil {
+			(*handler)(err)
+		}
+	}
 }
 
 // encodesOwnWrites reports whether out is a renderer's writer over a ProcessTerminal, whose Write encodes what it sends (HideCursor and ShowCursor send constants).

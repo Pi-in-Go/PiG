@@ -1,7 +1,7 @@
 package server
 
 import (
-	"context"
+	"errors"
 	"net/http"
 	goruntime "runtime"
 	"sort"
@@ -9,9 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/environments"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/hostbridge"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamapi"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roambackup"
@@ -22,35 +20,13 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamsessions"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamsignin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamthings"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/subagents"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transcript"
 	"github.com/Pi-in-Go/PiG/durable"
-	durableharness "github.com/Pi-in-Go/PiG/durable/harness"
+	durablecodemode "github.com/Pi-in-Go/PiG/durable/codemode"
 )
 
 const maxSlice8BodyBytes = 64 * 1024
-
-// metadataSubagentHost is a read-only SubagentHost adapter used for safe status
-// metadata inspection without spawning live child conversations or reading host state.
-type metadataSubagentHost struct{}
-
-func (metadataSubagentHost) TopLevel(_ context.Context, _ durable.ToolExecutionApi) (bool, error) {
-	return true, nil
-}
-
-func (metadataSubagentHost) ResolvePlace(_ context.Context, _ any, _ any, current *harness.Location) (*harness.Location, error) {
-	return current, nil
-}
-
-func (metadataSubagentHost) StopConversation(_ context.Context, _ subagents.OpenHarness, _ harness.ConversationKey) error {
-	return nil
-}
-
-func (metadataSubagentHost) ReportError(_ context.Context, _ string, _ error) {}
-
-func (metadataSubagentHost) EmitEvent(_ context.Context, _ subagents.SubagentStreamEvent) {}
-
-var _ subagents.SubagentHost = metadataSubagentHost{}
 
 // handleP4ThingsSummary serves GET /api/p4/things/summary (AudienceSignedIn).
 // Wires internal/roamthings rungs, labels, places, and page metadata.
@@ -208,35 +184,36 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	reg := durableharness.CreateRegistry()
-	cmExt := &durable.Extension{
-		Name: "p4.codemode",
-		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: "codemode"}},
-		},
+	var snap durable.RegistrySnapshot
+	if s.cfg.Runtime != nil {
+		if reg := s.cfg.Runtime.DurableRegistry(); reg != nil {
+			snap = reg.Snapshot()
+		}
 	}
-	subExt := &durable.Extension{
-		Name: "pi.subagents",
-		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: roamharness.SubagentTool}},
-		},
+	var cmExt *durable.Extension
+	replyExtensionActive := false
+	if snap != nil {
+		for _, ext := range snap.Installed() {
+			if ext == nil {
+				continue
+			}
+			if roamharness.IsReplyExtension(ext.Name) {
+				replyExtensionActive = true
+			}
+			if cmExt == nil {
+				if ext.Name == durablecodemode.ToolName {
+					cmExt = ext
+				} else {
+					for _, tr := range ext.Tools {
+						if tr != nil && tr.ToolSchema.Name == durablecodemode.ToolName {
+							cmExt = ext
+							break
+						}
+					}
+				}
+			}
+		}
 	}
-	codingExt := &durable.Extension{
-		Name: "p4.tools",
-		Tools: []*durable.ToolRegistration{
-			{ToolSchema: ai.ToolSchema{Name: "read"}},
-			{ToolSchema: ai.ToolSchema{Name: "write"}},
-			{ToolSchema: ai.ToolSchema{Name: "edit"}},
-			{ToolSchema: ai.ToolSchema{Name: "bash"}},
-		},
-	}
-	replyExt := roamharness.ReplyExtension("1", map[string]any{"type": "object"})
-	_ = reg.Install(cmExt)
-	_ = reg.Install(subExt)
-	_ = reg.Install(codingExt)
-	_ = reg.Install(roamharness.RepliesExtension())
-	_ = reg.Install(replyExt)
-	snap := reg.Snapshot()
 
 	var allowlist roamharness.ToolsAllowlist
 	if rawAllow, present := q["allow"]; present {
@@ -277,11 +254,11 @@ func (s *Server) handleP4HarnessTools(w http.ResponseWriter, r *http.Request) {
 		"kindToolsRegistry":    roamharness.KindTools.Name,
 		"messageCount":         len(roamharness.EnglishCatalog),
 		"allowedCleared":       allowedRes.Cleared,
-		"allowedCodemode":      allowedRes.Codemode,
+		"allowedCodemode":      allowedRes.Codemode && cmExt != nil,
 		"allowedToolNames":     grantedNames,
 		"checkedTool":          checkTool,
 		"checkedToolRefusal":   refusal,
-		"replyExtensionActive": roamharness.IsReplyExtension(replyExt.Name),
+		"replyExtensionActive": replyExtensionActive,
 		"cliExtensions":        s.cliExtensionDiagnostics(),
 	})
 }
@@ -376,13 +353,49 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 }
 
 // handleP4ProvidersOffers serves GET /api/p4/providers/offers (AudienceOwner).
-// Wires internal/roamproviders 43 built-in providers, model list, and offers metadata.
-// Returns boolean/redacted metadata ONLY — NEVER secret keys or credentials.
+// Report counts and public catalog metadata without exposing configured model rows.
 func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+
+	var held map[string]bool
+	if s.cfg.Runtime != nil {
+		keys, err := s.cfg.Runtime.OpenVaultSecretKeys(r.Context())
+		if err != nil {
+			s.recordLog("error", "server", "provider offers vault lookup failed: "+err.Error())
+			writeJSONError(w, http.StatusServiceUnavailable, "provider offers unavailable")
+			return
+		}
+		held = keys
+	}
+
+	var rows []roamproviders.ProviderRows
+	indexByProvider := make(map[string]int)
+	if err := s.visitInProcessCatalog(held, func(cm catalogModel) {
+		idx, ok := indexByProvider[cm.Provider]
+		if !ok {
+			idx = len(rows)
+			indexByProvider[cm.Provider] = idx
+			rows = append(rows, roamproviders.ProviderRows{
+				Provider:     roamproviders.ProviderID(cm.Provider),
+				Name:         cm.DisplayName,
+				ProviderName: cm.ProviderName,
+			})
+		}
+		rows[idx].Models = append(rows[idx].Models, roamproviders.ModelInfo{
+			Model:         roamproviders.ModelID(cm.Model),
+			Name:          cm.Name,
+			Reasoning:     cm.Thinking,
+			ContextWindow: cm.ContextWindow,
+		})
+	}); err != nil {
+		s.recordLog("error", "server", "provider offers catalog lookup failed: "+err.Error())
+		writeJSONError(w, http.StatusServiceUnavailable, "provider offers unavailable")
+		return
+	}
+
 	kindNames := make([]string, 0, len(roamproviders.BuiltInModelProviders))
 	for _, kind := range roamproviders.BuiltInModelProviders {
 		if kind != nil {
@@ -391,31 +404,18 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 	}
 	sort.Strings(kindNames)
 
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	sampleRows := []roamproviders.ProviderRows{
-		{
-			Provider:     "anthropic",
-			Name:         "Anthropic",
-			ProviderName: "Anthropic",
-			Models: []roamproviders.ModelInfo{
-				{Model: "claude-sonnet-4", Name: "Claude Sonnet 4", Reasoning: true, ContextWindow: 200000},
-			},
-		},
-		{
-			Provider:     "openai",
-			Name:         "OpenAI",
-			ProviderName: "OpenAI",
-			Models: []roamproviders.ModelInfo{
-				{Model: "gpt-5", Name: "GPT-5", Reasoning: true, ContextWindow: 128000},
-			},
-		},
+	q := r.URL.Query()
+	query := strings.TrimSpace(q.Get("q"))
+	filtered := rows
+	if query != "" {
+		filtered = roamproviders.FilteredRows(rows, query)
 	}
-	filtered := roamproviders.FilteredRows(sampleRows, query)
-	offersSample := roamproviders.ListOffersRows(sampleRows, roamproviders.ModelChoice{
-		Provider: "anthropic",
-		Model:    "claude-sonnet-4",
-	})
-	levels := roamproviders.MatchingLevels(strings.TrimSpace(r.URL.Query().Get("level")))
+	levels := roamproviders.MatchingLevels(strings.TrimSpace(q.Get("level")))
+
+	filteredModelCount := 0
+	for _, row := range filtered {
+		filteredModelCount += len(row.Models)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"plugin":             roamproviders.PluginName,
@@ -423,32 +423,37 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 		"builtInCount":       len(kindNames),
 		"builtInKinds":       kindNames,
 		"tickRungs":          roamproviders.ModelProviderTickRungs,
-		"sampleOffersMatch":  offersSample,
 		"filteredRowCount":   len(filtered),
+		"filteredModelCount": filteredModelCount,
 		"matchingLevelCount": len(levels),
 		"secretsIncluded":    false,
 	})
 }
 
 // handleP4SecretsVaultSelection serves GET /api/p4/secrets/vault-selection (AudienceOwner).
-// Wires internal/roamsecrets VaultSelection and backend kinds metadata ONLY — NEVER secret values.
+// Reports read-only open primary metadata for an already-open runtime secrets vault without
+// reading key material, inferring cryptographic validity, provisioning, or fabricating migration state.
 func (s *Server) handleP4SecretsVaultSelection(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	zeroFingerprint := strings.Repeat("0", 64)
-	sampleSelection := roamsecrets.VaultSelection{
-		PrimaryVault: &roamsecrets.RegisteredVault{
-			Vault:       "default-file-vault",
-			Fingerprint: zeroFingerprint,
-		},
-	}
-	checked, err := roamsecrets.CheckedVaultSelection(sampleSelection)
-	selectionValid := err == nil
+
+	selectionAvailable := false
+	keyPresent := false
 	primaryVaultName := ""
-	if selectionValid && checked.PrimaryVault != nil {
-		primaryVaultName = checked.PrimaryVault.Vault
+
+	if s.cfg.Runtime != nil {
+		status, err := s.cfg.Runtime.SecretsVaultStatus()
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if status.Available {
+			selectionAvailable = true
+			keyPresent = status.KeyPresent
+			primaryVaultName = status.Vault
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -459,9 +464,9 @@ func (s *Server) handleP4SecretsVaultSelection(w http.ResponseWriter, r *http.Re
 		"backendsRegistry":    roamsecrets.VaultBackends.Name,
 		"maxSecretValueBytes": roamsecrets.MaxSecretValueBytes,
 		"secretKeyBytes":      roamsecrets.SecretKeyBytes,
-		"selectionValid":      selectionValid,
+		"selectionAvailable":  selectionAvailable,
+		"keyPresent":          keyPresent,
 		"primaryVaultName":    primaryVaultName,
-		"migrationActive":     checked.ActiveMigration != nil,
 		"messagesNamespace":   roamsecrets.Messages.Namespace,
 		"secretValuesExposed": false,
 	})
@@ -558,87 +563,174 @@ func (s *Server) handleP4BackupCommands(w http.ResponseWriter, r *http.Request) 
 }
 
 // handleP4SubagentsTasks serves GET /api/p4/subagents/tasks (AudienceOwner).
-// Wires internal/subagents Agents, messages, legacy migration, card-words, and SubagentHost metadata.
+// Returns real Durable task and caller snapshots from the active runtime alongside
+// internal/subagents interface metadata, distinguishing an unavailable session from
+// an empty one and propagating read errors.
 func (s *Server) handleP4SubagentsTasks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	q := r.URL.Query()
-	action := strings.TrimSpace(q.Get("action"))
-	if action == "" {
-		action = "spawn"
-	}
-	agentName := strings.TrimSpace(q.Get("name"))
-	if agentName == "" {
-		agentName = "helper"
+	callerID := strings.TrimSpace(q.Get("conversationId"))
+	if callerID == "" {
+		callerID = strings.TrimSpace(q.Get("caller"))
 	}
 
-	var host subagents.SubagentHost = metadataSubagentHost{}
-	topLevel, _ := host.TopLevel(r.Context(), nil)
+	resp := map[string]any{
+		"plugin":        subagents.PluginName,
+		"toolName":      subagents.SubagentTool,
+		"mainSender":    subagents.MainSender,
+		"toolsKindName": subagents.SubagentToolsKindName,
+		"messageCount":  len(subagents.CatalogKeys()),
+	}
 
-	agents := subagents.ComputeAgents(
-		harness.ConversationKey("main"),
-		[]subagents.SettingRow{
-			{Conversation: harness.ConversationKey("sub-1"), Name: agentName},
-		},
-		[]subagents.ConversationRow{
-			{Conversation: "sub-1"},
-		},
-	)
-	words := subagents.WordsOf(transcript.CardCall{
-		Name: subagents.SubagentTool,
-		Args: transcript.CardArgs{
-			Kind:  "object",
-			Value: transcript.JSONObject{"action": action, "name": agentName},
-		},
-	})
-	// Exercise v1 -> v3 carrier migration on a synthetic in-memory payload.
-	inJSON, _ := durable.ToJsonValue(map[string]any{
-		"to":     2,
-		"name":   "worker",
-		"text":   "Check status",
-		"author": subagents.InputAuthor{Kind: "conversation", Conversation: "1", Name: "main"},
-		"first":  true,
-	})
-	cpJSON, _ := durable.ToJsonValue(map[string]any{"phase": "deliver"})
-	migratedIn, migratedCP, migErr := subagents.MigrateCarrier(inJSON, cpJSON, 1)
+	if s.cfg.Runtime == nil {
+		if callerID != "" {
+			if n, err := strconv.ParseInt(callerID, 10, 64); err != nil || n <= 0 {
+				writeJSONError(w, http.StatusBadRequest, "invalid durable conversation id")
+				return
+			}
+		}
+		resp["sessionAvailable"] = false
+		resp["callers"] = []runtime.DurableTaskCallerView{}
+		resp["tasks"] = []runtime.DurableTaskView{}
+		resp["taskCount"] = 0
+		resp["liveTaskCount"] = 0
+		resp["subagentTaskCount"] = 0
+		resp["liveSubagentCount"] = 0
+		resp["namedCount"] = 0
+		resp["unsettledSubmissions"] = 0
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin":           subagents.PluginName,
-		"toolName":         subagents.SubagentTool,
-		"mainSender":       subagents.MainSender,
-		"toolsKindName":    subagents.SubagentToolsKindName,
-		"messageCount":     len(subagents.CatalogKeys()),
-		"hostTopLevel":     topLevel,
-		"agentCount":       len(agents.Subagents),
-		"namedCount":       len(agents.Named),
-		"cardWordsVerbKey": words.Verb.Key,
-		"cardWordsName":    words.Name,
-		"cardWordsSpawn":   words.Spawn,
-		"legacyMigration": map[string]any{
-			"ok":    migErr == nil,
-			"name":  migratedIn.Name,
-			"phase": migratedCP.Phase,
-		},
-	})
+	snap, err := s.cfg.Runtime.SnapshotDurableSubagentTasks(r.Context(), callerID)
+	if err != nil {
+		switch {
+		case errors.Is(err, runtime.ErrInvalidDurableConversationID):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, runtime.ErrDurableConversationNotFound):
+			writeJSONError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, runtime.ErrDurableSessionUnavailable):
+			resp["sessionAvailable"] = false
+			resp["callers"] = []runtime.DurableTaskCallerView{}
+			resp["tasks"] = []runtime.DurableTaskView{}
+			resp["taskCount"] = 0
+			resp["liveTaskCount"] = 0
+			resp["subagentTaskCount"] = 0
+			resp["liveSubagentCount"] = 0
+			resp["namedCount"] = 0
+			resp["unsettledSubmissions"] = 0
+			writeJSON(w, http.StatusOK, resp)
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+
+	resp["sessionAvailable"] = true
+	resp["scheduling"] = snap.Scheduling
+	resp["callers"] = snap.Callers
+	resp["tasks"] = snap.Tasks
+	resp["taskCount"] = snap.TaskCount
+	resp["liveTaskCount"] = snap.LiveTaskCount
+	resp["subagentTaskCount"] = snap.SubagentTaskCount
+	resp["liveSubagentCount"] = snap.LiveSubagentCount
+	resp["namedCount"] = snap.NamedSubagentCount
+	resp["unsettledSubmissions"] = snap.UnsettledSubmits
+	if snap.SelectedCaller != nil {
+		resp["selectedCaller"] = snap.SelectedCaller
+		resp["hostTopLevel"] = snap.SelectedCaller.TopLevel
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // handleP4SignInSummary serves GET /api/p4/sign-in/summary (AudienceSignedIn).
-// Wires internal/roamsignin public-safe metadata without exposing any session tokens.
+// Returns public-safe metadata plus aggregate sign-in counts visible to the caller
+// without exposing any person identities, subjects, or credentials.
 func (s *Server) handleP4SignInSummary(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	counted := roamsignin.CountedByPerson(nil)
+	available, scope, countedPeople, activeSignIns, err := s.signInSummaryForCaller(r)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"plugin":            roamsignin.PluginName,
 		"pageSignInStorage": roamsignin.PageSignInStorage,
 		"mySignInsContract": roamsignin.MySignIns.Name,
 		"peopleContract":    roamsignin.PeopleSignIns.Name,
 		"messagesNamespace": roamsignin.Messages.Namespace,
-		"countedPeople":     len(counted),
+		"available":         available,
+		"scope":             scope,
+		"countedPeople":     countedPeople,
+		"activeSignIns":     activeSignIns,
 		"tokensExposed":     false,
 	})
+}
+
+func (s *Server) signInSummaryForCaller(r *http.Request) (available bool, scope string, countedPeople int, activeSignIns int, err error) {
+	if s.cfg.Runtime == nil {
+		return false, "unavailable", 0, 0, nil
+	}
+	client := s.cfg.Runtime.SignInsClient()
+	if client == nil {
+		return false, "unavailable", 0, 0, nil
+	}
+
+	const pageSize = 200
+	if s.isOwner(r) {
+		scope = "all"
+		seenPeople := make(map[string]struct{})
+		after := ""
+		for {
+			page, next, pageErr := client.AllRows(r.Context(), pageSize, after)
+			if pageErr != nil {
+				return true, scope, 0, 0, pageErr
+			}
+			for _, row := range page {
+				if row.Principal.Kind != "person" || row.Principal.Person == "" {
+					continue
+				}
+				seenPeople[string(row.Principal.Person)] = struct{}{}
+				activeSignIns++
+			}
+			if next == "" || len(page) == 0 {
+				break
+			}
+			after = next
+		}
+		return true, scope, len(seenPeople), activeSignIns, nil
+	}
+
+	caller, _, ok := s.callerForRequest(r)
+	if !ok || caller.Person == "" {
+		return false, "unavailable", 0, 0, nil
+	}
+	scope = "self"
+	after := ""
+	for {
+		page, next, pageErr := client.RowsOfPersonByLastUse(r.Context(), caller.Person, pageSize, after)
+		if pageErr != nil {
+			return true, scope, 0, 0, pageErr
+		}
+		for _, row := range page {
+			if row.Principal.Kind != "person" || string(row.Principal.Person) != caller.Person {
+				continue
+			}
+			activeSignIns++
+		}
+		if next == "" || len(page) == 0 {
+			break
+		}
+		after = next
+	}
+	if activeSignIns > 0 {
+		countedPeople = 1
+	}
+	return true, scope, countedPeople, activeSignIns, nil
 }

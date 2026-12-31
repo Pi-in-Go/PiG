@@ -682,6 +682,10 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		{"full pull request that planned macOS but skipped it", merge(pullRequest, map[string]string{"MACOS": "skipped"}), false},
 		{"light pull request whose planned-away Windows job ran and failed", merge(pullRequest, lightPlanResults, map[string]string{"WINDOWS": "failure"}), false},
 		{"non-Go pull request skips preflight and preflight-platforms", merge(pullRequest, lightPlanResults, map[string]string{"PREFLIGHT_PLANNED": "false", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped"}), true},
+		{"Windows impact without root Go edits still requires compilation", merge(pullRequest, lightPlanResults, map[string]string{"PREFLIGHT_PLANNED": "false", "PREFLIGHT": "skipped", "WINDOWS_IMPACT_PLANNED": "true", "WINDOWS_IMPACT": "success"}), false},
+		{"macOS impact without root Go edits still requires cross-vet", merge(pullRequest, lightPlanResults, map[string]string{"PREFLIGHT_PLANNED": "false", "PREFLIGHT_PLATFORMS": "skipped", "MACOS_IMPACT_PLANNED": "true", "MACOS_IMPACT": "success"}), false},
+		{"planned Windows impact may not disappear", merge(pullRequest, lightPlanResults, map[string]string{"WINDOWS_IMPACT_PLANNED": "true", "WINDOWS_IMPACT": "skipped"}), false},
+		{"compiled Windows and macOS impact rows", merge(pullRequest, lightPlanResults, map[string]string{"WINDOWS_IMPACT_PLANNED": "true", "WINDOWS_IMPACT": "success", "MACOS_IMPACT_PLANNED": "true", "MACOS_IMPACT": "success"}), true},
 		{"docs-only merge group", map[string]string{"PRODUCT": "false", "DOCS": "success", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT_REF": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

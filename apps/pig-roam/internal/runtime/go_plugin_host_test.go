@@ -3,17 +3,24 @@
 package runtime
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	goruntime "runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -756,5 +763,470 @@ func TestApplyReportsNativePluginBuildFailureWhenChordIsActive(t *testing.T) {
 	}
 	if failedMsg == "" {
 		t.Fatalf("expected recorded failedPlugins[broken-go-plugin] to be non-empty")
+	}
+}
+
+// TestHelperNativePluginLifecycle is a deterministic cross-platform subprocess
+// helper used to test RemotePlugin process-tree ownership and bounded shutdown.
+func TestHelperNativePluginLifecycle(t *testing.T) {
+	mode := os.Getenv("PIG_ROAM_NATIVE_LIFECYCLE_HELPER")
+	if mode == "" {
+		return
+	}
+	safety := time.AfterFunc(30*time.Second, func() { os.Exit(2) })
+	defer safety.Stop()
+
+	switch mode {
+	case "grandchild":
+		signal.Ignore(syscall.SIGTERM)
+		readyConn := connectLifecycleHelper(os.Getenv("PIG_ROAM_NATIVE_LIFECYCLE_READY_ADDR"))
+		defer func() { _ = readyConn.Close() }()
+		if ackAddr := os.Getenv("PIG_ROAM_NATIVE_LIFECYCLE_ACK"); ackAddr != "" {
+			if ackConn, err := net.DialTimeout("tcp", ackAddr, 5*time.Second); err == nil {
+				_, _ = ackConn.Write([]byte("1\n"))
+				_ = ackConn.Close()
+			}
+		}
+		select {}
+	case "ignore-eof-with-grandchild":
+		signal.Ignore(syscall.SIGTERM)
+		child := exec.Command(os.Args[0], "-test.run=^TestHelperNativePluginLifecycle$")
+		child.Env = replaceEnvVar(os.Environ(), "PIG_ROAM_NATIVE_LIFECYCLE_HELPER", "grandchild")
+		child.Stdout = os.Stdout
+		child.Stderr = os.Stderr
+		if err := child.Start(); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "SPAWN_ERR:%v\n", err)
+			os.Exit(1)
+		}
+		select {}
+	case "exit-leaving-grandchild":
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "LISTEN_ERR:%v\n", err)
+			os.Exit(1)
+		}
+		child := exec.Command(os.Args[0], "-test.run=^TestHelperNativePluginLifecycle$")
+		env := replaceEnvVar(os.Environ(), "PIG_ROAM_NATIVE_LIFECYCLE_HELPER", "grandchild")
+		env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_ACK", ln.Addr().String())
+		child.Env = env
+		if os.Getenv("PIG_ROAM_NATIVE_LIFECYCLE_INHERIT_PIPES") == "1" {
+			child.Stdout = os.Stdout
+			child.Stderr = os.Stderr
+		}
+		if err := child.Start(); err != nil {
+			_ = ln.Close()
+			_, _ = fmt.Fprintf(os.Stderr, "SPAWN_ERR:%v\n", err)
+			os.Exit(1)
+		}
+		if conn, err := ln.Accept(); err == nil {
+			var ack [1]byte
+			_, _ = conn.Read(ack[:])
+			_ = conn.Close()
+		}
+		_ = ln.Close()
+		exitCode, _ := strconv.Atoi(os.Getenv("PIG_ROAM_NATIVE_LIFECYCLE_EXIT_CODE"))
+		os.Exit(exitCode)
+	case "clean-exit":
+		readyConn := connectLifecycleHelper(os.Getenv("PIG_ROAM_NATIVE_LIFECYCLE_READY_ADDR"))
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		_ = readyConn.Close()
+		os.Exit(0)
+	default:
+		os.Exit(3)
+	}
+}
+
+// connectLifecycleHelper sends this helper's PID to the test harness, blocks
+// for a 1-byte positive acknowledgment, and returns the open connection so the
+// test receives an OS-driven EOF as soon as this process terminates.
+func connectLifecycleHelper(addr string) net.Conn {
+	if addr == "" {
+		os.Exit(4)
+	}
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		os.Exit(4)
+	}
+	if _, err := fmt.Fprintf(conn, "%d\n", os.Getpid()); err != nil {
+		_ = conn.Close()
+		os.Exit(4)
+	}
+	var ack [1]byte
+	if _, err := io.ReadFull(conn, ack[:]); err != nil {
+		_ = conn.Close()
+		os.Exit(4)
+	}
+	return conn
+}
+
+func replaceEnvVar(env []string, key, val string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, prefix+val)
+}
+
+func newLifecycleReadyListener(t *testing.T) *net.TCPListener {
+	t.Helper()
+	ln, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatalf("listen lifecycle ready socket: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
+}
+
+func acceptLifecycleHelper(t *testing.T, ln *net.TCPListener, label string) (int, net.Conn) {
+	t.Helper()
+	if err := ln.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatalf("set accept deadline for %s: %v", label, err)
+	}
+	conn, err := ln.Accept()
+	if err != nil {
+		t.Fatalf("timed out waiting for %s positive readiness ack: %v", label, err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatalf("set read deadline for %s pid: %v", label, err)
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read %s pid: %v", label, err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || pid <= 0 {
+		t.Fatalf("invalid %s pid %q: %v", label, line, err)
+	}
+	if err := conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatalf("set write deadline for %s ack: %v", label, err)
+	}
+	if _, err := conn.Write([]byte("\n")); err != nil {
+		t.Fatalf("send positive ack to %s pid %d: %v", label, pid, err)
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return pid, conn
+}
+
+func assertLifecycleConnClosed(t *testing.T, conn net.Conn, pid int, label string, timeout time.Duration) {
+	t.Helper()
+	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+		t.Fatalf("set exit read deadline for %s pid %d: %v", label, pid, err)
+	}
+	var buf [1]byte
+	_, err := conn.Read(buf[:])
+	if err == nil {
+		t.Fatalf("unexpected data from %s pid %d instead of exit EOF", label, pid)
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		t.Fatalf("%s pid %d remained alive (>%s) after process-tree cleanup", label, pid, timeout)
+	}
+}
+
+func assertCloseBounded(t *testing.T, rp *RemotePlugin, maxWait time.Duration) (error, time.Duration) {
+	t.Helper()
+	start := time.Now()
+	done := make(chan error, 1)
+	go func() { done <- rp.Close() }()
+	select {
+	case err := <-done:
+		return err, time.Since(start)
+	case <-time.After(maxWait):
+		t.Fatalf("RemotePlugin.Close() exceeded bound %s", maxWait)
+		return nil, 0
+	}
+}
+
+func killPIDForTestCleanup(pid int) {
+	if pid <= 0 {
+		return
+	}
+	if proc, err := os.FindProcess(pid); err == nil {
+		_ = proc.Kill()
+	}
+}
+
+func TestRemotePluginCloseBoundedAndKillsGrandchild(t *testing.T) {
+	t.Run("ignores_eof_and_sigterm_with_grandchild", func(t *testing.T) {
+		ln := newLifecycleReadyListener(t)
+		env := replaceEnvVar(os.Environ(), "PIG_ROAM_NATIVE_LIFECYCLE_HELPER", "ignore-eof-with-grandchild")
+		env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_READY_ADDR", ln.Addr().String())
+
+		const killTimeout = 150 * time.Millisecond
+		rp, err := dialPluginProcess(context.Background(), os.Args[0], []string{"-test.run=^TestHelperNativePluginLifecycle$"}, dialPluginOptions{
+			Env:         env,
+			KillTimeout: killTimeout,
+		})
+		if err != nil {
+			t.Fatalf("dialPluginProcess: %v", err)
+		}
+		grandchildPID, grandchildConn := acceptLifecycleHelper(t, ln, "grandchild")
+		defer killPIDForTestCleanup(grandchildPID)
+
+		closeErr, elapsed := assertCloseBounded(t, rp, 5*time.Second)
+		if closeErr == nil {
+			t.Fatalf("expected non-nil kill error from Close(), got nil (elapsed=%s)", elapsed)
+		}
+		assertLifecycleConnClosed(t, grandchildConn, grandchildPID, "grandchild", 5*time.Second)
+
+		// Second Close() must be idempotent and return immediately with the same error.
+		secondErr, secondElapsed := assertCloseBounded(t, rp, 500*time.Millisecond)
+		if secondErr == nil || secondErr.Error() != closeErr.Error() {
+			t.Fatalf("second Close() = %v (elapsed=%s), want %v", secondErr, secondElapsed, closeErr)
+		}
+	})
+
+	parentExitCases := []struct {
+		name         string
+		exitCode     int
+		inheritPipes bool
+	}{
+		{name: "direct_child_clean_exit_with_grandchild_holding_pipes", exitCode: 0, inheritPipes: true},
+		{name: "direct_child_nonzero_exit_with_grandchild_holding_pipes", exitCode: 7, inheritPipes: true},
+		{name: "direct_child_clean_exit_with_grandchild_without_pipes", exitCode: 0, inheritPipes: false},
+		{name: "direct_child_nonzero_exit_with_grandchild_without_pipes", exitCode: 7, inheritPipes: false},
+	}
+
+	for _, tc := range parentExitCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ln := newLifecycleReadyListener(t)
+			env := replaceEnvVar(os.Environ(), "PIG_ROAM_NATIVE_LIFECYCLE_HELPER", "exit-leaving-grandchild")
+			env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_READY_ADDR", ln.Addr().String())
+			env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_EXIT_CODE", strconv.Itoa(tc.exitCode))
+			if tc.inheritPipes {
+				env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_INHERIT_PIPES", "1")
+			} else {
+				env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_INHERIT_PIPES", "0")
+			}
+
+			rp, err := dialPluginProcess(context.Background(), os.Args[0], []string{"-test.run=^TestHelperNativePluginLifecycle$"}, dialPluginOptions{
+				Env:         env,
+				KillTimeout: 150 * time.Millisecond,
+			})
+			if err != nil {
+				t.Fatalf("dialPluginProcess: %v", err)
+			}
+			grandchildPID, grandchildConn := acceptLifecycleHelper(t, ln, "grandchild")
+			defer killPIDForTestCleanup(grandchildPID)
+
+			select {
+			case <-rp.Exited():
+			case <-time.After(5 * time.Second):
+				t.Fatalf("RemotePlugin.Exited() hung >5s after direct child exited (code=%d inheritPipes=%v grandchild=%d)", tc.exitCode, tc.inheritPipes, grandchildPID)
+			}
+
+			exitErr := rp.ExitErr()
+			if tc.exitCode != 0 {
+				var ee *exec.ExitError
+				if !errors.As(exitErr, &ee) || ee.ExitCode() != tc.exitCode {
+					t.Fatalf("RemotePlugin.ExitErr() = %v, want *exec.ExitError with code %d", exitErr, tc.exitCode)
+				}
+			} else if exitErr != nil && !(goruntime.GOOS == "windows" && tc.inheritPipes && errors.Is(exitErr, exec.ErrWaitDelay)) {
+				t.Fatalf("RemotePlugin.ExitErr() = %v, want nil", exitErr)
+			}
+
+			assertLifecycleConnClosed(t, grandchildConn, grandchildPID, "grandchild", 5*time.Second)
+
+			closeErr, closeElapsed := assertCloseBounded(t, rp, 500*time.Millisecond)
+			if closeErr != nil {
+				t.Fatalf("RemotePlugin.Close() after Exited() = %v (elapsed=%s), want nil", closeErr, closeElapsed)
+			}
+			secondErr, secondElapsed := assertCloseBounded(t, rp, 500*time.Millisecond)
+			if secondErr != nil {
+				t.Fatalf("second RemotePlugin.Close() = %v (elapsed=%s), want nil", secondErr, secondElapsed)
+			}
+		})
+	}
+
+	t.Run("clean_exit_and_idempotent_close", func(t *testing.T) {
+		ln := newLifecycleReadyListener(t)
+		env := replaceEnvVar(os.Environ(), "PIG_ROAM_NATIVE_LIFECYCLE_HELPER", "clean-exit")
+		env = replaceEnvVar(env, "PIG_ROAM_NATIVE_LIFECYCLE_READY_ADDR", ln.Addr().String())
+
+		// Allow headroom for child -race detector teardown so a clean exit
+		// does not spuriously hit the force-kill timer, while still bounding
+		// actual Close() latency below the timeout.
+		const killTimeout = 5 * time.Second
+		rp, err := dialPluginProcess(context.Background(), os.Args[0], []string{"-test.run=^TestHelperNativePluginLifecycle$"}, dialPluginOptions{
+			Env:         env,
+			KillTimeout: killTimeout,
+		})
+		if err != nil {
+			t.Fatalf("dialPluginProcess: %v", err)
+		}
+		childPID, childConn := acceptLifecycleHelper(t, ln, "clean-exit helper")
+		defer killPIDForTestCleanup(childPID)
+
+		closeErr, elapsed := assertCloseBounded(t, rp, killTimeout)
+		if closeErr != nil {
+			t.Fatalf("RemotePlugin.Close() on clean-exit helper = %v (elapsed=%s), want nil", closeErr, elapsed)
+		}
+		if exitErr := rp.ExitErr(); exitErr != nil {
+			t.Fatalf("RemotePlugin.ExitErr() on clean-exit helper = %v, want nil", exitErr)
+		}
+		assertLifecycleConnClosed(t, childConn, childPID, "clean-exit helper", 5*time.Second)
+
+		secondErr, secondElapsed := assertCloseBounded(t, rp, 500*time.Millisecond)
+		if secondErr != nil {
+			t.Fatalf("second RemotePlugin.Close() = %v (elapsed=%s), want nil", secondErr, secondElapsed)
+		}
+	})
+
+	t.Run("cancelled_context_rejected_without_spawn", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		rp, err := dialPluginProcess(ctx, os.Args[0], []string{"-test.run=^TestHelperNativePluginLifecycle$"}, dialPluginOptions{
+			Env: replaceEnvVar(os.Environ(), "PIG_ROAM_NATIVE_LIFECYCLE_HELPER", "clean-exit"),
+		})
+		if !errors.Is(err, context.Canceled) {
+			if rp != nil {
+				_ = rp.Close()
+			}
+			t.Fatalf("dialPluginProcess(canceled) = (%v, %v), want context.Canceled", rp, err)
+		}
+	})
+}
+
+func TestRuntimeApplyNativeOnlyPreservesAdoptAndNativeFailuresAndClearsOnRetry(t *testing.T) {
+	t.Setenv("PIG_ROAM_GO_PLUGIN_HELPER", "1")
+	t.Setenv("PIG_ROAM_GO_PLUGIN_NAME", "good-native")
+
+	tmp := t.TempDir()
+	dataDir := filepath.Join(tmp, "instance")
+	userPluginsDir := filepath.Join(dataDir, "plugins")
+
+	// 1. Healthy native plugin (using compiled test binary helper).
+	goodDir := filepath.Join(userPluginsDir, "good-native")
+	if err := os.MkdirAll(goodDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	goodManifest, err := json.Marshal(GoPluginManifest{
+		Name:    "good-native",
+		Version: "0.1.0",
+		Runtime: "go",
+		Binary:  os.Args[0],
+		Args:    []string{"-test.run=^TestHelperRuntimeGoPlugin$"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(goodDir, GoPluginManifestFile), goodManifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Broken adopt plugin (invalid plugin.json name).
+	badAdoptDir := filepath.Join(userPluginsDir, "bad-adopt")
+	if err := os.MkdirAll(badAdoptDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badAdoptDir, "plugin.json"), []byte(`{"name":"INVALID_NAME"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Broken native plugin manifest (missing binary).
+	badNativeDir := filepath.Join(userPluginsDir, "bad-native")
+	if err := os.MkdirAll(badNativeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	badNativeManifest, err := json.Marshal(GoPluginManifest{
+		Name:    "bad-native",
+		Runtime: "go",
+		Binary:  "does-not-exist",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badNativeDir, GoPluginManifestFile), badNativeManifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	rt, err := Start(ctx, Options{
+		Name:         "native-only-apply-errors",
+		DataDir:      dataDir,
+		HomeDir:      tmp,
+		DisableChord: true,
+		Minimal:      true,
+	})
+	if err != nil {
+		t.Fatalf("Runtime.Start: %v", err)
+	}
+	defer func() { _ = rt.Close(context.Background()) }()
+
+	// First Apply: must surface BOTH adopt and native failures, report OK=false, and persist failed state.
+	res, applyErr := rt.Apply(ctx)
+	if applyErr == nil || res.OK {
+		t.Fatalf("Apply() reported OK=%v err=%v despite adopt+native failures (res.Errors=%v)", res.OK, applyErr, res.Errors)
+	}
+	joined := strings.Join(res.Errors, "\n")
+	if !strings.Contains(joined, "bad-adopt") || !strings.Contains(joined, "INVALID_NAME") {
+		t.Fatalf("Apply() res.Errors missing adopt failure: %v", res.Errors)
+	}
+	if !strings.Contains(joined, "bad-native") {
+		t.Fatalf("Apply() res.Errors missing native failure: %v", res.Errors)
+	}
+	if !strings.Contains(rt.Liveness().LastApplyError, "bad-adopt") || !strings.Contains(rt.Liveness().LastApplyError, "bad-native") {
+		t.Fatalf("Liveness().LastApplyError = %q, want both bad-adopt and bad-native", rt.Liveness().LastApplyError)
+	}
+	meta, err := ReadInstance("native-only-apply-errors", dataDir, tmp)
+	if err != nil {
+		t.Fatalf("ReadInstance after failed apply: %v", err)
+	}
+	if !strings.Contains(meta.LastApplyError, "bad-adopt") || !strings.Contains(meta.LastApplyError, "bad-native") {
+		t.Fatalf("persisted instance.json LastApplyError = %q, want both bad-adopt and bad-native", meta.LastApplyError)
+	}
+
+	statuses := map[string]PluginInfo{}
+	for _, p := range rt.Status().Plugins {
+		statuses[p.Name] = p
+	}
+	if st, ok := statuses["bad-adopt"]; !ok || st.Status != "error" || st.Error == "" {
+		t.Fatalf("Status().Plugins[bad-adopt] = %+v, want error status", st)
+	}
+	if st, ok := statuses["bad-native"]; !ok || st.Status != "error" || st.Error == "" {
+		t.Fatalf("Status().Plugins[bad-native] = %+v, want error status", st)
+	}
+
+	// Second Apply with ONLY adopt failure (remove bad-native, keep bad-adopt): must STILL fail.
+	if err := os.RemoveAll(badNativeDir); err != nil {
+		t.Fatal(err)
+	}
+	resAdoptOnly, errAdoptOnly := rt.Apply(ctx)
+	if errAdoptOnly == nil || resAdoptOnly.OK {
+		t.Fatalf("Apply() with adopt-only failure reported OK=%v err=%v (res.Errors=%v)", resAdoptOnly.OK, errAdoptOnly, resAdoptOnly.Errors)
+	}
+	if !strings.Contains(resAdoptOnly.Error, "bad-adopt") {
+		t.Fatalf("Apply() adopt-only error = %q, want bad-adopt", resAdoptOnly.Error)
+	}
+
+	// Third Apply after fixing/removing bad-adopt: must succeed and clear persisted failed state.
+	if err := os.RemoveAll(badAdoptDir); err != nil {
+		t.Fatal(err)
+	}
+	resOK, errOK := rt.Apply(ctx)
+	if errOK != nil || !resOK.OK || len(resOK.Errors) != 0 || resOK.Error != "" {
+		t.Fatalf("retry Apply() after cleanup failed: err=%v res=%+v", errOK, resOK)
+	}
+	if got := rt.Liveness().LastApplyError; got != "" {
+		t.Fatalf("Liveness().LastApplyError after successful retry = %q, want empty", got)
+	}
+	metaAfter, err := ReadInstance("native-only-apply-errors", dataDir, tmp)
+	if err != nil {
+		t.Fatalf("ReadInstance after successful retry: %v", err)
+	}
+	if metaAfter.LastApplyError != "" {
+		t.Fatalf("persisted instance.json LastApplyError after successful retry = %q, want empty", metaAfter.LastApplyError)
+	}
+	for _, p := range rt.Status().Plugins {
+		if p.Status == "error" || p.Error != "" {
+			t.Fatalf("unexpected failed plugin after successful retry: %+v", p)
+		}
 	}
 }

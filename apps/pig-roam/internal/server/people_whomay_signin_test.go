@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/gorilla/websocket"
 )
 
@@ -1316,6 +1319,173 @@ func TestResolveInviteURL(t *testing.T) {
 		want := "http://localhost:8080" + rel
 		if u != want || !loop {
 			t.Fatalf("got (%q, %v), want (%q, true)", u, loop, want)
+		}
+	})
+
+	t.Run("configured PublicURL skips fresh discovery and overrides online transport", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		discoverCalls := 0
+		s := &Server{
+			cfg: Config{
+				Host:      "0.0.0.0",
+				Port:      8799,
+				PublicURL: "https://configured.example.com/",
+				DiscoverLANIP: func() (net.IP, error) {
+					discoverCalls++
+					return net.ParseIP("100.64.1.10"), nil
+				},
+			},
+			transportBackends: []transport.Backend{
+				&stubTransportBackend{
+					kind: transport.BackendTSNet,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "https://ts.tailnet.ts.net",
+						RelayKind: transport.PublicAddressKindRelay,
+					},
+				},
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/things/invites", nil)
+		u, loop := s.resolveInviteURL(req, rel)
+		if u != "https://configured.example.com"+rel || loop {
+			t.Fatalf("resolveInviteURL = (%q, %v), want (%q, false)", u, loop, "https://configured.example.com"+rel)
+		}
+		if got := s.resolveExternalOrigin(8799); got != "https://configured.example.com" {
+			t.Fatalf("resolveExternalOrigin = %q, want https://configured.example.com", got)
+		}
+		if discoverCalls != 0 {
+			t.Fatalf("DiscoverLANIP called %d times when PublicURL is configured, want 0", discoverCalls)
+		}
+	})
+
+	t.Run("online transport beats LAN and skips fresh LAN discovery", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		discoverCalls := 0
+		s := &Server{
+			cfg: Config{
+				Host: "0.0.0.0",
+				Port: 8799,
+				DiscoverLANIP: func() (net.IP, error) {
+					discoverCalls++
+					return net.ParseIP("100.64.1.10"), nil
+				},
+			},
+			transportBackends: []transport.Backend{
+				&stubTransportBackend{
+					kind: transport.BackendLAN,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "http://192.168.1.20:8799/",
+						RelayKind: transport.PublicAddressKindHost,
+					},
+				},
+				&stubTransportBackend{
+					kind: transport.BackendTSNet,
+					status: transport.Status{
+						Kind:      transport.StatusOnline,
+						PublicURL: "https://relay.tailnet.ts.net/",
+						RelayKind: transport.PublicAddressKindRelay,
+					},
+				},
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/things/invites", nil)
+		u, loop := s.resolveInviteURL(req, rel)
+		if u != "https://relay.tailnet.ts.net"+rel || loop {
+			t.Fatalf("resolveInviteURL = (%q, %v), want (%q, false)", u, loop, "https://relay.tailnet.ts.net"+rel)
+		}
+		if got := s.resolveExternalOrigin(8799); got != "https://relay.tailnet.ts.net" {
+			t.Fatalf("resolveExternalOrigin = %q, want https://relay.tailnet.ts.net", got)
+		}
+		if discoverCalls != 0 {
+			t.Fatalf("DiscoverLANIP called %d times when online transport is active, want 0", discoverCalls)
+		}
+	})
+
+	t.Run("IPv6 loopback vs non-loopback and explicitly configured IPv6 loopback", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+
+		// Default IPv6 loopback bind preserves relative invite and reports loopback=true.
+		sLoop := &Server{cfg: Config{Host: "::1", Port: 8799}}
+		reqV6Loop := httptest.NewRequest(http.MethodPost, "http://[::1]:8799/api/things/invites", nil)
+		if u, loop := sLoop.resolveInviteURL(reqV6Loop, rel); u != rel || !loop {
+			t.Fatalf("IPv6 default loopback resolveInviteURL = (%q, %v), want (%q, true)", u, loop, rel)
+		}
+		if got := sLoop.resolveExternalOrigin(8799); got != "http://[::1]:8799" {
+			t.Fatalf("IPv6 default loopback resolveExternalOrigin = %q, want http://[::1]:8799", got)
+		}
+		if got := sLoop.resolveExternalOrigin(0); got != "http://[::1]" {
+			t.Fatalf("IPv6 default loopback unknown-port resolveExternalOrigin = %q, want http://[::1]", got)
+		}
+
+		// Explicitly configured IPv6 loopback PublicURL returns absolute URL with loopback=true.
+		sCfgLoop := &Server{cfg: Config{Host: "::1", Port: 8799, PublicURL: "http://[::1]:9000/"}}
+		if u, loop := sCfgLoop.resolveInviteURL(reqV6Loop, rel); u != "http://[::1]:9000"+rel || !loop {
+			t.Fatalf("explicit IPv6 loopback PublicURL = (%q, %v), want (%q, true)", u, loop, "http://[::1]:9000"+rel)
+		}
+		if got := sCfgLoop.resolveExternalOrigin(8799); got != "http://[::1]:9000" {
+			t.Fatalf("explicit IPv6 loopback resolveExternalOrigin = %q, want http://[::1]:9000", got)
+		}
+
+		// Non-loopback IPv6 bind resolves bracketed IPv6 origin with and without port.
+		sV6 := &Server{cfg: Config{Host: "2001:db8::1", Port: 8799}}
+		reqV6 := httptest.NewRequest(http.MethodPost, "http://[2001:db8::1]:8799/api/things/invites", nil)
+		if u, loop := sV6.resolveInviteURL(reqV6, rel); u != "http://[2001:db8::1]:8799"+rel || loop {
+			t.Fatalf("IPv6 non-loopback resolveInviteURL = (%q, %v), want (%q, false)", u, loop, "http://[2001:db8::1]:8799"+rel)
+		}
+		if got := sV6.resolveExternalOrigin(0); got != "http://[2001:db8::1]" {
+			t.Fatalf("IPv6 non-loopback unknown-port resolveExternalOrigin = %q, want http://[2001:db8::1]", got)
+		}
+
+		// Bracketed wildcard [::] falls back to 127.0.0.1 when LAN discovery fails.
+		sWild := &Server{
+			cfg: Config{
+				Host: "[::]",
+				DiscoverLANIP: func() (net.IP, error) {
+					return nil, errors.New("no lan")
+				},
+			},
+		}
+		if got := sWild.resolveExternalOrigin(8799); got != "http://127.0.0.1:8799" {
+			t.Fatalf("wildcard [::] fallback resolveExternalOrigin = %q, want http://127.0.0.1:8799", got)
+		}
+		if got := sWild.resolveExternalOrigin(0); got != "http://127.0.0.1" {
+			t.Fatalf("wildcard [::] unknown-port fallback = %q, want http://127.0.0.1", got)
+		}
+	})
+
+	t.Run("nil request and unknown port handling", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+
+		var nilSrv *Server
+		if u, loop := nilSrv.resolveInviteURL(nil, rel); u != rel || !loop {
+			t.Fatalf("nil server + nil req resolveInviteURL = (%q, %v), want (%q, true)", u, loop, rel)
+		}
+		if got := nilSrv.resolveExternalOrigin(0); got != "http://127.0.0.1" {
+			t.Fatalf("nil server unknown-port resolveExternalOrigin = %q, want http://127.0.0.1", got)
+		}
+		if got := nilSrv.resolveExternalOrigin(8799); got != "http://127.0.0.1:8799" {
+			t.Fatalf("nil server resolveExternalOrigin = %q, want http://127.0.0.1:8799", got)
+		}
+
+		sLoop := &Server{cfg: Config{Host: "127.0.0.1"}}
+		if u, loop := sLoop.resolveInviteURL(nil, rel); u != rel || !loop {
+			t.Fatalf("loopback + nil req resolveInviteURL = (%q, %v), want (%q, true)", u, loop, rel)
+		}
+
+		// Unknown server port extracts port from request Host (including IPv6) for LAN origin.
+		sLAN := &Server{cfg: Config{Host: "192.168.10.25"}}
+		reqWithPort := httptest.NewRequest(http.MethodPost, "http://[::1]:9090/api/things/invites", nil)
+		if u, loop := sLAN.resolveInviteURL(reqWithPort, rel); u != "http://192.168.10.25:9090"+rel || loop {
+			t.Fatalf("LAN with request port = (%q, %v), want (%q, false)", u, loop, "http://192.168.10.25:9090"+rel)
+		}
+		// Unknown port everywhere omits :0.
+		if u, loop := sLAN.resolveInviteURL(nil, rel); u != "http://192.168.10.25"+rel || loop {
+			t.Fatalf("LAN with nil req and unknown port = (%q, %v), want (%q, false)", u, loop, "http://192.168.10.25"+rel)
+		}
+		if got := sLAN.resolveExternalOrigin(0); got != "http://192.168.10.25" {
+			t.Fatalf("LAN unknown-port resolveExternalOrigin = %q, want http://192.168.10.25", got)
 		}
 	})
 }

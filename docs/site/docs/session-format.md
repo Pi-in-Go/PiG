@@ -9,28 +9,36 @@ The format is the Session format of Pi 1.12.0 ([Pi's session file format](https:
 The default location is:
 
 ```text
-~/.pig/agent/sessions/--<project-path>--/<timestamp>_<uuid>.jsonl
+~/.pig/agent/sessions/--<project-path>--/<timestamp>_<session-id>.jsonl
 ```
 
-PiG uses `PIG_CODING_AGENT_DIR` when you configure a different agent directory.
+By default, `<session-id>` is a UUIDv7. Callers can supply a custom ID through `--session-id` or the SDK. For `<project-path>`, PiG removes the leading path separator and replaces `/`, `\`, and `:` with `-`. PiG uses `PIG_CODING_AGENT_DIR` when you configure a different agent directory, and `PIG_CODING_AGENT_SESSION_DIR` or `--session-dir` when you configure a different session directory.
 
-Use `/resume` to open or delete a Session. PiG uses the `trash` command for deletion when it is available.
+## Deleting sessions
 
-## Header
+You can remove sessions by deleting their `.jsonl` files under `~/.pig/agent/sessions/`.
 
-The first line has no `id` or `parentId`:
+PiG also deletes sessions interactively from `/resume`: select a session, press `Ctrl+D`, and confirm. When available, PiG runs the `trash` command instead of permanent deletion.
 
-```json
-{"type":"session","version":3,"id":"session-uuid","timestamp":"2026-01-15T14:00:00Z","cwd":"/work/project"}
-```
+## Session version
 
-A Session created with `/fork` or `/clone` also contains `parentSession`, the path of the original Session file.
+Session headers carry a `version` field:
 
-The current upstream Session schema version is 3. PiG migrates supported older upstream Session shapes when it loads them. Do not change the version field by hand.
+- **Version 1**: Linear entry sequence (legacy, auto-migrated on load).
+- **Version 2**: Tree structure with `id`/`parentId` linking.
+- **Version 3**: Renamed `hookMessage` role to `custom` (extensions unification).
 
-## Entry tree
+PiG migrates supported older upstream Session shapes to version 3 when it loads them. Do not change the `version` field by hand.
 
-Every entry after the header contains:
+## Messages
+
+A `message` entry stores an [AgentMessage](/docs/latest/message-types). Message content blocks, roles, usage, and message timestamps are defined in [Message types](/docs/latest/message-types).
+
+Session entry timestamps are ISO 8601 strings. Nested message timestamps are Unix timestamps in milliseconds.
+
+## Entry base
+
+Every entry after the `session` header contains:
 
 ```json
 {
@@ -41,11 +49,22 @@ Every entry after the header contains:
 }
 ```
 
-`parentId` points to the previous entry on that branch. A root entry uses `null`. A branch adds a new child to an earlier entry. The active leaf identifies the current branch.
-
-Entries stay in append order in the file. Build the current conversation by walking from the active leaf to the root. Do not treat file order as one linear conversation.
+- `type`: Entry discriminator string.
+- `id`: Usually an 8-character lowercase hex ID; falls back to a full UUID on collision.
+- `parentId`: Parent entry ID, or `null` for a root entry.
+- `timestamp`: ISO 8601 UTC timestamp.
 
 ## Entry types
+
+### Header
+
+First line of the file. Metadata only, not part of the tree (no `id` or `parentId`):
+
+```json
+{"type":"session","version":3,"id":"session-uuid","timestamp":"2026-01-15T14:00:00Z","cwd":"/work/project"}
+```
+
+A Session created with `/fork` or `/clone` also contains `parentSession`, the path of the original Session file.
 
 ### Message
 
@@ -83,7 +102,7 @@ For example, an assistant turn that calls the `read` tool stores:
 
 Treat signatures as opaque provider data. Sessions written by older PiG versions can contain a `tool_use` block with `input` in place of `arguments`. PiG still reads that form and writes `toolCall`.
 
-A completed assistant message can contain provider, model, API, usage, diagnostics, response identity, `stopReason`, `errorMessage` and `durationMs` fields. `durationMs` is the time in milliseconds from the start of the request to the final message. A tool result message can contain `durationMs`, the time the tool's `execute` took, without hooks; a tool call that did not run has none. Treat fields that you do not use as opaque data.
+A completed assistant message can contain provider, model, API, `thinkingLevel`, usage, diagnostics, response identity, `stopReason`, `errorMessage` and `durationMs` fields. `durationMs` is the time in milliseconds from the start of the request to the final message. A tool result message can contain `durationMs`, the time the tool's `execute` took, without hooks; a tool call that did not run has none. Treat fields that you do not use as opaque data.
 
 A Bash entry uses the normal outer `message` shape. Its nested role is `bashExecution`:
 
@@ -95,13 +114,15 @@ Optional Bash fields are `fullOutputPath` (the file that holds output too long t
 
 ### Model change
 
+Emitted when the user switches models mid-session. The latest entry is the selected model, which may be a [virtual model](/docs/latest/virtual-models); assistant messages name the physical model that answered.
+
 ```json
 {"type":"model_change","id":"c3d4e5f6","parentId":"b2c3d4e5","timestamp":"2026-01-15T14:05:00Z","provider":"openai","modelId":"gpt-5"}
 ```
 
 ### Usage
 
-A `usage` entry records model usage that is not an assistant message, such as a cache-warming refresh (`"kind": "cache_warm"`). It counts toward the Session's token and cost totals. It is not model context, and the tree does not show it.
+A `usage` entry records model usage that is not an assistant message, such as a cache-warming refresh (`"kind": "cache_warm"`). Extensions write usage entries with `ctx.AppendUsage(...)` in Go or `pi.appendUsage(...)` in TypeScript. It counts toward the Session's token and cost totals. It is not model context, and the tree does not show it.
 
 ```json
 {"type":"usage","id":"f6a7b8c0","parentId":"c3d4e5f6","timestamp":"2026-01-15T14:08:00Z","kind":"cache_warm","provider":"anthropic","model":"claude-sonnet-4-5","usage":{"input":0,"output":0,"cacheRead":50000,"cacheWrite":0,"totalTokens":50000,"cost":{"input":0,"output":0,"cacheRead":0.015,"cacheWrite":0,"total":0.015}}}
@@ -121,7 +142,9 @@ Treat an unknown `kind` as ordinary usage.
 {"type":"compaction","id":"e5f6a7b8","parentId":"d4e5f6a7","timestamp":"2026-01-15T14:10:00Z","summary":"Earlier work summary","firstKeptEntryId":"c3d4e5f6","tokensBefore":50000}
 ```
 
-Optional fields include `details`, `fromHook`, summary-generation `usage`, and `systemMessage`. `systemMessage` records the system prompt and tool declarations at the compaction boundary. It becomes the leading system message of the compacted context. Built-in `toolsAdded` parameter schemas retain Pi's declaration order, including nested properties, when saved and compacted again after loading.
+`firstKeptEntryId` is required and identifies the first entry retained from before the compaction entry. A retain-none compaction stores its own ID in `firstKeptEntryId`, so no preceding entries are retained.
+
+Optional fields include `details`, `fromHook`, summary-generation `usage`, and `systemMessage`. `systemMessage` records the replayed system prompt and tool declarations at the compaction boundary. It becomes the leading system message of the compacted context, and system messages among the kept entries are dropped in its favor. Built-in `toolsAdded` parameter schemas retain Pi's declaration order, including nested properties, when saved and compacted again after loading.
 
 PiG builds post-compaction context from the summary, `firstKeptEntryId`, and later entries. The current format does not define a `retainedTail` field.
 
@@ -141,7 +164,9 @@ A custom entry stores extension state. It does not become model context:
 {"type":"custom","id":"a7b8c9d0","parentId":"f6a7b8c9","timestamp":"2026-01-15T14:20:00Z","customType":"review-state","data":{"count":42}}
 ```
 
-Use a namespaced `customType`. Treat another extension's data as opaque.
+Use a namespaced `customType`. Treat another extension's data as opaque. Interactive mode can render custom entries via `ext.EntryRenderer(customType, ...)` in Go or `pi.registerEntryRenderer(customType, ...)` in TypeScript, while keeping them out of model context.
+
+PiG stores [virtual model](/docs/latest/virtual-models) router state as custom entries with `customType` `pi.virtual-model-state` and `data` `{ "provider", "modelId", "state" }`.
 
 ### Custom message
 
@@ -169,7 +194,7 @@ A `context_edit` entry changes what an earlier entry contributes to future model
 {"type":"context_edit","id":"e1f2a3b4","parentId":"c9d0e1f2","timestamp":"2026-01-15T14:32:00Z","targetId":"a1b2c3d4","replacement":null}
 ```
 
-The target can be a user, assistant, tool-result or custom-message entry. A `null` `replacement` omits the target from model context. A `replacement` with `content` replaces only the target's content. When several edits target the same entry, the latest one on the active branch applies.
+The target can be a user, assistant, tool-result or custom-message entry. A `null` `replacement` omits the target from model context. A `replacement` with `content` replaces only the target's content; string replacements for assistant and tool-result entries are normalized to one text block because those roles require content arrays. When several edits target the same entry, the latest one on the active branch applies. Edits are branch-relative: navigating to a point before the edit reveals the target's original contribution again.
 
 ### Session information
 
@@ -179,16 +204,36 @@ The target can be a user, assistant, tool-result or custom-message entry. A `nul
 
 PiG shows the latest Session name in `/resume`.
 
-## Context construction
+## Tree structure
 
-PiG builds model context from the active root-to-leaf branch:
+Entries normally form one tree, but navigation APIs can create multiple roots:
 
-1. It finds the active branch.
-2. It applies the latest model and thinking-level entries.
-3. It applies compaction at `firstKeptEntryId`.
-4. It applies `context_edit` entries to their targets.
-5. It converts message, custom-message, branch-summary, and compaction entries to model messages.
-6. It excludes custom state entries, usage entries, and Bash entries marked `excludeFromContext`.
+- A root entry has `parentId: null`; the first entry is initially the root.
+- Each non-root entry points to its parent via `parentId`.
+- Branching creates new children from an earlier entry.
+- The active leaf identifies the current position in the tree.
+- Resetting the leaf to `null` (`SetLeafID(nil)` / `resetLeaf()`) or branching with a summary at `null` (`BranchWithSummary(nil, ...)` / `branchWithSummary(null, ...)`) allows a later entry to become another root.
+
+```text
+[user msg] ─── [assistant] ─── [user msg] ─── [assistant] ─┬─ [user msg] ← current leaf
+                                                            │
+                                                            └─ [branch_summary] ─── [user msg] ← alternate branch
+```
+
+Entries stay in append order in the file. Build the current conversation by walking from the active leaf to the root. Do not treat file order as one linear conversation.
+
+## Context building
+
+PiG builds model context from the active root-to-leaf branch in three stages:
+
+1. **Entry selection (`BuildContextEntries`)**: Walks from the current leaf to the root. If one or more `compaction` entries are on the path, it uses the latest one: it includes the compaction entry first, non-system entries from `firstKeptEntryId` up to the compaction entry, and all entries after the compaction entry. Non-message entries in range are preserved for interactive rendering.
+2. **Projection (`BuildSessionProjection`)**: Applies the latest `context_edit` for each selected target. Omitted targets produce no message; replacements keep the source entry's role and metadata while changing only content. Raw entries stay unchanged.
+3. **Context assembly (`BuildSessionContext`)**: Extracts the latest model and thinking-level entries from the full path and converts selected entries to model messages:
+   - `message` becomes the stored `AgentMessage` (excluding `bashExecution` entries marked `excludeFromContext`).
+   - `compaction` becomes the `systemMessage` checkpoint followed by a `compactionSummary` message.
+   - `branch_summary` becomes a `branchSummary` message.
+   - `custom_message` becomes a `custom` message.
+   - `context_edit`, `usage`, and `custom` produce no context message.
 
 Do not reconstruct model context by reading every `message` line in file order.
 
@@ -207,7 +252,7 @@ file, err := ctx.GetSessionFile()   // *string, nil for an in-memory session
 
 PiG subscribes an extension to Session-log replication only when the extension first asks for entries. Later appends update a local SDK mirror. This avoids repeated full-history IPC and avoids copying long Sessions into extensions that never inspect them.
 
-## Parse a file in Go
+## Parsing example
 
 Use `json.RawMessage` so unknown fields survive your parser:
 
@@ -249,16 +294,17 @@ Set an explicit scanner limit. A Session line can contain a large tool result or
 - Do not edit a Session while PiG is writing it.
 - Use the extension APIs to append extension state or messages during a running Session.
 
-## Source references
+## Source files
 
 PiG implementation:
 
 - `internal/sessionentry/union.go` defines the entry types of Pi's `SessionEntry` union.
-- `internal/codingagent/session.go` defines the durable entry shapes.
+- `internal/codingagent/session.go` defines the durable entry shapes and context projection.
 - `internal/codingagent/session_manager.go` creates, opens, and lists Sessions.
 - `extensions/sdk/context.go` defines `BranchEntry`, `GetBranch`, and `GetEntries`.
+- `ai/` and `agent/` define the shared [Message types](/docs/latest/message-types) and `AgentMessage` union.
 
-Pi reference (1.2.0):
+Pi reference:
 
 - [Pi Session manager](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/session-manager.ts)
 - [Pi coding-agent messages](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/messages.ts)

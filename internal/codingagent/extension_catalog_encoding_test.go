@@ -344,6 +344,30 @@ func TestExtensionCatalogEncodingReusesTypedModelsUntilTheRegistryChanges(t *tes
 	}
 }
 
+func TestFirstCatalogPublicationOwnsTypedModelBytes(t *testing.T) {
+	registry := NewModelRegistry(t.TempDir())
+	cache := &extensionCatalogEncoding{}
+	plain := &ai.Model{ID: "plain"}
+	bound := &ai.Model{ID: "bound", Provider: catalogUnusedProvider{}, ProviderMeta: ai.ProviderMetadata{ProviderID: "custom"}}
+	catalog := []*ai.Model{plain, nil, bound}
+	want, err := json.Marshal(ExtensionModelRegistryState(registry, catalog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		published := cache.state(registry, catalog)
+		typed := published["typedModels"].(json.RawMessage)
+		typed[0] = '!'
+		got, err := json.Marshal(cache.state(registry, catalog))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("mutating published typed models changed the next registry snapshot: %v", err)
+		}
+		if catalog[0] != plain || catalog[1] != nil || catalog[2] != bound || bound.Provider == nil {
+			t.Fatal("publishing a mixed catalog changed the caller's models")
+		}
+	}
+}
+
 // A publication racing a registry change never stores an encoding computed before the change: after the last
 // invalidation, the next publication equals the uncached state.
 func TestExtensionCatalogEncodingTypedInvalidationRacesPublications(t *testing.T) {

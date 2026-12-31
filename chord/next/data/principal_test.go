@@ -5,6 +5,7 @@ import (
 	"math"
 	"runtime"
 	"testing"
+	"time"
 	"weak"
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
@@ -36,6 +37,31 @@ func TestCanonicalJson(t *testing.T) {
 		}
 	})
 
+	t.Run("writes non-finite numbers as null and handles empty containers and null", func(t *testing.T) {
+		bg := chordctx.Background()
+		odd := delta.JsonObjectOf("inf", math.Inf(1), "list", []any{1.0, math.NaN(), nil}, "nan", math.NaN(), "negInf", math.Inf(-1))
+		if got, want := data.CanonicalJson(odd, bg), `{"inf":null,"list":[1,null,null],"nan":null,"negInf":null}`; got != want {
+			t.Fatalf("CanonicalJson(odd) = %s, want %s", got, want)
+		}
+		for _, c := range []struct {
+			name  string
+			value delta.JsonValue
+			want  string
+		}{
+			{"NaN", math.NaN(), "null"},
+			{"+Inf", math.Inf(1), "null"},
+			{"-Inf", math.Inf(-1), "null"},
+			{"empty slice", []any{}, "[]"},
+			{"empty JsonObject", delta.NewJsonObject(0), "{}"},
+			{"empty map", map[string]any{}, "{}"},
+			{"null", nil, "null"},
+		} {
+			if got := data.CanonicalJson(c.value, bg); got != c.want {
+				t.Fatalf("CanonicalJson(%s) = %s, want %s", c.name, got, c.want)
+			}
+		}
+	})
+
 	t.Run("counts one walk", func(t *testing.T) {
 		got := nexttest.Counted(t, func(ctx context.Context) {
 			data.CanonicalJson(delta.JsonObjectOf("a", []any{1.0, 2.0}), ctx)
@@ -43,6 +69,122 @@ func TestCanonicalJson(t *testing.T) {
 		if want := (nexttest.Counts{Walks: 1}); got != want {
 			t.Fatalf("counts = %+v, want %+v", got, want)
 		}
+	})
+}
+
+func TestCanonicalJsonOnly(t *testing.T) {
+	bg := chordctx.Background()
+	requireInvalidArgs := func(t *testing.T, err error, wantMsg string) {
+		t.Helper()
+		chordErr, ok := data.IsChordError(err)
+		if !ok || chordErr.Code != data.CodeInvalid || chordErr.Reason != data.ReasonArgs || chordErr.Message != wantMsg {
+			t.Fatalf("err = %#v, want invalid/args %q", err, wantMsg)
+		}
+	}
+
+	t.Run("writes valid JSON, null, negative zero, and equivalent sorted maps and objects", func(t *testing.T) {
+		obj := delta.JsonObjectOf("b", 1.0, "a", []any{delta.JsonObjectOf("d", math.Copysign(0, -1), "c", nil)})
+		mapped := map[string]any{"b": 1.0, "a": []any{map[string]any{"d": math.Copysign(0, -1), "c": nil}}}
+		want := data.CanonicalJson(obj, bg)
+		for _, c := range []struct {
+			name  string
+			value any
+			want  string
+		}{
+			{"JsonObject with -0", obj, want},
+			{"equivalent map", mapped, want},
+			{"UTF-16 sorted map", map[string]any{"\uffff": 1.0, "\U00010000": 2.0}, "{\"\U00010000\":2,\"\uffff\":1}"},
+			{"UTF-16 sorted JsonObject", delta.JsonObjectOf("\uffff", 1.0, "\U00010000", 2.0), "{\"\U00010000\":2,\"\uffff\":1}"},
+			{"null", nil, "null"},
+			{"-0", math.Copysign(0, -1), "0"},
+			{"valid nested", delta.JsonObjectOf("fine", []any{1.0, "a", true, nil, delta.NewJsonObject(0)}), `{"fine":[1,"a",true,null,{}]}`},
+		} {
+			got, err := data.CanonicalJsonOnly(c.value, bg)
+			if err != nil || got != c.want {
+				t.Fatalf("CanonicalJsonOnly(%s) = %q, %v; want %q, nil", c.name, got, err, c.want)
+			}
+		}
+	})
+
+	t.Run("allows repeated shared siblings", func(t *testing.T) {
+		sharedObj := delta.JsonObjectOf("x", 1.0)
+		sharedMap := map[string]any{"x": 1.0}
+		sharedSlice := []any{1.0}
+		prefix := []any{1.0, nil}
+		prefix[1] = prefix[:1]
+		for _, c := range []struct {
+			name  string
+			value any
+			want  string
+		}{
+			{"JsonObject", delta.JsonObjectOf("a", sharedObj, "b", []any{sharedObj}), `{"a":{"x":1},"b":[{"x":1}]}`},
+			{"map", map[string]any{"a": sharedMap, "b": []any{sharedMap}}, `{"a":{"x":1},"b":[{"x":1}]}`},
+			{"slice", delta.JsonObjectOf("a", sharedSlice, "b", []any{sharedSlice}), `{"a":[1],"b":[[1]]}`},
+			{"shorter slice of the same array", prefix, `[1,[1]]`},
+		} {
+			got, err := data.CanonicalJsonOnly(c.value, bg)
+			if err != nil || got != c.want {
+				t.Fatalf("CanonicalJsonOnly(shared %s) = %q, %v; want %q, nil", c.name, got, err, c.want)
+			}
+		}
+	})
+
+	t.Run("refuses malformed leaves with invalid/args and exact upstream message", func(t *testing.T) {
+		for _, c := range []struct {
+			name  string
+			value any
+			want  string
+		}{
+			{"bytes", []byte{7}, "a query's arguments are JSON only, not bytes"},
+			{"nested bytes", delta.JsonObjectOf("deep", []any{1.0, []byte{7}}), "a query's arguments are JSON only, not bytes"},
+			{"first in canonical order", delta.JsonObjectOf("z", math.NaN(), "a", []byte{7}), "a query's arguments are JSON only, not bytes"},
+			{"function", delta.JsonObjectOf("f", func() {}), "a query's arguments are JSON only, not a function"},
+			{"NaN", delta.JsonObjectOf("n", math.NaN()), "a query's arguments are JSON only, not NaN"},
+			{"+Inf", delta.JsonObjectOf("p", math.Inf(1)), "a query's arguments are JSON only, not Infinity"},
+			{"-Inf", delta.JsonObjectOf("m", math.Inf(-1)), "a query's arguments are JSON only, not -Infinity"},
+			{"class", delta.JsonObjectOf("at", time.Unix(0, 0).UTC()), "a query's arguments are JSON only, not an object of a class"},
+		} {
+			got, err := data.CanonicalJsonOnly(c.value, bg)
+			if got != "" {
+				t.Fatalf("%s: CanonicalJsonOnly returned %q on error", c.name, got)
+			}
+			requireInvalidArgs(t, err, c.want)
+		}
+	})
+
+	t.Run("counts one walk on success and on error", func(t *testing.T) {
+		var okErr, badErr error
+		okCounts := nexttest.Counted(t, func(ctx context.Context) {
+			_, okErr = data.CanonicalJsonOnly(delta.JsonObjectOf("a", []any{1.0, 2.0}), ctx)
+		})
+		badCounts := nexttest.Counted(t, func(ctx context.Context) {
+			_, badErr = data.CanonicalJsonOnly(delta.JsonObjectOf("deep", []any{1.0, []byte{7}}), ctx)
+		})
+		if want := (nexttest.Counts{Walks: 1}); okErr != nil || okCounts != want || badCounts != want {
+			t.Fatalf("counts = %+v (err=%v), %+v; want %+v each", okCounts, okErr, badCounts, want)
+		}
+		requireInvalidArgs(t, badErr, "a query's arguments are JSON only, not bytes")
+	})
+
+	t.Run("cycle/map", func(t *testing.T) {
+		cyclic := map[string]any{}
+		cyclic["self"] = map[string]any{"back": cyclic}
+		_, err := data.CanonicalJsonOnly(cyclic, bg)
+		requireInvalidArgs(t, err, "a query's arguments are JSON only, not a cycle")
+	})
+
+	t.Run("cycle/slice", func(t *testing.T) {
+		cyclic := []any{nil}
+		cyclic[0] = cyclic
+		_, err := data.CanonicalJsonOnly(cyclic, bg)
+		requireInvalidArgs(t, err, "a query's arguments are JSON only, not a cycle")
+	})
+
+	t.Run("cycle/JsonObject", func(t *testing.T) {
+		cyclic := delta.NewJsonObject(1)
+		cyclic.Set("self", delta.JsonObjectOf("back", cyclic))
+		_, err := data.CanonicalJsonOnly(cyclic, bg)
+		requireInvalidArgs(t, err, "a query's arguments are JSON only, not a cycle")
 	})
 }
 

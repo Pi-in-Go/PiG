@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic regressions for the readiness barrier of the modal-shutdown probe and the busy session of the disconnect probe."""
+"""Deterministic regressions for the readiness barrier of the modal-shutdown probe and the disconnect probes."""
 import contextlib
 import importlib.util
 from pathlib import Path
@@ -151,6 +151,7 @@ class TerminalDisconnectBusyTest(unittest.TestCase):
                 "setup": lambda root, _url: (root, {}, []),
                 "child": child,
                 "wait_command_ready": lambda *_args: bytearray(),
+                "wait_terminal_quiet": lambda *_args: bytearray(),
                 "pty.openpty": lambda: (101, 102),
                 "fcntl.ioctl": lambda *_args: None,
                 "os.close": close,
@@ -171,6 +172,114 @@ class TerminalDisconnectBusyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             WIRE.command_ready_fixture(Path(directory), env)
         self.assertNotIn("WIRE_BUSY", env)
+
+
+class TerminalDisconnectIdleQuietTest(unittest.TestCase):
+    def test_late_terminal_output_resets_idle_period_before_repo_disconnect(self):
+        for case in ("disconnect-repo", "disconnect-repo-shutdown"):
+            with self.subTest(case=case):
+                clock = [0.0]
+                seen = {"reads": 0, "closed_at": None, "emitted": []}
+                late_output_at = 0.40
+
+                class Process:
+                    def poll(self):
+                        return 0 if seen["closed_at"] is not None else None
+
+                    def wait(self):
+                        return 0
+
+                @contextlib.contextmanager
+                def child(_command, **_kwargs):
+                    yield Process()
+
+                def fake_select(_rlist, _wlist, _xlist, timeout):
+                    if seen["reads"] == 0 and clock[0] + timeout >= late_output_at:
+                        clock[0] = late_output_at
+                        return ([101], [], [])
+                    clock[0] = round(clock[0] + timeout, 9)
+                    return ([], [], [])
+
+                def fake_read(_fd, _size):
+                    seen["reads"] += 1
+                    return b"late startup render"
+
+                with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
+                    root = Path(directory)
+
+                    def close(fd):
+                        if fd == 101 and seen["closed_at"] is None:
+                            seen["closed_at"] = clock[0]
+                            if case == "disconnect-repo-shutdown":
+                                (root / "shutdown").write_text("quit\nsettled\n")
+
+                    replacements = {
+                        "setup": lambda r, _url: (r, {}, []),
+                        "child": child,
+                        "wait_command_ready": lambda *_args: bytearray(),
+                        "pty.openpty": lambda: (101, 102),
+                        "fcntl.ioctl": lambda *_args: None,
+                        "select.select": fake_select,
+                        "os.read": fake_read,
+                        "os.close": close,
+                        "time.monotonic": lambda: clock[0],
+                        "emit": seen["emitted"].append,
+                    }
+                    for name, replacement in replacements.items():
+                        stack.enter_context(mock.patch.object(WIRE, name, replacement) if "." not in name
+                                            else mock.patch("session_wire." + name, replacement))
+                    stack.enter_context(mock.patch("session_wire.subprocess.run", lambda *_a, **_kw: None))
+                    WIRE.terminal_probe(["pig-fixture"], root, case)
+
+                self.assertEqual(seen["reads"], 1)
+                self.assertIsNotNone(seen["closed_at"])
+                self.assertGreaterEqual(seen["closed_at"], late_output_at + 0.5)
+                expected = {"case": case, "returncode": 0}
+                if case == "disconnect-repo-shutdown":
+                    expected["shutdown"] = ["quit", "settled"]
+                self.assertEqual(seen["emitted"], [expected])
+
+    def test_ongoing_terminal_output_bounds_quiet_drain(self):
+        clock = [0.0]
+
+        class Process:
+            def poll(self):
+                return None
+
+        def fake_select(_rlist, _wlist, _xlist, timeout):
+            clock[0] = round(clock[0] + timeout, 9)
+            return ([101], [], [])
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch("session_wire.time.monotonic", lambda: clock[0]))
+            stack.enter_context(mock.patch("session_wire.select.select", fake_select))
+            stack.enter_context(mock.patch("session_wire.os.read", lambda _fd, _size: b"render\n"))
+            with self.assertRaisesRegex(AssertionError, "terminal did not become quiet"):
+                WIRE.wait_terminal_quiet(101, Process(), quiet_seconds=0.5, timeout=2.0)
+
+        self.assertGreaterEqual(clock[0], 2.0)
+        self.assertLess(clock[0], 2.1)
+
+    def test_child_exit_aborts_quiet_drain(self):
+        clock = [0.0]
+        polls = [0]
+
+        class Process:
+            def poll(self):
+                polls[0] += 1
+                return 129 if polls[0] >= 3 else None
+
+        def fake_select(_rlist, _wlist, _xlist, timeout):
+            clock[0] = round(clock[0] + timeout, 9)
+            return ([], [], [])
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch("session_wire.time.monotonic", lambda: clock[0]))
+            stack.enter_context(mock.patch("session_wire.select.select", fake_select))
+            with self.assertRaisesRegex(AssertionError, "terminal exited before becoming quiet"):
+                WIRE.wait_terminal_quiet(101, Process(), quiet_seconds=0.5, timeout=10.0)
+
+        self.assertLess(clock[0], 0.5)
 
 
 if __name__ == "__main__":

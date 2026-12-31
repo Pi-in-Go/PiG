@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 	"github.com/Pi-in-Go/PiG/internal/jsonopts"
 )
 
@@ -252,7 +252,11 @@ func writeValue(out *bytes.Buffer, value any, indent, current string) {
 	case bool:
 		out.WriteString(strconv.FormatBool(v))
 	case float64:
-		out.Write(jsnumber.JSON(v))
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			out.WriteString("null")
+		} else {
+			out.WriteString(stringify(v))
+		}
 	case []any:
 		if len(v) == 0 {
 			out.WriteString("[]")
@@ -303,11 +307,19 @@ func writeValue(out *bytes.Buffer, value any, indent, current string) {
 	}
 }
 
-// Quote is JSON.stringify(string): it escapes control characters, quotes and backslashes only.
+// Quote is JSON.stringify(string). A lone UTF-16 unit from jsonopts.Name is represented by its three WTF-8 bytes.
 func Quote(text string) string {
 	var out strings.Builder
 	out.WriteByte('"')
-	for _, r := range text {
+	for len(text) != 0 {
+		if len(text) >= 3 && text[0] == 0xed && text[1]&0xe0 == 0xa0 && text[2]&0xc0 == 0x80 {
+			unit := 0xd000 | int(text[1]&0x3f)<<6 | int(text[2]&0x3f)
+			fmt.Fprintf(&out, `\u%04x`, unit)
+			text = text[3:]
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text)
+		text = text[size:]
 		switch r {
 		case '"':
 			out.WriteString(`\"`)
@@ -338,8 +350,25 @@ func Quote(text string) string {
 // ParseJSON is JSON.parse for catalog sources: objects become *Obj in document order (a repeated key keeps its first position
 // and takes its last value), numbers become float64.
 func ParseJSON(data []byte) (any, error) {
+	return parseJSON(data, false)
+}
+
+// ParseCatalogObject reads an ordered catalog entry for hydration. Its strings must round-trip even when they contain unpaired UTF-16 units.
+func ParseCatalogObject(data []byte) (*Obj, error) {
+	value, err := parseJSON(data, true)
+	if err != nil {
+		return nil, err
+	}
+	object, ok := value.(*Obj)
+	if !ok {
+		return nil, errors.New("expected a catalog object")
+	}
+	return object, nil
+}
+
+func parseJSON(data []byte, preserveStrings bool) (any, error) {
 	decoder := jsontext.NewDecoder(bytes.NewReader(data), jsonopts.Parse)
-	value, err := decodeValue(decoder)
+	value, err := decodeValue(decoder, preserveStrings)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +378,10 @@ func ParseJSON(data []byte) (any, error) {
 	return value, nil
 }
 
-func decodeValue(decoder *jsontext.Decoder) (any, error) {
+func decodeValue(decoder *jsontext.Decoder, preserveStrings bool) (any, error) {
+	if preserveStrings && decoder.PeekKind() == '"' {
+		return jsonopts.ReadName(decoder)
+	}
 	token, err := decoder.ReadToken()
 	if err != nil {
 		return nil, err
@@ -362,7 +394,7 @@ func decodeValue(decoder *jsontext.Decoder) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			value, err := decodeValue(decoder)
+			value, err := decodeValue(decoder, preserveStrings)
 			if err != nil {
 				return nil, err
 			}
@@ -373,7 +405,7 @@ func decodeValue(decoder *jsontext.Decoder) (any, error) {
 	case '[':
 		list := []any{}
 		for decoder.PeekKind() != ']' {
-			value, err := decodeValue(decoder)
+			value, err := decodeValue(decoder, preserveStrings)
 			if err != nil {
 				return nil, err
 			}
@@ -382,7 +414,9 @@ func decodeValue(decoder *jsontext.Decoder) (any, error) {
 		_, err := decoder.ReadToken()
 		return list, err
 	case '0':
-		return jsnumber.FromJSON([]byte(token.String())), nil
+		// ReadToken validated the number; an overflow gives Infinity, as in JSON.parse.
+		value, _ := token.Float()
+		return value, nil
 	case '"':
 		return token.String(), nil
 	case 't', 'f':

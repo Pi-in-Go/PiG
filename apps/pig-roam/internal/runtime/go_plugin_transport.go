@@ -349,19 +349,18 @@ func (s *pluginStreamLink) readLoop(r io.Reader) {
 // over a chord/next/link protocol v6 stdio link.
 type RemotePlugin struct {
 	cmd         *exec.Cmd
+	procTree    *goPluginProcessTree
 	streamLink  *pluginStreamLink
 	killTimeout time.Duration
 	principal   data.Principal
 	trusted     bool
 	codec       link.Codec
 
-	exited   chan struct{}
-	exitMu   sync.Mutex
-	exitErr  error
-	closeMu  sync.Mutex
-	closing  bool
-	closed   bool
-	closeErr error
+	exited    chan struct{}
+	exitMu    sync.Mutex
+	exitErr   error
+	closeOnce sync.Once
+	closeErr  error
 }
 
 type dialPluginOptions struct {
@@ -381,9 +380,17 @@ func dialPluginProcess(ctx context.Context, binaryPath string, args []string, op
 	if binaryPath == "" {
 		return nil, errors.New("native plugin binaryPath is required")
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	killTimeout := opts.KillTimeout
+	if killTimeout <= 0 {
+		killTimeout = pluginDefaultKillTimeout
+	}
+	waitDelay := min(killTimeout, 250*time.Millisecond)
 
 	cmd := exec.Command(binaryPath, args...)
-	configureGoPluginBuildCmd(cmd)
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
 	}
@@ -406,16 +413,13 @@ func dialPluginProcess(ctx context.Context, binaryPath string, args []string, op
 		return nil, fmt.Errorf("stdout pipe: %w", err)
 	}
 
-	if err := cmd.Start(); err != nil {
+	procTree, err := startGoPluginProcess(cmd, waitDelay)
+	if err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
 		return nil, fmt.Errorf("start %s: %w", binaryPath, err)
 	}
 
-	killTimeout := opts.KillTimeout
-	if killTimeout <= 0 {
-		killTimeout = pluginDefaultKillTimeout
-	}
 	codec := opts.Codec
 	if codec == nil {
 		codec = link.BinaryCodec
@@ -428,6 +432,7 @@ func dialPluginProcess(ctx context.Context, binaryPath string, args []string, op
 	sl := newPluginStreamLink(stdout, stdin)
 	rp := &RemotePlugin{
 		cmd:         cmd,
+		procTree:    procTree,
 		streamLink:  sl,
 		killTimeout: killTimeout,
 		principal:   principal,
@@ -437,7 +442,7 @@ func dialPluginProcess(ctx context.Context, binaryPath string, args []string, op
 	}
 
 	go func() {
-		waitErr := cmd.Wait()
+		waitErr := procTree.WaitAndCleanup(cmd)
 		rp.exitMu.Lock()
 		rp.exitErr = waitErr
 		rp.exitMu.Unlock()
@@ -492,38 +497,35 @@ func (p *RemotePlugin) ResolvedLink(principal data.Principal) chordhost.Resolved
 }
 
 // Close closes the stdio link to signal graceful shutdown to the plugin process,
-// waits up to KillTimeout for it to exit, and kills it if it does not exit in time.
+// waits up to KillTimeout for it to exit, and kills its process tree if it does not exit in time.
 func (p *RemotePlugin) Close() error {
-	p.closeMu.Lock()
-	if p.closed {
-		err := p.closeErr
-		p.closeMu.Unlock()
-		return err
-	}
-	p.closing = true
-	p.closeMu.Unlock()
+	p.closeOnce.Do(func() {
+		p.streamLink.Close()
 
-	p.streamLink.Close()
-
-	timer := time.NewTimer(p.killTimeout)
-	defer timer.Stop()
-
-	var err error
-	select {
-	case <-p.exited:
-	case <-timer.C:
-		if p.cmd != nil && p.cmd.Process != nil {
-			_ = p.cmd.Process.Kill()
+		select {
+		case <-p.exited:
+			return
+		default:
 		}
-		<-p.exited
-		err = errors.New("native plugin did not exit cleanly; killed")
-	}
 
-	p.closeMu.Lock()
-	p.closed = true
-	p.closeErr = err
-	p.closeMu.Unlock()
-	return err
+		timer := time.NewTimer(p.killTimeout)
+		defer timer.Stop()
+
+		select {
+		case <-p.exited:
+		case <-timer.C:
+			select {
+			case <-p.exited:
+			default:
+				if p.procTree != nil {
+					_ = p.procTree.Kill()
+				}
+				<-p.exited
+				p.closeErr = errors.New("native plugin did not exit cleanly; killed")
+			}
+		}
+	})
+	return p.closeErr
 }
 
 func remotePluginAssetsHandler(h chordhost.Host, pluginName string) http.Handler {

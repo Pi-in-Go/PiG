@@ -1,0 +1,4 @@
+### Fixed
+
+- Opening a session with a cycle in its parent links no longer hangs while tracing the branch. Unrelated valid branches remain available. <!-- fix: c071cc62cb --> <!-- cause: The ancestry walk and tree builder assumed all parent links terminated. --> <!-- tests: TestSessionCyclicAncestryTerminatesWithoutCorruptContext, TestSessionAppendOnCyclicLeafDoesNotAppearValid, TestLazyTreeTerminatesOnDuplicateIDCycle -->
+- After a failed first write or fork, PiG can retry without overwriting a session created by another writer. <!-- fix: c071cc62cb --> <!-- cause: A failed exclusive creation left a partial file at the final path, blocking the next attempt. --> <!-- tests: TestFirstFlushWriteFlushCloseFailuresCleanUpAndRetryOnSameSession, TestFirstFlushFailurePreservesReplacementFileAndOExclCollision, TestForkFromFileFailuresCleanUpAndPreserveCollision -->

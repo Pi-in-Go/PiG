@@ -526,7 +526,7 @@ func (g *GivenQuery) Invalidate() {
 		}
 		now, hasNow := "", false
 		if args, err := g.value(); err == nil {
-			if key, err := canonicalJSONOnly(args, ctx); err == nil {
+			if key, err := data.CanonicalJsonOnly(args, ctx); err == nil {
 				now, hasNow = key, true
 			}
 		}

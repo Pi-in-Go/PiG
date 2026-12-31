@@ -36,7 +36,14 @@ func TakeSocket(path string, ctx context.Context, answer SocketAnswer) (Taken, e
 	}
 	tempPath := filepath.Join(filepath.Dir(path), "."+base64.RawURLEncoding.EncodeToString(rnd[:]))
 
-	ln, err := net.Listen("unix", tempPath)
+	tempAddr, dir, err := socketEndpoint(tempPath)
+	if err != nil {
+		return Taken{}, err
+	}
+	ln, err := net.Listen("unix", tempAddr)
+	if dir != nil {
+		_ = dir.Close()
+	}
 	if err != nil {
 		return Taken{}, err
 	}
@@ -46,7 +53,7 @@ func TakeSocket(path string, ctx context.Context, answer SocketAnswer) (Taken, e
 	}
 
 	tracker := newOpenConnTracker()
-	go serveLocalSocket(ln, answer, tracker.track)
+	go serveLocalSocket(ln, answer, tracker.track, nil)
 
 	cleanupTemp := func() {
 		_ = ln.Close()
@@ -183,7 +190,7 @@ func heldAt(path string) (bool, error) {
 	if info.Mode()&fs.ModeSocket == 0 {
 		return false, fmt.Errorf("pig-roam: %s is not a socket; remove it if no pig-roam runs there", path)
 	}
-	conn, err := net.DialTimeout("unix", path, time.Second)
+	conn, err := dialLocalSocket(path, time.Now().Add(time.Second))
 	if err != nil {
 		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) || errors.Is(err, fs.ErrNotExist) {
 			return false, nil
@@ -195,8 +202,15 @@ func heldAt(path string) (bool, error) {
 }
 
 func dialLocalSocket(path string, deadline time.Time) (net.Conn, error) {
+	addr, dir, err := socketEndpoint(path)
+	if err != nil {
+		return nil, err
+	}
+	if dir != nil {
+		defer dir.Close()
+	}
 	d := net.Dialer{Deadline: deadline}
-	return d.Dial("unix", path)
+	return d.Dial("unix", addr)
 }
 
 func isNobodyErr(err error) bool {

@@ -6,17 +6,34 @@ Every Session has an ID, including print (`-p`), JSON, RPC, and `--no-session` r
 
 A saved Session keeps in memory only the entries its current context uses: the latest compaction's kept messages, everything after them, and the small entries such as model and label changes. PiG reads older entries back from the session file when a command needs them, for example `/tree`, `/fork` or an export, so a long session costs memory in proportion to its context, not its history. Pi keeps every entry in memory (D112). Do not rewrite a session file while PiG has it open; appends by another PiG or Pi process are safe.
 
-## Where sessions are stored
+## Continue or switch sessions
 
-Sessions live under `~/.pig/agent/sessions/`, in a directory per project. The directory name is the project path with separators replaced, wrapped in `--`, so sessions for different projects never mix. PiG creates these directories with mode 0700, so only you can list them. Pi 1.12.0 creates them with the process umask (D132, [Pi #10770](https://github.com/earendil-works/pi/issues/10770)).
+PiG saves sessions automatically unless you start it with `--no-session`.
 
-Each persisted session uses a JSON Lines file. PiG selects its path when the Session is created, but the file does not exist until the session holds a user or assistant message. Setup entries alone, such as a model or thinking-level change, do not create it.
+```bash
+pig --continue
+pig --resume
+```
 
-Set `sessionDir` in [settings](/docs/latest/settings) to store sessions elsewhere. `PIG_CODING_AGENT_SESSION_DIR` and `--session-dir` override it.
+`--continue` (`-c`) opens the most recent session for the current directory. `--resume` (`-r`) opens the session picker. In interactive mode, `/resume` opens the same picker and `/new` starts a new session. Run `/session` to inspect the current session file, ID, message count, token usage, and cost.
+
+Each session records the working directory it was created in and never changes it. PiG runs a session in its working directory, so tools, `@path` references, project configuration, and context files resolve from there.
+
+| Entry point | Working directory |
+|---|---|
+| `--continue` | The current directory |
+| `--resume`, `/resume`, `--session`, `/import` | The session's working directory, which can differ from the current directory |
+| `--fork`, or a `--session` ID from another directory that you choose to fork | The current directory, in a new session |
+
+If a session's working directory no longer exists, interactive mode asks how to open it:
+
+- **Continue** runs the session in the current directory for this open only; PiG does not store that choice and asks again next time.
+- **Fork** copies the session into the current directory as a new session with a new ID, leaving the original unchanged.
+- **Cancel** leaves the current session open, or exits at startup.
+
+Non-interactive modes exit with an error.
 
 When PiG resumes a session that has messages, the tools that the session's latest system message lists as active are active again, in that order, including tools that you or an extension turned on during the session. A listed tool that is not registered yet, such as a tool of an MCP server that is still connecting, turns on when it registers. Pi 1.12.0 restores the default tools instead, so a tool you had turned off comes back (D166, [Pi #10785](https://github.com/earendil-works/pi/issues/10785)).
-
-PiG saves a new session when the first user message is added, so the prompt stays on disk if the first turn never finishes. On exit, the resume hint uses `pig --session <id>`. It adds `--session-dir` only when the session directory differs from the default for the working directory, including after `-c`, `-r`, or `--session`.
 
 If `--session <id-or-prefix>` or `--fork <id-or-prefix>` finds no matching session, PiG writes `No session found matching '<id-or-prefix>'` to standard error and exits with status 1. It writes nothing to standard output and does not start a model request.
 
@@ -24,62 +41,23 @@ Use `--session-id <id>` to reopen an exact ID in the current project or create a
 
 Use `--name <name>` to set the selected Session's initial name. PiG applies it before validating the requested model, so a later model-selection failure does not undo a saved Session's name. RPC exposes the initial name without emitting a runtime name-change event.
 
-## Working with sessions
+### Working with sessions
 
 | Command | What it does |
 |---|---|
 | `/new` | Start a session with no history |
 | `/resume` | Open the session picker |
+| `/session` | Show session file, ID, message count, token usage, and cost |
 | `/tree` | Show the session as a tree and move to any point |
 | `/fork` | Select a user message and continue from before it in a new session |
 | `/clone` | Duplicate the active branch at the current position and switch to the copy |
 | `/name` | Give the session a name |
+| `/import` | Import a JSONL session file |
 | `/export` | Write the session to a file |
-| `/share` | Upload the session to PiG's unlisted, expiring share service. |
+| `/share` | Upload the session to PiG's unlisted, expiring share service |
+| `/bug` | Write a local bug report zip and print a prefilled PiG issue link |
 
-## Cloning and forking
-
-Send a message before cloning a file-backed session. If the session is not saved yet, `/clone` reports an error and creates no file. A successful clone clears the editor and reports `Cloned to new session`.
-
-If no user messages exist, `/fork` reports `No messages to fork from`. Cancelling the message selector leaves the session unchanged and emits no status message.
-
-## Resuming after exit
-
-On an interactive quit, PiG prints a resume command only when stdout is a terminal and the Session has an existing file. In-memory Sessions do not produce a resume command. A custom Session directory appears as `--session-dir` with shell quoting when needed.
-
-## Fork storage
-
-Forks and clones of an in-memory Session stay in memory. A disk-backed fork with no retained user or assistant message selects a new path but defers creating the file until the next user or assistant message. Forking before the first user message can retain native system context even though it retains no user or assistant turns.
-
-## Importing and exporting
-
-`/import <path>` asks before replacing the active Session. Relative paths start at the process working directory. Importing an external file never overwrites a stored Session: PiG uses the first free `name-N` suffix. A file already in the Session directory opens in place. If its working directory is missing, PiG offers the current directory.
-
-HTML export requires a Session file that has been written. `/export` uses the first path argument, with optional quotes, exactly as supplied. It does not append `.html` or create parent directories. Use a `.jsonl` path to export the current branch as JSON Lines.
-
-After `/fork`, `/clone`, `/new`, or `/resume`, the transcript and footer reflect the current Session. A fork or clone retains only names stored in its copied branch. An unnamed destination clears the previous footer name.
-
-## Sharing a session
-
-Run `/share` to upload the active branch, including an in-memory Session, to `https://pi-in-go.dev` (D64). PiG shows a privacy notice before it uploads. The artifact includes prompts, model responses, tool calls, tool output, the effective system prompt, and active tool schemas.
-
-A share is unlisted, not private. Anyone with its URL can read and download it. The service accepts artifacts up to 8 MiB and deletes them after 30 days. Press `Escape` while the upload indicator is open to cancel the request. PiG never uploads a Session automatically. Use `/export` instead when the Session must stay local.
-
-Pi's `sessionShareDestination` setting (`auto`, `gist`, or `radius`) has no effect in PiG. PiG never uploads a share to Radius or a GitHub gist (D64).
-
-## The session tree
-
-`/tree` shows the session as its entries. Move to an entry and continue from there. Earlier work stays; the new turns branch from the point you chose.
-
-Use this after a wrong turn. Rather than telling the model to forget, move above the mistake and continue, so the failed attempt never reaches the model again.
-
-The active branch appears first. A `•` marks each entry on the path to the active leaf, not every branch. Type words or digits to search. Filtering reconnects each matching entry to its nearest visible ancestor. Press Escape to clear a search before closing the tree.
-
-Search and filter changes keep the selected entry when it remains visible. Otherwise, selection moves to its nearest visible ancestor, or the last visible entry if no ancestor matches. An empty result retains the selection for the next filter change. Search and filter changes clear folded branches. Press the active non-default filter key again to return to the default view.
-
-Filter the tree when it grows. `ctrl+u` shows your messages only, `ctrl+t` hides tool results, and `ctrl+l` shows labeled entries. See [keybindings](/docs/latest/keybindings).
-
-## Naming and finding
+### Naming and finding
 
 Session names replace each run of carriage returns or line feeds with a space and trim surrounding whitespace before persistence. Name-change subscribers receive the resulting name before the setter returns; suspended extension notifications do not block the setter.
 
@@ -95,11 +73,99 @@ After successful deletion, the row disappears before the Session list refresh st
 
 In the interactive `/resume` picker, press `ctrl+r` to rename the selected Session. The first rename starts with the cursor before the existing name. Later visits retain the rename cursor, clamped to the new name's length. Press `Enter` to save a nonempty name or `Escape` to cancel. An empty submission keeps the rename field open. The startup `--resume` picker does not offer renaming or show the rename hint.
 
-## What a session keeps
+See [Keybindings](/docs/latest/keybindings) for session-picker shortcuts.
+
+### Resuming after exit
+
+On an interactive quit, PiG prints a resume command (`pig --session <id>`) only when stdout is a terminal and the Session has an existing file. In-memory Sessions do not produce a resume command. It adds `--session-dir` with shell quoting only when the session directory differs from the default for the working directory, including after `-c`, `-r`, or `--session`.
+
+## Choose how to branch
+
+PiG stores entries as a tree, so returning to an earlier point does not erase the branch you leave.
+
+| Action | Result | Use it when |
+|---|---|---|
+| `/tree` | Moves within the current session file | Related alternatives should stay together |
+| `/fork` | Creates a new session from an earlier user message | The alternative should become separate work |
+| `/clone` | Copies the active branch into a new session | You want a separate copy of the current state |
+
+In `/tree`, selecting a user message puts its text back in the editor so you can edit and submit a new branch. Selecting an assistant response or another entry continues after that entry with an empty editor. When you leave a branch, PiG can summarize it and attach that summary to the branch you enter.
+
+For the persisted tree and entry types, see [Session file format](/docs/latest/session-format).
+
+### The session tree
+
+`/tree` shows the session as its entries. Move to an entry and continue from there. Earlier work stays; the new turns branch from the point you chose.
+
+Use this after a wrong turn. Rather than telling the model to forget, move above the mistake and continue, so the failed attempt never reaches the model again.
+
+The active branch appears first. A `•` marks each entry on the path to the active leaf, not every branch. Type words or digits to search. Filtering reconnects each matching entry to its nearest visible ancestor. Press Escape to clear a search before closing the tree.
+
+Search and filter changes keep the selected entry when it remains visible. Otherwise, selection moves to its nearest visible ancestor, or the last visible entry if no ancestor matches. An empty result retains the selection for the next filter change. Search and filter changes clear folded branches. Press the active non-default filter key again to return to the default view.
+
+Filter the tree when it grows. `ctrl+u` shows your messages only, `ctrl+t` hides tool results, and `ctrl+l` shows labeled entries. See [keybindings](/docs/latest/keybindings).
+
+### Cloning and forking
+
+Send a message before cloning a file-backed session. If the session is not saved yet, `/clone` reports an error and creates no file. A successful clone clears the editor and reports `Cloned to new session`.
+
+If no user messages exist, `/fork` reports `No messages to fork from`. Cancelling the message selector leaves the session unchanged and emits no status message.
+
+After `/fork`, `/clone`, `/new`, or `/resume`, the transcript and footer reflect the current Session. A fork or clone retains only names stored in its copied branch. An unnamed destination clears the previous footer name.
+
+### Fork storage
+
+Forks and clones of an in-memory Session stay in memory. A disk-backed fork with no retained user or assistant message selects a new path but defers creating the file until the next user or assistant message. Forking before the first user message can retain native system context even though it retains no user or assistant turns.
+
+## Manage conversation context
+
+The model receives the active branch, not every branch in the session file. PiG combines that history with the system prompt, discovered context files, available tools, and loaded skill descriptions. See [How PiG works](/docs/latest/how-pig-works#context).
+
+The footer shows current context usage. When the active context approaches the model's limit, PiG normally compacts older history automatically, adding a summary and keeping recent messages without deleting the original session entries.
+
+Run `/compact` to compact manually, with optional instructions to preserve a particular topic or decision. Disabling automatic compaction in [settings](/docs/latest/settings) does not disable `/compact`. If compaction fails because the provider is unavailable or rejects the summarization request, fix the provider issue and run `/compact` again.
+
+See [Compaction](/docs/latest/compaction) for thresholds, retained boundaries, branch-summary behavior, and extension hooks.
+
+### What a session keeps
 
 The file keeps every entry: your messages, the model's replies, every tool call and its result, and each compaction. It is the complete record.
 
 The model sees less than the file holds. Compaction replaces older entries with a summary for the model, and does not change the file. See [compaction](/docs/latest/compaction).
+
+## Control session storage
+
+By default, sessions live under `~/.pig/agent/sessions/`, in a directory per project. The directory name is the project path with separators replaced, wrapped in `--`, so sessions for different projects never mix. PiG creates these directories with mode 0700, so only you can list them. Pi 1.12.0 creates them with the process umask (D132, [Pi #10770](https://github.com/earendil-works/pi/issues/10770)).
+
+Each persisted session uses a JSON Lines file. PiG selects its path when the Session is created and saves when the first user or assistant message is added, so the prompt stays on disk if the first turn never finishes. Setup entries alone, such as a model or thinking-level change, do not create the file.
+
+Use `--session-dir`, `PIG_CODING_AGENT_SESSION_DIR`, or `sessionDir` in [settings](/docs/latest/settings) to store sessions elsewhere. The CLI option has highest precedence. Without one of these, a session opened by path or with another working directory still saves new sessions (`/new`, `/fork`, `/clone`) in the default folder of its working directory, not in the folder of the opened file.
+
+Use `--no-session` for an ephemeral run. An ephemeral session cannot be resumed after PiG exits.
+
+## Export or share a session
+
+Review exported or shared sessions before publishing them: they can contain prompts, model responses, tool arguments, command output, file contents, effective system prompt, active tool schemas, and extension messages.
+
+### Importing and exporting
+
+`/import <path>` asks before replacing the active Session. Relative paths start at the process working directory. Importing an external file never overwrites a stored Session: PiG uses the first free `name-N` suffix. A file already in the Session directory opens in place. If its working directory is missing, PiG offers the current directory.
+
+HTML export requires a Session file that has been written. `/export` uses the first path argument, with optional quotes, exactly as supplied. It does not append `.html` or create parent directories. Use a `.jsonl` path to export the current branch as JSON Lines.
+
+### Sharing a session
+
+Run `/share` to upload the active branch, including an in-memory Session, to `https://pi-in-go.dev` (D64). PiG shows a privacy notice before it uploads. The artifact includes prompts, model responses, tool calls, tool output, the effective system prompt, and active tool schemas.
+
+A share is unlisted, not private. Anyone with its URL can read and download it. The service accepts artifacts up to 8 MiB and deletes them after 30 days. Press `Escape` while the upload indicator is open to cancel the request. PiG never uploads a Session automatically. Use `/export` instead when the Session must stay local.
+
+Pi's `sessionShareDestination` setting (`auto`, `gist`, or `radius`) has no effect in PiG. PiG never uploads a share to Radius or a GitHub gist (D64).
+
+## Report a bug
+
+Run `/bug [description]` to write a local bug report archive (`pig-bug-report-<id>.zip`) in the current directory and print a prefilled PiG issue link to attach it to. You can include the session transcript, omit it, or ask the current model to summarize the problem. Review any transcript or generated summary because it can contain sensitive conversation data.
+
+The archive includes redacted environment, model, provider, and settings metadata without credential values, plus recorded error and crash diagnostics. Unlike Pi, which can upload reports through `radius.pi.dev`, PiG never uploads a bug report (D62).
 
 ## Related
 

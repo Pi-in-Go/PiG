@@ -279,41 +279,26 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// Raw holder sending invalid JSON -> Exchange returns error matching "answered no JSON".
 	path2 := filepath.Join(dir, "badraw.sock")
-	ln2, err := net.Listen("unix", path2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln2.Close()
-	go func() {
-		if c, err := ln2.Accept(); err == nil {
-			// Read request line before writing answer so client Write doesn't hit EPIPE/ECONNRESET.
-			buf := make([]byte, 256)
-			_, _ = c.Read(buf)
-			_, _ = c.Write([]byte("not json\n"))
-			_ = c.Close()
-		}
-	}()
+	answerRawRequest(t, path2, func(c net.Conn) error {
+		_, err := c.Write([]byte("not json\n"))
+		return err
+	})
 	if _, err := Exchange(path2, map[string]any{}, AskTimeout); err == nil || !strings.Contains(err.Error(), "answered no JSON") {
 		t.Fatalf("expected 'answered no JSON' error, got %v", err)
 	}
 
 	// UTF-8 multi-byte character split across chunks stays intact.
 	path3 := filepath.Join(dir, "utf8.sock")
-	ln3, err := net.Listen("unix", path3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln3.Close()
 	rawLine, _ := json.Marshal("Grüße")
 	rawLine = append(rawLine, '\n')
-	go func() {
-		if c, err := ln3.Accept(); err == nil {
-			_, _ = c.Write(rawLine[:4])
-			time.Sleep(15 * time.Millisecond)
-			_, _ = c.Write(rawLine[4:])
-			_ = c.Close()
+	answerRawRequest(t, path3, func(c net.Conn) error {
+		if _, err := c.Write(rawLine[:4]); err != nil {
+			return err
 		}
-	}()
+		time.Sleep(15 * time.Millisecond)
+		_, err := c.Write(rawLine[4:])
+		return err
+	})
 	rep3, err := Exchange(path3, map[string]any{}, AskTimeout)
 	if err != nil || rep3.Kind != ReplyAnswered || rep3.Answer != "Grüße" {
 		t.Fatalf("expected Grüße across split reads, got (%v, %v)", rep3, err)
@@ -339,22 +324,15 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// Overall deadline respected even when holder trickles bytes without newline.
 	path4 := filepath.Join(dir, "trickle.sock")
-	ln4, err := net.Listen("unix", path4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln4.Close()
-	go func() {
-		if c, err := ln4.Accept(); err == nil {
-			defer c.Close()
-			for i := 0; i < 40; i++ {
-				if _, err := c.Write([]byte(" ")); err != nil {
-					return
-				}
-				time.Sleep(10 * time.Millisecond)
+	answerRawRequest(t, path4, func(c net.Conn) error {
+		for range 40 {
+			if _, err := c.Write([]byte(" ")); err != nil {
+				return nil // Exchange closes the connection at its deadline.
 			}
+			time.Sleep(10 * time.Millisecond)
 		}
-	}()
+		return nil
+	})
 	start := time.Now()
 	trickleRep, err := Exchange(path4, map[string]any{}, 100*time.Millisecond)
 	if err != nil || trickleRep.Kind != ReplySilent {
@@ -362,17 +340,5 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 	}
 	if time.Since(start) > time.Second {
 		t.Fatalf("overall deadline was not respected: took %v", time.Since(start))
-	}
-}
-
-// Ports apps/p4/test/local-socket.test.ts:240 (CheckSocketPaths)
-func TestCheckSocketPaths(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX socket path limit")
-	}
-	tooLong := "/" + strings.Repeat("a", MaxSocketPathBytes)
-	err := CheckSocketPaths(tooLong)
-	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("longer than the %d this system allows", MaxSocketPathBytes)) {
-		t.Fatalf("expected too-long socket path error, got %v", err)
 	}
 }

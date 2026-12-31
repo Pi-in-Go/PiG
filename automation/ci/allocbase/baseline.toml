@@ -2571,7 +2571,7 @@ allocs = 121
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMountImage/update/text"
-allocs = 65
+allocs = 59
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2981,7 +2981,7 @@ allocs = 171
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkAutomaticThemeChildPicker"
-allocs = 33
+allocs = 25
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3041,7 +3041,7 @@ allocs = 158
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkChangelogCommandRender"
-allocs = 6405
+allocs = 5783
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3086,7 +3086,7 @@ allocs = 26888
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkCompactionBillingRows"
-allocs = 46
+allocs = 41
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3211,7 +3211,7 @@ allocs = 64
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkHotkeysCommandRender"
-allocs = 2580
+allocs = 2333
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3221,7 +3221,7 @@ allocs = 37
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkInteractiveLongAnswerStream"
-allocs = 655957
+allocs = 587877
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3271,7 +3271,7 @@ allocs = 0
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkKeystrokeToPaint"
-allocs = 34
+allocs = 29
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3296,7 +3296,7 @@ allocs = 0
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkManagedToolStartup"
-allocs = 69
+allocs = 63
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3401,7 +3401,7 @@ allocs = 1
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkProjectTrustWarning"
-allocs = 45
+allocs = 35
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3446,12 +3446,12 @@ allocs = 372
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRemoteCustomFocusLifecycle/10"
-allocs = 77
+allocs = 64
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRemoteCustomFocusLifecycle/1000"
-allocs = 77
+allocs = 64
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3661,7 +3661,7 @@ allocs = 87
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/fullscreen/editor=default"
-allocs = 422
+allocs = 396
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3676,7 +3676,7 @@ allocs = 382
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/regular/editor=default"
-allocs = 160
+allocs = 141
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3686,7 +3686,7 @@ allocs = 61
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/regular/editor=standalone"
-allocs = 128
+allocs = 110
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3716,22 +3716,22 @@ allocs = 29059
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/pending/1024"
-allocs = 16524
+allocs = 15501
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/pending/4096"
-allocs = 65928
+allocs = 61833
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/responsive/1024"
-allocs = 16524
+allocs = 15501
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/responsive/4096"
-allocs = 65928
+allocs = 61833
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3766,17 +3766,17 @@ allocs = 104
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkToolsExpansionMountedTranscript/1"
-allocs = 195
+allocs = 163
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkToolsExpansionMountedTranscript/1000"
-allocs = 131054
+allocs = 117049
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTrustSelector"
-allocs = 83
+allocs = 68
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3831,12 +3831,12 @@ allocs = 162065
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWriteRenderCallLargeArguments/200-lines"
-allocs = 81
+allocs = 75
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWriteRenderCallLargeArguments/4000-lines"
-allocs = 80
+allocs = 74
 
 [[benchmark]]
 package = "./internal/sessionentry"
@@ -3866,12 +3866,12 @@ allocs = 62
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenDoRender"
-allocs = 14
+allocs = 11
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenFirstFrameLongTranscript"
-allocs = 440420
+allocs = 280000
 
 [[benchmark]]
 package = "./tui"
@@ -3896,22 +3896,22 @@ allocs = 351
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrame"
-allocs = 46
+allocs = 41
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrameLongTranscript/entries-0"
-allocs = 28
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrameLongTranscript/entries-1000"
-allocs = 28
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAltScreenStreamingFrameLongTranscript/entries-4000"
-allocs = 28
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
@@ -3946,7 +3946,7 @@ allocs = 2
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkAssistantMessageStreaming"
-allocs = 381
+allocs = 213
 
 [[benchmark]]
 package = "./tui"
@@ -3996,12 +3996,12 @@ allocs = 0
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkBashLongCommandHeader"
-allocs = 15
+allocs = 8
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkCollapsibleMessageClick/1"
-allocs = 59
+allocs = 53
 
 [[benchmark]]
 package = "./tui"
@@ -4036,7 +4036,7 @@ allocs = 17
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkDockFrameLongTranscript/status/main-screen/msgs=2000"
-allocs = 31
+allocs = 23
 
 [[benchmark]]
 package = "./tui"
@@ -4101,7 +4101,7 @@ allocs = 3
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkEditorStatusBorder"
-allocs = 29
+allocs = 26
 
 [[benchmark]]
 package = "./tui"
@@ -4141,7 +4141,7 @@ allocs = 45
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkExtensionDialogRemapping"
-allocs = 201
+allocs = 167
 
 [[benchmark]]
 package = "./tui"
@@ -4251,47 +4251,47 @@ allocs = 0
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLoginDialogIsDirty"
-allocs = 21
+allocs = 15
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLoginDialogSettledFrame"
-allocs = 65
+allocs = 46
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongAnswerStream/20000"
-allocs = 108482
+allocs = 91665
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongAnswerStream/5000"
-allocs = 28451
+allocs = 24062
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongAnswerStream/60000"
-allocs = 313697
+allocs = 265441
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongStreamingAssistantMessage/default"
-allocs = 72376
+allocs = 56152
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkLongStreamingAssistantMessage/foreign"
-allocs = 3378634
+allocs = 2272952
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMainScreenLargeFrames/differential"
-allocs = 9
+allocs = 2
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMainScreenLargeFrames/full"
-allocs = 8
+allocs = 2
 
 [[benchmark]]
 package = "./tui"
@@ -4316,12 +4316,12 @@ allocs = 19992
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownAdversarialDelimiters/unclosed-em-underscore"
-allocs = 175
+allocs = 156
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownAdversarialDelimiters/unclosed-strong"
-allocs = 214
+allocs = 195
 
 [[benchmark]]
 package = "./tui"
@@ -4336,22 +4336,22 @@ allocs = 22063
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownAssistantStreaming/tokens=100"
-allocs = 402
+allocs = 355
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownAssistantStreaming/tokens=10000"
-allocs = 2391202
+allocs = 2122750
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownAssistantStreaming/tokens=2000"
-allocs = 99783
+allocs = 88801
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownParseFinal"
-allocs = 1919
+allocs = 1726
 
 [[benchmark]]
 package = "./tui"
@@ -4361,7 +4361,7 @@ allocs = 521083
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMarkdownStreamingCached"
-allocs = 131883
+allocs = 116568
 
 [[benchmark]]
 package = "./tui"
@@ -4416,12 +4416,12 @@ allocs = 64818
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMessageFrameLongTranscript/main-screen/msgs=10000"
-allocs = 20
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkMessageFrameLongTranscript/main-screen/msgs=2000"
-allocs = 22
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
@@ -4441,7 +4441,7 @@ allocs = 2726
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkModelSelectorCatalogRefresh/100"
-allocs = 697
+allocs = 648
 
 [[benchmark]]
 package = "./tui"
@@ -4551,7 +4551,7 @@ allocs = 36
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkPlainBoxChangingChildNoRebuild"
-allocs = 229
+allocs = 207
 
 [[benchmark]]
 package = "./tui"
@@ -4591,7 +4591,7 @@ allocs = 14
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkProcessTerminalFullRedrawCJK/turns=5000"
-allocs = 266
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
@@ -4621,22 +4621,22 @@ allocs = 14
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkRenderScrollOffChange/turns=5000"
-allocs = 279
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkRenderSteadyState/turns=50"
-allocs = 12
+allocs = 8
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkRenderSteadyState/turns=500"
-allocs = 12
+allocs = 8
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkRenderSteadyState/turns=5000"
-allocs = 12
+allocs = 9
 
 [[benchmark]]
 package = "./tui"
@@ -4746,42 +4746,42 @@ allocs = 18874
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamedFence/bash"
-allocs = 1288235
+allocs = 930924
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamedFence/go"
-allocs = 1334699
+allocs = 956017
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamedFence/json"
-allocs = 1440917
+allocs = 1062263
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamedFence/python"
-allocs = 1607264
+allocs = 1107595
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamedFence/typescript"
-allocs = 4882565
+allocs = 4557715
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingFrameLongTranscript/markdown/main-screen/msgs=100"
-allocs = 19
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingFrameLongTranscript/markdown/main-screen/msgs=10000"
-allocs = 20
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingFrameLongTranscript/markdown/main-screen/msgs=2000"
-allocs = 19
+allocs = 14
 
 [[benchmark]]
 package = "./tui"
@@ -4801,17 +4801,17 @@ allocs = 17
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingFrameLongTranscript/session/main-screen/msgs=100"
-allocs = 27
+allocs = 20
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingFrameLongTranscript/session/main-screen/msgs=10000"
-allocs = 27
+allocs = 21
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingFrameLongTranscript/session/main-screen/msgs=2000"
-allocs = 27
+allocs = 21
 
 [[benchmark]]
 package = "./tui"
@@ -4831,7 +4831,7 @@ allocs = 7
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkStreamingMessageAcrossCollections"
-allocs = 41118
+allocs = 36247
 
 [[benchmark]]
 package = "./tui"
@@ -5041,22 +5041,22 @@ allocs = 60
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkUserMessageRetention/messages=10"
-allocs = 7276
+allocs = 6199
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkUserMessageRetention/messages=100"
-allocs = 71746
+allocs = 61444
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkUserMessageRetention/messages=1000"
-allocs = 717056
+allocs = 614052
 
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkUserMessageRetention/messages=10000"
-allocs = 7107072
+allocs = 6131066
 
 [[benchmark]]
 package = "./tui/widthx"
@@ -5121,7 +5121,7 @@ allocs = 0
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkReviewTranscript/ASCII/Wrap"
-allocs = 9230
+allocs = 3077
 
 [[benchmark]]
 package = "./tui/widthx"
@@ -5131,7 +5131,7 @@ allocs = 0
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkReviewTranscript/Styled/Wrap"
-allocs = 9230
+allocs = 3077
 
 [[benchmark]]
 package = "./tui/widthx"
@@ -5141,7 +5141,7 @@ allocs = 2
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkReviewTranscript/Unicode/Wrap"
-allocs = 10254
+allocs = 3077
 
 [[benchmark]]
 package = "./tui/widthx"
@@ -5156,15 +5156,15 @@ allocs = 0
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkWrapTextWithAnsi/inline"
-allocs = 27
+allocs = 11
 
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkWrapTextWithAnsi/plain"
-allocs = 26
+allocs = 11
 
 [[benchmark]]
 package = "./tui/widthx"
 benchmark = "BenchmarkWrapTextWithAnsi/styled"
-allocs = 61
+allocs = 11
 

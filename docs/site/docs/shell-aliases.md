@@ -4,7 +4,7 @@ PiG runs every shell command in a new, non-interactive Bash process. Non-interac
 
 Two settings control this. `shellPath` chooses the Bash executable. `shellCommandPrefix` runs setup before every command. They work as in Pi 1.12.0 ([Pi's shell command guide](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/shell-aliases.md)).
 
-## Which shell runs a command
+## Understand which shell PiG uses
 
 | Command source | Shell |
 |---|---|
@@ -43,7 +43,7 @@ PiG expands a leading `~/`. On Windows, write backslashes twice or use forward s
 
 Run `/reload` after you change the setting.
 
-## Run setup before every command
+## Run setup before every Bash command
 
 Set `shellCommandPrefix` to run shell code before each command. PiG applies it to the `bash` tool, to `!` and `!!` commands, and to RPC `bash` commands:
 
@@ -55,7 +55,7 @@ Set `shellCommandPrefix` to run shell code before each command. PiG applies it t
 
 PiG joins the prefix and the command with a newline. The prefix runs again for every command, so keep it fast and make sure it never waits for input.
 
-## Enable aliases
+## Enable Bash aliases
 
 Keep the aliases that PiG needs in a small Bash file instead of loading your whole interactive configuration. Create `~/.bash_aliases`:
 

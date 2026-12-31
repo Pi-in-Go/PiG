@@ -258,6 +258,56 @@ func (r *Runtime) SecretsClient(ctx context.Context) (*secrets.SecretsClient, er
 	return v.Secrets(), nil
 }
 
+// VaultSelectionStatus describes read-only metadata of an already-open
+// runtime secrets vault. It never opens a vault lazily, provisions keys,
+// reads key material, or retrieves stored secret values.
+type VaultSelectionStatus struct {
+	Available  bool
+	Vault      string
+	KeyPresent bool
+}
+
+// An inventory request must not open, provision or migrate a vault.
+func (r *Runtime) activeVault() *secrets.NamedVault {
+	runtimeVaultsMu.Lock()
+	slot := runtimeVaultSlots[r]
+	runtimeVaultsMu.Unlock()
+	if slot == nil {
+		return nil
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	return slot.vault
+}
+
+// SecretsVaultStatus reports whether a vault is open and its primary metadata.
+func (r *Runtime) SecretsVaultStatus() (VaultSelectionStatus, error) {
+	v := r.activeVault()
+	if v == nil {
+		return VaultSelectionStatus{}, nil
+	}
+	status, err := v.Status()
+	if err != nil {
+		return VaultSelectionStatus{Available: true}, err
+	}
+	return VaultSelectionStatus{
+		Available:  true,
+		Vault:      status.Vault,
+		KeyPresent: status.KeyPresent,
+	}, nil
+}
+
+// OpenVaultSecretKeys returns the key names stored in r's already-open
+// NamedVault without lazily opening/provisioning the vault, reading key
+// material, or decrypting any secret values.
+func (r *Runtime) OpenVaultSecretKeys(ctx context.Context) (map[string]bool, error) {
+	v := r.activeVault()
+	if v == nil {
+		return nil, nil
+	}
+	return v.ListKeys(ctx)
+}
+
 // ListSecrets returns masked metadata for stored vault secrets and detected environment variables.
 // Raw plaintext secret values are never returned.
 func (r *Runtime) ListSecrets() ([]SecretMeta, error) {

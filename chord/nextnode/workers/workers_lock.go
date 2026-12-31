@@ -312,6 +312,9 @@ type ProcessLockHandle struct {
 	// waiting joins the goroutines that read the waiters' connections: Release closes the connections, so they end.
 	waiting sync.WaitGroup
 
+	// releaseDone lets concurrent Release callers wait for the active release to finish before reading result.
+	releaseDone sync.WaitGroup
+
 	mu       sync.Mutex
 	waiters  map[net.Conn]struct{}
 	released bool
@@ -357,15 +360,18 @@ func (lock *ProcessLockHandle) watch(conn net.Conn) {
 }
 
 // Release closes the lock's socket while the flock is still owned, removes the directory, frees the flock, and closes
-// the waiters' connections (so the first takes at once). Releasing again returns the first result.
+// the waiters' connections (so the first takes at once). Releasing again joins an active release and returns the first result.
 func (lock *ProcessLockHandle) Release() error {
 	lock.mu.Lock()
 	if lock.released {
-		defer lock.mu.Unlock()
+		lock.mu.Unlock()
+		lock.releaseDone.Wait()
 		return lock.result
 	}
 	lock.released = true
+	lock.releaseDone.Add(1)
 	lock.mu.Unlock()
+	defer lock.releaseDone.Done()
 	if lock.removeExitHook != nil {
 		lock.removeExitHook()
 	}
@@ -385,9 +391,7 @@ func (lock *ProcessLockHandle) Release() error {
 	clear(lock.waiters)
 	lock.mu.Unlock()
 	lock.waiting.Wait()
-	lock.mu.Lock()
 	lock.result = err
-	lock.mu.Unlock()
 	return err
 }
 

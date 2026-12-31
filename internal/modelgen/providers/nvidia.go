@@ -6,24 +6,8 @@ import . "github.com/Pi-in-Go/PiG/internal/modelgen" //nolint:staticcheck // ST1
 
 // Listed by NIM but unusable through pi (no tool calls, broken streaming, or retired).
 var nvidiaUnsupportedModelIDs = map[string]bool{
-	"abacusai/dracarys-llama-3.1-70b-instruct": true,
-	"bytedance/seed-oss-36b-instruct":          true,
-	"deepseek-ai/deepseek-v4-flash":            true,
-	"deepseek-ai/deepseek-v4-pro":              true,
-	"google/gemma-2-2b-it":                     true,
-	"google/gemma-3n-e2b-it":                   true,
-	"google/gemma-3n-e4b-it":                   true,
-	"google/gemma-4-31b-it":                    true,
-	"meta/llama-3.2-1b-instruct":               true,
-	"meta/llama-4-maverick-17b-128e-instruct":  true,
-	"microsoft/phi-4-mini-instruct":            true,
-	"minimaxai/minimax-m2.7":                   true,
-	"mistralai/mistral-nemotron":               true,
-	"nvidia/nemotron-mini-4b-instruct":         true,
-	"qwen/qwen3-next-80b-a3b-instruct":         true,
-	"qwen/qwen3.5-397b-a17b":                   true,
-	"sarvamai/sarvam-m":                        true,
-	"upstage/solar-10.7b-instruct":             true,
+	"mistralai/mistral-nemotron": true,
+	"sarvamai/sarvam-m":          true,
 }
 
 func nvidia() ProviderDefinition {

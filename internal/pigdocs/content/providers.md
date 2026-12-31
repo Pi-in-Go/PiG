@@ -6,13 +6,13 @@ Most hosted providers accept an API key, and some also accept a browser or devic
 
 ## Built-in providers
 
-PiG ships the same built-in chat providers and classifier models as Pi 1.12.0. `typesafe` has only classifier models, and `cloudflare-workers-ai`, `openai`, `opencode`, `openrouter` and `vercel-ai-gateway` list them beside their chat models. The provider key is the first part of a `provider/model` spec. The wire column lists the APIs that the provider's built-in chat models use.
+PiG ships the same built-in chat providers and classifier models as Pi 1.12.0. `typesafe` has only classifier models, and `cloudflare-workers-ai`, `openai`, `opencode`, `openrouter`, and `vercel-ai-gateway` list them beside their chat models. The provider key is the first part of a `provider/model` spec. The wire column lists the APIs that the provider's built-in models use.
 
 | Provider key | Name | Wire | Credential |
 |---|---|---|---|
 | `amazon-bedrock` | Amazon Bedrock | `bedrock-converse-stream` | AWS credential chain or `AWS_BEARER_TOKEN_BEDROCK`. See [Amazon Bedrock](#amazon-bedrock). |
 | `ant-ling` | Ant Ling | `openai-completions` | `ANT_LING_API_KEY` |
-| `anthropic` | Anthropic | `anthropic-messages` | `ANTHROPIC_API_KEY`, `ANTHROPIC_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN`, or OAuth |
+| `anthropic` | Anthropic | `anthropic-messages` | `ANTHROPIC_API_KEY`, `ANTHROPIC_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN`, OAuth, or workload identity federation |
 | `azure` | Azure | `azure-openai-responses`, `openai-completions` | `AZURE_OPENAI_API_KEY` plus an endpoint. See [Azure OpenAI](#azure-openai). |
 | `baseten` | Baseten | `openai-completions` | `BASETEN_API_KEY` |
 | `cerebras` | Cerebras | `openai-completions` | `CEREBRAS_API_KEY` |
@@ -44,6 +44,7 @@ PiG ships the same built-in chat providers and classifier models as Pi 1.12.0. `
 | `qwen-token-plan-individual-cn` | Qwen Token Plan (Individual, China) | `openai-completions` | `QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY` |
 | `radius` | Radius | `pi-messages` | `RADIUS_API_KEY` or OAuth. See [Radius](#radius). |
 | `together` | Together AI | `openai-completions` | `TOGETHER_API_KEY` |
+| `typesafe` | TypeSafe (classifier models) | `typesafe-system-one` | `TYPESAFE_API_KEY` |
 | `vercel-ai-gateway` | Vercel AI Gateway | `anthropic-messages` | `AI_GATEWAY_API_KEY` |
 | `xai` | xAI | `openai-responses` | `XAI_API_KEY` or OAuth |
 | `xiaomi` | Xiaomi MiMo | `openai-completions` | `XIAOMI_API_KEY` |
@@ -55,73 +56,23 @@ PiG ships the same built-in chat providers and classifier models as Pi 1.12.0. `
 
 `pig --list-models` shows only the providers that have a credential. `pig --list-models <search>` filters that list.
 
-To add an endpoint that is not in this table, such as a local Ollama, LM Studio or vLLM server, declare it in `~/.pig/agent/models.json`. See [Custom providers](custom-provider.md).
+To add an endpoint that is not in this table, such as a local Ollama, LM Studio, or vLLM server, declare it in `~/.pig/agent/models.json`. See [Custom providers](custom-provider.md).
 
-## Use an API key from the environment
+## Authenticate interactively
 
-Set the provider's variable before you start PiG:
+Run `/login <provider>` with a provider ID or display name to configure that provider. Argument completion shows its supported methods. A provider with one method opens its flow directly. An unmatched argument opens a searchable provider list. Without an argument, `/login` starts at the method selector; Escape in its provider list goes back to that selector.
 
-```bash
-export GEMINI_API_KEY=...
-pig --model google/gemini-2.5-flash
-```
+On a remote or headless machine, an OAuth callback may not reach the local process. When prompted, paste the final redirect URL or authorization code back into PiG.
 
-Each provider in the table above reads the variable in its credential column. Use `GEMINI_API_KEY` for `google`. PiG does not treat `GOOGLE_API_KEY` as a `google` credential: `pig auth check`, `/login` and `--list-models` ignore it, as Pi does.
+Bedrock prompts for a bearer token, an AWS profile, or the existing credential chain. Vertex prompts for an API key or cloud credentials, including project and location. Cloudflare asks for an account ID and, for AI Gateway, a gateway ID after the key. These replies stay in the dialog. Provider settings are saved in the credential's `env` object. API keys are saved exactly as typed, including surrounding spaces. Empty stored Cloudflare and Vertex keys do not borrow an environment API key; Vertex can still use its cloud credentials. Remove the stored credential with `/logout` to return to environment-only authentication.
 
-`anthropic` reads three variables. `ANTHROPIC_AUTH_TOKEN` is sent as an `Authorization: Bearer` token and takes precedence over the other two. `ANTHROPIC_OAUTH_TOKEN` is used as an API key and takes precedence over `ANTHROPIC_API_KEY`. Subscription tokens (`sk-ant-oat`) are sent with the Claude Code identity, and subscription auth shows a warning at session start.
+Escape in a key or text prompt aborts login without replacing an existing credential. As in Pi, the error reads `Failed to save API key for <Name>: This operation was aborted`. `/logout` lists only stored credentials and does not unset environment variables, remove authentication from `models.json`, or revoke credentials at the provider. With nothing stored, it reports that there are no credentials to remove. Matching login options retain their credential-source labels, such as `stored`; logout uses `configured` for the stored credentials it lists.
 
-`github-copilot` reads only `COPILOT_GITHUB_TOKEN`. A general `GITHUB_TOKEN` is not a Copilot credential.
-
-`PI_CACHE_RETENTION` sets the prompt cache retention that PiG passes to the provider.
-
-Mistral requests include `prompt_cache_key` and an automatic `x-affinity` header when the request has a session ID and cache retention is not `none`. Explicit affinity headers remain unchanged, including an empty header. Replayed assistant messages use `prefix: false`; they are completed turns, not completion prefixes.
-
-Google Gemini and Vertex requests encode the system instruction as user-role content, matching Pi's Google SDK. They omit the tool-calling mode when no explicit choice or strict tool schema requires it. Explicit `none` and `any` choices take precedence over strict `VALIDATED` mode.
-
-## Authentication
-
-Run `/login <provider>` with a provider ID or display name to configure that provider. Argument completion shows its supported methods. A provider with one method opens its flow directly. An unmatched argument opens a searchable provider list. Without an argument, `/login` starts at the method selector. Escape in its provider list goes back to that selector.
-
-Bedrock prompts for a bearer token, an AWS profile, or the existing credential chain. Vertex prompts for an API key or cloud credentials, including project and location. Cloudflare asks for an account ID and, for AI Gateway, a gateway ID after the key. These replies stay in the dialog. Provider settings are saved in the credential's `env` object. API keys are saved exactly as typed, including surrounding spaces. Empty stored Cloudflare and Vertex keys do not borrow an environment API key. Vertex can still use its cloud credentials. Remove the stored credential with `/logout` to return to environment-only authentication.
-
-Escape in a key or text prompt aborts login without replacing an existing credential. As in Pi, the error reads `Failed to save API key for <Name>: This operation was aborted`. `/logout` lists only stored credentials and does not change environment variables or `models.json`. With nothing stored, it reports that there are no credentials to remove. Matching login options retain their credential-source labels, such as `stored`; logout uses `configured` for the stored credentials it lists.
-
-PiG stores credentials in `~/.pig/agent/auth.json`. Agent startup creates a missing file containing `{}` with owner-only permissions (mode `0600` on POSIX; an owner-only DACL on Windows, D68). Startup leaves existing contents and permissions unchanged. Stored credentials take precedence over environment fallback; a runtime API key can override them for the current process.
+PiG stores credentials in `~/.pig/agent/auth.json` (see [Config](config.md)). Agent startup creates a missing file containing `{}` with owner-only permissions (mode `0600` on POSIX; an owner-only DACL on Windows, D68). Startup leaves existing contents and permissions unchanged. Stored credentials take precedence over environment fallback; a runtime API key can override them for the current process.
 
 `auth.json` can contain API keys and OAuth tokens. Keep it private and do not commit it.
 
-Interactive login prompts marked as secret use PiG's `maskSecretInput` setting (default `true`). **Mask secret input** in `/settings` shows dots, a character count and the last four characters while typing, then retains only the masked preview after submission. Inputs shorter than five characters show no suffix. Set `maskSecretInput` to `false` to restore Pi 1.12.0's plain-text behavior. This configurable feature is recorded as divergence D80. Ordinary text and manual-code prompts remain visible. Credentials still belong in `auth.json` or the provider's credential store; the setting protects dialog and authentication-diagnostic output, not credential storage.
-
-### Load an API key from a command
-
-To use a secret manager without writing the key to disk, set a stored key to a command that starts with `!`:
-
-```json
-{
-  "anthropic": {
-    "type": "api_key",
-    "key": "!security find-generic-password -ws 'anthropic'"
-  }
-}
-```
-
-PiG runs the command when the key is first needed and uses its standard output as the key.
-
-### Provider settings in a credential
-
-A stored API-key credential can include an `env` object. Its values take precedence over the process environment for that provider:
-
-```json
-{
-  "cloudflare-workers-ai": {
-    "type": "api_key",
-    "key": "...",
-    "env": {
-      "CLOUDFLARE_ACCOUNT_ID": "account-id"
-    }
-  }
-}
-```
+Interactive login prompts marked as secret use PiG's `maskSecretInput` setting (default `true`). **Mask secret input** in `/settings` shows dots, a character count, and the last four characters while typing, then retains only the masked preview after submission. Inputs shorter than five characters show no suffix. Set `maskSecretInput` to `false` to restore Pi 1.12.0's plain-text behavior (D80). Ordinary text and manual-code prompts remain visible. Credentials still belong in `auth.json` or the provider's credential store; the setting protects dialog and authentication-diagnostic output, not credential storage.
 
 ### OAuth providers
 
@@ -139,7 +90,7 @@ github-copilot: refresh failed - run 'pig login' to re-authenticate
 
 ### `pig login` shapes
 
-```
+```bash
 pig login                 # interactive picker
 pig login <provider>      # specific provider
 pig login --list          # list the targets without reading credentials
@@ -152,7 +103,7 @@ pig logout <provider>     # remove credentials for one provider
 
 `pig auth` resolves credentials the way a model request does and writes them for external clients. Each command needs `--provider <provider>`, `--model <model>`, or both.
 
-```
+```bash
 pig auth check --provider openai --json      # ready / not_ready / invalid, exit 0 / 1 / 2
 pig auth print-api-key --provider openai     # API key on stdout
 pig auth print-bearer-token --provider openai-codex --min-expiry 1h
@@ -164,13 +115,107 @@ Use `pig auth check` to confirm that PiG sees a credential before you start a se
 
 An OAuth login can wait for device authorization or a browser callback. This wait belongs to the provider flow. PiG does not start a model Session while `pig login` runs.
 
-## Cloud providers
+## Use an API key from the environment
 
-The providers below need more than one setting, or can use credentials from their cloud platform.
+Environment variables are useful in CI and anywhere PiG should not store the key. Set the provider's variable before you start PiG:
+
+```bash
+export GEMINI_API_KEY=...
+pig --model google/gemini-2.5-flash
+```
+
+Each provider in [Built-in providers](#built-in-providers) reads the variable in its credential column. Use `GEMINI_API_KEY` for `google`. PiG does not treat `GOOGLE_API_KEY` as a `google` credential: `pig auth check`, `/login`, and `--list-models` ignore it, as Pi does.
+
+`anthropic` reads three credential variables: `ANTHROPIC_AUTH_TOKEN` is sent as an `Authorization: Bearer` token and takes precedence over the other two; `ANTHROPIC_OAUTH_TOKEN` is used as an API key and takes precedence over `ANTHROPIC_API_KEY`. Subscription tokens (`sk-ant-oat`) are sent with the Claude Code identity, and subscription auth shows a warning at session start.
+
+With no key or token set, `anthropic` uses workload identity federation when `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, and `ANTHROPIC_IDENTITY_TOKEN_FILE` are set: the provider exchanges the identity token for a short-lived access token and refreshes it automatically (re-reading the identity token file, so keep that file fresh for long sessions). `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` are passed through when set.
+
+`github-copilot` reads only `COPILOT_GITHUB_TOKEN`. A general `GITHUB_TOKEN` is not a Copilot credential.
+
+`PI_CACHE_RETENTION` sets the prompt cache retention that PiG passes to the provider.
+
+Mistral requests include `prompt_cache_key` and an automatic `x-affinity` header when the request has a session ID and cache retention is not `none`. Explicit affinity headers remain unchanged, including an empty header. Replayed assistant messages use `prefix: false`; they are completed turns, not completion prefixes.
+
+Google Gemini and Vertex requests encode the system instruction as user-role content, matching Pi's Google SDK. They omit the tool-calling mode when no explicit choice or strict tool schema requires it. Explicit `none` and `any` choices take precedence over strict `VALIDATED` mode.
+
+## Load an API key from a command
+
+To use a secret manager without writing the resolved key to disk, set a stored key in `auth.json` to a command prefixed with `!`:
+
+```json
+{
+  "anthropic": {
+    "type": "api_key",
+    "key": "!security find-generic-password -ws 'anthropic'"
+  }
+}
+```
+
+PiG runs the command when the key is first needed and caches its standard output for the process lifetime. Empty output, a timeout, or a nonzero exit leaves the key unresolved: `/login` shows the provider as `stored key did not resolve`. To retry (for example after signing in to the secret manager), enter the same `!command` again in `/login` or restart PiG.
+
+## Provider Specific Config
+
+The providers below need more than one setting, have dynamic catalogs, or can use credentials from their cloud platform.
+
+### Provider settings in a credential
+
+A stored API-key credential can include an `env` object. Its values take precedence over the process environment for that provider:
+
+```json
+{
+  "cloudflare-workers-ai": {
+    "type": "api_key",
+    "key": "...",
+    "env": {
+      "CLOUDFLARE_ACCOUNT_ID": "account-id"
+    }
+  }
+}
+```
+
+### Radius
+
+Radius is a gateway that speaks Pi's own message protocol, `pi-messages`: PiG posts the conversation to `<baseUrl>/messages` and reads the reply as a stream of Pi events. `/login` → **Sign in with an account** → **Radius** offers a browser sign-in (a callback on `127.0.0.1:1456`) or a device code for signing in from another machine. You can also paste a key with **Sign in with an API key** or set `RADIUS_API_KEY`.
+
+PiG ships Radius's published model list. With credentials configured, PiG fetches the gateway's current list from `<gateway>/v1/config` in the background when interactive or RPC mode starts and after you sign in with `/login`, and caches it in `~/.pig/agent/models-store.json`. Print mode and `--list-models` use the cached list. `PI_OFFLINE` (any value) or `PIG_OFFLINE` (`1`, `true`, or `yes`) turns the fetch off. Without Radius credentials, PiG contacts the gateway only while you sign in.
+
+PiG tries the model from a resumed session first, then your saved `/model` choice; if neither is available, it asks Radius for your account's recommended model (the catalog is cached, not the recommendation).
+
+To use another Radius gateway, add a provider with `"oauth": "radius"` to `models.json`. `baseUrl` is required; PiG drops a trailing `v1` path segment to find the gateway. Each custom gateway's catalog is kept separate from the default catalog, and you should configure its credentials explicitly so it does not inherit `RADIUS_API_KEY` from the environment:
+
+```json
+{
+  "providers": {
+    "radius-dev": { "name": "Radius (dev)", "baseUrl": "http://localhost:8788", "oauth": "radius" }
+  }
+}
+```
+
+Any backend that implements `pi-messages` works as a `models.json` provider with `"api": "pi-messages"`, a `baseUrl`, and an `apiKey`.
+
+### OpenRouter
+
+Authenticate with `/login openrouter` or `OPENROUTER_API_KEY`.
+
+With a key, PiG lists only the OpenRouter chat models that key may use, with the key's context size, max output, and prices from OpenRouter's `/models/user` endpoint (reflecting guardrails and provider restrictions configured in OpenRouter). Image and classifier models are not filtered. Every OpenRouter model also lists its `:nitro` and `:floor` routing variants (D199).
+
+PiG refreshes the list in the background at interactive startup, when `/model` opens, after `/login`, and on `pig update --models`. The last list is cached and used offline, in `pig -p`, and in RPC mode. After switching keys outside `/login`, the previous key's list stays until the next refresh.
+
+Regional endpoints filter models to their region. Set the base URL in `models.json`:
+
+```json
+{
+  "providers": {
+    "openrouter": { "baseUrl": "https://us.openrouter.ai/api/v1" }
+  }
+}
+```
+
+If the configured base URL rejects the key at `/models/user` or does not expose that endpoint (such as a proxy), PiG falls back to listing every OpenRouter model.
 
 ### Azure OpenAI
 
-Set an API key and either a base URL or a resource name:
+The provider ID is `azure` (formerly `azure-openai-responses`). Set an API key and either a base URL or a resource name:
 
 ```bash
 export AZURE_OPENAI_API_KEY=...
@@ -185,11 +230,26 @@ export AZURE_OPENAI_RESOURCE_NAME=your-resource
 | `AZURE_OPENAI_BASE_URL` | Azure OpenAI or Foundry endpoint. `.openai.azure.com`, `.cognitiveservices.azure.com`, and `.ai.azure.com` hosts are normalized to `/openai/v1`. |
 | `AZURE_OPENAI_RESOURCE_NAME` | Alternative to `AZURE_OPENAI_BASE_URL`; builds `https://<resource>.openai.azure.com/openai/v1`. |
 | `AZURE_OPENAI_API_VERSION` | API version. Default `v1`. |
-| `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` | Optional comma-separated `model=deployment` map for Azure deployments. It applies to both APIs. |
+| `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` | Optional comma-separated `model=deployment` map for Azure deployments (for example `gpt-5.4=my-gpt-deployment,deepseek-v4-pro=my-deepseek`). Applies to both APIs. |
 
-The `azure` provider serves the OpenAI Responses API and, for Foundry deployments, Chat Completions. The built-in `azure/deepseek-v4-pro` uses Chat Completions. Add other Foundry models to the `azure` provider in `models.json` with `"api": "openai-completions"` and a `"baseUrl"` on the provider or the model, because the built-in Azure models have none. Without one, the `azure` entry of `models.json` is rejected with `"baseUrl" is required when defining custom models.`
+The `azure` provider serves the OpenAI Responses API and, for Foundry deployments, Chat Completions. The built-in `azure/deepseek-v4-pro` uses Chat Completions. Add other Foundry models under `azure` in `models.json` with `"api": "openai-completions"` and a `"baseUrl"` on the provider or model (because built-in Azure models have none; `AZURE_OPENAI_BASE_URL` and `AZURE_OPENAI_RESOURCE_NAME` take priority when set):
 
-The provider ID was `azure-openai-responses` in Pi before 1.0.3. The API ID and the `AZURE_OPENAI_*` variables are unchanged. PiG does not migrate old entries. Rename the provider key in `auth.json` (or run `/login` again), in `models.json`, and in `settings.json` (`defaultProvider`, `enabledModels` patterns, and `modelThinkingLevels` keys). A session that used the old provider falls back to another model when resumed, and its prompt cache is not reused.
+```json
+{
+  "providers": {
+    "azure": {
+      "baseUrl": "https://your-resource.services.ai.azure.com",
+      "models": [
+        { "id": "your-deployment", "api": "openai-completions" }
+      ]
+    }
+  }
+}
+```
+
+Without a `baseUrl`, the `azure` entry of `models.json` is rejected with `"baseUrl" is required when defining custom models.`
+
+The provider ID was `azure-openai-responses` in Pi before 1.0.3. The API ID and the `AZURE_OPENAI_*` variables are unchanged. PiG does not migrate old entries: rename the provider key in `auth.json` (or run `/login` again), in `models.json`, and in `settings.json` (`defaultProvider`, `enabledModels` patterns, and `modelThinkingLevels` keys). A session that used the old provider falls back to another model when resumed, and its prompt cache is not reused.
 
 ### Amazon Bedrock
 
@@ -228,7 +288,7 @@ export CLOUDFLARE_ACCOUNT_ID=...
 export CLOUDFLARE_GATEWAY_ID=...
 ```
 
-The account and gateway IDs can come from the process environment or from the credential's `env` object in `auth.json`.
+The account and gateway IDs can come from the process environment or from the credential's `env` object in `auth.json`. `CLOUDFLARE_API_KEY` authenticates PiG to the gateway; upstream access can use Cloudflare unified billing, credentials stored in the gateway, or an `Authorization` header configured in `models.json`.
 
 ### Cloudflare Workers AI
 
@@ -238,6 +298,8 @@ Workers AI needs a token and an account ID:
 export CLOUDFLARE_API_KEY=...
 export CLOUDFLARE_ACCOUNT_ID=...
 ```
+
+The account ID can also be stored in the credential's `env` object.
 
 ### Google Vertex AI
 
@@ -257,35 +319,15 @@ gcloud auth application-default login
 
 To use a service-account key file, set `GOOGLE_APPLICATION_CREDENTIALS` with the project and location.
 
-### Radius
-
-Radius is a gateway that speaks Pi's own message protocol, `pi-messages`: PiG posts the conversation to `<baseUrl>/messages` and reads the reply as a stream of Pi events. `/login` → **Sign in with an account** → **Radius** offers a browser sign-in (a callback on `127.0.0.1:1456`) or a device code for signing in from another machine. You can also paste a key with **Sign in with an API key** or set `RADIUS_API_KEY`.
-
-PiG ships Radius's published model list. With credentials configured, PiG fetches the gateway's current list from `<gateway>/v1/config` in the background when interactive or RPC mode starts and after you sign in with `/login`, and caches it in `~/.pig/agent/models-store.json`. Print mode and `--list-models` use the cached list. `PI_OFFLINE` (any value) or `PIG_OFFLINE` (`1`, `true` or `yes`) turns the fetch off. Without Radius credentials, PiG contacts the gateway only while you sign in.
-
-To use another Radius gateway, add a provider with `"oauth": "radius"` to `models.json`. `baseUrl` is required; PiG drops a trailing `v1` path segment to find the gateway. The published model list applies only to the default gateway.
-
-```json
-{
-  "providers": {
-    "radius-dev": { "name": "Radius (dev)", "baseUrl": "http://localhost:8788", "oauth": "radius" }
-  }
-}
-```
-
-Any backend that implements `pi-messages` works as a `models.json` provider with `"api": "pi-messages"`, a `baseUrl` and an `apiKey`.
-
 ## Provider resolution
 
-When you select a model through `--model`, `/model`, `Ctrl+P`, or `setModel()`,
-PiG parses `provider/model`. Always use provider-qualified model specs from
-extensions and helpers; bare IDs default to `openai` and can route incorrectly.
+When you select a model through `--model`, `/model`, `Ctrl+P`, or `setModel()`, PiG parses `provider/model`. Always use provider-qualified model specs from extensions and helpers; bare IDs default to `openai` and can route incorrectly.
 
-For Copilot models the model ID itself may contain a slash (e.g. `github-copilot/openai/gpt-5.5`); pig's `generatedModelSpec` helper preserves trailing slashes when rebuilding specs from generated model objects.
+For Copilot models the model ID itself may contain a slash (for example `github-copilot/openai/gpt-5.5`); PiG's `generatedModelSpec` helper preserves trailing slashes when rebuilding specs from generated model objects.
 
 ## Provider extensions
 
-Extensions can add inference providers at register time. The host treats the `config` payload as opaque. The host owns lifecycle: providers registered by an extension are unregistered automatically on shutdown, reload failure, or quarantine fission. When a reload replaces an extension whose new register declares the same provider name, the registration is preserved across the swap so streaming completions are not interrupted.
+Extensions can add inference providers at register time. The host treats the `config` payload as opaque and owns lifecycle: providers registered by an extension are unregistered automatically on shutdown, reload failure, or quarantine fission. When a reload replaces an extension whose new register declares the same provider name, the registration is preserved across the swap so streaming completions are not interrupted.
 
 ## Troubleshooting
 

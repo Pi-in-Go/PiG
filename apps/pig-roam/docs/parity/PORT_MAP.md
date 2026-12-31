@@ -1,6 +1,6 @@
 # PORT_MAP
 
-Canonical upstream `earendil-works/pi` `apps/p4` to PiG Roam file parity map.
+Historical file map for Pi Roam 1.10.0. Keep this baseline for regression checks. Use the [current source map](../../../../docs/parity/PORT_MAP_ROAM.md) for the repository pin. Neither a file match nor a named test proves runtime behavior.
 
 - **Upstream pin:** `earendil-works/pi` `v1.10.0` (`23b38e60d3506a7fefc2b31db65e680f4d7a8350`)
 - **Scope:** Every non-test source file under `apps/p4/` at `v1.10.0` (`1,193` files, zero duplicates).

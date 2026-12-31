@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -988,4 +989,115 @@ func TestNamedQueryAColumnSetAcrossItsPublishersReloadsUnchangedCodeAndAnUnusedC
 	}
 	_, _ = watch.Stop()
 	closeHosts(t, host)
+}
+
+func TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments(t *testing.T) {
+	t.Parallel()
+	// Reaches OwnQuery.Target through a real host named query whose contract schema is Unknown() (checks nothing):
+	// non-JSON arguments are refused with invalid/args, while equal JSON arguments with different key order share one read.
+	findContract := mustContract(contracts.Local("app.find-unknown", contracts.LocalDeclaration{
+		Version: 1,
+		Params:  contracts.Params{},
+		Members: []contracts.LocalEntry{
+			contracts.Mem("q", contracts.Queries(qrNote, []contracts.Property{contracts.Prop("find", contracts.Unknown())})),
+			contracts.Mem("seed", contracts.NewMethod(contracts.Obj())),
+		},
+	}))
+	countingContract := mustContract(contracts.Local("app.counting-unknown", contracts.LocalDeclaration{
+		Version: 1,
+		Params:  contracts.Params{contracts.Prop("mode", contracts.Str())},
+		Members: []contracts.LocalEntry{contracts.Mem("count", contracts.Int())},
+	}))
+
+	chordStore := memoryStore(t)
+	telemetry, ctx, counts := meteredHost(t)
+	host := newHost(t, HostOptions{Store: chordStore, Telemetry: telemetry, OnError: func(HostError) {}})
+	defer closeHosts(t, host)
+
+	facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+		if err := h.Serve(findContract, func(_ *delta.JsonObject, plain Self) (contracts.MembersImplementation, error) {
+			self := plain.(StoreSelf)
+			table := self.Table(qrNotes)
+			queries := self.Queries(table, QueriesOptions{
+				Map: func(row store.Row, _ PartnerRow) (delta.JsonValue, error) {
+					return qrNoteJSON(qrInt(row["id"]), row["text"]), nil
+				},
+			}, map[string]QueryBuilder{
+				"find": {Build: func(args delta.JsonValue) *store.Query {
+					board := "a"
+					if _, isBytes := args.([]byte); isBytes {
+						board = "bytes"
+					}
+					return store.NewQuery(qrNotes).Where(func(n, _ store.ColumnRefs) store.Condition {
+						return store.Eq(n["board"], board)
+					})
+				}},
+			})
+			return contracts.MembersImplementation{
+				Queries: map[string]nqNamed{"q": queries},
+				Methods: map[string]contracts.MethodFunction{
+					"seed": func(_ delta.JsonValue, callCtx context.Context) (delta.JsonValue, error) {
+						_, err := self.Tx(func(tx documents.Tx) (any, error) {
+							return nil, tx.Put(table, store.Row{"id": int64(1), "board": "a", "text": "n"})
+						}, callCtx)
+						return nil, err
+					},
+				},
+			}, nil
+		}, ServeOptions{}); err != nil {
+			return err
+		}
+		return h.Serve(countingContract, func(params *delta.JsonObject, plain Self) (contracts.MembersImplementation, error) {
+			var args delta.JsonValue
+			switch params.Value("mode").(string) {
+			case "bytes":
+				args = []byte{7}
+			case "nan":
+				args = math.NaN()
+			case "first":
+				args = jsonObject("a", float64(1), "b", float64(2))
+			case "second":
+				args = jsonObject("b", float64(2), "a", float64(1))
+			}
+			find := plain.Get(findContract, jsonObject()).Queries("q")["find"]
+			return contracts.MembersImplementation{
+				State: map[string]chord.Watchable[delta.JsonValue]{"count": plain.Count(find, args)},
+			}, nil
+		}, ServeOptions{})
+	})
+
+	_, err := host.Load([]HostFacet{{Name: "@test/find-unknown", Facet: facet}}, ctx)
+	must(t, err)
+	findRef, err := host.Get(ctx, findContract, jsonObject(), GetOptions{})
+	must(t, err)
+	defer findRef.Release()
+	_, err = findRef.Call("seed", jsonObject(), ctx)
+	must(t, err)
+
+	_, err = host.Get(ctx, countingContract, jsonObject("mode", "bytes"), GetOptions{})
+	wantChordError(t, err, data.CodeInvalid, data.ReasonArgs, "a query's arguments are JSON only, not bytes")
+
+	_, err = host.Get(ctx, countingContract, jsonObject("mode", "nan"), GetOptions{})
+	wantChordError(t, err, data.CodeInvalid, data.ReasonArgs, "a query's arguments are JSON only, not NaN")
+
+	before := counts()["chord.query.runs"]
+	first, err := host.Get(ctx, countingContract, jsonObject("mode", "first"), GetOptions{})
+	must(t, err)
+	defer first.Release()
+	watch, err := first.Member("count").Watch(ctx)
+	must(t, err)
+	defer func() { _, _ = watch.Stop() }()
+	qrWant(t, "first count", qrValue(t, first, "count"), "1")
+	afterFirst := counts()["chord.query.runs"]
+	if afterFirst != before+1 {
+		t.Fatalf("runs after first reader = %v, want %v", afterFirst, before+1)
+	}
+
+	second, err := host.Get(ctx, countingContract, jsonObject("mode", "second"), GetOptions{})
+	must(t, err)
+	defer second.Release()
+	qrWant(t, "second count", qrValue(t, second, "count"), "1")
+	if afterSecond := counts()["chord.query.runs"]; afterSecond != afterFirst {
+		t.Fatalf("runs after shared second reader = %v, want %v (same read)", afterSecond, afterFirst)
+	}
 }

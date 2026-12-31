@@ -9,8 +9,9 @@ driver = "interactive-tmux"
 [tmux]
 width = 120
 height = 35
-ready_pattern_pig = "(auto)"
-ready_pattern_pi = "(auto)"
+# Pi 8af3093b draws the footer before tool setup ends and rejects commands during startup. This no-credential fixture reports the model check after setup.
+ready_pattern_pig = "Warning: No models available."
+ready_pattern_pi = "Warning: No models available."
 ready_timeout_seconds = 30
 capture_start = "Login to Cloudflare AI Gateway"
 capture_end = "> gateway-456"
@@ -18,10 +19,14 @@ settle_seconds = 1
 cwd = "../selectors/testdata/login-empty-project"
 [[tmux.steps]]
 keys = ["/login cloudflare-ai-gateway"]
-wait_contains = ["Cloudflare AI Gateway · API key"]
+wait_visible_contains = ["Cloudflare AI Gateway · API key"]
 [[tmux.steps]]
-keys = ["Escape", "Enter"]
-wait_contains = ["Enter Cloudflare API key"]
+keys = ["Escape"]
+wait_visible_contains = ["/login cloudflare-ai-gateway"]
+wait_not_contains = ["Cloudflare AI Gateway · API key"]
+[[tmux.steps]]
+keys = ["Enter"]
+wait_visible_contains = ["Enter Cloudflare API key"]
 [[tmux.steps]]
 keys = ["fake-key", "Enter"]
 wait_contains = ["Enter Cloudflare account ID"]

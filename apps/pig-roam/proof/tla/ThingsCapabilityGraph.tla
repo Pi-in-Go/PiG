@@ -16,15 +16,19 @@ VARIABLES
     liveWS,          \* SUBSET Workspaces (always contains RootPi)
     parentOf,        \* Function [Workspaces -> Workspaces \cup {NONE}]
     present,         \* SUBSET (Workspaces \X Callers)
-    canMutate,       \* SUBSET (Workspaces \X Callers)
+    explicitMutate,  \* SUBSET (Workspaces \X Callers) (explicit mutation grants)
+    effectiveMutate, \* SUBSET (Workspaces \X Callers) (computed mutation capability)
     managesGroup,    \* SUBSET (Groups \X Callers)
     seesGroup,       \* SUBSET (Groups \X Callers)
+    groupAccess,     \* Function [Groups \X Callers -> {"none", "see", "change"}]
     graphEpoch,      \* Monotonic mutation counter
     memoEpoch,       \* Epoch at which accessMemo was computed
     memoValid        \* BOOLEAN
 
-vars == <<liveWS, parentOf, present, canMutate, managesGroup, seesGroup,
-          graphEpoch, memoEpoch, memoValid>>
+vars == <<liveWS, parentOf, present, explicitMutate, effectiveMutate,
+          managesGroup, seesGroup, groupAccess, graphEpoch, memoEpoch, memoValid>>
+
+GroupAccessLevels == {"none", "see", "change"}
 
 RECURSIVE PathToRoot(_, _)
 PathToRoot(ws, depth) ==
@@ -37,20 +41,18 @@ OnPath(ws, caller) ==
         /\ <<desc, caller>> \in present
         /\ ws \in PathToRoot(desc, Cardinality(Workspaces))
 
-GroupAccess(g, caller) ==
-    IF <<g, caller>> \in managesGroup THEN "change"
-    ELSE IF <<g, caller>> \in seesGroup THEN "see"
-    ELSE "none"
-
 TypeOK ==
     /\ RootPi \in liveWS
     /\ liveWS \subseteq Workspaces
     /\ DOMAIN parentOf = Workspaces
     /\ \A w \in Workspaces : parentOf[w] \in Workspaces \cup {NONE}
     /\ present \subseteq (Workspaces \X Callers)
-    /\ canMutate \subseteq (Workspaces \X Callers)
+    /\ explicitMutate \subseteq (Workspaces \X Callers)
+    /\ effectiveMutate \subseteq (Workspaces \X Callers)
     /\ managesGroup \subseteq (Groups \X Callers)
     /\ seesGroup \subseteq (Groups \X Callers)
+    /\ DOMAIN groupAccess = (Groups \X Callers)
+    /\ \A gc \in Groups \X Callers : groupAccess[gc] \in GroupAccessLevels
     /\ graphEpoch \in 0..MaxEpoch
     /\ memoEpoch \in 0..MaxEpoch
     /\ memoValid \in BOOLEAN
@@ -59,9 +61,11 @@ Init ==
     /\ liveWS = {RootPi}
     /\ parentOf = [w \in Workspaces |-> NONE]
     /\ present = {}
-    /\ canMutate = {}
+    /\ explicitMutate = {}
+    /\ effectiveMutate = {}
     /\ managesGroup = {}
     /\ seesGroup = {}
+    /\ groupAccess = [gc \in Groups \X Callers |-> "none"]
     /\ graphEpoch = 0
     /\ memoEpoch = 0
     /\ memoValid = TRUE
@@ -75,9 +79,10 @@ AddWorkspace(ws, parent) ==
     /\ parentOf' = [parentOf EXCEPT ![ws] = parent]
     /\ graphEpoch' = graphEpoch + 1
     /\ memoValid' = FALSE
-    /\ UNCHANGED <<present, canMutate, managesGroup, seesGroup, memoEpoch>>
+    /\ UNCHANGED <<present, explicitMutate, effectiveMutate, managesGroup,
+                   seesGroup, groupAccess, memoEpoch>>
 
-\* Grant presence (does not automatically grant canMutate to ancestors).
+\* Grant presence (does NOT grant effectiveMutate to ancestors on path).
 GrantPresence(ws, c) ==
     /\ graphEpoch < MaxEpoch
     /\ ws \in liveWS
@@ -86,16 +91,32 @@ GrantPresence(ws, c) ==
     /\ present' = present \cup {<<ws, c>>}
     /\ graphEpoch' = graphEpoch + 1
     /\ memoValid' = FALSE
-    /\ UNCHANGED <<liveWS, parentOf, canMutate, managesGroup, seesGroup, memoEpoch>>
+    /\ UNCHANGED <<liveWS, parentOf, explicitMutate, effectiveMutate,
+                   managesGroup, seesGroup, groupAccess, memoEpoch>>
+
+\* Explicitly grant mutation on a workspace.
+GrantMutation(ws, c) ==
+    /\ graphEpoch < MaxEpoch
+    /\ ws \in liveWS
+    /\ c \in Callers
+    /\ <<ws, c>> \notin explicitMutate
+    /\ explicitMutate' = explicitMutate \cup {<<ws, c>>}
+    /\ effectiveMutate' = effectiveMutate \cup {<<ws, c>>}
+    /\ graphEpoch' = graphEpoch + 1
+    /\ memoValid' = FALSE
+    /\ UNCHANGED <<liveWS, parentOf, present, managesGroup, seesGroup,
+                   groupAccess, memoEpoch>>
 
 \* Revoke mutation tick and invalidate accessMemo.
 RevokeMutation(ws, c) ==
     /\ graphEpoch < MaxEpoch
-    /\ <<ws, c>> \in canMutate
-    /\ canMutate' = canMutate \ {<<ws, c>>}
+    /\ <<ws, c>> \in explicitMutate
+    /\ explicitMutate' = explicitMutate \ {<<ws, c>>}
+    /\ effectiveMutate' = effectiveMutate \ {<<ws, c>>}
     /\ graphEpoch' = graphEpoch + 1
     /\ memoValid' = FALSE
-    /\ UNCHANGED <<liveWS, parentOf, present, managesGroup, seesGroup, memoEpoch>>
+    /\ UNCHANGED <<liveWS, parentOf, present, managesGroup, seesGroup,
+                   groupAccess, memoEpoch>>
 
 \* Grant group visibility ("see" never escalates to "change").
 GrantSeeGroup(g, c) ==
@@ -104,22 +125,41 @@ GrantSeeGroup(g, c) ==
     /\ c \in Callers
     /\ <<g, c>> \notin seesGroup
     /\ seesGroup' = seesGroup \cup {<<g, c>>}
+    /\ groupAccess' = [groupAccess EXCEPT ![<<g, c>>] =
+         IF <<g, c>> \in managesGroup THEN "change" ELSE "see"]
     /\ graphEpoch' = graphEpoch + 1
     /\ memoValid' = FALSE
-    /\ UNCHANGED <<liveWS, parentOf, present, canMutate, managesGroup, memoEpoch>>
+    /\ UNCHANGED <<liveWS, parentOf, present, explicitMutate, effectiveMutate,
+                   managesGroup, memoEpoch>>
+
+\* Grant group management ("change").
+GrantManageGroup(g, c) ==
+    /\ graphEpoch < MaxEpoch
+    /\ g \in Groups
+    /\ c \in Callers
+    /\ <<g, c>> \notin managesGroup
+    /\ managesGroup' = managesGroup \cup {<<g, c>>}
+    /\ groupAccess' = [groupAccess EXCEPT ![<<g, c>>] = "change"]
+    /\ graphEpoch' = graphEpoch + 1
+    /\ memoValid' = FALSE
+    /\ UNCHANGED <<liveWS, parentOf, present, explicitMutate, effectiveMutate,
+                   seesGroup, memoEpoch>>
 
 \* Recompute accessMemo to match current graphEpoch.
 RefreshMemo ==
     /\ ~memoValid
     /\ memoEpoch' = graphEpoch
     /\ memoValid' = TRUE
-    /\ UNCHANGED <<liveWS, parentOf, present, canMutate, managesGroup, seesGroup, graphEpoch>>
+    /\ UNCHANGED <<liveWS, parentOf, present, explicitMutate, effectiveMutate,
+                   managesGroup, seesGroup, groupAccess, graphEpoch>>
 
 Next ==
     \/ \E w \in Workspaces, p \in Workspaces : AddWorkspace(w, p)
     \/ \E w \in Workspaces, c \in Callers : GrantPresence(w, c)
+    \/ \E w \in Workspaces, c \in Callers : GrantMutation(w, c)
     \/ \E w \in Workspaces, c \in Callers : RevokeMutation(w, c)
     \/ \E g \in Groups, c \in Callers : GrantSeeGroup(g, c)
+    \/ \E g \in Groups, c \in Callers : GrantManageGroup(g, c)
     \/ RefreshMemo
 
 Spec == Init /\ [][Next]_vars
@@ -135,9 +175,9 @@ RootPiAcyclic ==
 
 OnPathInertAncestors ==
     \A w \in liveWS, c \in Callers :
-        (OnPath(w, c) /\ <<w, c>> \notin canMutate) => <<w, c>> \notin canMutate
+        (OnPath(w, c) /\ <<w, c>> \notin explicitMutate) => <<w, c>> \notin effectiveMutate
 
 GroupAccessHierarchy ==
     \A g \in Groups, c \in Callers :
-        GroupAccess(g, c) = "change" => <<g, c>> \in managesGroup
+        groupAccess[<<g, c>>] = "change" => <<g, c>> \in managesGroup
 ================================================================================

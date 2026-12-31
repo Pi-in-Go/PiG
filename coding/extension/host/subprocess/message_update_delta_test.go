@@ -431,6 +431,85 @@ func TestMessageUpdateDeltaTracksIndependentMetadata(t *testing.T) {
 	}
 }
 
+// Anthropic includes cacheWrite1h even at zero. Every observation has fresh pointers for the same scalar values.
+func TestMessageUpdateDeltaOptionalMetadata(t *testing.T) {
+	for _, thinking := range []bool{false, true} {
+		var stream messageUpdateStream
+		conn := &Conn{}
+		var held any
+		partial := &ai.AssistantMessage{}
+		message := &agent.AssistantMessage{Role: "assistant", Usage: &ai.Usage{}}
+		body := strings.Repeat("streamed text ", 16)
+		check := func(step string, reuse bool) {
+			t.Helper()
+			body += "x"
+			var block ai.AssistantContentBlock = ai.TextContent{Text: body}
+			var delta any = ai.TextDeltaEvent{Delta: "x", Partial: partial}
+			if thinking {
+				block = ai.ThinkingContent{Thinking: body}
+				delta = ai.ThinkingDeltaEvent{Delta: "x", Partial: partial}
+			}
+			partial.Content = []ai.AssistantContentBlock{block}
+			message.Content = partial.Content
+			event := extension.MessageUpdateEvent{Type: "message_update", Message: agent.AgentMessage{Assistant: message}, AssistantMessageEvent: delta}
+			whole, err := json.Marshal(event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			frame, ok, err := stream.prepare(conn, event)
+			if err != nil || !ok {
+				t.Fatalf("%s: prepare ok=%v err=%v", step, ok, err)
+			}
+			if stream.base == nil {
+				held = decodeOrdered(t, frame.args)
+			} else {
+				held = applyOps(t, held, frame.stream.Ops)
+				if reuse && (frame.next.shape == nil || frame.next.shape != stream.base.shape) {
+					t.Errorf("%s: unchanged metadata rebuilt the JSON shape", step)
+				}
+			}
+			if !reflect.DeepEqual(held, decodeOrdered(t, whole)) {
+				t.Fatalf("%s: held %s; want %s", step, dumpOrdered(held), whole)
+			}
+			stream.sent(conn, frame, nil)
+		}
+		check("absent", false)
+		for _, side := range []struct {
+			usage    *ai.Usage
+			end      **bool
+			duration **int64
+		}{{&partial.Usage, &partial.EndTurn, &partial.DurationMs}, {message.Usage, &message.EndTurn, &message.DurationMs}} {
+			u := side.usage
+			for _, counter := range []**int{&u.CacheWrite1h, &u.Reasoning, &u.ImageOutput} {
+				*counter = new(0)
+				check("zero split", false)
+				*counter = new(0)
+				check("same split", true)
+				**counter = 17
+				check("updated split", false)
+			}
+			u.SetSplitsAfterCost(true)
+			check("changed field order", false)
+			for _, flag := range []**bool{&u.Cost.TotalFromProvider, side.end} {
+				*flag = new(false)
+				check("false", false)
+				**flag = true
+				check("true", false)
+				*flag = new(true)
+				check("same true", true)
+				*flag = nil
+				check("removed flag", false)
+			}
+			*side.duration = new(int64(0))
+			check("zero duration", false)
+			**side.duration = 250
+			check("changed duration", false)
+			*side.duration = new(int64(250))
+			check("same duration", true)
+		}
+	}
+}
+
 func dumpOrdered(value any) string {
 	var out strings.Builder
 	var walk func(any)

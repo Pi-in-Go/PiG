@@ -50,7 +50,7 @@ func (t *osProcessTree) kill() {
 
 func (t *osProcessTree) close() {}
 
-func processExitStatus(state *os.ProcessState, _ error) (int, string) {
+func (t *osProcessTree) exitStatus(state *os.ProcessState, _ error) (int, string) {
 	if state == nil {
 		return -1, ""
 	}

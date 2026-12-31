@@ -582,7 +582,7 @@ func cloneDeferredHandle(handle *DeferredHandle) *DeferredHandle {
 	return &out
 }
 
-// cloneUsage copies usage so the optional counters are not shared.
+// cloneUsage copies usage so the optional counters and flags are not shared.
 func cloneUsage(usage Usage) Usage {
 	if usage.CacheWrite1h != nil {
 		usage.CacheWrite1h = new(*usage.CacheWrite1h)
@@ -592,6 +592,9 @@ func cloneUsage(usage Usage) Usage {
 	}
 	if usage.ImageOutput != nil {
 		usage.ImageOutput = new(*usage.ImageOutput)
+	}
+	if usage.Cost.TotalFromProvider != nil {
+		usage.Cost.TotalFromProvider = new(*usage.Cost.TotalFromProvider)
 	}
 	return usage
 }

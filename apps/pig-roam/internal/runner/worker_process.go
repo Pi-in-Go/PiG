@@ -340,6 +340,10 @@ func (wp *WorkerProcess) Stop() Exit {
 	if wp.graceTimer == nil {
 		wp.graceTimer = time.AfterFunc(wp.graceMs, func() {
 			wp.mu.Lock()
+			if wp.exited {
+				wp.mu.Unlock()
+				return
+			}
 			proc := wp.proc
 			wp.mu.Unlock()
 			if proc != nil {
@@ -763,7 +767,7 @@ func spawnOSProcess(rt RunnerRuntime, _ ToWorker, hooks SpawnHooks) (ManagedProc
 	// Wait for process exit.
 	go func() {
 		err := cmd.Wait()
-		code, sig := processExitStatus(cmd.ProcessState, err)
+		code, sig := p.tree.exitStatus(cmd.ProcessState, err)
 		if p.tree != nil {
 			p.tree.close()
 		}

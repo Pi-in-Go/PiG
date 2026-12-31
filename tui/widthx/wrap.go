@@ -23,9 +23,12 @@ func WrapTextWithAnsi(text string, width int) []string {
 	if text == "" {
 		return []string{""}
 	}
+	if !strings.ContainsAny(text, "\r\n") {
+		return wrapSingleLine(text, width)
+	}
 	inputLines := wrapInputLines(text)
-	var result []string
-	tr := &AnsiCodeTracker{}
+	result := make([]string, 0, len(inputLines))
+	var tr AnsiCodeTracker
 	for _, line := range inputLines {
 		prefix := ""
 		if len(result) > 0 {
@@ -60,15 +63,16 @@ func wrapSingleLine(line string, width int) []string {
 		return []string{line}
 	}
 
-	var wrapped []string
-	tr := &AnsiCodeTracker{}
-	tokens := splitIntoTokensWithAnsi(line)
+	const initialWrapCap = 16
+	wrapped := make([]string, 0, initialWrapCap)
+	var tr AnsiCodeTracker
 
-	// The line under construction grows by one token at a time; a string per token would copy the whole line each time.
-	var current []byte
+	// The line under construction grows by one token at a time; a stack buffer avoids heap churn for typical terminal widths.
+	var currentBuf [512]byte
+	current := currentBuf[:0]
 	currentVisible := 0
 
-	for _, token := range tokens {
+	forEachTokenWithAnsi(line, func(token string) {
 		// A token of printable ASCII holds no code: its width is its length, a token of spaces starts with one and the tracker has
 		// nothing to read in it.
 		plain := isPrintableASCII(token)
@@ -84,48 +88,44 @@ func wrapSingleLine(line string, width int) []string {
 		if tokenWidth > width && !isWhitespace {
 			if len(current) > 0 {
 				// Trim before adding the reset, which would otherwise block the final trim.
-				line := JSTrimEnd(string(current))
-				if r := tr.LineEndReset(); r != "" {
-					line += r
-				}
-				wrapped = append(wrapped, line)
+				current = trimEndJSBytes(current)
+				current = tr.AppendLineEndReset(current)
+				wrapped = append(wrapped, string(current))
 			}
-			broken := breakLongWord(token, width, tr)
+			broken := breakLongWord(token, width, &tr)
 			if len(broken) > 1 {
 				wrapped = append(wrapped, broken[:len(broken)-1]...)
 			}
 			current = append(current[:0], broken[len(broken)-1]...)
 			currentVisible = VisibleWidth(broken[len(broken)-1])
-			continue
+			return
 		}
 
 		switch {
 		case currentVisible+tokenWidth > width && currentVisible > 0:
 			// Wrap. Trim trailing whitespace before wrapping.
-			toWrap := JSTrimEnd(string(current))
+			current = trimEndJSBytes(current)
 			if isWhitespace {
 				// The dropped space may carry codes (e.g. closing a styled word). Keep them on the wrapped line so the style ends
 				// there and is not re-opened on the next line.
-				toWrap += extractAnsiCodes(token)
+				current = appendAnsiCodes(current, token)
 				tr.UpdateFromText(token)
 			}
-			if r := tr.LineEndReset(); r != "" {
-				toWrap += r
-			}
-			wrapped = append(wrapped, toWrap)
+			current = tr.AppendLineEndReset(current)
+			wrapped = append(wrapped, string(current))
 			if isWhitespace {
 				// Don't start a new line with whitespace.
-				current = append(current[:0], tr.ActiveCodes()...)
+				current = tr.AppendActiveCodes(current[:0])
 				currentVisible = 0
-				continue
+				return
 			}
-			current = append(current[:0], tr.ActiveCodes()...)
+			current = tr.AppendActiveCodes(current[:0])
 			current = append(current, token...)
 			currentVisible = tokenWidth
 		case isWhitespace && currentVisible+tokenWidth > width && strings.Contains(token, "\x1b"):
 			// Whitespace wider than an empty line. Plain spaces are removed by the final trim, but codes after them (e.g. a trailing
 			// reset) would block that and leave the line wider than width. Keep only the codes.
-			current = append(current, extractAnsiCodes(token)...)
+			current = appendAnsiCodes(current, token)
 		default:
 			current = append(current, token...)
 			currentVisible += tokenWidth
@@ -134,9 +134,10 @@ func wrapSingleLine(line string, width int) []string {
 		if !plain {
 			tr.UpdateFromText(token)
 		}
-	}
+	})
 
 	if len(current) > 0 {
+		current = trimEndJSBytes(current)
 		wrapped = append(wrapped, string(current))
 	}
 	if len(wrapped) == 0 {
@@ -149,26 +150,39 @@ func wrapSingleLine(line string, width int) []string {
 	return wrapped
 }
 
-// splitIntoTokensWithAnsi splits text into whitespace/non-whitespace tokens
-// while keeping ANSI codes attached to the next visible character.
-//
-// A token is always a contiguous slice of text: the codes that precede a
-// visible character are the bytes just before it, so the tokens partition text
-// and need no copy. A cut falls where the kind (space or not) changes, around
-// each CJK break character, and the codes that end text join the token before
-// them. A run of printable ASCII between two escape sequences is split byte by
-// byte (every such byte is its own grapheme); any other run goes through the
-// grapheme iterator, which cannot see across an escape sequence either.
-func splitIntoTokensWithAnsi(text string) []string {
-	tokens := make([]string, 0, len(text)/6+1)
+// trimEndJSBytes trims trailing JavaScript whitespace (\s) from b in place.
+func trimEndJSBytes(b []byte) []byte {
+	for len(b) > 0 {
+		c := b[len(b)-1]
+		if c < utf8.RuneSelf {
+			if c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f' && c != '\v' {
+				break
+			}
+			b = b[:len(b)-1]
+			continue
+		}
+		r, n := utf8.DecodeLastRune(b)
+		if !IsJSSpace(r) {
+			break
+		}
+		b = b[:len(b)-n]
+	}
+	return b
+}
+
+// forEachTokenWithAnsi yields the exact same tokens as splitIntoTokensWithAnsi without allocating a token slice.
+// A one-token lookbehind (prevStart..prevEnd) lets trailing ANSI codes after a CJK break attach to the final token.
+func forEachTokenWithAnsi(text string, yield func(string)) {
 	const none = -1
 	tokenStart, tokenEnd := none, 0 // the token under construction
-	lastStart := none               // where the last appended token starts
+	prevStart, prevEnd := none, 0   // one-token lookbehind so trailing ANSI can extend the last token
 	pendingStart := none            // the codes seen since the last visible character
 	currentKind := byte(0)
 	emit := func(start, end int) {
-		tokens = append(tokens, text[start:end])
-		lastStart = start
+		if prevStart != none {
+			yield(text[prevStart:prevEnd])
+		}
+		prevStart, prevEnd = start, end
 	}
 	flushCurrent := func() {
 		if tokenStart == none {
@@ -227,8 +241,10 @@ func splitIntoTokensWithAnsi(text string) []string {
 				}
 				// visible(p, 1, kind), spelled out: this is the loop of every plain word.
 				if tokenStart != none && currentKind != kind {
-					tokens = append(tokens, text[tokenStart:tokenEnd])
-					lastStart = tokenStart
+					if prevStart != none {
+						yield(text[prevStart:prevEnd])
+					}
+					prevStart, prevEnd = tokenStart, tokenEnd
 					tokenStart = none
 				}
 				if tokenStart == none {
@@ -271,13 +287,33 @@ func splitIntoTokensWithAnsi(text string) []string {
 		switch {
 		case tokenStart != none:
 			tokenEnd = len(text)
-		case len(tokens) > 0:
-			tokens[len(tokens)-1] = text[lastStart:]
+		case prevStart != none:
+			prevEnd = len(text)
 		default:
 			emit(pendingStart, len(text))
 		}
 	}
 	flushCurrent()
+	if prevStart != none {
+		yield(text[prevStart:prevEnd])
+	}
+}
+
+// splitIntoTokensWithAnsi splits text into whitespace/non-whitespace tokens
+// while keeping ANSI codes attached to the next visible character.
+//
+// A token is always a contiguous slice of text: the codes that precede a
+// visible character are the bytes just before it, so the tokens partition text
+// and need no copy. A cut falls where the kind (space or not) changes, around
+// each CJK break character, and the codes that end text join the token before
+// them. A run of printable ASCII between two escape sequences is split byte by
+// byte (every such byte is its own grapheme); any other run goes through the
+// grapheme iterator, which cannot see across an escape sequence either.
+func splitIntoTokensWithAnsi(text string) []string {
+	tokens := make([]string, 0, len(text)/4+1)
+	forEachTokenWithAnsi(text, func(token string) {
+		tokens = append(tokens, token)
+	})
 	return tokens
 }
 
@@ -285,16 +321,21 @@ func isCJKBreak(segment string) bool { return IsCJKBreak(segment) }
 
 // extractAnsiCodes is the concatenation of the escape sequences of str, in order (utils.ts extractAnsiCodes).
 func extractAnsiCodes(str string) string {
-	var out strings.Builder
+	var stack [64]byte
+	return string(appendAnsiCodes(stack[:0], str))
+}
+
+// appendAnsiCodes appends the escape sequences of str, in order, to dst (utils.ts extractAnsiCodes).
+func appendAnsiCodes(dst []byte, str string) []byte {
 	for i := 0; i < len(str); {
 		if n := ExtractAnsi(str, i); n > 0 {
-			out.WriteString(str[i : i+n])
+			dst = append(dst, str[i:i+n]...)
 			i += n
 			continue
 		}
 		i++
 	}
-	return out.String()
+	return dst
 }
 
 // isWhitespaceToken reports whether a token's visible text is only whitespace (utils.ts isWhitespaceToken). The codes that close a

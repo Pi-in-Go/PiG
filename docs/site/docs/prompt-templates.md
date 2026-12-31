@@ -2,23 +2,27 @@
 
 # Prompt Templates
 
-Prompt templates are Markdown snippets that expand into full prompts. Type `/name` in the editor to invoke a template, where `name` is the filename without `.md`.
+Prompt templates turn Markdown files into reusable `/` commands. Use one when you want to reuse the same prompt without adding executable behavior or a larger set of supporting instructions.
 
-## Locations
+A template can accept arguments and appear in command completion. PiG can load templates from personal configuration, project configuration, an explicit path, or a Package. Project configuration loads only after project trust is granted.
 
-PiG loads prompt templates from:
+## Create a template
 
-- Global: `~/.pig/agent/prompts/*.md`
-- Project: `.pig/prompts/*.md` (only after the project is trusted)
-- Packages: `prompts/` directories or `pi.prompts` entries in `package.json`
-- Settings: `prompts` array with files or directories
-- CLI: `--prompt-template <path>` (repeatable)
+Create `~/.pig/agent/prompts/review.md`:
 
-Disable discovery with `--no-prompt-templates`. Run `/reload` after you add or change a template in an active session.
+```markdown
+---
+description: Review staged git changes
+argument-hint: "[focus]"
+---
+Review the staged changes. Focus on ${1:-correctness, security, and error handling}.
+```
 
-A leading `~` in a `prompts` setting entry expands to your home directory, also in `!`, `+`, `-` and wildcard entries such as `"!~/prompts/old.md"`, as in Pi 1.12.0.
+The filename becomes the command name, so `review.md` is available as `/review`. The `description` appears in command completion; if omitted, PiG uses the first non-empty line.
 
-## Format
+`argument-hint` is optional. Use `<angle brackets>` for required arguments and `[square brackets]` for optional ones. Run `/reload` after adding or changing a template in an active session.
+
+### Format
 
 ```markdown
 ---
@@ -30,13 +34,9 @@ Review the staged changes (`git diff --cached`). Focus on:
 - Error handling gaps
 ```
 
-- The filename becomes the command name. `review.md` becomes `/review`.
-- `description` is optional. If missing, the first non-empty line is used.
-- `argument-hint` is optional. When set, the hint is displayed before the description in the autocomplete dropdown.
-
 ### Argument Hints
 
-Use `argument-hint` in frontmatter to show expected arguments in autocomplete. Use `<angle brackets>` for required arguments and `[square brackets]` for optional ones:
+When `argument-hint` is set in frontmatter, PiG displays it before the description in the autocomplete dropdown:
 
 ```markdown
 ---
@@ -54,26 +54,34 @@ This renders in the autocomplete dropdown as:
   cl  : Audit changelog entries before release
 ```
 
-## Usage
+## Use a template
 
-Type `/` followed by the template name in the editor. Autocomplete shows available templates with descriptions. PiG expands the template before the text reaches the agent. Extensions receive the raw input first through the `input` event, unless an extension command with the same name handles it.
+Type `/` followed by the template name in the editor:
 
-```
+```text
 /review                           # Expands review.md
-/component Button                 # Expands with argument
+/review concurrency               # Expands with an argument
 /component Button "click handler" # Multiple arguments
 ```
 
-## Arguments
+Autocomplete shows available templates with descriptions. PiG expands the template before the resulting text reaches the agent. Extensions receive the raw input first through the `input` event, unless an extension command with the same name handles it.
+
+### Usage
+
+Type `/name` with optional positional arguments. Built-in commands take precedence over templates with the same name.
+
+### Arguments
 
 Templates support positional arguments, defaults, and simple slicing:
 
-- `$1`, `$2`, ... positional args
-- `$@` or `$ARGUMENTS` for all args joined
-- `${1:-default}` uses arg 1 when present/non-empty, otherwise `default`
-- `${@:-default}` or `${ARGUMENTS:-default}` uses all arguments when present/non-empty, otherwise `default`
-- `${@:N}` for args from the Nth position (1-indexed)
-- `${@:N:L}` for `L` args starting at N
+| Syntax | Result |
+|---|---|
+| `$1`, `$2`, … | One positional argument |
+| `$@` or `$ARGUMENTS` | All arguments joined with spaces |
+| `${1:-default}` | First argument when present/non-empty, otherwise `default` |
+| `${@:-default}` or `${ARGUMENTS:-default}` | All arguments when present/non-empty, otherwise `default` |
+| `${@:N}` | Arguments starting at position `N` (1-indexed) |
+| `${@:N:L}` | `L` arguments starting at position `N` |
 
 Arguments follow shell-like quoting, so `/review "API compatibility"` supplies one argument that contains a space. A quote only starts quoting at the beginning of an argument, so apostrophes inside words such as `doesn't` stay as text, and a quote with no closing match is kept as text. Inside a quoted argument, a backslash before the same quote character keeps it as text, so `/review "the \"fast\" path"` supplies `the "fast" path`; other backslashes are kept as typed.
 
@@ -94,10 +102,32 @@ Summarize the current state in ${1:-7} bullet points.
 
 Usage: `/component Button "onClick handler" "disabled support"`
 
-## Loading Rules
+## Add it to PiG
+
+Place the template in your user or project prompt directory. Conventional prompt directories load direct `.md` children only.
+
+Settings and Packages can select nested Markdown files; a Package manifest can narrow discovery with explicit paths and globs. See [Settings](/docs/latest/settings) and [Packages](/docs/latest/packages).
+
+Project templates become commands in the editor after trust is granted. Review their content before trusting an unfamiliar project ([Security](/docs/latest/security)).
+
+### Locations
+
+PiG loads prompt templates from:
+
+- Global: `~/.pig/agent/prompts/*.md`
+- Project: `.pig/prompts/*.md` (only after the project is trusted)
+- Packages: `prompts/` directories or `pi.prompts` entries in `package.json`
+- Settings: `prompts` array with files or directories
+- CLI: `--prompt-template <path>` (repeatable)
+
+Disable discovery with `--no-prompt-templates`. Run `/reload` after you add or change a template in an active session.
+
+A leading `~` in a `prompts` setting entry expands to your home directory, also in `!`, `+`, `-` and wildcard entries such as `"!~/prompts/old.md"`, as in Pi 1.12.0.
+
+### Loading Rules
 
 - Template discovery in `prompts/` is non-recursive.
-- If you want templates in subdirectories, add them explicitly via `prompts` settings or a package manifest.
+- If you want templates in subdirectories, add them explicitly via `prompts` settings or a Package manifest.
 
 
 ## Worked example

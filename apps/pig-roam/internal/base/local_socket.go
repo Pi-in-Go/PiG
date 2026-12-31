@@ -91,6 +91,7 @@ const (
 	ReplyNone     ReplyKind = "none"
 	ReplySilent   ReplyKind = "silent"
 	ReplyAnswered ReplyKind = "answered"
+	ReplyUnproven ReplyKind = "unproven"
 )
 
 // Reply is the outcome of Exchange / AskServer / AskSupervisor.
@@ -109,23 +110,10 @@ func SupervisorSocketPath(dataDir string) string {
 	return filepath.Join(dataDir, "supervisor.sock")
 }
 
-// CheckSocketPaths verifies that supervisor.sock (the longest socket path in dataDir)
-// fits within MaxSocketPathBytes on POSIX systems (apps/p4/src/local-socket.ts:155).
-func CheckSocketPaths(dataDir string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
-	p := SupervisorSocketPath(dataDir)
-	if len(p) <= MaxSocketPathBytes {
-		return nil
-	}
-	return fmt.Errorf(
-		"pig-roam: the socket path %s is %d bytes, longer than the %d this system allows; use a data directory with a shorter path",
-		p, len(p), MaxSocketPathBytes,
-	)
-}
+// CheckSocketPaths checks that the instance channels fit the platform's address limits.
+func CheckSocketPaths(dataDir string) error { return checkSocketPaths(dataDir) }
 
-// AskServer sends a ServerRequest over <dataDir>/server.sock and validates the answer shape.
+// AskServer sends a ServerRequest over the instance channel and validates the answer shape.
 func AskServer(dataDir string, req ServerRequest, timeout time.Duration) (Reply[ServerAnswer], error) {
 	rawReply, err := Exchange(ServerSocketPath(dataDir), req, timeout)
 	if err != nil {
@@ -167,9 +155,7 @@ func AskSupervisor(dataDir string, req SupervisorRequest, timeout time.Duration)
 	return Reply[SupervisorAnswer]{Kind: ReplyAnswered, Answer: ans}, nil
 }
 
-// Exchange sends request as one JSON line to the socket at path and reads one JSON line back
-// within timeout (clamped to at least 1ms). Returns ReplyNone if nobody holds the socket or
-// the holder closes before answering, ReplySilent if timeout expires (apps/p4/src/local-socket.ts:169).
+// Exchange sends a JSON line and reads one answer within a single deadline (at least 1 ms). A missing or disconnected holder yields ReplyNone, a timeout ReplySilent, and a Windows holder that cannot prove ownership ReplyUnproven without receiving the request.
 func Exchange(path string, request any, timeout time.Duration) (Reply[any], error) {
 	if timeout < time.Millisecond {
 		timeout = time.Millisecond
@@ -177,7 +163,10 @@ func Exchange(path string, request any, timeout time.Duration) (Reply[any], erro
 	deadline := time.Now().Add(timeout)
 	conn, err := dialLocalSocket(path, deadline)
 	if err != nil {
-		if isNobodyErr(err) || isGoneErr(err) {
+		if errors.Is(err, errUnproven) {
+			return Reply[any]{Kind: ReplyUnproven}, nil
+		}
+		if errors.Is(err, io.EOF) || isNobodyErr(err) || isGoneErr(err) {
 			return Reply[any]{Kind: ReplyNone}, nil
 		}
 		if isTimeoutErr(err) {
@@ -226,7 +215,7 @@ func Exchange(path string, request any, timeout time.Duration) (Reply[any], erro
 	return Reply[any]{Kind: ReplyAnswered, Answer: value}, nil
 }
 
-func serveLocalSocket(ln net.Listener, answer SocketAnswer, trackOpen func(net.Conn, bool)) {
+func serveLocalSocket(ln net.Listener, answer SocketAnswer, trackOpen func(net.Conn, bool), prove func(net.Conn, *bufio.Reader) error) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -251,6 +240,9 @@ func serveLocalSocket(ln net.Listener, answer SocketAnswer, trackOpen func(net.C
 				_ = c.Close()
 			}()
 			reader := bufio.NewReader(c)
+			if prove != nil && prove(c, reader) != nil {
+				return
+			}
 			line, err := reader.ReadBytes('\n')
 			if err != nil {
 				return
@@ -294,6 +286,11 @@ func newOpenConnTracker() *openConnTracker {
 
 func (t *openConnTracker) track(c net.Conn, add bool) {
 	t.mu.Lock()
+	if add && t.conns == nil {
+		t.mu.Unlock()
+		_ = c.Close()
+		return
+	}
 	if add {
 		t.conns[c] = struct{}{}
 	} else {
@@ -304,12 +301,10 @@ func (t *openConnTracker) track(c net.Conn, add bool) {
 
 func (t *openConnTracker) closeAll() {
 	t.mu.Lock()
-	conns := make([]net.Conn, 0, len(t.conns))
-	for c := range t.conns {
-		conns = append(conns, c)
-	}
+	conns := t.conns
+	t.conns = nil
 	t.mu.Unlock()
-	for _, c := range conns {
+	for c := range conns {
 		_ = c.Close()
 	}
 }

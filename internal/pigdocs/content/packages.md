@@ -9,110 +9,9 @@ named agent.
 Return to the [docs router](README.md) or read the short
 [concept model](concepts.md).
 
-## What a package may carry
+## Install and manage packages
 
-| Resource | Purpose |
-|---|---|
-| Extension | executable capability: tools, commands, hooks, providers, UI |
-| Skill | task instructions |
-| Prompt | reusable prompt/template |
-| Theme | terminal appearance |
-| Hook | event command metadata |
-| MCP definition | external tool-server configuration |
-| Agent environment | standard Dev Container definition and portable local closure |
-| Cross-tool agent | compatible plugin roots may expose agent declarations |
-
-A Package does not author Piglet, Piglet Binary, or Piglet Image manifests.
-
-## Package source layout
-
-Put owned resources directly under the package root:
-
-```text
-base-coding/
-├── package.json
-├── extensions/
-├── skills/
-├── prompts/
-├── themes/
-├── hooks/
-├── mcp/
-└── .devcontainer/
-```
-
-Do not add `resources/` between the package root and those directories. The
-upstream-compatible `package.json` `pi` block may select explicit members:
-
-```json
-{
-  "name": "@example/base-coding",
-  "version": "1.0.0",
-  "pi": {
-    "extensions": ["extensions/*"],
-    "skills": ["skills/*"],
-    "prompts": ["prompts/*.md"],
-    "themes": ["themes/*.json"]
-  }
-}
-```
-
-PiG-specific membership uses the additive `pig` block without changing Pi's
-fields. As in Pi, a package with a `pi` block loads only what it declares: its
-hooks, MCP servers, and agent environments come from the `pig` block, not from
-conventional directories.
-
-```json
-{
-  "pig": {
-    "hooks": ["hooks/*.json"],
-    "mcpServers": ["mcp/*.json"],
-    "agentEnvironments": [".devcontainer/go/devcontainer.json"]
-  }
-}
-```
-
-## Author and validate
-
-Author Package membership directly in ordinary `package.json`, using the standard
-`pi` block and optional PiG Resource fields above. Validate without installing:
-
-```bash
-pig package validate ./base-coding
-pig package validate ./base-coding --json
-```
-
-Validation rejects malformed manifests and JSON Resources, missing members, duplicate non-skill public names, lexical or symlink escape, missing Compose services, and absolute or escaping bind mounts.
-
-At startup, duplicate skill names keep the first valid definition and produce a `[Skill warnings]` warning with the selected and skipped paths, as in Pi. Resolved project, user and Package skills precede additional `--skill` paths. Use `--no-skills` to load only explicitly requested skills. Project skills, including ancestor `.agents/skills`, require project trust. A skill entry may name a Markdown file or a directory. Manifest globstars such as `prompts/**/*.md` match files at the root of that directory and at any depth below it. A manifest entry with `*` or `?` is expanded as Node's `fs.globSync` expands it in Pi, so brace sets, extglobs such as `*.@(md|txt)` and POSIX classes work, and on Windows and macOS a wildcard segment ignores case. A manifest glob, override or Package filter that Pi cannot compile drops that resource kind and the later ones from a local Package, and stops startup for an npm or git Package, as in Pi.
-
-Direct Package installation preserves upstream behavior: it records the Package
-in settings and normal discovery exposes enabled members, defaulting to all
-unless Package filters narrow them. Installation does not copy Piglets or
-Agents, merge MCP configuration, create diagnostics, or generate entry points.
-A Piglet Package dependency resolves through the same materializer without
-mutating global/project settings; only explicit member selections activate.
-
-## Show a changelog
-
-After a Package update, PiG can show what changed. On the next fresh launch it reads the Package changelog and shows entries newer than the last seen version under "Extension Updates", the way it shows its own changelog. The first time PiG sees a Package, it records the version without showing anything. The last seen versions are stored in the `extensionChangelogVersions` setting.
-
-This applies to Packages that load at least one extension. Packages that only provide skills, prompt templates, or themes do not show a changelog.
-
-By default PiG reads `CHANGELOG.md` from the Package root. Point `pi.changelogPath` at another file inside the Package, or set it to `""` to disable the changelog. A path that leaves the Package root, directly or through a symbolic link, is ignored:
-
-```json
-{
-  "name": "my-pi-package",
-  "version": "1.2.0",
-  "pi": {
-    "changelogPath": "./docs/CHANGELOG.md"
-  }
-}
-```
-
-A `pi` object that holds only metadata such as `changelogPath` does not make the manifest an explicit resource list: the Package's resources are still found by directory auto-discovery. Use version headings in the same format as PiG's changelog, such as `## [1.2.0]` or `## 1.2.0 - 2026-01-01`. Entries are matched against the `version` field in `package.json`, so a git Package only shows a changelog when that field increases. The `collapseChangelog` setting condenses the section to one line per Package.
-
-## Install
+Install from npm, git, or a local path:
 
 ```bash
 pig install ./local-package
@@ -122,30 +21,95 @@ pig install npm:@example/package
 pig install 'npm:@example/private@1.2.3?registry=https%3A%2F%2Fnpm.example.com%2Fteam'
 ```
 
-Use `npm:` for registry sources and `git:` for Git shorthand such as `github.com/user/repo` or `git@github.com:user/repo`. Without a prefix, those spellings are local paths, even when the path does not exist. Explicit HTTPS and SSH URLs do not require `git:`.
+Personal installs are written to `~/.pig/agent/settings.json`. Add `--local` or
+`-l` to write the package declaration to `.pig/settings.json`. Project packages
+are installed and loaded only after [project trust](trust.md) is granted.
+Packages can execute extension code and include skills that instruct the model
+to run programs, so review third-party package source before installing and
+review project package declarations before trusting a workspace.
 
-A Git subdirectory selector is `#subdirectory=<URL-escaped-relative-path>`. PiG
-clones one repository checkout under the canonical Git root, resolves the
-selected Package root inside it, rejects missing or symlink-escaping selections,
-and keeps the checkout while another configured Package still uses a sibling
-subdirectory.
+Direct Package installation preserves upstream behavior: it records the Package
+in settings and normal discovery exposes enabled members, defaulting to all
+unless Package filters narrow them. Installation does not copy Piglets or
+Agents, merge MCP configuration, create diagnostics, or generate entry points.
+A Piglet Package dependency resolves through the same materializer without
+mutating global/project settings; only explicit member selections activate.
 
-A custom npm registry selector is
-`?registry=<URL-escaped-absolute-HTTPS-URL>`. PiG gives each registry a distinct
-managed root and passes the non-secret URL to npm, pnpm, or Bun. Registry URLs
-with embedded credentials, query strings, or fragments are rejected. Configure
-tokens and custom CAs through that package manager's normal `.npmrc`, environment,
-or certificate mechanism; PiG never accepts or writes a registry token.
+Use `--extension` or `-e` to try a package for one invocation without adding it
+to settings:
 
-For user-scoped packages, version metadata lookups run from managed package storage and do not consult the invoking project's `.npmrc` (security divergence D79). Your user configuration and explicit `npmCommand` arguments still apply. Trusted project-scoped packages keep Pi's project `.npmrc` behavior.
+```bash
+pig -e npm:@example/pi-tools
+```
 
-PiG chooses npm, pnpm, or Bun flags from the `npmCommand` executable name, or the name after its last `--` separator. It removes only a `.cmd` or `.exe` suffix and preserves case. It does not run a version probe to identify the package manager.
+PiG caches `-e` packages under `~/.pig/agent/tmp/extensions/` and checks them
+on every start and `/reload`. An unpinned npm package is reinstalled when the
+registry has a newer matching version; an exact version pin such as `@1.2.3` is
+not checked. A git package is fetched and reset to the remote branch or ref; a
+commit hash already checked out is not fetched. If the check fails or offline
+mode is on, PiG loads the cached copy.
 
-Products may add source schemes through PiG's install-resolver contract. For
-example, a product-enabled PiG may accept a `marketplace:` source. Raw PiG does
-not need to know that product's HTTP or authentication protocol.
+### Manage installed Packages
 
-## Validate without installing
+PiG retains upstream Pi's top-level Package verbs alongside full-word noun/verb
+commands such as `pig package list`. Bare `pig list` retains
+upstream-compatible Package listing. See [Commands](commands.md) or `pig --help`
+for every option.
+
+```bash
+pig package list
+pig update
+pig update --self
+pig update <source>
+pig update --extension <source>
+pig update --extensions
+pig update --models
+pig update --all
+pig update --force
+pig remove <source>
+pig uninstall <source>
+pig uninstall <source> --local --approve
+```
+
+`uninstall` is an alias for `remove`, including `--local` and help. Both
+commands remove the Package from the selected settings scope. Removing the last
+Package retains `"packages": []` in that settings file.
+
+Package commands show `Installing`, `Removing`, or `Updating` before work
+starts. npm and Git write their own output to the terminal. A failed child
+command prints its diagnostics before the CLI reports
+`Error: <command> failed with code <n>` and exits with status 1.
+
+npm updates batch eligible Packages by scope. Git updates reconcile the
+configured ref and reinstall dependencies when the checkout changes or
+dependencies are missing. Installing another ref of an already configured
+Package replaces its source without discarding resource filters. A failed new
+Git installation removes its incomplete checkout.
+
+Bare `pig update`, `--self`, and the `self`/`pig` positional targets update
+PiG. `--extensions` updates installed Packages only; `--all` updates Packages
+before PiG. `--extension` names one Package and `--force` reinstalls the
+current PiG release. `--models` forces a model-catalog refresh through the
+shared model runtime without updating PiG or installed Packages; it cannot be
+combined with another update target. Conflicting targets fail before either
+update path starts.
+
+Every resource load installs configured npm and Git Packages that are missing:
+startup, `/reload`, and each session replacement (`/new`, `/resume`, `/fork`;
+RPC `new_session`, `switch_session`, `fork`). An npm Package needs an installed
+manifest version that satisfies its configured pin or range. If installation
+fails or offline mode prevents it, the old installation does not supply
+Resources, PiG skips that Package's resources and keeps running, and it tries
+again on the next start or `/reload`. In the interactive TUI a failed install
+is listed under `[Extension issues]` with the end of the command's output, and
+git/npm output is not written directly to the terminal. `pig install` and
+`pig update --extensions` still report the failure and exit non-zero.
+
+With the global `extensionsAutoUpgrade` setting on, `pig update` also runs the
+`pig extension upgrade` rules on Go extensions written for an older SDK
+([Extensions](extensions.md)).
+
+### Validate without installing
 
 ```bash
 pig install ./extension --validate-only --json
@@ -182,14 +146,325 @@ examined, and `missing` is always an array. A project entry's `remove` ends in
 source or `--set`, the command validates those sources and does not read
 `packages[]`.
 
-## Scope
+## Choose a source
 
-Installs are user-scoped by default. `--local` records a workspace dependency in
-`.pig/settings.json`:
+| Source | Example | Behavior |
+|---|---|---|
+| npm | `npm:@example/pi-tools@1.0.0` | Installed under the PiG npm directory |
+| git | `git:github.com/example/pi-tools@v1` | Cloned and reconciled to the selected ref |
+| URL | `https://github.com/example/pi-tools` | Treated as a git source |
+| Local | `./pi-tools` | Loaded from the resolved path without copying |
+
+Versioned npm specifications are pinned. Git tags and commits are also pinned;
+package updates reconcile the checkout but do not move a configured ref.
+
+Relative local paths resolve from the settings file that contains them. A file
+path loads one extension. A directory follows normal package discovery rules.
+
+Use `npm:` for registry sources and `git:` for Git shorthand such as
+`github.com/user/repo` or `git@github.com:user/repo`. Without a prefix, those
+spellings are local paths, even when the path does not exist. Explicit HTTPS
+and SSH URLs do not require `git:`.
+
+A Git subdirectory selector is `#subdirectory=<URL-escaped-relative-path>`. PiG
+clones one repository checkout under the canonical Git root, resolves the
+selected Package root inside it, rejects missing or symlink-escaping selections,
+and keeps the checkout while another configured Package still uses a sibling
+subdirectory.
+
+A custom npm registry selector is
+`?registry=<URL-escaped-absolute-HTTPS-URL>`. PiG gives each registry a distinct
+managed root and passes the non-secret URL to npm, pnpm, or Bun. Registry URLs
+with embedded credentials, query strings, or fragments are rejected. Configure
+tokens and custom CAs through that package manager's normal `.npmrc`,
+environment, or certificate mechanism; PiG never accepts or writes a registry
+token.
+
+For user-scoped packages, version metadata lookups run from managed package
+storage and do not consult the invoking project's `.npmrc` (security divergence
+D79). Your user configuration and explicit `npmCommand` arguments still apply.
+Trusted project-scoped packages keep Pi's project `.npmrc` behavior.
+
+PiG chooses npm, pnpm, or Bun flags from the `npmCommand` executable name, or
+the name after its last `--` separator. It removes only a `.cmd` or `.exe`
+suffix and preserves case. It does not run a version probe to identify the
+package manager.
+
+Products may add source schemes through PiG's install-resolver contract. For
+example, a product-enabled PiG may accept a `marketplace:` source. Raw PiG does
+not need to know that product's HTTP or authentication protocol.
+
+## Create a package
+
+### What a package may carry
+
+| Resource | Purpose |
+|---|---|
+| Extension | executable capability: tools, commands, hooks, providers, UI |
+| Skill | task instructions |
+| Prompt | reusable prompt/template |
+| Theme | terminal appearance |
+| Hook | event command metadata |
+| MCP definition | external tool-server configuration |
+| Agent environment | standard Dev Container definition and portable local closure |
+| Cross-tool agent | compatible plugin roots may expose agent declarations |
+
+A Package does not author Piglet, Piglet Binary, or Piglet Image manifests.
+
+### Package source layout
+
+Put owned resources directly under the package root:
+
+```text
+base-coding/
+├── package.json
+├── extensions/
+├── skills/
+├── prompts/
+├── themes/
+├── hooks/
+├── mcp/
+└── .devcontainer/
+```
+
+Do not add `resources/` between the package root and those directories. Without
+a `pi` manifest, PiG discovers TypeScript/JavaScript extensions, skill
+directories, Markdown prompts, and JSON themes from the conventional
+directories.
+
+Use the upstream-compatible `package.json` `pi` block to select explicit
+members, globs, or exclusions (paths are relative to the package root; list
+dot-prefixed or symlinked resource roots directly when glob traversal would not
+discover them):
+
+```json
+{
+  "name": "@example/base-coding",
+  "version": "1.0.0",
+  "keywords": ["pig-package", "pi-package"],
+  "pi": {
+    "extensions": ["extensions/*"],
+    "skills": ["skills/*"],
+    "prompts": ["prompts/*.md"],
+    "themes": ["themes/*.json"]
+  }
+}
+```
+
+The `pig-package` keyword lists an npm package in the pi-in-go.dev catalog;
+`pi-package` makes it eligible for the [Pi package gallery](https://pi.dev/packages),
+where optional `pi.image` and `pi.video` fields add previews.
+
+PiG-specific membership uses the additive `pig` block without changing Pi's
+fields. As in Pi, a package with a `pi` block loads only what it declares: its
+hooks, MCP servers, and agent environments come from the `pig` block, not from
+conventional directories.
+
+```json
+{
+  "pig": {
+    "hooks": ["hooks/*.json"],
+    "mcpServers": ["mcp/*.json"],
+    "agentEnvironments": [".devcontainer/go/devcontainer.json"]
+  }
+}
+```
+
+### Author and validate
+
+Author Package membership directly in ordinary `package.json`, using the
+standard `pi` block and optional PiG Resource fields above. Validate without
+installing:
+
+```bash
+pig package validate ./base-coding
+pig package validate ./base-coding --json
+```
+
+Validation rejects malformed manifests and JSON Resources, missing members,
+duplicate non-skill public names, lexical or symlink escape, missing Compose
+services, and absolute or escaping bind mounts.
+
+At startup, duplicate skill names keep the first valid definition and produce a
+`[Skill warnings]` warning with the selected and skipped paths, as in Pi.
+Resolved project, user and Package skills precede additional `--skill` paths.
+Use `--no-skills` to load only explicitly requested skills. Project skills,
+including ancestor `.agents/skills`, require project trust. A skill entry may
+name a Markdown file or a directory. Manifest globstars such as
+`prompts/**/*.md` match files at the root of that directory and at any depth
+below it. A manifest entry with `*` or `?` is expanded as Node's `fs.globSync`
+expands it in Pi, so brace sets, extglobs such as `*.@(md|txt)` and POSIX
+classes work, and on Windows and macOS a wildcard segment ignores case. A
+manifest glob, override or Package filter that Pi cannot compile drops that
+resource kind and the later ones from a local Package, and stops startup for an
+npm or git Package, as in Pi.
+
+Startup ignores malformed `package.json` JSON and discovers conventional
+directories instead. A `pi` object loads only its valid resource arrays. A
+wrong-typed field declares no resources and does not discard valid sibling
+fields. These manifest cases produce no diagnostic, as in Pi. Explicit
+installation and publication validation remain strict.
+
+### Toolchains and first use
+
+In a conventional `extensions/` directory, each top-level `.ts` or `.js` file
+is an independent extension unless a `pi.extensions` manifest or
+`index.ts`/`index.js` selects directory entries. A `main.ts`, `main.js`, or
+`extension.ts` filename does not hide sibling extensions. A `package.json`
+without extension entries does not select the directory by itself.
+
+Installing materializes source. It does not necessarily build every extension
+immediately. A source extension builds into a content-addressed runtime cell on
+first use:
+
+| Extension language | Host requirement on first source build |
+|---|---|
+| Go | Go toolchain |
+| Rust | Cargo/Rust toolchain |
+| Python | Python and dependencies |
+| Node/TypeScript | Node runtime and dependencies |
+
+The cache makes later matching loads fast, but the cache path is not a package
+version or reproducibility identity.
+
+### Authoring safety
+
+Do not copy every resource from a running session into a new package implicitly.
+A session may contain third-party resources whose licenses and provenance do not
+permit rebundling. Package authoring should add explicit resources and preserve
+their source/version information. Piglet creation from a session is safer
+because it writes references rather than copying source.
+
+## Show a changelog
+
+After a Package update, PiG can show what changed. On the next fresh launch it
+reads the Package changelog and shows entries newer than the last seen version
+under "Extension Updates", the way it shows its own changelog. The first time
+PiG sees a Package, it records the version without showing anything. The last
+seen versions are stored in the `extensionChangelogVersions` setting.
+
+This applies to Packages that load at least one extension. Packages that only
+provide skills, prompt templates, or themes do not show a changelog.
+
+By default PiG reads `CHANGELOG.md` from the Package root. Point
+`pi.changelogPath` at another file inside the Package, or set it to `""` to
+disable the changelog. A path that leaves the Package root, directly or through
+a symbolic link, is ignored:
+
+```json
+{
+  "name": "my-pi-package",
+  "version": "1.2.0",
+  "pi": {
+    "changelogPath": "./docs/CHANGELOG.md"
+  }
+}
+```
+
+A `pi` object that holds only metadata such as `changelogPath` does not make
+the manifest an explicit resource list: the Package's resources are still found
+by directory auto-discovery. Use version headings in the same format as PiG's
+changelog, such as `## [1.2.0]` or `## 1.2.0 - 2026-01-01`. Entries are matched
+against the `version` field in `package.json`, so a git Package only shows a
+changelog when that field increases. The `collapseChangelog` setting condenses
+the section to one line per Package, such as
+`Updated my-pi-package to v1.2.0.` Unlike PiG's own changelog, `/changelog`
+does not show package changelogs, so read the package's changelog file or
+repository for details.
+
+## Declare dependencies
+
+Put runtime packages imported by extensions in `dependencies`. PiG installs
+package dependencies when it installs an npm or git source.
+
+PiG supplies these packages to TypeScript/JavaScript extensions and skills:
+
+- `@earendil-works/pi-ai`
+- `@earendil-works/pi-agent-core`
+- `@earendil-works/pi-coding-agent`
+- `@earendil-works/pi-tui`
+- `typebox`
+
+Declare these host-provided packages (and legacy `@mariozechner/pi-*` or
+`@sinclair/typebox` equivalents) in `peerDependencies` with a `"*"` range and
+do not bundle them. PiG suppresses automatic peer installation for managed npm
+packages and git packages installed with npm, pnpm, or Bun. Local packages are
+not installed or modified, so their dependency tree remains the package
+author's responsibility.
+
+Do not list host-provided packages in `dependencies`. A physical copy can
+bypass extension module mapping in compiled ESM and create duplicate classes,
+registries, and initialization work. PiG reports an extension warning when it
+detects this manifest configuration. Other packages used as dependencies must
+be included in the published tarball and referenced through their
+`node_modules` resource paths.
+
+Installed packages load with separate module roots. Do not rely on two packages
+sharing one dependency instance or one package resolving another package's
+undeclared dependency.
+
+## Select package resources
+
+The object form in settings narrows which resources load from a package:
+
+```json
+{
+  "packages": [
+    {
+      "source": "npm:@example/pi-tools",
+      "extensions": ["extensions/*.ts", "!extensions/legacy.ts"],
+      "skills": [],
+      "prompts": ["prompts/review.md"]
+    }
+  ]
+}
+```
+
+For each resource type:
+
+- Omit the property to load everything allowed by the package.
+- Use `[]` to load none of that type.
+- Use `!pattern` to exclude glob matches.
+- Use `+path` to include one exact allowed path.
+- Use `-path` to exclude one exact path.
+
+Filters narrow the package manifest. They do not expose resources that the
+package itself did not declare.
+
+### Enable or disable one installed Resource
+
+Run `pig config` to enable or disable discovered resources and PiG's built-in
+extensions without removing the whole Package:
+
+```bash
+pig config
+pig config --local
+```
+
+`pig config` starts with personal configuration; press `Tab` to switch scope,
+or run `pig config --local` to start with project-scoped overrides. The TUI
+updates settings and does not modify the Package's `package.json`. At startup a
+declared extension, skill, prompt, or theme that matches nothing is skipped, as
+Pi skips it, and the rest of the Package loads; `pig config` lists it as
+missing so you can disable it. `pig package validate` remains strict for
+publication.
+
+## Understand scope and identity
+
+Installs are user-scoped by default. `--local` records a workspace dependency
+in `.pig/settings.json`:
 
 ```bash
 pig install ./workspace-extension --local
 ```
+
+The same package can appear in personal and project settings. A project entry
+normally replaces the personal entry. With `"autoload": false`, the project
+entry instead acts as a filtering delta over the personal package.
+
+PiG identifies npm packages by package name, git packages by repository URL
+without the ref, and local packages by resolved absolute path. This prevents
+the same package from loading twice through equivalent declarations.
 
 PiG materializes managed sources once:
 
@@ -205,17 +480,39 @@ PiG materializes managed sources once:
 Plugin and Package records may refer to the same materialized source root; PiG
 does not duplicate it into separate caches.
 
+Use [Extensions](extensions.md), [Skills](skills.md),
+[Prompt Templates](prompt-templates.md), and [Themes](themes.md) to design each
+resource before packaging it.
+
 ## Listing a PiG package
 
 ### Publish to npm
 
-Add the keyword `pig-package` and a description to `package.json`, then run `npm publish`. The pi-in-go.dev catalog finds packages by npm keyword when its site builds each day, labels community listings as unreviewed, and accepts no uploads.
+Add the keyword `pig-package` and a description to `package.json`, then run
+`npm publish`. The pi-in-go.dev catalog finds packages by npm keyword when its
+site builds each day, labels community listings as unreviewed, and accepts no
+uploads.
 
-`pig package publish [<dir>] --to npm` is optional sugar over `npm publish`. It validates the Package, checks the fields the catalog reads and that `name@version` is free on npm, shows npm's dry run, and publishes only with `--yes`. PiG never edits `package.json` and never handles an npm token. See [Publishing](publishing.md).
+`pig package publish [<dir>] --to npm` is optional sugar over `npm publish`. It
+validates the Package, checks the fields the catalog reads and that
+`name@version` is free on npm, shows npm's dry run, and publishes only with
+`--yes`. PiG never edits `package.json` and never handles an npm token. See
+[Publishing](publishing.md).
 
 ## Editors and ACP: pig-acp
 
-`pig install npm:@pi-in-go/pigpen-acp` installs the Package, whose `/acp` command prints the editor settings. It does not install the `pig-acp` executable. An editor that speaks the Agent Client Protocol (Zed, JetBrains) starts `pig-acp`, and `pig-acp` starts `pig --mode rpc` for each session. From PiG 0.8.0 on, each PiG release attaches prebuilt `pig-acp` archives, one per target: `pig-acp-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) for `linux`, `darwin` and `windows` on `amd64` and `arm64`, each with the `pig` of the same release beside `pig-acp`. Extract an archive into a directory of your choosing; it has no top-level folder. To build `pig-acp` yourself from the source the Package ships (for an earlier PiG, or any other target), one command does it; it has no dependencies and needs Go 1.26 or later (`pig setup go` installs one).
+`pig install npm:@pi-in-go/pigpen-acp` installs the Package, whose `/acp`
+command prints the editor settings. It does not install the `pig-acp`
+executable. An editor that speaks the Agent Client Protocol (Zed, JetBrains)
+starts `pig-acp`, and `pig-acp` starts `pig --mode rpc` for each session. From
+PiG 0.8.0 on, each PiG release attaches prebuilt `pig-acp` archives, one per
+target: `pig-acp-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) for `linux`,
+`darwin` and `windows` on `amd64` and `arm64`, each with the `pig` of the same
+release beside `pig-acp`. Extract an archive into a directory of your choosing;
+it has no top-level folder. To build `pig-acp` yourself from the source the
+Package ships (for an earlier PiG, or any other target), one command does it;
+it has no dependencies and needs Go 1.26 or later (`pig setup go` installs
+one).
 
 ```sh
 pig install npm:@pi-in-go/pigpen-acp
@@ -223,7 +520,11 @@ pig acp install
 pig-acp --version        # pig-acp 0.2.3 (ACP protocol version 1)
 ```
 
-`pig acp install` works offline from the installed Package's files, builds with the local Go toolchain, and writes `pig-acp` (`pig-acp.exe` on Windows) next to `pig`: in the directory of `$PIG_BIN`, else `~/.local/bin`. It prints the path, and says so when that directory is not on your `PATH`; use the full path as the editor command then.
+`pig acp install` works offline from the installed Package's files, builds with
+the local Go toolchain, and writes `pig-acp` (`pig-acp.exe` on Windows) next to
+`pig`: in the directory of `$PIG_BIN`, else `~/.local/bin`. It prints the path,
+and says so when that directory is not on your `PATH`; use the full path as the
+editor command then.
 
 Then point the editor at it. In Zed `settings.json`:
 
@@ -240,97 +541,25 @@ Then point the editor at it. In Zed `settings.json`:
 }
 ```
 
-`--pig` names the `pig` executable (or a built Piglet Binary) to drive. A relative path with a separator (`./pig`, `bin/pig`) resolves against the directory of `pig-acp`, not the session's working directory; an absolute path is used as is; a bare name (`pig`) is looked up on `PATH`. Without `--pig`, `pig-acp` tries its own override variable (see `pig-acp --help`), then the `pig` beside the `pig-acp` executable, then `pig` on `PATH`. If pig has no model or key yet, the editor shows an authentication error with `pig-acp --terminal-login`, which starts pig in the editor's terminal so you can sign in. Installing the Package or building the `acp` Piglet does not turn a Piglet Binary into an ACP server; the editor always runs `pig-acp`.
-
-## Manage installed Packages
-
-PiG retains upstream Pi's top-level Package verbs:
-
-```bash
-pig package list
-pig update
-pig update --self
-pig update <source>
-pig update --extension <source>
-pig update --extensions
-pig update --models
-pig update --all
-pig update --force
-pig remove <source>
-pig uninstall <source>
-pig uninstall <source> --local --approve
-```
-
-`uninstall` is an alias for `remove`, including `--local` and help. Both commands remove the Package from the selected settings scope. Removing the last Package retains `"packages": []` in that settings file.
-
-Package commands show `Installing`, `Removing`, or `Updating` before work starts. npm and Git write their own output to the terminal. A failed child command prints its diagnostics before the CLI reports `Error: <command> failed with code <n>` and exits with status 1.
-
-npm updates batch eligible Packages by scope. Git updates reconcile the configured ref and reinstall dependencies when the checkout changes or dependencies are missing. Installing another ref of an already configured Package replaces its source without discarding resource filters. A failed new Git installation removes its incomplete checkout.
-
-Bare update, `--self`, and the `self`/`pig` positional targets update PiG.
-`--extensions` updates installed Packages only; `--all` updates Packages before
-PiG. `--extension` names one Package and `--force` reinstalls the current PiG
-release. `--models` forces a model-catalog refresh through the shared model
-runtime without updating PiG or installed Packages. It cannot be combined with
-another update target. Conflicting targets fail before either update path starts.
-
-Every resource load installs the configured npm and Git Packages that are
-missing: startup, `/reload`, and each session replacement (`/new`, `/resume`,
-`/fork`; RPC `new_session`, `switch_session`, `fork`). An npm Package needs an
-installed manifest version that satisfies its configured pin or range. If
-installation fails or offline mode prevents it, the old installation does not
-supply Resources. In the interactive TUI a failed install is listed under
-[Extension issues] with the end of the command's output, and the rest of the
-load goes on; during the TUI, git and npm output is not written to the terminal.
-
-With the global `extensionsAutoUpgrade` setting on, `pig update` also runs the
-`pig extension upgrade` rules on Go extensions written for an older SDK
-([Extensions](extensions.md)).
-
-PiG's owned management surface uses full-word noun/verb commands such as
-`pig package list`, while retaining upstream-compatible install, remove, and
-update behavior. Bare `pig list` retains upstream-compatible Package listing.
-Use `pig --help` as the authority for the binary you are running.
-
-### Enable or disable one installed Resource
-
-Use Package filters when you no longer want one Resource without removing the whole Package:
-
-```bash
-pig config
-pig config --local
-```
-
-Use `pig config --local` to edit project-scoped overrides. The TUI updates
-settings. It does not update the Package's `package.json`. At startup a
-declared extension, skill, prompt, or theme that matches nothing is skipped, as
-Pi skips it, and the rest of the Package loads; `pig config` lists it as
-missing so you can disable it. `pig package validate` remains strict for
-publication.
-
-Startup ignores malformed `package.json` JSON and discovers conventional directories instead. A `pi` object loads only its valid resource arrays. A wrong-typed field declares no resources and does not discard valid sibling fields. These manifest cases produce no diagnostic, as in Pi. Explicit installation and publication validation remain strict.
-
-## Toolchains and first use
-
-In a conventional `extensions/` directory, each top-level `.ts` or `.js` file is an independent extension unless a `pi.extensions` manifest or `index.ts`/`index.js` selects directory entries. A `main.ts`, `main.js`, or `extension.ts` filename does not hide sibling extensions. A `package.json` without extension entries does not select the directory by itself.
-
-Installing materializes source. It does not necessarily build every extension
-immediately. A source extension builds into a content-addressed runtime cell on
-first use:
-
-| Extension language | Host requirement on first source build |
-|---|---|
-| Go | Go toolchain |
-| Rust | Cargo/Rust toolchain |
-| Python | Python and dependencies |
-| Node/TypeScript | Node runtime and dependencies |
-
-The cache makes later matching loads fast, but the cache path is not a package
-version or reproducibility identity.
+`--pig` names the `pig` executable (or a built Piglet Binary) to drive. A
+relative path with a separator (`./pig`, `bin/pig`) resolves against the
+directory of `pig-acp`, not the session's working directory; an absolute path
+is used as is; a bare name (`pig`) is looked up on `PATH`. Without `--pig`,
+`pig-acp` tries its own override variable (see `pig-acp --help`), then the
+`pig` beside the `pig-acp` executable, then `pig` on `PATH`. If pig has no
+model or key yet, the editor shows an authentication error with
+`pig-acp --terminal-login`, which starts pig in the editor's terminal so you
+can sign in. Installing the Package or building the `acp` Piglet does not turn
+a Piglet Binary into an ACP server; the editor always runs `pig-acp`.
 
 ## Published Piglet releases
 
-A Piglet's source publishes to npm with `pig piglet publish <name> --to npm`, and its signed per-target Binaries publish to GitHub Releases with `--to github`. Neither uses a pi-in-go.dev upload API. See [Publishing](publishing.md). Pull by installed Piglet name is not available in this release; see [Piglets](piglets.md#planned-not-in-this-release-named-pulls-and-image-artifacts).
+A Piglet's source publishes to npm with `pig piglet publish <name> --to npm`,
+and its signed per-target Binaries publish to GitHub Releases with
+`--to github`. Neither uses a pi-in-go.dev upload API. See
+[Publishing](publishing.md). Pull by installed Piglet name is not available in
+this release; see
+[Piglets](piglets.md#planned-not-in-this-release-named-pulls-and-image-artifacts).
 
 ## Packages and piglets
 
@@ -341,12 +570,7 @@ A Piglet's source publishes to npm with `pig piglet publish <name> --to npm`, an
 | never owns a Piglet | may reference zero or more Packages plus direct origins |
 | preserves source provenance | records agent defaults and exact component realization/materialization |
 
-Piglets remain independent from Packages. A Piglet release publishes signed Binary facets to GitHub Releases with `pig piglet publish --to github` and its source to npm with `--to npm`; Piglet Image publication remains reserved until an Image producer exists.
-
-## Authoring safety
-
-Do not copy every resource from a running session into a new package implicitly.
-A session may contain third-party resources whose licenses and provenance do not
-permit rebundling. Package authoring should add explicit resources and preserve
-their source/version information. Piglet creation from a session is safer
-because it writes references rather than copying source.
+Piglets remain independent from Packages. A Piglet release publishes signed
+Binary facets to GitHub Releases with `pig piglet publish --to github` and its
+source to npm with `--to npm`; Piglet Image publication remains reserved until
+an Image producer exists.

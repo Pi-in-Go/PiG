@@ -30,10 +30,9 @@ const (
 	ContractWorkspace         = "p4.things.workspace"
 )
 
-// 24 upstream local contract names (plugin-things.jsonl rows 62-85).
+// Local Things contract names.
 const (
 	LocalStore             = "p4.things.store"
-	LocalSecretRecords     = "p4.things." + "secret-records"
 	LocalSecrets           = "p4.things." + "secrets"
 	LocalThings            = "p4.things.things"
 	LocalPeople            = "p4.things.people"

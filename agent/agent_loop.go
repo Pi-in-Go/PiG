@@ -26,15 +26,16 @@ func (a *Agent) createLoopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 	a.stateMu.RLock()
 	model, thinking := a.opts.Model, a.opts.ThinkingLevel
 	streamOptions := ai.StreamOptions{
-		Thinking:              thinking.ReasoningOption(),
-		ThinkingBudgets:       a.opts.ThinkingBudgets,
-		SessionID:             a.opts.SessionID,
-		Transport:             a.opts.Transport,
-		OnProviderStreamEvent: a.opts.OnProviderStreamEvent,
-		OnResponse:            a.opts.OnResponse,
-		OnPayload:             a.beforeProviderHook,
-		MaxRetryDelayMs:       a.opts.MaxRetryDelayMs,
-		Identity:              a.opts.Identity,
+		Thinking:                  thinking.ReasoningOption(),
+		ThinkingBudgets:           a.opts.ThinkingBudgets,
+		SessionID:                 a.opts.SessionID,
+		Transport:                 a.opts.Transport,
+		OnProviderStreamEvent:     a.opts.OnProviderStreamEvent,
+		ProviderStreamEventWanted: a.opts.ProviderStreamEventWanted,
+		OnResponse:                a.opts.OnResponse,
+		OnPayload:                 a.beforeProviderHook,
+		MaxRetryDelayMs:           a.opts.MaxRetryDelayMs,
+		Identity:                  a.opts.Identity,
 	}
 	convertToLlm, toolExecution := a.opts.ConvertToLlm, a.opts.ToolExecution
 	transformContext := a.transformContext

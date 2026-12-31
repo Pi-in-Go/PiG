@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,8 +19,8 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/backup"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/loginimport"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/providers"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamauth"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 )
 
@@ -605,34 +607,78 @@ func (s *Server) providerAuthJSONPath() string {
 	return filepath.Join(dir, "auth.json")
 }
 
-func (s *Server) hasProviderInAuthFile(providerID string) bool {
+// sanitizeAuthFileError converts an auth.json storage error into a safe message
+// that never quotes raw file bytes or credential values into logs or HTTP responses.
+func sanitizeAuthFileError(action string, err error) error {
+	if err == nil {
+		return nil
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return fmt.Errorf("failed to %s auth.json: %s", action, errno.Error())
+	}
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) && pathErr.Err != nil {
+		return fmt.Errorf("failed to %s auth.json: %s", action, pathErr.Err.Error())
+	}
+	var linkErr *os.LinkError
+	if errors.As(err, &linkErr) && linkErr.Err != nil {
+		return fmt.Errorf("failed to %s auth.json: %s", action, linkErr.Err.Error())
+	}
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		return fmt.Errorf("failed to %s auth.json: permission denied", action)
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("failed to %s auth.json: not found", action)
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("failed to %s auth.json: canceled", action)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("failed to %s auth.json: timed out", action)
+	default:
+		return fmt.Errorf("failed to %s auth.json: invalid or unreadable credential store", action)
+	}
+}
+
+func (s *Server) checkProviderInAuthFile(providerID string) (bool, error) {
 	authPath := s.providerAuthJSONPath()
 	if authPath == "" {
-		return false
+		return false, nil
 	}
-	if _, err := os.Stat(authPath); err != nil {
-		return false
+	info, err := os.Stat(authPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, sanitizeAuthFileError("read", err)
+	}
+	if info.IsDir() {
+		return false, errors.New("failed to read auth.json: path is a directory")
 	}
 	storage, err := ai.NewAuthStorage(authPath)
 	if err != nil {
-		return false
+		return false, sanitizeAuthFileError("read", err)
 	}
 	creds, err := storage.Load()
 	if err != nil {
-		return false
+		return false, sanitizeAuthFileError("read", err)
 	}
 	cred, ok := creds[providerID]
 	if !ok {
-		return false
+		return false, nil
 	}
 	switch cred.Type {
 	case ai.CredentialOAuth:
-		return strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != ""
+		return strings.TrimSpace(cred.Access) != "" || strings.TrimSpace(cred.Refresh) != "", nil
 	case ai.CredentialAPIKey:
-		return strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0
+		return strings.TrimSpace(cred.Key) != "" || len(cred.Env) > 0, nil
 	default:
-		return true
+		return true, nil
 	}
+}
+
+func (s *Server) hasProviderInAuthFile(providerID string) bool {
+	ok, _ := s.checkProviderInAuthFile(providerID)
+	return ok
 }
 
 func (s *Server) removeProviderFromAuthFile(providerID string) error {
@@ -640,14 +686,24 @@ func (s *Server) removeProviderFromAuthFile(providerID string) error {
 	if authPath == "" {
 		return nil
 	}
-	if _, err := os.Stat(authPath); errors.Is(err, os.ErrNotExist) {
-		return nil
+	info, err := os.Stat(authPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return sanitizeAuthFileError("update", err)
+	}
+	if info.IsDir() {
+		return errors.New("failed to update auth.json: path is a directory")
 	}
 	storage, err := ai.NewAuthStorage(authPath)
 	if err != nil {
-		return err
+		return sanitizeAuthFileError("update", err)
 	}
-	return storage.Delete(context.Background(), providerID)
+	if err := storage.Delete(context.Background(), providerID); err != nil {
+		return sanitizeAuthFileError("update", err)
+	}
+	return nil
 }
 func (s *Server) persistProviderCredential(providerID string, credVal delta.JsonValue) error {
 	if s.cfg.Runtime == nil {

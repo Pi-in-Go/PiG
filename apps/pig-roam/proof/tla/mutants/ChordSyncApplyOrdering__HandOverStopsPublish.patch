@@ -1,0 +1,11 @@
+--- ChordSyncApplyOrdering.tla
++++ ChordSyncApplyOrdering.tla
+@@ -124,7 +124,7 @@
+ 
+ \* Publish a holding snapshot only while LIVE (forbidden once HANDING_OVER or RELEASED).
+ PublishHolding ==
+-    /\ holdingState = "LIVE"
++    /\ holdingState \in {"LIVE", "HANDING_OVER"}
+     /\ lastPublishState' = holdingState
+     /\ UNCHANGED <<nextSeq, publishedSeq, diskSeq, pendingWrite,
+                    reporterEpoch, serverEpoch, reporterState, holdingState>>

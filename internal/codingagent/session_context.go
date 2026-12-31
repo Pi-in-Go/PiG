@@ -130,20 +130,34 @@ func buildSessionPath(entries []SessionEntry, leafID *string, byID map[string]Se
 		return nil
 	}
 	leaf := entries[len(entries)-1]
+	curID := leaf.Base().ID
 	if sessionentry.Truthy(*leafID) {
 		if selected, ok := index[*leafID]; ok {
 			leaf = selected
+			curID = *leafID
 		}
 	}
 	var path []SessionEntry
+	anchorID := curID
+	power, steps := 1, 0
 	for {
 		path = append(path, leaf)
 		if leaf.Base().ParentID == nil || !sessionentry.Truthy(*leaf.Base().ParentID) {
 			break
 		}
-		parent, ok := index[*leaf.Base().ParentID]
+		parentID := *leaf.Base().ParentID
+		parent, ok := index[parentID]
 		if !ok {
 			break
+		}
+		if parentID == anchorID {
+			return nil
+		}
+		steps++
+		if steps == power {
+			anchorID = parentID
+			power *= 2
+			steps = 0
 		}
 		leaf = parent
 	}

@@ -153,6 +153,7 @@ func BuildCatalog(definitions []ProviderDefinition, sources *CatalogSources, str
 			applyOpenAIFamilyRules(model)
 			applyClaudeFamilyRules(model, ctx)
 			applyDeepSeekFamilyRules(model)
+			applyGoogleFamilyRules(model)
 		}
 		if definition.Finalize != nil {
 			for _, model := range chat {

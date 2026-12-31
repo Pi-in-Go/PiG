@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -128,7 +129,7 @@ Options (legacy aliases --name / --data-dir also accepted):
   --pi <name>             PiG Roam name ([a-z0-9][a-z0-9_-]{0,31}); default "default"
   --dir <path>            Explicit PiG Roam data directory
   --isolated-root <path>  Root every lookup (data, home, sessions, harnesses, agent dir) under PATH (or PIG_ROAM_ISOLATED_ROOT)
-  --port <n>              Listen port on 127.0.0.1 (0: ephemeral; kept in pi.json for named PiG Roam instances)
+  --port <n>              Listen port for this start (0: ephemeral; undeclared starts keep their picked port in port.json)
   --wait <s>              Graceful shutdown deadline in seconds before SIGKILL (min 1, default 10)`)
 		return
 	}
@@ -153,7 +154,7 @@ Options (legacy aliases --name / --data-dir also accepted):
   --pi <name>             PiG Roam name ([a-z0-9][a-z0-9_-]{0,31}); default "default"
   --dir <path>            Explicit PiG Roam data directory
   --isolated-root <path>  Root every lookup (data, home, sessions, harnesses, agent dir) under PATH (or PIG_ROAM_ISOLATED_ROOT)
-  --port <n>              Listen port on 127.0.0.1 (0: ephemeral; kept in pi.json for named PiG Roam instances)
+  --port <n>              Listen port for this start (0: ephemeral; undeclared starts keep their picked port in port.json)
   --wait <s>              Graceful shutdown deadline in seconds before SIGKILL (min 1, default 10)`)
 }
 
@@ -245,34 +246,54 @@ func runSupervisorSubcommand(args []string) int {
 	})
 }
 
-// RunServer runs the Pi server in the foreground (apps/p4/src/bin.ts:144).
-func RunServer(args []string) int {
+type serverCLIConfig struct {
+	PiName       string
+	RawDataDir   string
+	IsolatedRoot string
+	CWD          string
+	Overrides    base.StartupConfigOverrides
+}
+
+func parseServerCLIConfig(args []string) (serverCLIConfig, error) {
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	var target targetFlags
 	bindTargetFlags(fs, &target)
-	host := fs.String("host", "127.0.0.1", "bind host (loopback-only unless --allow-remote)")
-	portStr := fs.String("port", "", "bind port (0 for ephemeral; default kept in pi.json or 8799 for default PiG Roam)")
+	host := fs.String("host", base.DefaultHost, "bind host (loopback-only unless --allow-remote)")
+	portStr := fs.String("port", "", "bind port for this start (0 for ephemeral; defaults to pi.json, port.json, or 8799 for default PiG Roam)")
 	cwd := fs.String("cwd", ".", "workspace directory")
 	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup (sessions, harnesses, agent dir, data) under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding to non-loopback addresses")
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow non-loopback clients to open integrated PTY terminals (default off; bypasses harness approvals)")
-	laneFlag := fs.String("lane", "", "deployment lane: personal, mainstai, game-ade, or secure-micro (env: PIG_ROAM_LANE)")
+	laneFlag := fs.String("lane", "", "deployment lane: personal, enterprise, sandbox, or sovereign (env: PIG_ROAM_LANE)")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return serverCLIConfig{}, err
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(os.Stderr, "pig-roam server: unexpected arguments: %v\n", fs.Args())
-		return 2
+		return serverCLIConfig{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	rawLane := strings.TrimSpace(*laneFlag)
-	if rawLane == "" {
-		rawLane = strings.TrimSpace(os.Getenv("PIG_ROAM_LANE"))
+
+	var hostSet, allowRemoteSet, allowRemoteTerminalSet, laneSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "host":
+			hostSet = true
+		case "allow-remote":
+			allowRemoteSet = true
+		case "allow-remote-terminal":
+			allowRemoteTerminalSet = true
+		case "lane":
+			laneSet = true
+		}
+	})
+	var parsedLane transport.Lane
+	if laneSet {
+		var err error
+		parsedLane, err = transport.ParseLane(*laneFlag)
+		if err != nil {
+			return serverCLIConfig{}, err
+		}
 	}
-	lane, err := transport.ParseLane(rawLane)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
-		return 2
-	}
+
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
 	if isolatedRoot == "" {
 		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
@@ -284,47 +305,112 @@ func RunServer(args []string) int {
 	}
 	piName, rawDataDir, err := target.resolve()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
-		return 2
+		return serverCLIConfig{}, err
 	}
 	if isolatedRoot != "" && strings.TrimSpace(target.dir) == "" && strings.TrimSpace(target.dataDir) == "" {
 		rawDataDir = filepath.Join(isolatedRoot, "data", piName)
 	}
 	explicitPort, hasPort, err := parsePortFlag(*portStr)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
+		return serverCLIConfig{}, err
+	}
+
+	return serverCLIConfig{
+		PiName:       piName,
+		RawDataDir:   rawDataDir,
+		IsolatedRoot: isolatedRoot,
+		CWD:          *cwd,
+		Overrides: base.StartupConfigOverrides{
+			Host:                   strings.TrimSpace(*host),
+			HostSet:                hostSet,
+			Port:                   explicitPort,
+			PortSet:                hasPort,
+			AllowRemote:            *allowRemote,
+			AllowRemoteSet:         allowRemoteSet,
+			AllowRemoteTerminal:    *allowRemoteTerminal,
+			AllowRemoteTerminalSet: allowRemoteTerminalSet,
+			Lane:                   parsedLane,
+			LaneSet:                laneSet,
+		},
+	}, nil
+}
+
+type resolvedServerStartup struct {
+	Config         base.ResolvedStartupConfig
+	TransportSpecs []server.TransportBackendSpec
+	KeepPicked     bool
+}
+
+func resolveServerStartup(cfg serverCLIConfig, dataDir string) (resolvedServerStartup, error) {
+	piCfg, err := base.ReadConfig(dataDir)
+	if err != nil {
+		return resolvedServerStartup{}, err
+	}
+	var defaultPort int
+	var keepPicked bool
+	if !cfg.Overrides.PortSet && (piCfg == nil || piCfg.Port == nil) {
+		port, picked, err := base.UndeclaredPort(dataDir)
+		if err != nil {
+			return resolvedServerStartup{}, err
+		}
+		defaultPort = port
+		keepPicked = !picked
+	}
+	resolved, err := base.ResolveStartupConfig(base.StartupConfigInput{
+		DefaultPort: defaultPort,
+		PiConfig:    piCfg,
+		EnvLane:     os.Getenv("PIG_ROAM_LANE"),
+		Overrides:   cfg.Overrides,
+	})
+	if err != nil {
+		return resolvedServerStartup{}, err
+	}
+	if err := server.ValidateBind(resolved.Host, resolved.AllowRemote); err != nil {
+		return resolvedServerStartup{}, err
+	}
+	transportSpecs, err := server.ResolveTransportSpecs(resolved)
+	if err != nil {
+		return resolvedServerStartup{}, err
+	}
+	return resolvedServerStartup{
+		Config:         resolved,
+		TransportSpecs: transportSpecs,
+		KeepPicked:     keepPicked,
+	}, nil
+}
+
+// RunServer runs the Pi server in the foreground (apps/p4/src/bin.ts:144).
+func RunServer(args []string) int {
+	cfg, err := parseServerCLIConfig(args)
+	if err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
+		}
 		return 2
 	}
 
-	dataDir, err := base.OpenDataDir(rawDataDir)
+	dataDir, err := base.OpenDataDir(cfg.RawDataDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 1
 	}
 
-	keptPortVal, wasKept, err := base.KeptPort(dataDir)
+	startup, err := resolveServerStartup(cfg, dataDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 1
 	}
-	piCfg, err := base.ReadConfig(dataDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
-		return 1
-	}
-	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
-	bindPort := keptPortVal
-	if hasPort {
-		bindPort = explicitPort
-	}
+	startupCfg := startup.Config
+	keepPicked := startup.KeepPicked
+	transportSpecs := startup.TransportSpecs
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var homeDirOverride string
 	var binDirsOverride []string
-	if isolatedRoot != "" {
-		homeDirOverride = filepath.Join(isolatedRoot, "home")
+	if cfg.IsolatedRoot != "" {
+		homeDirOverride = filepath.Join(cfg.IsolatedRoot, "home")
 		binDirsOverride = []string{filepath.Join(homeDirOverride, ".local", "bin")}
 		_ = os.MkdirAll(homeDirOverride, 0o700)
 		agentDir := filepath.Join(homeDirOverride, ".pig", "agent")
@@ -333,11 +419,11 @@ func RunServer(args []string) int {
 		_ = os.Setenv("PI_CODING_AGENT_DIR", agentDir)
 	}
 	rt, err := runtime.Start(ctx, runtime.Options{
-		Name:         piName,
+		Name:         cfg.PiName,
 		DataDir:      dataDir,
 		HomeDir:      homeDirOverride,
-		IsolatedRoot: isolatedRoot,
-		CWD:          *cwd,
+		IsolatedRoot: cfg.IsolatedRoot,
+		CWD:          cfg.CWD,
 		Version:      server.Version,
 		OnStop:       stop,
 	})
@@ -352,43 +438,65 @@ func RunServer(args []string) int {
 	}()
 
 	srv, err := server.New(server.Config{
-		Host:                   *host,
-		Port:                   bindPort,
-		AllowRemote:            *allowRemote,
-		AllowRemoteTerminal:    *allowRemoteTerminal,
-		AllowUserCLIExtensions: allowUserCLIExtensions,
-		Lane:                   lane,
-		CWD:                    *cwd,
-		HomeDir:             homeDirOverride,
-		IsolatedRoot:        isolatedRoot,
-		BinDirs:             binDirsOverride,
-		Runtime:             rt,
-		OnStop:              stop,
+		Host:                   startupCfg.Host,
+		Port:                   startupCfg.Port,
+		AllowRemote:            startupCfg.AllowRemote,
+		AllowRemoteTerminal:    startupCfg.AllowRemoteTerminal,
+		AllowUserCLIExtensions: startupCfg.AllowUserCLIExtensions,
+		Lane:                   startupCfg.Lane,
+		TransportSpecs:         transportSpecs,
+		CWD:                    cfg.CWD,
+		HomeDir:                homeDirOverride,
+		IsolatedRoot:           cfg.IsolatedRoot,
+		BinDirs:                binDirsOverride,
+		Runtime:                rt,
+		OnStop:                 stop,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err)
 		return 1
 	}
-	ln, serverURL, err := srv.Listen()
+	ln, _, err := srv.Listen()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam: listen failed: %v\n", err)
 		return 1
 	}
-	if err := rt.SetURL(serverURL); err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam: warning: could not update instance.json: %v\n", err)
+
+	addr := ln.Addr().(*net.TCPAddr)
+	actualPort := addr.Port
+	serveErrCh, err := srv.StartServing(ctx, ln)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam: start failed: %v\n", err)
+		return 1
 	}
 
-	// Persist chosen port in pi.json when started without --port and none was kept yet (apps/p4/src/bin.ts:179).
-	actualPort := 0
-	if rt.BaseRuntime() != nil && rt.BaseRuntime().Listening != nil {
-		if la := rt.BaseRuntime().Listening(); la != nil {
-			actualPort = la.Port
+	shutdownServer := func(joinServe bool) error {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		shutErr := srv.Shutdown(shutCtx)
+		var serveErr error
+		if joinServe {
+			serveErr = <-serveErrCh
+		}
+		return errors.Join(serveErr, shutErr)
+	}
+
+	// Persist actual listener port in port.json when unconfigured and not already picked,
+	// only after StartServing succeeds and before advertising readiness, notifying the
+	// supervisor, or printing ready.
+	if keepPicked {
+		if err := base.KeepPickedPort(dataDir, actualPort); err != nil {
+			if shutErr := shutdownServer(true); shutErr != nil {
+				err = errors.Join(err, shutErr)
+			}
+			fmt.Fprintf(os.Stderr, "pig-roam: failed to keep picked port: %v\n", err)
+			return 1
 		}
 	}
-	if !hasPort && !wasKept && actualPort > 0 {
-		_ = base.KeepPort(dataDir, actualPort)
-	} else {
-		_ = base.KeepConfig(dataDir)
+
+	serverURL := srv.ExternalOrigin(actualPort)
+	if err := rt.SetListening(addr, serverURL); err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam: warning: could not update instance.json: %v\n", err)
 	}
 
 	// Notify supervisor if launched under one.
@@ -424,24 +532,18 @@ func RunServer(args []string) int {
 	}
 	fmt.Printf("  Harnesses:   %d discovered\n", len(harnesses))
 
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- srv.Serve(ln)
-	}()
-
+	var runErr error
 	select {
 	case <-ctx.Done():
-		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutCtx)
-		return 0
-	case err := <-errCh:
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "pig-roam: server error: %v\n", err)
-			return 1
-		}
-		return 0
+		runErr = shutdownServer(true)
+	case serveErr := <-serveErrCh:
+		runErr = errors.Join(serveErr, shutdownServer(false))
 	}
+	if runErr != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam: server error: %v\n", runErr)
+		return 1
+	}
+	return 0
 }
 
 // RunStart starts the Pi server in the background under a detached supervisor unless
@@ -836,6 +938,15 @@ func RunList(args []string) int {
 	return 0
 }
 
+func hasStartedMarker(dataDir string) bool {
+	for _, dir := range []string{"chord", "server"} {
+		if info, err := os.Stat(filepath.Join(dataDir, dir)); err == nil && info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 func listRowOf(name, path string) ([4]string, bool) {
 	dataDir, err := base.ExistingDataDir(path)
 	if err != nil {
@@ -844,24 +955,39 @@ func listRowOf(name, path string) ([4]string, bool) {
 	if dataDir == "" {
 		return [4]string{}, false
 	}
-	cfg, err := base.ReadConfig(dataDir)
-	if err != nil {
-		return [4]string{name, "unknown", "-", err.Error()}, true
-	}
-	if cfg == nil {
-		return [4]string{}, false
-	}
 	srvReply, err := askServerStatus(dataDir, base.AskTimeout)
 	if err != nil {
 		return [4]string{name, "unknown", "-", err.Error()}, true
 	}
-	portText := "-"
+	state := stateOf(dataDir, srvReply)
 	if srvReply.Kind == base.ReplyAnswered && srvReply.Answer.Kind == "running" {
-		portText = strconv.Itoa(srvReply.Answer.Port)
-	} else if cfg.Port != nil {
-		portText = strconv.Itoa(*cfg.Port)
+		return [4]string{name, state, strconv.Itoa(srvReply.Answer.Port), dataDir}, true
 	}
-	return [4]string{name, stateOf(dataDir, srvReply), portText, dataDir}, true
+
+	if state == "stopped" && !hasStartedMarker(dataDir) {
+		if _, err := os.Stat(filepath.Join(dataDir, "port.json")); errors.Is(err, os.ErrNotExist) {
+			return [4]string{}, false
+		} else if err != nil {
+			return [4]string{name, "unknown", "-", err.Error()}, true
+		}
+	}
+
+	cfg, err := base.ReadConfig(dataDir)
+	if err != nil {
+		return [4]string{name, "unknown", "-", err.Error()}, true
+	}
+	if cfg != nil && cfg.Port != nil {
+		return [4]string{name, state, strconv.Itoa(*cfg.Port), dataDir}, true
+	}
+	undeclaredPort, _, err := base.UndeclaredPort(dataDir)
+	if err != nil {
+		return [4]string{name, "unknown", "-", err.Error()}, true
+	}
+	portText := "-"
+	if undeclaredPort > 0 {
+		portText = strconv.Itoa(undeclaredPort)
+	}
+	return [4]string{name, state, portText, dataDir}, true
 }
 
 // RunStop stops the server and its supervisor with a single shared --wait deadline
@@ -1100,6 +1226,9 @@ func askServerStatus(dataDir string, timeout time.Duration) (base.Reply[base.Ser
 	if err != nil {
 		return base.Reply[base.ServerAnswer]{}, err
 	}
+	if reply.Kind == base.ReplyUnproven {
+		return reply, fmt.Errorf("pig-roam: the server could not prove it owns %s", dataDir)
+	}
 	if reply.Kind == base.ReplyAnswered && reply.Answer.Kind != "starting" && reply.Answer.Kind != "running" {
 		return base.Reply[base.ServerAnswer]{}, fmt.Errorf("pig-roam: the server on %s answered its status with %s", dataDir, describeServerReply(reply))
 	}
@@ -1110,6 +1239,9 @@ func askSupervisorStatus(dataDir string, timeout time.Duration) (base.Reply[base
 	reply, err := base.AskSupervisor(dataDir, base.SupervisorRequest{Kind: "status"}, timeout)
 	if err != nil {
 		return base.Reply[base.SupervisorAnswer]{}, err
+	}
+	if reply.Kind == base.ReplyUnproven {
+		return reply, fmt.Errorf("pig-roam: the supervisor could not prove it owns %s", dataDir)
 	}
 	if reply.Kind == base.ReplyAnswered && reply.Answer.Kind != "supervising" {
 		return base.Reply[base.SupervisorAnswer]{}, fmt.Errorf("pig-roam: the supervisor on %s answered its status with %s", dataDir, describeSupervisorReply(reply))
@@ -1157,6 +1289,8 @@ func describeServerReply(r base.Reply[base.ServerAnswer]) string {
 		return "nobody holds its socket"
 	case base.ReplySilent:
 		return "it does not answer"
+	case base.ReplyUnproven:
+		return "the pipe holder could not prove it owns this instance"
 	default:
 		b, _ := json.Marshal(r.Answer)
 		if len(b) > 200 {
@@ -1172,6 +1306,8 @@ func describeSupervisorReply(r base.Reply[base.SupervisorAnswer]) string {
 		return "nobody holds its socket"
 	case base.ReplySilent:
 		return "it does not answer"
+	case base.ReplyUnproven:
+		return "the pipe holder could not prove it owns this instance"
 	default:
 		b, _ := json.Marshal(r.Answer)
 		if len(b) > 200 {
