@@ -2616,3 +2616,23 @@ Locked by: `TestPiShimArguments`, `TestPiShimNestedLifetime`, `TestPiShimRefuses
 Remove when: upstream extensions can select a subagent executable without relying on the command name `pi`.
 
 SCRUTINIZED:approved 2026-12-21 text-sha256:0582a5dcba2eb0e9 for implementation in Checkpoint 12. Record pending owner review.
+
+## D671 Read-only Durable SQLite views for Go hosts
+
+Summary: A Go host can inspect committed Durable history in an existing SQLite database without running migrations or taking a writer lock.
+
+Audience: author
+
+Stock disposition: inert capability. A Go caller must select the read-only connection and view. Stock PiG and PiG Roam keep their writable startup paths.
+
+What: Open an existing database with `node.OpenNodeSqliteDatabase` and `Mode: node.NodeSqliteReadOnly`. Pass that connection to `sqlite.OpenReadOnly` from `github.com/Pi-in-Go/PiG/durable/storage/sqlite`. Supply the same table prefix as the writer. The view owns the connection and closes it on an open failure. Close a successful view with `Close`. The view reads committed entries, including entries in the write-ahead log. It refuses a missing or incompatible schema, `MintId` and `Commit`.
+
+SQLite can create an empty `-wal` and a `-shm` index when it first reads a checkpointed WAL database in a writable directory. A read-only view does not checkpoint the writer's WAL or change the database contents.
+
+Why: Pi's `packages/durable/src/storage/sqlite/storage.ts` applies the migration list when it opens storage. Even a current database receives an `INSERT OR IGNORE` from `packages/chord/src/sqlite/migrations.ts`. The ordinary open still follows Pi. A history viewer needs a separate path that never issues that write.
+
+Call-site markers: `durable/storage/sqlite/storage.go` (`OpenReadOnly`, `MintId`, `Commit`).
+
+Locked by: `TestOpenReadOnlyWAL` and `TestOpenReadOnlyRequiresCurrentSchema` in `durable/storage/sqlite`.
+
+Remove when: Pi's own Durable SQLite entry point can open a current database without initializing or migrating it.
