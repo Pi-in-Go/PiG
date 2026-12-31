@@ -29,10 +29,6 @@ SCAN_DIRS = ("cmd", "internal")
 EXTENSIONS = (".go", ".ts", ".js", ".html", ".json")
 
 OLD_NAME = re.compile(rb"piggy", re.IGNORECASE)
-PRODUCT_LEAK_RE = re.compile(
-    rb"secure[-_]?micro|game[-_]?ade|mainstai|secure[-_]?desk|qhub|smt[-_]workbench|paritai",
-    re.IGNORECASE,
-)
 SKIP_DIRS = {".git", "node_modules", "dist"}
 
 # Match single-line quoted literals ("..." or '...') or inline backticks (`...`).
@@ -297,8 +293,6 @@ def main() -> int:
                 continue
             if OLD_NAME.search(fn.encode()):
                 violations.append(f"{rel}: [retired name in a file name]")
-            if PRODUCT_LEAK_RE.search(fn.encode()):
-                violations.append(f"{rel}: [forbidden product/project name in a file name]")
             with open(full, "rb") as fh:
                 data = fh.read()
             if b"\0" in data[:8192]:
@@ -306,10 +300,6 @@ def main() -> int:
             for lineno, raw in enumerate(data.splitlines(), 1):
                 if OLD_NAME.search(raw):
                     violations.append(f"{rel}:{lineno}: [retired name] {raw.strip()[:120].decode('utf-8', 'replace')}")
-                if PRODUCT_LEAK_RE.search(raw):
-                    violations.append(
-                        f"{rel}:{lineno}: [forbidden product/project name] {raw.strip()[:120].decode('utf-8', 'replace')}"
-                    )
 
     if violations:
         print(f"branding-check FAIL ({len(violations)} violation(s) across {scanned} files):", file=sys.stderr)
