@@ -1955,6 +1955,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b5b7b43](#bf-b5b7b43) | Frontmatter YAML parsing matches the `yaml` library on text outside ASCII and on unterminated quotes: an… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b5ea193](#bf-b5ea193) | fix(chord,durable): drop first-revision retention and stale mount reuse on observers (Pi ERNDL-1289) | PiG's own defect | All platforms | Unreleased |
 | [BF-b5ebeb5](#bf-b5ebeb5) | A resumed session draws its `!` and `!!` command blocks, as Pi does | PiG's own defect | All platforms | 0.5.0 |
+| [BF-b5edbc0](#bf-b5edbc0) | PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted… | PiG's own defect | All platforms | Unreleased |
 | [BF-b5fb4aa](#bf-b5fb4aa) | fix(tui): a streamed Markdown is not resumed past a paragraph that a later LaTeX closer clips; keep wraps… | PiG's own defect | All platforms | Unreleased |
 | [BF-b607c35](#bf-b607c35) | Started from a directory reached through a symlink (a `$PWD` naming a link), pig now uses the physical… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b637cd4](#bf-b637cd4) | A theme file in the agent directory's `themes/` now loads when it is selected by its file name although the… | PiG's own defect | All platforms | 0.8.0 |
@@ -29548,6 +29549,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/cli/extension_cache_gc_binary_test.go::TestEverySessionModeStartsTheAutomaticExtensionCacheCollection`, `coding/cli/extension_cache_gc_node_test.go::TestLoadingExtensionsSchedulesButDoesNotRunTheCacheCollection`, `coding/cli/extension_cache_gc_test.go::TestAutomaticExtensionCacheGCCancelledAtTheLastEntryWritesNoMarker`, `coding/cli/extension_cache_gc_test.go::TestAutomaticExtensionCacheGCCancelledWritesNoMarker`, `coding/cli/extension_cache_gc_test.go::TestAutomaticExtensionCacheGCMarkerSuppressesTheNextRunWithinTheInterval`, `coding/cli/extension_cache_gc_test.go::TestAutomaticExtensionCacheGCRecordsFailureInsteadOfPrinting`, `coding/cli/extension_cache_gc_test.go::TestAutomaticExtensionCacheGCWritesMarkerWhenAnEntryIsBusy`, `coding/cli/extension_cache_gc_test.go::TestAutomaticExtensionCacheGCWritesNoMarkerOnRealFailure` and 31 more in docs/bug-ledger.json
 - **Release note:** A resumed session draws its `!` and `!!` command blocks, as Pi does. `--session`, `--continue`, `/resume`, `/tree`, `/fork`, `/clone`, `/reload` and a compaction rebuild drew nothing for a persisted command. Each block now shows its output, exit status, cancelled or truncation line as when it ran, starts collapsed, and keeps the dim borders of a `!!` command.
 
+### BF-b5edbc0
+
+**PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted transport backends (and reject all relay registrations with `platform.ErrPolicyLocked` when the intersection is empty), even when `AllowedProviders` or disallowed `AllowedKinds` are supplied.
+- **Root cause:** initV2Transport skipped populating lane AllowedKinds whenever AllowedProviders or AllowedKinds was non-empty on PlatformRelayPolicy, allowing a locked lane to admit lane-forbidden relay kinds such as portal
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b5edbc0ff0` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestLockedLanePlatformRelayPolicyEnforcement`
+- **Release note:** PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted transport backends (and reject all relay registrations with `platform.ErrPolicyLocked` when the intersection is empty), even when `AllowedProviders` or disallowed `AllowedKinds` are supplied.
+
 ### BF-b5fb4aa
 
 **fix(tui): a streamed Markdown is not resumed past a paragraph that a later LaTeX closer clips; keep wraps…**
@@ -34183,14 +34198,14 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 **PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…**
 
 - **Source:** PiG's own defect
-- **Symptom:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
+- **Symptom:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
 - **Root cause:** non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer
 - **User impact:** Behavior differed from Pi
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `da5cff57fd` (2026-12-30)
-- **Tests:** `ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind`
-- **Release note:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
+- **Tests:** `ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark`, `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySovereignRejectsPlaintextNonLoopbackBind`
+- **Release note:** PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.
 
 ### BF-da5d32b
 

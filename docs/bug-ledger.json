@@ -52484,6 +52484,28 @@
       ]
     },
     {
+      "id": "BF-b5edbc0",
+      "title": "PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted…",
+      "symptom": "PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted transport backends (and reject all relay registrations with `platform.ErrPolicyLocked` when the intersection is empty), even when `AllowedProviders` or disallowed `AllowedKinds` are supplied.",
+      "rootCause": "initV2Transport skipped populating lane AllowedKinds whenever AllowedProviders or AllowedKinds was non-empty on PlatformRelayPolicy, allowing a locked lane to admit lane-forbidden relay kinds such as portal",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted transport backends (and reject all relay registrations with `platform.ErrPolicyLocked` when the intersection is empty), even when `AllowedProviders` or disallowed `AllowedKinds` are supplied.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b5edbc0ff0",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestLockedLanePlatformRelayPolicyEnforcement"
+      ]
+    },
+    {
       "id": "BF-b5fb4aa",
       "title": "fix(tui): a streamed Markdown is not resumed past a paragraph that a later LaTeX closer clips; keep wraps…",
       "symptom": "fix(tui): a streamed Markdown is not resumed past a paragraph that a later LaTeX closer clips; keep wraps across the trailing space row; regenerate interface inventories",
@@ -61910,14 +61932,14 @@
     {
       "id": "BF-da5cff5",
       "title": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…",
-      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
       "rootCause": "non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer",
       "rootCauseSource": "release note",
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
       "origin": "release note",
       "commits": [
         {
@@ -61928,7 +61950,7 @@
       "tests": [
         "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
         "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark",
-        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind"
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySovereignRejectsPlaintextNonLoopbackBind"
       ]
     },
     {
