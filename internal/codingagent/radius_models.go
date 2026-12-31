@@ -132,22 +132,17 @@ func firstModelDefinitionFailure(providerID string, provider providerConfig) str
 func dropUncomposableProviders(config *modelsConfig) []string {
 	var failures []string
 	for providerID, provider := range config.Providers {
-		if provider.OAuth != nil && provider.OAuth.Kind != "" && provider.BaseURL == "" {
-			message := fmt.Sprintf("Provider %s: \"baseUrl\" is required when \"oauth\" is set.", providerID)
-			failures = append(failures, fmt.Sprintf("Provider %q: %s", providerID, message))
-			config.recordComposeFailure(providerID, message)
-			delete(config.Providers, providerID)
-			continue
+		var message string
+		switch {
+		case provider.OAuth != nil && provider.OAuth.Kind != "" && provider.BaseURL == "":
+			message = fmt.Sprintf("Provider %s: \"baseUrl\" is required when \"oauth\" is set.", providerID)
+		case len(provider.Models) == 0 && provider.BaseURL == "" && provider.Headers == nil && provider.Compat == nil && len(provider.ModelOverrides) == 0 && len(provider.ImageModelOverrides) == 0 && len(provider.ClassifierModelOverrides) == 0 && provider.APIKey == "" && provider.OAuth == nil && provider.AuthHeader == nil:
+			// upstream: provider-composer.ts applyModelsJson rejects a provider that configures nothing.
+			message = fmt.Sprintf("Provider %s: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", \"imageModelOverrides\", \"classifierModelOverrides\", or \"models\".", providerID)
+		default:
+			message = firstModelDefinitionFailure(providerID, provider)
 		}
-		// upstream: provider-composer.ts applyModelsJson rejects a provider that configures nothing.
-		if len(provider.Models) == 0 && provider.BaseURL == "" && provider.Headers == nil && provider.Compat == nil && len(provider.ModelOverrides) == 0 && provider.APIKey == "" && provider.OAuth == nil && provider.AuthHeader == nil {
-			message := fmt.Sprintf("Provider %s: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", or \"models\".", providerID)
-			failures = append(failures, fmt.Sprintf("Provider %q: %s", providerID, message))
-			config.recordComposeFailure(providerID, message)
-			delete(config.Providers, providerID)
-			continue
-		}
-		if message := firstModelDefinitionFailure(providerID, provider); message != "" {
+		if message != "" {
 			failures = append(failures, fmt.Sprintf("Provider %q: %s", providerID, message))
 			config.recordComposeFailure(providerID, message)
 			delete(config.Providers, providerID)

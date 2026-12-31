@@ -102,14 +102,29 @@ func parseJSONValue(decoder *jsontext.Decoder) (jsonNode, error) {
 }
 
 func arrayIndexKey(key string) (uint64, bool) {
-	if key == "" || (len(key) > 1 && key[0] == '0') {
+	if key == "" || key[0] < '0' || key[0] > '9' || (len(key) > 1 && key[0] == '0') {
 		return 0, false
+	}
+	for i := 1; i < len(key); i++ {
+		if key[i] < '0' || key[i] > '9' {
+			return 0, false
+		}
 	}
 	index, err := strconv.ParseUint(key, 10, 64)
 	return index, err == nil && index < 1<<32-1
 }
 
 func jsKeyOrder(keys []string) []string {
+	hasIndex := false
+	for _, key := range keys {
+		if _, ok := arrayIndexKey(key); ok {
+			hasIndex = true
+			break
+		}
+	}
+	if !hasIndex {
+		return keys
+	}
 	var indexes, rest []string
 	for _, key := range keys {
 		if _, ok := arrayIndexKey(key); ok {
@@ -316,9 +331,11 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 		*errs = append(*errs, schemaError{formatSchemaPath(path, ""), message})
 		return false
 	}
-	if _, ok := s.get("anyOf"); ok {
+	if raw, ok := s.get("anyOf"); ok {
+		items, _ := raw.([]any)
 		var branchErrs []schemaError
-		for _, alt := range s.alternatives("anyOf") {
+		for _, item := range items {
+			alt, _ := item.(*Schema)
 			var altErrs []schemaError
 			if alt.check(node, path, &altErrs) {
 				return true
@@ -328,8 +345,18 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 		*errs = append(*errs, branchErrs...)
 		return fail("must match a schema in anyOf")
 	}
-	if _, ok := s.get("enum"); ok {
-		if node.kind != jsonString || !slices.Contains(s.strings("enum"), node.text) {
+	if raw, ok := s.get("enum"); ok {
+		matched := false
+		if node.kind == jsonString {
+			items, _ := raw.([]any)
+			for _, item := range items {
+				if v, _ := item.(string); v == node.text {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
 			return fail("must be equal to one of the allowed values")
 		}
 		return true
@@ -375,8 +402,16 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 		if node.kind != jsonString {
 			return fail("must be string")
 		}
-		if minLength, ok := s.number("minLength"); ok && minLength > 0 && float64(len(utf16.Encode([]rune(node.text)))) < minLength {
-			return fail("must not have fewer than " + strconv.FormatFloat(minLength, 'f', -1, 64) + " characters")
+		if minLength, ok := s.number("minLength"); ok && minLength > 0 {
+			tooShort := false
+			if minLength <= 1 {
+				tooShort = len(node.text) == 0
+			} else {
+				tooShort = float64(len(utf16.Encode([]rune(node.text)))) < minLength
+			}
+			if tooShort {
+				return fail("must not have fewer than " + strconv.FormatFloat(minLength, 'f', -1, 64) + " characters")
+			}
 		}
 		if pat, ok := s.get("pattern"); ok {
 			if expr, isStr := pat.(string); isStr {
@@ -420,7 +455,7 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 		ok := true
 		items := s.child("items")
 		for i, item := range node.items {
-			if !items.check(item, append(slices.Clone(path), strconv.Itoa(i)), errs) {
+			if !items.check(item, append(path[:len(path):len(path)], strconv.Itoa(i)), errs) {
 				ok = false
 			}
 		}
@@ -447,32 +482,56 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 		}
 		ok := true
 		var missing []string
-		for _, name := range s.strings("required") {
-			if _, present := node.fields[name]; !present {
-				missing = append(missing, name)
+		if rawReq, hasReq := s.get("required"); hasReq {
+			reqItems, _ := rawReq.([]any)
+			for _, item := range reqItems {
+				name, _ := item.(string)
+				if _, present := node.fields[name]; !present {
+					missing = append(missing, name)
+				}
 			}
 		}
 		if len(missing) > 0 {
 			*errs = append(*errs, schemaError{formatSchemaPath(path, missing[0]), "must have required properties " + strings.Join(missing, ", ")})
 			ok = false
 		}
-		knownProps := map[string]bool{}
+		addl, hasAddl := s.get("additionalProperties")
+		trackUnknown := false
+		if hasAddl {
+			switch a := addl.(type) {
+			case bool:
+				trackUnknown = !a
+			case *Schema:
+				trackUnknown = true
+			}
+		}
+		var knownProps map[string]bool
 		if properties := s.child("properties"); properties != nil {
+			if trackUnknown {
+				knownProps = make(map[string]bool, len(properties.kv))
+			}
 			for _, prop := range properties.kv {
-				knownProps[prop.K] = true
-				if value, present := node.fields[prop.K]; present && !prop.V.(*Schema).check(value, append(slices.Clone(path), prop.K), errs) {
+				if trackUnknown {
+					knownProps[prop.K] = true
+				}
+				if value, present := node.fields[prop.K]; present && !prop.V.(*Schema).check(value, append(path[:len(path):len(path)], prop.K), errs) {
 					ok = false
 				}
 			}
 		}
-		matchedPattern := map[string]bool{}
+		var matchedPattern map[string]bool
 		if pattern := s.child("patternProperties"); pattern != nil {
+			if trackUnknown {
+				matchedPattern = make(map[string]bool, len(node.keys))
+			}
 			for _, entry := range pattern.kv {
 				elem := entry.V.(*Schema)
 				if entry.K == "^.*$" {
 					for _, key := range node.keys {
-						matchedPattern[key] = true
-						if !elem.check(node.fields[key], append(slices.Clone(path), key), errs) {
+						if trackUnknown {
+							matchedPattern[key] = true
+						}
+						if !elem.check(node.fields[key], append(path[:len(path):len(path)], key), errs) {
 							ok = false
 						}
 					}
@@ -485,29 +544,29 @@ func (s *Schema) check(node jsonNode, path []string, errs *[]schemaError) bool {
 				}
 				for _, key := range node.keys {
 					if re.MatchString(key) {
-						matchedPattern[key] = true
-						if !elem.check(node.fields[key], append(slices.Clone(path), key), errs) {
+						if trackUnknown {
+							matchedPattern[key] = true
+						}
+						if !elem.check(node.fields[key], append(path[:len(path):len(path)], key), errs) {
 							ok = false
 						}
 					}
 				}
 			}
 		}
-		if addl, hasAddl := s.get("additionalProperties"); hasAddl {
+		if trackUnknown {
 			switch a := addl.(type) {
 			case bool:
-				if !a {
-					for _, key := range node.keys {
-						if !knownProps[key] && !matchedPattern[key] {
-							*errs = append(*errs, schemaError{formatSchemaPath(path, key), "must NOT have additional properties"})
-							ok = false
-						}
+				for _, key := range node.keys {
+					if !knownProps[key] && !matchedPattern[key] {
+						*errs = append(*errs, schemaError{formatSchemaPath(path, key), "must NOT have additional properties"})
+						ok = false
 					}
 				}
 			case *Schema:
 				for _, key := range node.keys {
 					if !knownProps[key] && !matchedPattern[key] {
-						if !a.check(node.fields[key], append(slices.Clone(path), key), errs) {
+						if !a.check(node.fields[key], append(path[:len(path):len(path)], key), errs) {
 							ok = false
 						}
 					}

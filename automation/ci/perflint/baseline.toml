@@ -3992,7 +3992,7 @@ file = "internal/codingagent/radius_models.go"
 func = "dropUncomposableProviders"
 pattern = "loop-format"
 detail = "fmt.Sprintf"
-count = 5
+count = 3
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
 
 [[hit]]
