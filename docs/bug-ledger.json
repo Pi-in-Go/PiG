@@ -6983,6 +6983,31 @@
       ]
     },
     {
+      "id": "BF-1d9ca28",
+      "title": "`/login` now uses the Session’s API-key and registered provider-object methods, including account providers…",
+      "symptom": "`/login` now uses the Session’s API-key and registered provider-object methods, including account providers not registered globally.",
+      "rootCause": "Interactive login bypassed the provider credential queue, and account lookup and logout used a separate flow registry or auth file.",
+      "rootCauseSource": "commit",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`/login` now uses the Session’s API-key and registered provider-object methods, including account providers not registered globally. `/logout` lists and removes credentials from the Session’s store. Cancelling a queued sign-in leaves the previous operation intact.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1d9ca28951",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/cli/interactive_session_login_test.go::TestInteractiveSessionLoginViaModelRuntime",
+        "internal/codingagent/interactive_credential_owner_test.go::TestInteractiveComposedOAuthSettlement",
+        "internal/codingagent/interactive_credential_owner_test.go::TestInteractiveLogoutUsesSessionCredentials",
+        "internal/codingagent/interactive_credential_queue_test.go::TestInteractiveAPIKeyLoginQueuedCancellationPreventsProviderAndPersistence"
+      ]
+    },
+    {
       "id": "BF-1dcaef7",
       "title": "Durable: a JSONL line that starts with a byte order mark now opens, as in Pi, instead of failing with…",
       "symptom": "Durable: a JSONL line that starts with a byte order mark now opens, as in Pi, instead of failing with \"Malformed complete ... line N\".",
