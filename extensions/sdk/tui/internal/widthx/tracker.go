@@ -201,50 +201,78 @@ func (t *AnsiCodeTracker) Clear() {
 	t.activeHyperlinkClose = ""
 }
 
+// AppendActiveCodes appends the ANSI escape sequences needed to re-establish
+// the currently active styling to dst without intermediate allocations.
+func (t *AnsiCodeTracker) AppendActiveCodes(dst []byte) []byte {
+	if !t.HasActiveCodes() {
+		return dst
+	}
+	hasSGR := t.bold || t.dim || t.italic || t.underline ||
+		t.blink || t.inverse || t.hidden || t.strike ||
+		t.fgColor != "" || t.bgColor != ""
+	if hasSGR {
+		dst = append(dst, '\x1b', '[')
+		sep := false
+		addByte := func(c byte) {
+			if sep {
+				dst = append(dst, ';')
+			}
+			dst = append(dst, c)
+			sep = true
+		}
+		if t.bold {
+			addByte('1')
+		}
+		if t.dim {
+			addByte('2')
+		}
+		if t.italic {
+			addByte('3')
+		}
+		if t.underline {
+			addByte('4')
+		}
+		if t.blink {
+			addByte('5')
+		}
+		if t.inverse {
+			addByte('7')
+		}
+		if t.hidden {
+			addByte('8')
+		}
+		if t.strike {
+			addByte('9')
+		}
+		if t.fgColor != "" {
+			if sep {
+				dst = append(dst, ';')
+			}
+			dst = append(dst, t.fgColor...)
+			sep = true
+		}
+		if t.bgColor != "" {
+			if sep {
+				dst = append(dst, ';')
+			}
+			dst = append(dst, t.bgColor...)
+		}
+		dst = append(dst, 'm')
+	}
+	if t.activeHyperlinkOpen != "" {
+		dst = append(dst, t.activeHyperlinkOpen...)
+	}
+	return dst
+}
+
 // ActiveCodes returns the ANSI escape string needed to re-establish the
 // currently active styling. Returns "" if no styling is active.
 func (t *AnsiCodeTracker) ActiveCodes() string {
-	var codes []string
-	if t.bold {
-		codes = append(codes, "1")
+	if !t.HasActiveCodes() {
+		return ""
 	}
-	if t.dim {
-		codes = append(codes, "2")
-	}
-	if t.italic {
-		codes = append(codes, "3")
-	}
-	if t.underline {
-		codes = append(codes, "4")
-	}
-	if t.blink {
-		codes = append(codes, "5")
-	}
-	if t.inverse {
-		codes = append(codes, "7")
-	}
-	if t.hidden {
-		codes = append(codes, "8")
-	}
-	if t.strike {
-		codes = append(codes, "9")
-	}
-	if t.fgColor != "" {
-		codes = append(codes, t.fgColor)
-	}
-	if t.bgColor != "" {
-		codes = append(codes, t.bgColor)
-	}
-	var b strings.Builder
-	if len(codes) > 0 {
-		b.WriteString("\x1b[")
-		b.WriteString(strings.Join(codes, ";"))
-		b.WriteString("m")
-	}
-	if t.activeHyperlinkOpen != "" {
-		b.WriteString(t.activeHyperlinkOpen)
-	}
-	return b.String()
+	var stack [64]byte
+	return string(t.AppendActiveCodes(stack[:0]))
 }
 
 // HasActiveCodes reports whether any styling or hyperlink is currently
@@ -261,18 +289,26 @@ func (t *AnsiCodeTracker) HasActiveCodes() bool {
 // ActiveCodes(). Returns "" if no reset is needed.
 //
 // Mirrors upstream `getLineEndReset`.
-func (t *AnsiCodeTracker) LineEndReset() string {
-	var b strings.Builder
+// AppendLineEndReset appends the end-of-line reset codes to dst without allocating.
+func (t *AnsiCodeTracker) AppendLineEndReset(dst []byte) []byte {
 	if t.underline {
-		b.WriteString("\x1b[24m")
+		dst = append(dst, "\x1b[24m"...)
 	}
 	if t.strike {
-		b.WriteString("\x1b[29m")
+		dst = append(dst, "\x1b[29m"...)
 	}
 	if t.activeHyperlinkOpen != "" {
-		b.WriteString(t.activeHyperlinkClose)
+		dst = append(dst, t.activeHyperlinkClose...)
 	}
-	return b.String()
+	return dst
+}
+
+func (t *AnsiCodeTracker) LineEndReset() string {
+	if !t.underline && !t.strike && t.activeHyperlinkOpen == "" {
+		return ""
+	}
+	var stack [32]byte
+	return string(t.AppendLineEndReset(stack[:0]))
 }
 
 // UpdateFromText scans text, extracts every ANSI code, and processes it

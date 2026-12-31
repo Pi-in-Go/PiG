@@ -266532,6 +266532,28 @@
       "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#AnsiCodeTracker.AppendActiveCodes",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
+      "name": "AnsiCodeTracker.AppendActiveCodes",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(dst []byte) []byte"
+      },
+      "shapeHash": "sha256:fe245db8de93874c0b427a166075df8070a1fd21f3435db536bfc978993e7dae"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#AnsiCodeTracker.AppendLineEndReset",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
+      "name": "AnsiCodeTracker.AppendLineEndReset",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(dst []byte) []byte"
+      },
+      "shapeHash": "sha256:fe245db8de93874c0b427a166075df8070a1fd21f3435db536bfc978993e7dae"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#AnsiCodeTracker.Clear",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
       "name": "AnsiCodeTracker.Clear",
@@ -267071,6 +267093,17 @@
       "shapeHash": "sha256:186f218770f5dadf8c604a21c4db68a1982a8faad7df0d884a677344bd04707e"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#appendAnsiCodes",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
+      "name": "appendAnsiCodes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(dst []byte, str string) []byte"
+      },
+      "shapeHash": "sha256:8a1379404535786b72b8ebd802b8f6767cde15b2aface3d5630a5d19d8717ed2"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#bmpBlocks",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
       "name": "bmpBlocks",
@@ -267190,6 +267223,17 @@
         "type": "untyped string"
       },
       "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#forEachTokenWithAnsi",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
+      "name": "forEachTokenWithAnsi",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(text string, yield func(string))"
+      },
+      "shapeHash": "sha256:027cb8b7870918abbd9411a62b48f7d72d38622670e11ade77151878feb29199"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#fragment",
@@ -267938,6 +267982,17 @@
         "type": "func(p *AnsiCodeTracker, tr AnsiCodeTracker) bool"
       },
       "shapeHash": "sha256:ce9e1a311a6423d2ead38164072b4cc1d22884e41f0044c405e8fd5381893bf9"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#trimEndJSBytes",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx",
+      "name": "trimEndJSBytes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(b []byte) []byte"
+      },
+      "shapeHash": "sha256:127eda13626e708ddbba49943acb06f0776590bcc8c9330b583f2ec13d2358a2"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/widthx#truncateFragmentToWidth",
@@ -387598,6 +387653,17 @@
       "shapeHash": "sha256:859eb12f14eea4f7eadbd01c84167f7e4cd87e13f2fe3399aa3cdbaf8d80e44d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#ProcessTerminal.writeBytes",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "ProcessTerminal.writeBytes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(data []byte)"
+      },
+      "shapeHash": "sha256:02d7808853047b3d3c42e91dbdd7be2510d31e85686b7636148ed6d4a0ea6175"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#ProcessTerminal.writeProgramStatus",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "ProcessTerminal.writeProgramStatus",
@@ -406342,6 +406408,17 @@
       "shapeHash": "sha256:658512dbda2095eb8ae503b1e6db6a3b7cc468b11a37ba1e76114a687d5c0fce"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.retainRenderBuf",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "TuiMainScreen.retainRenderBuf",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(buf []byte)"
+      },
+      "shapeHash": "sha256:761f5f3b0993a5917dec7ebc6e892b8b7474b9691dd7df476b36f5dc8f6adcc9"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#TuiMainScreen.runDeferredRender",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "TuiMainScreen.runDeferredRender",
@@ -412788,6 +412865,17 @@
       "shapeHash": "sha256:bd7557171f17860454369b2dea6959933a119faa66d256dbeef6b14799719089"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#appendCursorTo",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "appendCursorTo",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(buf []byte, row int, col int) []byte"
+      },
+      "shapeHash": "sha256:4789e5530b4da4b639997f25a25d5fb371e24664659cf334bc4a892dbe874eb8"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#appendLogFile",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "appendLogFile",
@@ -412830,6 +412918,17 @@
         "type": "func(prevLines []string, newLines []string, firstChanged int, lastChanged int, hwCursorRow int, prevViewportTop int, height int)"
       },
       "shapeHash": "sha256:1e9b2d027becc6153f6995761245e664582cf24ac6cf7409d5bf5311cba54170"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#appendRowsMove",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "appendRowsMove",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(buf []byte, moved movedRows) []byte"
+      },
+      "shapeHash": "sha256:1057ebd8afe6ec0398c2c961bb35f39c56ac1da1f4cacf3a608fc413f4b9de16"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#appendScreenLines",
@@ -413512,6 +413611,28 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#boundedTerminalWriter.grow",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "boundedTerminalWriter.grow",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(n int)"
+      },
+      "shapeHash": "sha256:678d26a8092ca69909d869f432200c6daab60758c625ca85c8ec99105bbca192"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#boundedTerminalWriter.writeCSI",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "boundedTerminalWriter.writeCSI",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(n int, suffix byte)"
+      },
+      "shapeHash": "sha256:3341ec424b6cd1d5152e6e349f96bc13b9a29f2780c85a2bf5e2f0ae9ef8c8dc"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#boxRenderCache",
@@ -418143,6 +418264,17 @@
         "type": "func() bool"
       },
       "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#identityInlineStyle",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "identityInlineStyle",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "func(s string) string"
+      },
+      "shapeHash": "sha256:391a9e96555d5038a6d0791e7a3018d91114729515dc2d23dd81c51a27a6b139"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#imageExtentUnbounded",
@@ -424173,6 +424305,17 @@
       "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#maxRetainedRenderBuf",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "maxRetainedRenderBuf",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped int"
+      },
+      "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#maxSafeInteger",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "maxSafeInteger",
@@ -428914,6 +429057,17 @@
       "shapeHash": "sha256:859eb12f14eea4f7eadbd01c84167f7e4cd87e13f2fe3399aa3cdbaf8d80e44d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#rendererTerminal.writeBytes",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "rendererTerminal.writeBytes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(data []byte)"
+      },
+      "shapeHash": "sha256:02d7808853047b3d3c42e91dbdd7be2510d31e85686b7636148ed6d4a0ea6175"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#rendererTerminal.writeProgramStatus",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "rendererTerminal.writeProgramStatus",
@@ -429000,6 +429154,17 @@
         "type": "func(rows []string, previousRows []string, previousScreen []string, sameWidth bool, width int) []string"
       },
       "shapeHash": "sha256:d05e1c195d435f96ef3105168a341b829f59595c55105c99c553c5005e77a607"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#resetAndClampRowsInto",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "resetAndClampRowsInto",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(dst []string, rows []string, previousRows []string, previousScreen []string, sameWidth bool, width int) []string"
+      },
+      "shapeHash": "sha256:faf54ecbc000c7610b4679cc37e085744d978031c82ba547a4511d7d2081eda8"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#resetHighlightCacheLocked",
@@ -430848,6 +431013,17 @@
         "type": "func(child github.com/Pi-in-Go/PiG/extensions/sdk/frontend.ViewNode) int"
       },
       "shapeHash": "sha256:84d7fb2ef0053f0775351d4433e6113aa5607bd001c6f9d48148e9d5f229c21d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#staticSpaces",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "staticSpaces",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped string"
+      },
+      "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#stdinBufferDeadline",
@@ -437219,6 +437395,17 @@
       "shapeHash": "sha256:b82b27c177ded372a09fafd25f38fc2f3b4fa244a3c54e53011bafebb83536e2"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#writeBytesToTerminal",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "writeBytesToTerminal",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(out io.Writer, data []byte)"
+      },
+      "shapeHash": "sha256:0d19d760cafbabc62bcffd77e3cb19ad80458037d2112291da0de2038bb92a2c"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#writeCodePoints",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "writeCodePoints",
@@ -437241,26 +437428,15 @@
       "shapeHash": "sha256:b9a95ff8ba8c73bf4fca5cb8cc6fb1814b31cac5eb6b7d5279e4cf6b4dacb0d8"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#writeCursorTo",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#writeSpaces",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "writeCursorTo",
+      "name": "writeSpaces",
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(buf *strings.Builder, row int, col int)"
+        "type": "func(b *strings.Builder, n int)"
       },
-      "shapeHash": "sha256:1050991ea33d7aed3419ad4273cbd0f270cef742c1dd3bb92829328c9a251862"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#writeRowsMove",
-      "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "writeRowsMove",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(buf *strings.Builder, moved movedRows)"
-      },
-      "shapeHash": "sha256:9e9565d26d0b007d9b4fe3b8204f484857db7ce4813a8f72a77652b868c5e1c6"
+      "shapeHash": "sha256:81ac7a316e1f6c22d6e309f251ef79945f565669c5156441e4a2be88637196a6"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#writeString",
@@ -441938,6 +442114,28 @@
       "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#AnsiCodeTracker.AppendActiveCodes",
+      "package": "github.com/Pi-in-Go/PiG/tui/widthx",
+      "name": "AnsiCodeTracker.AppendActiveCodes",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(dst []byte) []byte"
+      },
+      "shapeHash": "sha256:fe245db8de93874c0b427a166075df8070a1fd21f3435db536bfc978993e7dae"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#AnsiCodeTracker.AppendLineEndReset",
+      "package": "github.com/Pi-in-Go/PiG/tui/widthx",
+      "name": "AnsiCodeTracker.AppendLineEndReset",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(dst []byte) []byte"
+      },
+      "shapeHash": "sha256:fe245db8de93874c0b427a166075df8070a1fd21f3435db536bfc978993e7dae"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#AnsiCodeTracker.Clear",
       "package": "github.com/Pi-in-Go/PiG/tui/widthx",
       "name": "AnsiCodeTracker.Clear",
@@ -442477,6 +442675,17 @@
       "shapeHash": "sha256:186f218770f5dadf8c604a21c4db68a1982a8faad7df0d884a677344bd04707e"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#appendAnsiCodes",
+      "package": "github.com/Pi-in-Go/PiG/tui/widthx",
+      "name": "appendAnsiCodes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(dst []byte, str string) []byte"
+      },
+      "shapeHash": "sha256:8a1379404535786b72b8ebd802b8f6767cde15b2aface3d5630a5d19d8717ed2"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#bmpBlocks",
       "package": "github.com/Pi-in-Go/PiG/tui/widthx",
       "name": "bmpBlocks",
@@ -442596,6 +442805,17 @@
         "type": "untyped string"
       },
       "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#forEachTokenWithAnsi",
+      "package": "github.com/Pi-in-Go/PiG/tui/widthx",
+      "name": "forEachTokenWithAnsi",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(text string, yield func(string))"
+      },
+      "shapeHash": "sha256:027cb8b7870918abbd9411a62b48f7d72d38622670e11ade77151878feb29199"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#fragment",
@@ -443344,6 +443564,17 @@
         "type": "func(p *AnsiCodeTracker, tr AnsiCodeTracker) bool"
       },
       "shapeHash": "sha256:ce9e1a311a6423d2ead38164072b4cc1d22884e41f0044c405e8fd5381893bf9"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#trimEndJSBytes",
+      "package": "github.com/Pi-in-Go/PiG/tui/widthx",
+      "name": "trimEndJSBytes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(b []byte) []byte"
+      },
+      "shapeHash": "sha256:127eda13626e708ddbba49943acb06f0776590bcc8c9330b583f2ec13d2358a2"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui/widthx#truncateFragmentToWidth",

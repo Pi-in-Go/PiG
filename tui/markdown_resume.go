@@ -162,8 +162,21 @@ func (m *Markdown) layoutRows(rows []string, starts []int, lines []string, width
 			return
 		}
 		trail := max(0, width-widthx.VisibleWidth(row)-2*padX)
-		if padX == 0 && trail == 0 {
-			rows = append(rows, row)
+		if padX == 0 {
+			switch {
+			case trail == 0:
+				rows = append(rows, row)
+			case row == "" && trail <= len(staticSpaces):
+				rows = append(rows, staticSpaces[:trail])
+			case trail <= len(staticSpaces):
+				rows = append(rows, row+staticSpaces[:trail])
+			default:
+				rows = append(rows, row+strings.Repeat(" ", trail))
+			}
+			return
+		}
+		if padX <= len(staticSpaces) && padX+trail <= len(staticSpaces) {
+			rows = append(rows, staticSpaces[:padX]+row+staticSpaces[:padX+trail])
 			return
 		}
 		var b strings.Builder

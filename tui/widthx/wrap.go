@@ -63,9 +63,14 @@ func wrapSingleLine(line string, width int) []string {
 		return []string{line}
 	}
 
+	const maxEstLines = 1024
 	estLines := 2
 	if width > 0 {
-		estLines = max(2, len(line)/width+2)
+		if q := len(line) / width; q >= maxEstLines-2 {
+			estLines = maxEstLines
+		} else if q+2 > estLines {
+			estLines = q + 2
+		}
 	}
 	wrapped := make([]string, 0, estLines)
 	var tr AnsiCodeTracker
