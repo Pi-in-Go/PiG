@@ -14,7 +14,7 @@ Only `make test-porting-release` accepts the reviewed deferral tag. Unit tests, 
 
 Pi 1.12.0+8af3093b. `make known-gaps` generates this block from `go run ./test/parity/cmd/testinventorycheck -release-policy`, and `make known-gaps-drift` fails when it is stale. The block names no commit: its totals come from the [reviewed mapping](../../test/parity/interfaces/test-mapping-v1.12.0+8af3093b.json) and the [release policy](../../test/parity/interfaces/test-porting-policy-v1.12.0+8af3093b.json) at the commit that carries this file.
 
-The checker reports 1149 files: 1022 ported, 0 partial, 0 scenario-covered, 10 designed-out, 0 divergence and 117 pending. `make test-porting-release` accepts 0 approved 0.3.x known gaps and reports 1149 reviewed paths and 1022 ported (committed baseline 478). 117 files are open: 0 hot-path and 117 without a hot-path tag.
+The checker reports 1149 files: 1024 ported, 0 partial, 0 scenario-covered, 10 designed-out, 0 divergence and 115 pending. `make test-porting-release` accepts 0 approved 0.3.x known gaps and reports 1149 reviewed paths and 1024 ported (committed baseline 478). 115 files are open: 0 hot-path and 115 without a hot-path tag.
 
 | Area | Upstream test path | Status | Hot path | Follow-up |
 |---|---|---|---|---|
@@ -124,8 +124,6 @@ The checker reports 1149 files: 1022 ported, 0 partial, 0 scenario-covered, 10 d
 | tools | `packages/durable/test/codemode-park-restart.test.ts` | pending | no | none |
 | tools | `packages/durable/test/codemode-park.test.ts` | pending | no | none |
 | cli | `packages/durable/test/images-thread.test.ts` | pending | no | none |
-| sessions | `packages/durable/test/sqlite-commit-reference.test.ts` | pending | no | none |
-| tools | `packages/durable/test/tools-images-processors.test.ts` | pending | no | none |
 | cli | `packages/env/test/agent-launchd.test.ts` | pending | no | none |
 | tools | `packages/env/test/agent-paths.test.ts` | pending | no | none |
 | cli | `packages/env/test/agent.test.ts` | pending | no | none |

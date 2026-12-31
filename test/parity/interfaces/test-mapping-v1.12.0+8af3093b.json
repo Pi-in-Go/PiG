@@ -10828,8 +10828,12 @@
     },
     {
       "path": "packages/durable/test/sqlite-commit-reference.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:846f018bf29671c19fe7c6b8383332b4591ae0ce8fb6e36040ef5280b4460faf"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:846f018bf29671c19fe7c6b8383332b4591ae0ce8fb6e36040ef5280b4460faf",
+      "evidence": [
+        "durable/storage/sqlite/sqlite_commit_test.go#TestSqliteStorageBatchCommitsAgainstMemoryReference"
+      ],
+      "rationale": "The even seeds 2, 4 and 6 use the same 120-round generator as the odd seeds in sqlite-commit.test.ts. Compare outcomes, ordered receipts, current and historical reads, all table rows against individual commits, and stale revisions. Reopen after a refused prefix and an accepted group and compare again, including the next allocated ID."
     },
     {
       "path": "packages/durable/test/sqlite-commit.test.ts",
@@ -10935,8 +10939,13 @@
     },
     {
       "path": "packages/durable/test/tools-images-processors.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:0d3a6eac6b93c67dd004a96fa0d8e2c01c0703ca38e55880a8cee3196c69fed5"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:0d3a6eac6b93c67dd004a96fa0d8e2c01c0703ca38e55880a8cee3196c69fed5",
+      "evidence": [
+        "durable/images/node/tools_images_test.go#TestReadOfImagesWithThePhotonImageProcessor",
+        "durable/images/node/pi_images_processors_test.go#TestReadOfImagesWithThePiImagesProcessor"
+      ],
+      "rationale": "Both Node entry points run all ten cases through their default workers. Assert unchanged bytes, dimensions, base64 limits, format and orientation conversions, mismatched declarations, malformed input, exact read diagnostics and the read tool created by CreateCodingTools. The Go processors share native codecs, not separate WebAssembly implementations."
     },
     {
       "path": "packages/durable/test/tools-images.test.ts",
