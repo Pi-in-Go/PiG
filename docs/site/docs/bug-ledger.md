@@ -729,6 +729,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4afdbac](#bf-4afdbac) | `ProjectTrustStore` reads entries in JavaScript order: `readTrustFile` named whichever invalid value Go's map… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-4b18cd1](#bf-4b18cd1) | fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables | PiG's own defect | All platforms | Unreleased |
 | [BF-4b6e822](#bf-4b6e822) | MCP tools loaded by `tool_search` are no longer dropped on resume and `/reload` when an extension deactivates… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-4b85ca5](#bf-4b85ca5) | Changing a delivered message's billing flag no longer changes the original message | PiG's own defect | All platforms | Unreleased |
 | [BF-4b9f5f8](#bf-4b9f5f8) | `/tree` with summarization no longer sends an attempt that was hidden from the model back to the summarizer | PiG's own defect | All platforms | 0.7.0 |
 | [BF-4bcc7da](#bf-4bcc7da) | `StreamProxy` merges the final tool call and reports abort and timeout as Pi does, and it no longer changes a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-4c032a0](#bf-4c032a0) | A description decoded from the wire is written back with every schema member in the order it was declared in… | PiG's own defect | All platforms | 0.7.0 |
@@ -2066,6 +2067,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c3656e5](#bf-c3656e5) | Files ending in `.dart`, `.nix`, `.groovy` and `.gradle` are now syntax highlighted in the read and write… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c371a13](#bf-c371a13) | OpenAI Responses requests keep the prompt cache across tool changes (Pi #11142) | PiG's own defect | All platforms | 0.5.2 |
 | [BF-c3a6eca](#bf-c3a6eca) | Markdown rendering follows Pi for lines made only of Unicode spaces (U+00A0, U+3000, U+2003 and the others… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-c3c3a84](#bf-c3c3a84) | fix(extension): refresh after awaited hooks and preserve crash attribution | PiG's own defect | All platforms | Unreleased |
 | [BF-c416945](#bf-c416945) | fix(ai): tool-argument member order keeps a key with an escaped lone surrogate | PiG's own defect | All platforms | Unreleased |
 | [BF-c43c991](#bf-c43c991) | Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in… | PiG's own defect | Windows | 0.9.6 |
 | [BF-c44cf25](#bf-c44cf25) | Extension `ctx.ui.pasteToEditor()` and `ctx.ui.setEditorText()` calls now marshal onto the interactive owner… | A fix Pi shipped that PiG ported | All platforms | 0.9.0 |
@@ -12521,6 +12523,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `4b6e822b66` (2026-11-11)
 - **Tests:** `coding/mcp_restore_own_tool_port_test.go::TestAgentSessionMCPToolsAfterResumeAndReloadKeepsRestoredToolsWhenAnExtensionDeactivatesOnlyItsOwnToolBeforeTheyRegister`, `coding/mcp_restore_own_tool_port_test.go::TestAgentSessionMCPToolsAfterResumeAndReloadKeepsToolsToolSearchLoadedAfterReloadWhenAnExtensionDeactivatesOnlyItsOwnTool`
 - **Release note:** MCP tools loaded by `tool_search` are no longer dropped on resume and `/reload` when an extension deactivates only its own tool at `session_start`, as Pi does (upstream #12054).
+
+### BF-4b85ca5
+
+**Changing a delivered message's billing flag no longer changes the original message**
+
+- **Source:** PiG's own defect
+- **Symptom:** Changing a delivered message's billing flag no longer changes the original message.
+- **Root cause:** Message copies shared a mutable billing flag, and the stream compared optional counters by address rather than value.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `4b85ca5d97` (2026-12-31)
+- **Tests:** `ai/assistant_field_observation_test.go::TestAssistantUsageTotalFromProviderOwnershipAndObservation`, `ai/assistant_observation_test.go::TestToolResultMessageCloneOwnsUsage`, `ai/delivered_message_test.go::TestDeliveredMessageOwnsTotalFromProvider`, `coding/extension/host/subprocess/message_update_delta_test.go::TestMessageUpdateDeltaOptionalMetadata`
+- **Release note:** Changing a delivered message's billing flag no longer changes the original message. Streaming extensions also reuse unchanged usage and timing data when a provider sends fresh copies.
 
 ### BF-4b9f5f8
 
@@ -31077,6 +31093,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `c3a6eca380` (2026-10-11)
 - **Tests:** `tui/assistant_message_render_oracle_test.go::TestAssistantMessageComponentRenderMatchesPi`, `tui/basic_components_oracle_test.go::TestBasicComponentsRenderLikePi`, `tui/markdown_unicode_space_oracle_test.go::TestMarkdownUnicodeSpaceLinesMatchPi`, `tui/model_selector_oracle_test.go::TestModelSelectorInputMatchesPi`, `tui/user_message_render_oracle_test.go::TestUserMessageComponentRenderMatchesPi`
 - **Release note:** Markdown rendering follows Pi for lines made only of Unicode spaces (U+00A0, U+3000, U+2003 and the others JavaScript's trim removes) in and after lists, a list item whose first line is one such space, a heading line holding U+2028 or U+2029, a table whose last line is such a space at a narrow width, and a `$$` or `\[` block whose text is only whitespace.
+
+### BF-c3c3a84
+
+**fix(extension): refresh after awaited hooks and preserve crash attribution**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(extension): refresh after awaited hooks and preserve crash attribution
+- **Root cause:** Adapted the host and Node segment boundaries and regression cases from Michael Kinsy’s and in #699. Root-Cause: Packed dispatch reused replicated state through a real wait and attributed an unnamed exit to the first member. Regression-Test: TestCellSegmentInputReadsStateChangedDuringAWait Regression-Test: TestCellSegmentInputCrashBlamesNoOtherMember Regression-Test: TestPackedTurnHooksMatchIsolated Signed-off-by: Michael Kinsy <54590707+MichaelKinsy@users.noreply.github.com>
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c3c3a846a9` (2026-12-31)
+- **Tests:** `coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputCrashBlamesNoOtherMember`, `coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputReadsStateChangedDuringAWait`, `coding/extension/host/subprocess/packed_turn_state_test.go::TestPackedTurnHooksMatchIsolated`
 
 ### BF-c416945
 

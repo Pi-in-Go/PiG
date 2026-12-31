@@ -19058,6 +19058,31 @@
       ]
     },
     {
+      "id": "BF-4b85ca5",
+      "title": "Changing a delivered message's billing flag no longer changes the original message",
+      "symptom": "Changing a delivered message's billing flag no longer changes the original message.",
+      "rootCause": "Message copies shared a mutable billing flag, and the stream compared optional counters by address rather than value.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Changing a delivered message's billing flag no longer changes the original message. Streaming extensions also reuse unchanged usage and timing data when a provider sends fresh copies.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "4b85ca5d97",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/assistant_field_observation_test.go::TestAssistantUsageTotalFromProviderOwnershipAndObservation",
+        "ai/assistant_observation_test.go::TestToolResultMessageCloneOwnsUsage",
+        "ai/delivered_message_test.go::TestDeliveredMessageOwnsTotalFromProvider",
+        "coding/extension/host/subprocess/message_update_delta_test.go::TestMessageUpdateDeltaOptionalMetadata"
+      ]
+    },
+    {
       "id": "BF-4b9f5f8",
       "title": "`/tree` with summarization no longer sends an attempt that was hidden from the model back to the summarizer",
       "symptom": "`/tree` with summarization no longer sends an attempt that was hidden from the model back to the summarizer.",
@@ -55410,6 +55435,29 @@
         "tui/markdown_unicode_space_oracle_test.go::TestMarkdownUnicodeSpaceLinesMatchPi",
         "tui/model_selector_oracle_test.go::TestModelSelectorInputMatchesPi",
         "tui/user_message_render_oracle_test.go::TestUserMessageComponentRenderMatchesPi"
+      ]
+    },
+    {
+      "id": "BF-c3c3a84",
+      "title": "fix(extension): refresh after awaited hooks and preserve crash attribution",
+      "symptom": "fix(extension): refresh after awaited hooks and preserve crash attribution",
+      "rootCause": "Adapted the host and Node segment boundaries and regression cases from Michael Kinsy’s and in #699. Root-Cause: Packed dispatch reused replicated state through a real wait and attributed an unnamed exit to the first member. Regression-Test: TestCellSegmentInputReadsStateChangedDuringAWait Regression-Test: TestCellSegmentInputCrashBlamesNoOtherMember Regression-Test: TestPackedTurnHooksMatchIsolated Signed-off-by: Michael Kinsy \u003c54590707+MichaelKinsy@users.noreply.github.com\u003e",
+      "rootCauseSource": "commit",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "c3c3a846a9",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputCrashBlamesNoOtherMember",
+        "coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputReadsStateChangedDuringAWait",
+        "coding/extension/host/subprocess/packed_turn_state_test.go::TestPackedTurnHooksMatchIsolated"
       ]
     },
     {
