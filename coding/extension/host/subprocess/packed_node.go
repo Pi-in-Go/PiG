@@ -196,7 +196,7 @@ func buildNodePackedCell(ctx context.Context, cacheRoot, cellKey string, exts []
 	cellDir := nodePackedCellDir(cacheRoot, hash)
 	entry, err := runtimecell.PublishVerifiedArtifact(ctx, cellDir, "runner", hash, "node", manifest.verify, func(scratch string) (string, error) {
 		runtimeDir := filepath.Join(scratch, "runtime")
-		if err := os.MkdirAll(filepath.Join(runtimeDir, "shims"), 0o755); err != nil {
+		if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 			return "", err
 		}
 		if err := materializeNodeRuntime(ctx, filepath.Join(cacheRoot, "ext"), runtimeDir); err != nil {
