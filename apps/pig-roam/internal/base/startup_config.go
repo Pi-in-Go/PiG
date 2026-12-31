@@ -3,6 +3,9 @@
 package base
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -52,6 +55,7 @@ type ResolvedStartupConfig struct {
 	AllowRemoteTerminal    bool
 	AllowUserCLIExtensions bool
 	Lane                   transport.Lane
+	ActiveTransports       []transport.BackendKind
 }
 
 // ResolveStartupConfig merges secure defaults, pi.json, PIG_ROAM_LANE, and
@@ -91,6 +95,11 @@ func ResolveStartupConfig(in StartupConfigInput) (ResolvedStartupConfig, error) 
 				lockedFileLane = lane
 			}
 		}
+		activeTransports, err := parsePiConfigActiveTransports(in.PiConfig.Transport)
+		if err != nil {
+			return ResolvedStartupConfig{}, err
+		}
+		out.ActiveTransports = activeTransports
 	}
 
 	if !in.Overrides.LaneSet {
@@ -149,4 +158,72 @@ func ResolveStartupConfig(in StartupConfigInput) (ResolvedStartupConfig, error) 
 	}
 
 	return out, nil
+}
+
+func parsePiConfigActiveTransports(raw json.RawMessage) ([]transport.BackendKind, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &obj); err != nil {
+		return nil, errors.New(`invalid pi.json "transport": must be a JSON object`)
+	}
+	rawActive, hasActive := obj["active"]
+	if !hasActive {
+		return nil, nil
+	}
+	activeTrimmed := bytes.TrimSpace(rawActive)
+	if len(activeTrimmed) == 0 || bytes.Equal(activeTrimmed, []byte("null")) {
+		return nil, nil
+	}
+
+	var rawItems []json.RawMessage
+	if err := json.Unmarshal(activeTrimmed, &rawItems); err != nil {
+		return nil, errors.New(`invalid pi.json "transport.active": must be an array of transport names`)
+	}
+	if len(rawItems) == 0 {
+		return nil, nil
+	}
+
+	seen := make(map[transport.BackendKind]struct{}, len(rawItems))
+	out := make([]transport.BackendKind, 0, len(rawItems))
+	for i, rawItem := range rawItems {
+		item := bytes.TrimSpace(rawItem)
+		if len(item) == 0 || bytes.Equal(item, []byte("null")) {
+			return nil, fmt.Errorf(`invalid pi.json "transport.active"[%d]: must be a non-empty transport name`, i)
+		}
+		var name string
+		if err := json.Unmarshal(item, &name); err != nil {
+			return nil, fmt.Errorf(`invalid pi.json "transport.active"[%d]: must be a string`, i)
+		}
+		kind, err := parseTransportBackendKind(name)
+		if err != nil {
+			return nil, fmt.Errorf(`invalid pi.json "transport.active"[%d]: %w`, i, err)
+		}
+		if _, dup := seen[kind]; dup {
+			return nil, fmt.Errorf(`duplicate transport %q in pi.json "transport.active"`, kind)
+		}
+		seen[kind] = struct{}{}
+		out = append(out, kind)
+	}
+	return out, nil
+}
+
+func parseTransportBackendKind(raw string) (transport.BackendKind, error) {
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	if norm == "" {
+		return "", errors.New("transport name must not be empty")
+	}
+	switch transport.BackendKind(norm) {
+	case transport.BackendLAN,
+		transport.BackendProxy,
+		transport.BackendTSNet,
+		transport.BackendIroh,
+		transport.BackendPortal:
+		return transport.BackendKind(norm), nil
+	default:
+		return "", fmt.Errorf("unknown transport %q (expected lan, proxy, tsnet, iroh, or portal)", raw)
+	}
 }

@@ -44,7 +44,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -312,7 +311,7 @@ type Runtime struct {
 	sessionAccess    SessionAccessChecker
 	version          string
 	onStop           func()
-	port             int
+	listening        chordhttp.ListenAddress
 	pluginDigests    map[string]string
 	applyMu          sync.Mutex
 	projectMu        sync.Mutex
@@ -885,18 +884,12 @@ func originFromLink(link string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// SetURL updates the HTTP server URL recorded in instance.json and runtime status.
-func (r *Runtime) SetURL(serverURL string) error {
+// SetListening publishes the bound address to the supervisor and the advertised URL to browsers. A proxy can use a different port or omit it entirely.
+func (r *Runtime) SetListening(addr *net.TCPAddr, advertisedURL string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.url = serverURL
-	if u, err := url.Parse(serverURL); err == nil {
-		if _, pStr, err := net.SplitHostPort(u.Host); err == nil {
-			if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
-				r.port = p
-			}
-		}
-	}
+	r.url = advertisedURL
+	r.listening = chordhttp.ListenAddress{Host: addr.IP.String(), Port: addr.Port}
 	if r.closed {
 		return nil
 	}
@@ -1109,12 +1102,12 @@ func (r *Runtime) initServerRuntime() {
 		WorkerIdleMs: DefaultWorkerIdleTimeout.Milliseconds(),
 		Listening: func() *chordhttp.ListenAddress {
 			r.mu.Lock()
-			p := r.port
+			addr := r.listening
 			r.mu.Unlock()
-			if p <= 0 {
+			if addr.Port <= 0 {
 				return nil
 			}
-			return &chordhttp.ListenAddress{Host: "127.0.0.1", Port: p}
+			return &addr
 		},
 		Apply: func(ctx context.Context) (base.ApplyResult, error) {
 			_, err := r.Apply(ctx)
@@ -1289,7 +1282,7 @@ func (r *Runtime) handleServerSocketRequest(req any) (any, error) {
 	kind, _ := m["kind"].(string)
 	statusFn := func() map[string]any {
 		r.mu.Lock()
-		p := r.port
+		p := r.listening.Port
 		ver := r.version
 		startedAt := base.EpochMs(r.startedAt.UnixMilli())
 		r.mu.Unlock()

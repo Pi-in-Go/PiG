@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -254,7 +255,7 @@ printf '{"type":"text_delta","delta":"ALLDONE"}\n{"type":"message_end","message"
 // Who follows a run stops getting it when their sign-in ends, though the run is another's and goes on.
 func TestAFollowerThatSignsOutGetsNoMore(t *testing.T) {
 	c := startTurns(t, func(o *runtime.Options) { o.DisableChord = false })
-	if err := c.rt.SetURL(c.ts.URL); err != nil {
+	if err := c.rt.SetListening(c.ts.Listener.Addr().(*net.TCPAddr), c.ts.URL); err != nil {
 		t.Fatal(err)
 	}
 	link, err := c.rt.NewOwnerLink()
@@ -298,7 +299,7 @@ func (w signOutAsItAnswers) WriteHeader(code int) {
 
 func TestAFollowerThatSignsOutAsItsStreamStartsGetsNoMore(t *testing.T) {
 	c := startTurns(t, func(o *runtime.Options) { o.DisableChord = false })
-	if err := c.rt.SetURL(c.ts.URL); err != nil {
+	if err := c.rt.SetListening(c.ts.Listener.Addr().(*net.TCPAddr), c.ts.URL); err != nil {
 		t.Fatal(err)
 	}
 	link, err := c.rt.NewOwnerLink()
