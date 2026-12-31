@@ -268,7 +268,8 @@ def _prove_ci_skip(
         if age > max_cache_age:
             continue
         jobs = _fetch_all_run_jobs(repo, run)
-        if any(j.get("name") == "Linux verification" and j.get("conclusion") == "success" for j in jobs) and any(
+        # The required CI result checks Linux. Its success alone is not a cache refresh: a scheduled skip also passes.
+        if any(j.get("name") == "CI result" and j.get("conclusion") == "success" for j in jobs) and any(
             str(j.get("name", "")).startswith("Linux / ") and j.get("conclusion") == "success"
             for j in jobs
         ):

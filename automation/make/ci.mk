@@ -70,7 +70,7 @@ ci-durable-contract-test:
 # portmap-check runs the evidence tests of every proven PORT_MAP row under coverage. It builds each evidence package's test binary once and
 # caches each green row in build/portmap-coverage, but a cold run is still about 170 minutes of 4-CPU runner time (run 41987378567: three shards took 44, 49 and more than 58
 # minutes, the third until the job's 60-minute limit cancelled it), so CI runs it as PORTMAP_SHARDS parallel jobs; every shard computes the same plan, judges its own rows and skips the rest, and the Linux verification
-# job requires all of them.
+# step in CI result requires all of them.
 PORTMAP_SHARDS := 12
 ci-portmap-1: portmap-check-1
 ci-portmap-2: portmap-check-2

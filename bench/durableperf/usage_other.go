@@ -1,8 +1,8 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package main
 
-// rssMB and cpuSeconds report nothing where /proc and getrusage are unavailable.
+// rssMB, cpuSeconds, and switches report nothing where Linux /proc and Darwin/Linux getrusage support are unavailable.
 func rssMB() (current, peak float64) { return 0, 0 }
 
 func cpuSeconds() float64 { return 0 }
