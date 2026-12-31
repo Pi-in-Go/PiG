@@ -481,6 +481,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-31f4517](#bf-31f4517) | Radius gateway and OAuth authorization URLs are parsed and serialized with the WHATWG URL parser, as Node's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-32017a5](#bf-32017a5) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-3257643](#bf-3257643) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-326edd7](#bf-326edd7) | PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no… | PiG's own defect | All platforms | Unreleased |
+| [BF-326edd7-2](#bf-326edd7-2) | PiG Roam remembers an automatically picked port without rewriting `pi.json` | PiG's own defect | All platforms | Unreleased |
 | [BF-3270e5f](#bf-3270e5f) | `llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3296eb9](#bf-3296eb9) | fix(durable/core): match the rejected step with errors.AsType | PiG's own defect | All platforms | Unreleased |
 | [BF-32ae04c](#bf-32ae04c) | Durable (Pi 89e5c2c0): a generation waiting on a blocking threshold compaction fails with `model_error`… | PiG's own defect | All platforms | 0.5.0 |
@@ -917,7 +919,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-5da8d73](#bf-5da8d73) | fix(tui,codingagent): port Pi #12728, #12740, #12720, #12730, #12736 (printable keys, Shift+Backspace/Delete… | PiG's own defect | All platforms | Unreleased |
 | [BF-5dbfed1](#bf-5dbfed1) | A scripted faux response can carry `DurationMs` | PiG's own defect | All platforms | 0.5.0 |
 | [BF-5e00674](#bf-5e00674) | `FormatTime` returns an options error for an instant outside JavaScript's Date range (more than 8.64e15 ms… | PiG's own defect | All platforms | 0.8.0 |
-| [BF-5e01848](#bf-5e01848) | Generating a model catalog from recorded provider data now matches the pinned Pi generator | PiG's own defect | All platforms | Unreleased |
 | [BF-5e106cc](#bf-5e106cc) | Rewriting a file in a directory that has a default ACL no longer gives it an access ACL it did not have: the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-5e36d87](#bf-5e36d87) | The assistant-message frame encoder no longer re-parses and re-serializes a whole tool call's arguments for… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-5e3e346](#bf-5e3e346) | An explicit `anthropic-beta` header, from a model's `headers` or the request, no longer makes a… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
@@ -1451,6 +1452,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8780292](#bf-8780292) | The footer's thinking level no longer reads `thinking off` in the first frames of an interactive start | PiG's own defect | All platforms | 0.7.0 |
 | [BF-878790d](#bf-878790d) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-87a6ac5](#bf-87a6ac5) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-87d67ab](#bf-87d67ab) | fix: reconcile native verification, history ownership and documented defaults | PiG's own defect | All platforms | Unreleased |
 | [BF-87ea4f9](#bf-87ea4f9) | A session whose model has no known context window (a model an extension registers without a `contextWindow`… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-87faba8](#bf-87faba8) | Loading several source-based extensions (Go, Rust, Lisp or Node directories) hashes their sources together… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8894a13](#bf-8894a13) | A double-quoted YAML string in a skill, prompt template or `parseFrontmatter` header now reads a… | PiG's own defect | All platforms | 0.5.0 |
@@ -1685,8 +1687,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-97d1dfe](#bf-97d1dfe) | A subprocess `before_provider_headers` extension handler can no longer race the agent loop's continuation… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-97e178f](#bf-97e178f) | Tool-call arguments that arrive as incomplete or malformed JSON are now recovered exactly as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-983d651](#bf-983d651) | The bash truncation notice for a last line over 50 KB that ends with a newline reports the line's size… | PiG's own defect | All platforms | 0.5.0 |
-| [BF-983efa1](#bf-983efa1) | PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no… | PiG's own defect | All platforms | Unreleased |
-| [BF-983efa1-2](#bf-983efa1-2) | PiG Roam remembers an automatically picked port without rewriting `pi.json` | PiG's own defect | All platforms | Unreleased |
 | [BF-9841da6](#bf-9841da6) | A shutdown that reaches an extension after it registered and before the host marked it ready now ends its run… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-985b5f9](#bf-985b5f9) | fix(coding): a resumed session takes its active tools from the transcript (pi-mono #10785) [SIGNOFF-PENDING] | PiG's own defect | All platforms | Unreleased |
 | [BF-98666df](#bf-98666df) | Closing a Harness over the TypeScript host no longer rejects when the write-back of the tasks the close… | PiG's own defect | All platforms | 0.7.0 |
@@ -1907,6 +1907,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-abe0137](#bf-abe0137) | fix(durable/core): deliver the extra hops of Pi without closures | PiG's own defect | All platforms | Unreleased |
 | [BF-ac0dc3b](#bf-ac0dc3b) | An empty list item ends its list: a following unindented line is no longer taken for its lazy continuation… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ac42ce1](#bf-ac42ce1) | Requests through the built-in HTTP client refuse the ports the Fetch standard blocks (for example 1, 25… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-ac45423](#bf-ac45423) | Generating a model catalog from recorded provider data now matches the pinned Pi generator | PiG's own defect | All platforms | Unreleased |
 | [BF-ac6fcea](#bf-ac6fcea) | A `session_start` handler that calls `ctx.shutdown()` during `/reload` ends the session and exits 0, as Pi… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ac7e3e9](#bf-ac7e3e9) | fix(durable/core): the observer's abort and microtasks wait a hop without new heap sites | PiG's own defect | All platforms | Unreleased |
 | [BF-ac8664c](#bf-ac8664c) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -9160,6 +9161,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `3257643d58` (2026-12-22)
 - **Tests:** `internal/testenv/symlink_callers_test.go::TestSymlinkCallersAreFileOrUnresolvableLinks`
 
+### BF-326edd7
+
+**PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.
+- **Root cause:** The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `326edd7523` (2026-12-31)
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup`, `apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON`
+- **Release note:** PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.
+
+### BF-326edd7-2
+
+**PiG Roam remembers an automatically picked port without rewriting `pi.json`**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam remembers an automatically picked port without rewriting `pi.json`.
+- **Root cause:** The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `326edd7523` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted`, `apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup`, `apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON`
+- **Release note:** PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.
+
 ### BF-3270e5f
 
 **`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`…**
@@ -15169,20 +15198,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `5e006747d9` (2026-11-17)
 - **Tests:** None recorded.
 - **Release note:** `FormatTime` returns an options error for an instant outside JavaScript's Date range (more than 8.64e15 ms from the epoch), where Pi's `Intl.DateTimeFormat.format` throws a RangeError; it printed a clock time for it before. The ends of the range are still formatted.
-
-### BF-5e01848
-
-**Generating a model catalog from recorded provider data now matches the pinned Pi generator**
-
-- **Source:** PiG's own defect
-- **Symptom:** Generating a model catalog from recorded provider data now matches the pinned Pi generator.
-- **Root cause:** Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `5e01848379` (2026-12-31)
-- **Tests:** `cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary`, `cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi`, `cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration`, `cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration`, `internal/modelgen/family_test.go::TestApplyGoogleFamilyRules`
-- **Release note:** Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.
 
 ### BF-5e106cc
 
@@ -22577,6 +22592,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `87a6ac512c` (2026-10-25)
 - **Tests:** None recorded.
 
+### BF-87d67ab
+
+**fix: reconcile native verification, history ownership and documented defaults**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix: reconcile native verification, history ownership and documented defaults
+- **Root cause:** Check all six independent SQLite seeds concurrently on separate databases. Preserve the full set of rounds, restart and failure boundaries. Build the capped image projection once and copy only the unmodified suffix. Let atomic no-replace publication decide the file collision. Measure all three new image cases without raising any previous allocation budget. Validate platform annotations and dotted settings from the restored reference. Use the pinned provider message and Rust file-search units, with specific source citations. Regression-Test: TestSqliteStorageBatchCommitsAgainstMemoryReference Regression-Test: TestDocumentedDefaultKeysMatchTheRegistry Regression-Test…
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `87d67ab3db` (2026-12-31)
+- **Tests:** `durable/storage/sqlite/sqlite_commit_test.go::TestSqliteStorageBatchCommitsAgainstMemoryReference`, `env/daemon/search_handles_test.go::TestSearchSharesHandleBudget`, `env/file_search_test.go::TestOpenFileSearchReplacementKeepsItsOwnHandle`, `internal/codingagent/keybindings_docs_test.go::TestDocumentedDefaultKeysMatchTheRegistry`, `internal/codingagent/tools/read_candidates_upstream_test.go::TestReadCandidatesAndFindExisting`
+
 ### BF-87ea4f9
 
 **A session whose model has no known context window (a model an extension registers without a `contextWindow`…**
@@ -25840,34 +25868,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/codingagent/tools/last_line_bytes_test.go::TestBashLongLastLineNoticeNamesTheLineSize`, `internal/codingagent/tools/last_line_bytes_test.go::TestOutputAccumulatorLastLineBytes`
 - **Release note:** The bash truncation notice for a last line over 50 KB that ends with a newline reports the line's size instead of `line is 0B` (Pi #10015).
 
-### BF-983efa1
-
-**PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…**
-
-- **Source:** PiG's own defect
-- **Symptom:** PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.
-- **Root cause:** The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `983efa1d72` (2026-12-31)
-- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup`, `apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON`
-- **Release note:** PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.
-
-### BF-983efa1-2
-
-**PiG Roam remembers an automatically picked port without rewriting `pi.json`**
-
-- **Source:** PiG's own defect
-- **Symptom:** PiG Roam remembers an automatically picked port without rewriting `pi.json`.
-- **Root cause:** The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `983efa1d72` (2026-12-31)
-- **Tests:** `apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted`, `apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup`, `apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON`
-- **Release note:** PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.
-
 ### BF-9841da6
 
 **A shutdown that reaches an extension after it registered and before the host marked it ready now ends its run…**
@@ -28949,6 +28949,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `ac42ce189e` (2026-11-07)
 - **Tests:** None recorded.
 - **Release note:** Requests through the built-in HTTP client refuse the ports the Fetch standard blocks (for example 1, 25, 6000) with `fetch failed: bad port`, as Node's fetch does.
+
+### BF-ac45423
+
+**Generating a model catalog from recorded provider data now matches the pinned Pi generator**
+
+- **Source:** PiG's own defect
+- **Symptom:** Generating a model catalog from recorded provider data now matches the pinned Pi generator.
+- **Root cause:** Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `ac454231bc` (2026-12-31)
+- **Tests:** `cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary`, `cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi`, `cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration`, `cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration`, `internal/modelgen/family_test.go::TestApplyGoogleFamilyRules`
+- **Release note:** Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.
 
 ### BF-ac6fcea
 

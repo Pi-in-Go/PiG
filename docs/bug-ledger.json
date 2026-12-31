@@ -12296,6 +12296,53 @@
       ]
     },
     {
+      "id": "BF-326edd7",
+      "title": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…",
+      "symptom": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.",
+      "rootCause": "The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "326edd7523",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup",
+        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
+      ]
+    },
+    {
+      "id": "BF-326edd7-2",
+      "title": "PiG Roam remembers an automatically picked port without rewriting `pi.json`",
+      "symptom": "PiG Roam remembers an automatically picked port without rewriting `pi.json`.",
+      "rootCause": "The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "326edd7523",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted",
+        "apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup",
+        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
+      ]
+    },
+    {
       "id": "BF-3270e5f",
       "title": "`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`…",
       "symptom": "`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp` (Go's `math.Exp` differs in the last bit for some arguments on amd64).",
@@ -24360,32 +24407,6 @@
         }
       ],
       "tests": []
-    },
-    {
-      "id": "BF-5e01848",
-      "title": "Generating a model catalog from recorded provider data now matches the pinned Pi generator",
-      "symptom": "Generating a model catalog from recorded provider data now matches the pinned Pi generator.",
-      "rootCause": "Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "5e01848379",
-          "date": "2026-12-31"
-        }
-      ],
-      "tests": [
-        "cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary",
-        "cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi",
-        "cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration",
-        "cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration",
-        "internal/modelgen/family_test.go::TestApplyGoogleFamilyRules"
-      ]
     },
     {
       "id": "BF-5e106cc",
@@ -38307,6 +38328,31 @@
       "tests": []
     },
     {
+      "id": "BF-87d67ab",
+      "title": "fix: reconcile native verification, history ownership and documented defaults",
+      "symptom": "fix: reconcile native verification, history ownership and documented defaults",
+      "rootCause": "Check all six independent SQLite seeds concurrently on separate databases. Preserve the full set of rounds, restart and failure boundaries. Build the capped image projection once and copy only the unmodified suffix. Let atomic no-replace publication decide the file collision. Measure all three new image cases without raising any previous allocation budget. Validate platform annotations and dotted settings from the restored reference. Use the pinned provider message and Rust file-search units, with specific source citations. Regression-Test: TestSqliteStorageBatchCommitsAgainstMemoryReference Regression-Test: TestDocumentedDefaultKeysMatchTheRegistry Regression-Test…",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "87d67ab3db",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "durable/storage/sqlite/sqlite_commit_test.go::TestSqliteStorageBatchCommitsAgainstMemoryReference",
+        "env/daemon/search_handles_test.go::TestSearchSharesHandleBudget",
+        "env/file_search_test.go::TestOpenFileSearchReplacementKeepsItsOwnHandle",
+        "internal/codingagent/keybindings_docs_test.go::TestDocumentedDefaultKeysMatchTheRegistry",
+        "internal/codingagent/tools/read_candidates_upstream_test.go::TestReadCandidatesAndFindExisting"
+      ]
+    },
+    {
       "id": "BF-87ea4f9",
       "title": "A session whose model has no known context window (a model an extension registers without a `contextWindow`…",
       "symptom": "A session whose model has no known context window (a model an extension registers without a `contextWindow`, or one an embedding program builds without `ContextWindow`) no longer compacts its history after every reply: a window of 0 is unknown, not used up, so the threshold check is skipped for it and a known window is checked as before.",
@@ -44330,53 +44376,6 @@
       "tests": [
         "internal/codingagent/tools/last_line_bytes_test.go::TestBashLongLastLineNoticeNamesTheLineSize",
         "internal/codingagent/tools/last_line_bytes_test.go::TestOutputAccumulatorLastLineBytes"
-      ]
-    },
-    {
-      "id": "BF-983efa1",
-      "title": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…",
-      "symptom": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.",
-      "rootCause": "The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "983efa1d72",
-          "date": "2026-12-31"
-        }
-      ],
-      "tests": [
-        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup",
-        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
-      ]
-    },
-    {
-      "id": "BF-983efa1-2",
-      "title": "PiG Roam remembers an automatically picked port without rewriting `pi.json`",
-      "symptom": "PiG Roam remembers an automatically picked port without rewriting `pi.json`.",
-      "rootCause": "The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "983efa1d72",
-          "date": "2026-12-31"
-        }
-      ],
-      "tests": [
-        "apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted",
-        "apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup",
-        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
       ]
     },
     {
@@ -51010,6 +51009,32 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-ac45423",
+      "title": "Generating a model catalog from recorded provider data now matches the pinned Pi generator",
+      "symptom": "Generating a model catalog from recorded provider data now matches the pinned Pi generator.",
+      "rootCause": "Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ac454231bc",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary",
+        "cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi",
+        "cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration",
+        "cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration",
+        "internal/modelgen/family_test.go::TestApplyGoogleFamilyRules"
+      ]
     },
     {
       "id": "BF-ac6fcea",

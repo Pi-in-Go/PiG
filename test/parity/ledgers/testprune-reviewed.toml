@@ -351,21 +351,21 @@ cite = "packages/chord/src/node/http/admission.ts:173"
 reason = "Chord accepts HTTP and HTTPS origins, not iroh:// endpoint identities. Check that status keeps the Iroh endpoint while browser links select LAN. TestTransportPublicAddressValidationAndPrecedence separately checks an HTTPS relay alongside a host."
 
 [[entry]]
-commit = "983efa1d72"
+commit = "326edd7523"
 path = "apps/pig-roam/internal/base/apply_records_files_test.go"
 class = "CITE"
 cite = "apps/roam/src/files.ts:179"
 reason = "keepPickedPort writes port.json, not pi.json. Check the persisted choice and require the entire owner configuration to remain byte-identical, including host, lane and transport settings."
 
 [[entry]]
-commit = "983efa1d72"
+commit = "326edd7523"
 path = "apps/pig-roam/internal/cli/cli_test.go"
 class = "CITE"
 cite = "apps/roam/src/files.ts:188"
 reason = "undeclaredPort uses the picked file only if no port was declared (apps/roam/src/bin.ts:692-703,1811). Exercise both configured and picked ports in the CLI and verify the running supervisor reports the real listener, not a proxy's advertised port."
 
 [[entry]]
-commit = "5e01848379"
+commit = "ac454231bc"
 path = "internal/modelgen/providers/google_ai_ultra_test.go"
 class = "CITE"
 cite = "packages/ai/src/providers/google-ai-ultra.models.ts:7-8"
@@ -391,3 +391,10 @@ path = "apps/pig-roam/internal/server/slice8_api_test.go"
 class = "CITE"
 cite = "apps/roam/plugins/sign-in/contract.ts:78-88"
 reason = "PeopleSignIns counts live rows and omits people with no sign-ins. With no active session, require unavailable status, empty task and caller lists and zero counts instead of an example agent. Keep the main sender from apps/roam/plugins/subagents/tasks.ts:104 and reject invalid conversation IDs."
+
+[[entry]]
+commit = "87d67ab3db"
+path = "internal/codingagent/keybindings_docs_test.go"
+class = "CITE"
+cite = "packages/coding-agent/src/core/keybindings.ts:30-90"
+reason = "The first table includes the platform exceptions inline. Check every key and its order, including Windows-only suspend, the Windows and WSL alternatives for follow-up, dequeue, cycle and paste, and the alternate tree shortcut ordering off macOS."
