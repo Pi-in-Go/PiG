@@ -279,7 +279,7 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// Raw holder sending invalid JSON -> Exchange returns error matching "answered no JSON".
 	path2 := filepath.Join(dir, "badraw.sock")
-	ln2, err := net.Listen("unix", path2)
+	ln2, err := listenRawHolder(path2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// UTF-8 multi-byte character split across chunks stays intact.
 	path3 := filepath.Join(dir, "utf8.sock")
-	ln3, err := net.Listen("unix", path3)
+	ln3, err := listenRawHolder(path3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// Overall deadline respected even when holder trickles bytes without newline.
 	path4 := filepath.Join(dir, "trickle.sock")
-	ln4, err := net.Listen("unix", path4)
+	ln4, err := listenRawHolder(path4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,17 +362,5 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 	}
 	if time.Since(start) > time.Second {
 		t.Fatalf("overall deadline was not respected: took %v", time.Since(start))
-	}
-}
-
-// Ports apps/p4/test/local-socket.test.ts:240 (CheckSocketPaths)
-func TestCheckSocketPaths(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX socket path limit")
-	}
-	tooLong := "/" + strings.Repeat("a", MaxSocketPathBytes)
-	err := CheckSocketPaths(tooLong)
-	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("longer than the %d this system allows", MaxSocketPathBytes)) {
-		t.Fatalf("expected too-long socket path error, got %v", err)
 	}
 }

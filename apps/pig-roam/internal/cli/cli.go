@@ -359,11 +359,11 @@ func RunServer(args []string) int {
 		AllowUserCLIExtensions: allowUserCLIExtensions,
 		Lane:                   lane,
 		CWD:                    *cwd,
-		HomeDir:             homeDirOverride,
-		IsolatedRoot:        isolatedRoot,
-		BinDirs:             binDirsOverride,
-		Runtime:             rt,
-		OnStop:              stop,
+		HomeDir:                homeDirOverride,
+		IsolatedRoot:           isolatedRoot,
+		BinDirs:                binDirsOverride,
+		Runtime:                rt,
+		OnStop:                 stop,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err)
@@ -1100,6 +1100,9 @@ func askServerStatus(dataDir string, timeout time.Duration) (base.Reply[base.Ser
 	if err != nil {
 		return base.Reply[base.ServerAnswer]{}, err
 	}
+	if reply.Kind == base.ReplyUnproven {
+		return reply, fmt.Errorf("pig-roam: the server could not prove it owns %s", dataDir)
+	}
 	if reply.Kind == base.ReplyAnswered && reply.Answer.Kind != "starting" && reply.Answer.Kind != "running" {
 		return base.Reply[base.ServerAnswer]{}, fmt.Errorf("pig-roam: the server on %s answered its status with %s", dataDir, describeServerReply(reply))
 	}
@@ -1110,6 +1113,9 @@ func askSupervisorStatus(dataDir string, timeout time.Duration) (base.Reply[base
 	reply, err := base.AskSupervisor(dataDir, base.SupervisorRequest{Kind: "status"}, timeout)
 	if err != nil {
 		return base.Reply[base.SupervisorAnswer]{}, err
+	}
+	if reply.Kind == base.ReplyUnproven {
+		return reply, fmt.Errorf("pig-roam: the supervisor could not prove it owns %s", dataDir)
 	}
 	if reply.Kind == base.ReplyAnswered && reply.Answer.Kind != "supervising" {
 		return base.Reply[base.SupervisorAnswer]{}, fmt.Errorf("pig-roam: the supervisor on %s answered its status with %s", dataDir, describeSupervisorReply(reply))
@@ -1157,6 +1163,8 @@ func describeServerReply(r base.Reply[base.ServerAnswer]) string {
 		return "nobody holds its socket"
 	case base.ReplySilent:
 		return "it does not answer"
+	case base.ReplyUnproven:
+		return "the pipe holder could not prove it owns this instance"
 	default:
 		b, _ := json.Marshal(r.Answer)
 		if len(b) > 200 {
@@ -1172,6 +1180,8 @@ func describeSupervisorReply(r base.Reply[base.SupervisorAnswer]) string {
 		return "nobody holds its socket"
 	case base.ReplySilent:
 		return "it does not answer"
+	case base.ReplyUnproven:
+		return "the pipe holder could not prove it owns this instance"
 	default:
 		b, _ := json.Marshal(r.Answer)
 		if len(b) > 200 {
