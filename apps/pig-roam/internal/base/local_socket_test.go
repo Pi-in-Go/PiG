@@ -1,7 +1,6 @@
 package base
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -245,32 +244,6 @@ func TestLocalSocketCancelWhileWaitingForGuard(t *testing.T) {
 	}
 }
 
-// A Windows pipe need not buffer writes. Read the complete request before sending even a deliberately malformed or partial reply, as the real holder does.
-func answerRawRequest(t *testing.T, ln net.Listener, reply func(net.Conn) error) {
-	t.Helper()
-	done := make(chan error, 1)
-	go func() {
-		c, err := ln.Accept()
-		if err != nil {
-			done <- err
-			return
-		}
-		line, err := bufio.NewReader(c).ReadString('\n')
-		if err == nil && line != "{}\n" {
-			err = fmt.Errorf("unexpected request: %q", line)
-		}
-		if err == nil {
-			err = reply(c)
-		}
-		done <- errors.Join(err, c.Close())
-	}()
-	t.Cleanup(func() {
-		if err := <-done; err != nil {
-			t.Errorf("raw socket holder: %v", err)
-		}
-	})
-}
-
 // Ports apps/p4/test/local-socket.test.ts:127,143,150,178,190
 func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 	dir := shortTempDir(t, "p4-sock-")
@@ -306,12 +279,7 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// Raw holder sending invalid JSON -> Exchange returns error matching "answered no JSON".
 	path2 := filepath.Join(dir, "badraw.sock")
-	ln2, err := listenRawHolder(path2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln2.Close()
-	answerRawRequest(t, ln2, func(c net.Conn) error {
+	answerRawRequest(t, path2, func(c net.Conn) error {
 		_, err := c.Write([]byte("not json\n"))
 		return err
 	})
@@ -321,14 +289,9 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// UTF-8 multi-byte character split across chunks stays intact.
 	path3 := filepath.Join(dir, "utf8.sock")
-	ln3, err := listenRawHolder(path3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln3.Close()
 	rawLine, _ := json.Marshal("Grüße")
 	rawLine = append(rawLine, '\n')
-	answerRawRequest(t, ln3, func(c net.Conn) error {
+	answerRawRequest(t, path3, func(c net.Conn) error {
 		if _, err := c.Write(rawLine[:4]); err != nil {
 			return err
 		}
@@ -361,12 +324,7 @@ func TestLocalSocketExchangeEdgeCases(t *testing.T) {
 
 	// Overall deadline respected even when holder trickles bytes without newline.
 	path4 := filepath.Join(dir, "trickle.sock")
-	ln4, err := listenRawHolder(path4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln4.Close()
-	answerRawRequest(t, ln4, func(c net.Conn) error {
+	answerRawRequest(t, path4, func(c net.Conn) error {
 		for range 40 {
 			if _, err := c.Write([]byte(" ")); err != nil {
 				return nil // Exchange closes the connection at its deadline.
