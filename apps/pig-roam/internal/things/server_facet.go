@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/secrets"
 	"github.com/Pi-in-Go/PiG/chord"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -87,10 +88,7 @@ func ServerFacet(w *World, runner *JobRunner) host.Facet {
 		if err := serveWhoMay(h, w); err != nil {
 			return err
 		}
-		if err := serveSecretRecords(h, w); err != nil {
-			return err
-		}
-		return nil
+		return secrets.ServeLocalSecretRecords(h, secrets.LocalSecretRecordsOptions{CheckOwner: w.checkRecordOwner})
 	})
 }
 
@@ -994,84 +992,11 @@ func serveWhoMay(h host.FacetHost, w *World) error {
 	)
 }
 
-func serveSecretRecords(h host.FacetHost, w *World) error {
-	c, err := contracts.Local(LocalSecretRecords, contracts.LocalDeclaration{
-		Version: 4,
-		Params:  contracts.Params{},
-		Members: []contracts.LocalEntry{
-			contracts.Mem("beginWrites", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("checkOwner", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("reserve", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("commit", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("claimPending", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("settlePending", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("cancelPending", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("isBound", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-			contracts.Mem("remove", contracts.NewMethod(contracts.Unknown(), contracts.Unknown())),
-		},
-	})
-	if err != nil {
-		return err
+func (w *World) checkRecordOwner(id string) error {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if thing := w.things[id]; thing == nil || thing.ArchivedAt != 0 {
+		return InvalidArgs("things: no thing to bind a record to")
 	}
-	return h.Serve(
-		c,
-		host.LocalFactory(func(_ *delta.JsonObject, _ host.Self) (contracts.MembersImplementation, error) {
-			return contracts.MembersImplementation{
-				Methods: map[string]contracts.MethodFunction{
-					"beginWrites": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						obj, _ := args.(*delta.JsonObject)
-						return nil, w.ClaimSecretWriter(jsonObjField(obj, "writer"))
-					},
-					"checkOwner": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						obj, _ := args.(*delta.JsonObject)
-						thingID := jsonObjField(obj, "thing")
-						w.mu.RLock()
-						_, ok := w.things[thingID]
-						w.mu.RUnlock()
-						return ok, nil
-					},
-					"reserve": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						obj, _ := args.(*delta.JsonObject)
-						err := w.ReserveSecret(
-							jsonObjField(obj, "writer"),
-							jsonObjField(obj, "tokenHash"),
-							jsonObjField(obj, "thing"),
-							jsonObjField(obj, "vault"),
-							jsonObjField(obj, "reference"),
-							jsonObjField(obj, "revision"),
-						)
-						return nil, err
-					},
-					"commit": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						obj, _ := args.(*delta.JsonObject)
-						return nil, w.CommitSecret(jsonObjField(obj, "writer"), jsonObjField(obj, "tokenHash"))
-					},
-					"claimPending": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						return []delta.JsonValue{}, nil
-					},
-					"settlePending": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						return nil, nil
-					},
-					"cancelPending": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						return nil, nil
-					},
-					"isBound": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						obj, _ := args.(*delta.JsonObject)
-						th := jsonObjField(obj, "tokenHash")
-						row, err := w.db.Get(`SELECT 1 FROM "p4.things.secrets" WHERE "tokenHash" = ?`, th)
-						if err != nil {
-							return false, err
-						}
-						return row != nil, nil
-					},
-					"remove": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-						obj, _ := args.(*delta.JsonObject)
-						th := jsonObjField(obj, "tokenHash")
-						return nil, w.db.Run(`DELETE FROM "p4.things.secrets" WHERE "tokenHash" = ?`, th)
-					},
-				},
-			}, nil
-		}),
-		host.ServeOptions{},
-	)
+	return nil
 }

@@ -83,10 +83,7 @@ var (
 	}
 )
 
-// SecretRecords is the Things-owned local contract `p4.things.secret-records` v4.
-// Declared here with identical schema/version so secrets can bind to it without
-// importing internal/things.
-// Upstream: apps/p4/plugins/things/contract.server.ts:675-679.
+// SecretRecords is the local contract shared by the Things server facet and its record clients.
 var SecretRecords = mustLocalContract(
 	ThingsPluginName+".secret-records",
 	contracts.LocalDeclaration{
@@ -120,9 +117,7 @@ var ThingSecrets = mustLocalContract(
 	},
 )
 
-// Standalone secret-records tables used by ServeLocalSecretRecords when
-// internal/things is not loaded on the host (e.g. unit tests or standalone
-// PiG Roam runtime vault).
+// Each Chord store owns its bindings, reservations and current writer.
 var (
 	localSecretBindingsTable = mustDefineTable(
 		PluginID("local-bindings"),
@@ -170,18 +165,14 @@ var (
 	)
 )
 
-// LocalSecretRecordsOptions customizes ServeLocalSecretRecords for tests or
-// standalone hosts that do not run the full Things plugin.
+// LocalSecretRecordsOptions supplies ownership checks for a record store.
 type LocalSecretRecordsOptions struct {
 	// CheckOwner, if non-nil, validates whether thing is eligible to own a
 	// secret. When nil, any non-empty thing ID is accepted.
 	CheckOwner func(thing ThingID) error
 }
 
-// ServeLocalSecretRecords serves the SecretRecords contract backed by Chord
-// SQLite tables without requiring internal/things. It implements the exact
-// writer fencing, two-phase reserve/commit, pending-write recovery, and
-// binding checks of upstream apps/p4/plugins/things/secret-records.ts.
+// ServeLocalSecretRecords serves the same queries and fenced writes on a Things host and a standalone vault. A Things host checks the owner at reservation and again at commit.
 func ServeLocalSecretRecords(h host.FacetHost, opts LocalSecretRecordsOptions) error {
 	return h.Serve(
 		SecretRecords,

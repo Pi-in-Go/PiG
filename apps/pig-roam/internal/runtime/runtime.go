@@ -43,6 +43,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -2368,34 +2369,36 @@ func applyExplicitPlugins(ctx context.Context, app *chordapp.App, names []string
 		if serr != nil {
 			return res.RolloutResult, serr
 		}
-		if surfRollout.Stopped != nil {
-			res.Stopped = surfRollout.Stopped
-			return res.RolloutResult, nil
-		}
-		// Replace the placeholder "web" step result with AppWeb's real published step result.
 		res.RolloutResult = mergeRolloutSteps(res.RolloutResult, surfRollout.RolloutResult)
 	}
 	return res.RolloutResult, nil
 }
 
+// The publishing pass can revisit the same hosts without changing any plugins. Its empty reports must not erase an earlier change or failure.
 func mergeRolloutSteps(a, b plugins.RolloutResult) plugins.RolloutResult {
-	idx := make(map[string]int, len(a.Steps))
-	out := a
-	out.Steps = append([]plugins.RolloutStepResult(nil), a.Steps...)
-	for i, s := range out.Steps {
-		idx[s.Name] = i
-	}
-	for _, s := range b.Steps {
-		if i, ok := idx[s.Name]; ok {
-			if len(s.Hosts) > 0 {
-				out.Steps[i] = s
+	a.Stopped = b.Stopped
+	for _, step := range b.Steps {
+		i := slices.IndexFunc(a.Steps, func(first plugins.RolloutStepResult) bool { return first.Name == step.Name })
+		if i == -1 {
+			a.Steps = append(a.Steps, step)
+			continue
+		}
+		for _, next := range step.Hosts {
+			hosts := a.Steps[i].Hosts
+			j := slices.IndexFunc(hosts, func(first plugins.RolloutHost) bool { return first.Host == next.Host })
+			if j == -1 || next.Kind != plugins.RolloutReloaded || hosts[j].Kind != plugins.RolloutReloaded {
+				a.Steps[i].Hosts = append(hosts, next)
+				continue
 			}
-		} else {
-			idx[s.Name] = len(out.Steps)
-			out.Steps = append(out.Steps, s)
+			report := &hosts[j].Report
+			report.Plugins.Added = append(report.Plugins.Added, next.Report.Plugins.Added...)
+			report.Plugins.Changed = append(report.Plugins.Changed, next.Report.Plugins.Changed...)
+			report.Plugins.Removed = append(report.Plugins.Removed, next.Report.Plugins.Removed...)
+			report.Failed = append(report.Failed, next.Report.Failed...)
+			report.Objects = append(report.Objects, next.Report.Objects...)
 		}
 	}
-	return out
+	return a
 }
 
 // snapshotPluginDiskDigests computes a deterministic content digest per plugin package
