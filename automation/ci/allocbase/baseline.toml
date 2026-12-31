@@ -1721,7 +1721,7 @@ allocs = 1207
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionStartupWithoutTranscript"
-allocs = 1148
+allocs = 1077
 
 [[benchmark]]
 package = "./coding"
