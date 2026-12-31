@@ -460,3 +460,104 @@ func TestListenIsolatesExtensionProcessesAndModuleStateByDefault(t *testing.T) {
 	s.signal(syscall.SIGTERM)
 	s.waitForExit()
 }
+
+// Default --listen scopes child-session cell sharing to each top-level connection: siblings under one root share a cell process and module state, while a child of another connection gets its own process and independent module state, and each connection's child processes end with it (D232, D671).
+func TestListenIsolatesChildExtensionCellsByRootByDefault(t *testing.T) {
+	s, log := listenExtensionServer(t)
+	childLog := log + ".child-cells"
+	type childCell struct{ pid, loads int }
+	readCells := func() []childCell {
+		raw, err := os.ReadFile(childLog)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cells []childCell
+		for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
+			if line == "" {
+				continue
+			}
+			pidText, loadText, ok := strings.Cut(line, ":")
+			if !ok {
+				t.Fatalf("invalid child cell line %q", line)
+			}
+			pid, err := strconv.Atoi(pidText)
+			if err != nil || pid <= 0 {
+				t.Fatalf("invalid child pid in %q: %v", line, err)
+			}
+			loads, err := strconv.Atoi(loadText)
+			if err != nil || loads <= 0 {
+				t.Fatalf("invalid child load number in %q: %v", line, err)
+			}
+			cells = append(cells, childCell{pid: pid, loads: loads})
+		}
+		return cells
+	}
+	waitChildCells := func(want int) []childCell {
+		t.Helper()
+		deadline := time.Now().Add(s.budget)
+		for {
+			cells := readCells()
+			if len(cells) >= want {
+				return cells
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("child cell log has %d entries, want %d\n%s", len(cells), want, s.stderr())
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	waitProcessDead := func(pid int) {
+		t.Helper()
+		deadline := time.Now().Add(s.budget)
+		for extensionProcessAlive(pid) {
+			if time.Now().After(deadline) {
+				t.Fatalf("child cell process %d is still alive after its root connection closed\n%s", pid, s.stderr())
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	first, second := s.dial(), s.dial()
+	for i := range 2 {
+		if got := callTool(first, "go_child"); got != "created" {
+			t.Fatalf("connection 1 go_child %d = %q, want created\n%s", i+1, got, s.stderr())
+		}
+	}
+	cells := waitChildCells(2)
+	if cells[0].pid != cells[1].pid || cells[0].loads != 1 || cells[1].loads != 2 {
+		t.Fatalf("children of one root = %+v, want one shared pid with module load numbers 1 and 2: siblings in one root must share a cell process and module state\n%s", cells, s.stderr())
+	}
+	if got := callTool(second, "go_child"); got != "created" {
+		t.Fatalf("connection 2 go_child = %q, want created\n%s", got, s.stderr())
+	}
+	cells = waitChildCells(3)
+	other := cells[2]
+	if other.pid == cells[0].pid {
+		t.Fatalf("the child of connection 2 shares pid %d with connection 1's children: default --listen must isolate child cells per root connection\n%s", other.pid, s.stderr())
+	}
+	if other.loads != 1 {
+		t.Fatalf("the child of connection 2 sees module load number %d, want 1: module state leaked between connection roots\n%s", other.loads, s.stderr())
+	}
+	if !extensionProcessAlive(cells[0].pid) || !extensionProcessAlive(other.pid) {
+		t.Fatalf("child cell processes %d and %d are not both alive before their connections close\n%s", cells[0].pid, other.pid, s.stderr())
+	}
+
+	first.closeInput()
+	first.waitForEOF()
+	waitProcessDead(cells[0].pid)
+	if !extensionProcessAlive(other.pid) {
+		t.Fatalf("connection 2's child cell process %d ended when connection 1 closed\n%s", other.pid, s.stderr())
+	}
+	second.closeInput()
+	second.waitForEOF()
+	waitProcessDead(other.pid)
+	if runtime.GOOS != "windows" {
+		s.signal(syscall.SIGTERM)
+		if code := s.waitForExit(); code != 128+int(syscall.SIGTERM) {
+			t.Fatalf("exit %d, want %d\n%s", code, 128+int(syscall.SIGTERM), s.stderr())
+		}
+	}
+}

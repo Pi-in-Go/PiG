@@ -86,7 +86,7 @@ type cliRuntimeBuilder struct {
 	stageSDKs          sync.Once
 	// extensionFactories are MainOptions.ExtensionFactories, the compiled-in extensions the program's main adds after the built-in ones (main.ts:575).
 	extensionFactories []extension.InlineExtension
-	// buildMu and rootSharesCells are set only by a --listen server started with --listen-share-extensions (pig additive (D232)): the mutex that serializes its builds, and whether root-session Hosts join the cell registry. cellRegistry exists for every run so child sessions share cell processes (D671).
+	// buildMu and rootSharesCells are set only by a --listen server started with --listen-share-extensions (pig additive (D232)): the mutex that serializes its builds, and whether root-session Hosts join the cell registry. cellRegistry is the process-wide registry for runs outside the default --listen mode; a default --listen connection passes its own registry through cliBuildInput.Cells (pig additive (D671)).
 	cellRegistry    *subprocess.CellRegistry
 	rootSharesCells bool
 	buildMu         *sync.Mutex
@@ -105,6 +105,8 @@ type cliBuildInput struct {
 	StartupExtensions *startupExtensionSet
 	// ProjectTrustUI is the live interactive UI a replacement's trust prompt uses (Pi's projectTrustContext, main.ts:751). Without it a replacement never prompts.
 	ProjectTrustUI extension.UIContext
+	// Cells overrides the builder's process-wide child-session cell registry for this build. A default --listen connection passes its per-connection registry; nil uses the builder's (pig additive (D671)).
+	Cells *subprocess.CellRegistry
 }
 
 // cliBuild is everything one Session runtime owns besides the Session itself.
@@ -521,7 +523,11 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 		registrationDiagnostics = append(registrationDiagnostics, flushExtensionHostRegistrations(build.Host, registry)...)
 	}
 	// An extension's createAgentSession builds a child over this build's model runtime, in every mode.
-	BindChildSessions(build.Bridge, services, b.cellRegistry)
+	childCells := b.cellRegistry
+	if in.Cells != nil {
+		childCells = in.Cells
+	}
+	BindChildSessions(build.Bridge, services, childCells)
 	if in.StartupExtensions == nil {
 		// The final load adopted the pre-trust host, if any. This build owns it now.
 		startupExtensions.host = nil

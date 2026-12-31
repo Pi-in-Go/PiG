@@ -241,6 +241,52 @@ func (h *listenHosts) terminate() {
 	subprocess.TerminateHostProcesses(hosts...)
 }
 
+// listenCellRegistries tracks the per-connection child-session cell registries of a default --listen server, so a forced exit closes the extension processes those connections own. pig additive (D232, D671).
+type listenCellRegistries struct {
+	mu     sync.Mutex
+	regs   map[*subprocess.CellRegistry]struct{}
+	closed bool
+}
+
+// add tracks reg until the returned function removes it. After closeAll, add closes reg at once.
+func (r *listenCellRegistries) add(reg *subprocess.CellRegistry) (remove func()) {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		reg.Close()
+		return func() {}
+	}
+	if r.regs == nil {
+		r.regs = map[*subprocess.CellRegistry]struct{}{}
+	}
+	r.regs[reg] = struct{}{}
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		delete(r.regs, reg)
+		r.mu.Unlock()
+	}
+}
+
+// closeAll ends the lifetime of every tracked registry once. pig additive (D232, D671).
+func (r *listenCellRegistries) closeAll() {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
+	r.closed = true
+	regs := make([]*subprocess.CellRegistry, 0, len(r.regs))
+	for reg := range r.regs {
+		regs = append(regs, reg)
+	}
+	r.regs = nil
+	r.mu.Unlock()
+	for _, reg := range regs {
+		reg.Close()
+	}
+}
+
 // netErrorCause is the cause inside a *net.OpError, whose address is the private bind path of listenPrivateUnixSocket, a directory that no longer exists once the socket is linked into place. pig additive (D232).
 func netErrorCause(err error) error {
 	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Err != nil {
@@ -290,6 +336,8 @@ func runRPCListen(ctx context.Context, flags Args, activePiglet *piglet.Piglet, 
 	defer stop()
 	controls := &listenControls{}
 	hosts := &listenHosts{}
+	cellRegistries := &listenCellRegistries{}
+	defer cellRegistries.closeAll()
 	// forced carries a termination signal that arrives after the first one, from the start of its fan-out until runRPCListen returns.
 	forced := make(chan syscall.Signal, 1)
 	serverDone := make(chan struct{})
@@ -361,16 +409,27 @@ func runRPCListen(ctx context.Context, flags Args, activePiglet *piglet.Piglet, 
 					}
 					return
 				}
+				// pig additive (D232, D671): without --listen-share-extensions a connection scopes child-session cell sharing to its own root session tree, so its children and descendants share one registry while another connection's children never share a process or module state with them.
+				var connCells *subprocess.CellRegistry
+				if !builder.rootSharesCells {
+					connCells = subprocess.NewCellRegistry()
+					untrack := cellRegistries.add(connCells)
+					defer func() {
+						connCells.Close()
+						untrack()
+					}()
+				}
 				var build *cliBuild
 				var buildErr error
-				connResources := rpcModeResources{Builder: builder}
-				if startupBuildTaken.CompareAndSwap(false, true) {
+				connResources := rpcModeResources{Builder: builder, Cells: connCells}
+				reusedStartup := startupBuildTaken.CompareAndSwap(false, true)
+				if reusedStartup {
 					build = resources.Build
 					connResources.SessionManager, connResources.ResumePath = resources.SessionManager, resources.ResumePath
 					// main wrote this build's diagnostics when the server started.
 					connResources.DiagnosticsReported = true
 				} else {
-					build, buildErr = builder.listenBuild(ctx, cwd)
+					build, buildErr = builder.listenBuild(ctx, cwd, connCells)
 				}
 				if buildMu != nil {
 					buildMu.Unlock()
@@ -385,6 +444,10 @@ func runRPCListen(ctx context.Context, flags Args, activePiglet *piglet.Piglet, 
 				if ctx.Err() != nil {
 					_ = builder.discardBuild(build, "quit", nil)
 					return
+				}
+				if reusedStartup && connCells != nil {
+					// pig additive (D671): the startup build was bound to the process-wide registry in Main; this connection owns its child cells from here.
+					BindChildSessions(build.Bridge, build.Services, connCells)
 				}
 				connResources.Build = build
 				connResources.Transport = &rpcTransport{
@@ -414,6 +477,7 @@ func runRPCListen(ctx context.Context, flags Args, activePiglet *piglet.Piglet, 
 	}
 	if forcedSig != 0 {
 		// pig additive (D232): a second termination signal abandons sessions whose dispose hangs.
+		cellRegistries.closeAll()
 		if builder.cellRegistry != nil {
 			builder.cellRegistry.Close()
 		}
@@ -421,6 +485,7 @@ func runRPCListen(ctx context.Context, flags Args, activePiglet *piglet.Piglet, 
 		return 128 + int(forcedSig)
 	}
 	// Shared cells end with the server, then any process a Host still holds is terminated, as exitRPC does at the end of a process-owned session.
+	cellRegistries.closeAll()
 	if builder.cellRegistry != nil {
 		builder.cellRegistry.Close()
 	}

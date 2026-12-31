@@ -6,7 +6,11 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+<<<<<<< HEAD
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+=======
+	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
+>>>>>>> 0b72e98 (Isolate default --listen child extension cells per root session)
 )
 
 // printStartup carries the startup-only inputs of the first print-mode Session.
@@ -81,6 +85,11 @@ func (b *cliRuntimeBuilder) printHost(owner context.Context, build *cliBuild, st
 
 // rebuild constructs the destination cwd's build for a replacement Session.
 func (b *cliRuntimeBuilder) rebuild(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (*cliBuild, error) {
+	return b.rebuildWithCells(ctx, options, nil)
+}
+
+// rebuildWithCells is rebuild with child sessions joining cells instead of the builder's registry; nil uses the builder's (pig additive (D671)).
+func (b *cliRuntimeBuilder) rebuildWithCells(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions, cells *subprocess.CellRegistry) (*cliBuild, error) {
 	if b.buildMu != nil {
 		// pig additive (D232): a --listen server started with --listen-share-extensions runs one build at a time, a replacement's included; a default one has no buildMu.
 		b.buildMu.Lock()
@@ -91,6 +100,7 @@ func (b *cliRuntimeBuilder) rebuild(ctx context.Context, options coding.CreateAg
 		CWD:        options.CWD,
 		Manager:    manager,
 		Continuing: codingagent.ContextHasMessages(manager),
+		Cells:      cells,
 	}
 	if options.ProjectTrustContext != nil {
 		// The replacement's trust prompt uses the live extension UI the context carries (agent-session-runtime.ts:219).
@@ -99,9 +109,9 @@ func (b *cliRuntimeBuilder) rebuild(ctx context.Context, options coding.CreateAg
 	return b.buildFor(ctx, in)
 }
 
-// listenBuild builds the resources of one --listen connection: rebuild's body over cliBuildInput{CWD: cwd}, a fresh Session log. With --listen-share-extensions the caller holds buildMu; a default server builds its sessions concurrently. pig additive (D232).
-func (b *cliRuntimeBuilder) listenBuild(ctx context.Context, cwd string) (*cliBuild, error) {
-	return b.buildFor(ctx, cliBuildInput{CWD: cwd})
+// listenBuild builds the resources of one --listen connection: rebuild's body over cliBuildInput{CWD: cwd, Cells: cells}, a fresh Session log. With --listen-share-extensions the caller holds buildMu and cells is nil (the process-wide registry); a default server builds its sessions concurrently with one registry per connection. pig additive (D232, D671).
+func (b *cliRuntimeBuilder) listenBuild(ctx context.Context, cwd string, cells *subprocess.CellRegistry) (*cliBuild, error) {
+	return b.buildFor(ctx, cliBuildInput{CWD: cwd, Cells: cells})
 }
 
 // buildFor builds the cwd-bound resources and Session inputs in selects.

@@ -86,6 +86,8 @@ type rpcModeResources struct {
 	DiagnosticsReported bool
 	// Transport is where the session reads, writes and ends; nil is the process transport.
 	Transport *rpcTransport
+	// Cells scopes child-session cell sharing to this RPC session; nil uses the builder's process-wide registry. A default --listen connection passes its own registry (pig additive (D671)).
+	Cells *subprocess.CellRegistry
 }
 
 type headlessCommandRunner interface {
@@ -332,7 +334,7 @@ func runRPCMode(ctx context.Context, flags Args, activePiglet *piglet.Piglet, re
 		Manager: resources.SessionManager, ResumePath: resources.ResumePath, SessionDir: sessionDir,
 	})
 	factory := newCLISessionFactory(processCtx, inputs, struct{}{}, func(ctx context.Context, options coding.CreateAgentSessionRuntimeOptions) (cliSessionInputs, struct{}, error) {
-		build, err := builder.rebuild(ctx, options)
+		build, err := builder.rebuildWithCells(ctx, options, resources.Cells)
 		if err != nil {
 			return cliSessionInputs{}, struct{}{}, err
 		}
