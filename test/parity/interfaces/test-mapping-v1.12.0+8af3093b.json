@@ -2392,8 +2392,12 @@
     },
     {
       "path": "packages/ai/test/zai-coding-plan-models.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:873425031fbcc0d38359c58662fb5a908d4ae6a001ab6c3afd9212662aec29ca"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:873425031fbcc0d38359c58662fb5a908d4ae6a001ab6c3afd9212662aec29ca",
+      "evidence": [
+        "ai/port_wave_12_zai_coding_plan_models_test.go#TestPortWave12ZAICodingPlanModels"
+      ],
+      "rationale": "Both cases check the exact China Coding Plan Flash identity, endpoint, input, limits, compatibility and prices, and the 5.3 and 5.4 reference rates on both providers. Removing the cache-read price from CostRates fails both cases."
     },
     {
       "path": "packages/ai/test/zen.test.ts",
@@ -6377,8 +6381,12 @@
     },
     {
       "path": "packages/coding-agent/test/grep-abort-before-spawn.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:fda98f1b0b56b2a565150783323e66b04317edb72454bf1dd1565dcd545dda3a"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:fda98f1b0b56b2a565150783323e66b04317edb72454bf1dd1565dcd545dda3a",
+      "evidence": [
+        "internal/codingagent/tools/grep_abort_before_spawn_test.go#TestGrepAbortBeforeRipgrepStarts"
+      ],
+      "rationale": "The custom directory probe cancels and reports a missing path on the ideographic-space spelling. Execute throws Operation aborted without probing another spelling or starting a child. The same search without cancellation proves the child marker observes a real process start."
     },
     {
       "path": "packages/coding-agent/test/grep-operations.test.ts",
@@ -7220,8 +7228,15 @@
     },
     {
       "path": "packages/coding-agent/test/provider-composer-routing.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:1ad6cf4750406951ad0ec64219a6e8051e2b731d6d59bb867fd81664cdf5a376"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:1ad6cf4750406951ad0ec64219a6e8051e2b731d6d59bb867fd81664cdf5a376",
+      "evidence": [
+        "internal/codingagent/provider_composer_routing_test.go#TestProviderComposerKeepsBaseRecommendationWhenExtensionGetterThrows",
+        "coding/provider_composer_routing_test.go#TestProviderComposerChatRouting",
+        "coding/provider_composer_routing_test.go#TestConfiguredChatAPIRoutesThroughTheLiveBaseCatalog",
+        "coding/provider_composer_routing_test.go#TestProviderComposerResolvesEachStreamModeAtRequestTime"
+      ],
+      "rationale": "A throwing extension getter leaves the base recommendation intact. A models.json chat model reaches an empty base that declares its API and falls through to the API implementation when the base declares neither the API nor a model using it. The original runtime called the unlisted base and returned stop instead of error. Both stream modes also switch routes when a base model appears or disappears."
     },
     {
       "path": "packages/coding-agent/test/provider-matching.test.ts",
@@ -7694,8 +7709,14 @@
     },
     {
       "path": "packages/coding-agent/test/session-manager/session-name.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:41b72cd1aa114832ec1dccc61dc8f1ec22c50c33e16b1347e724f053ab11b039"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:41b72cd1aa114832ec1dccc61dc8f1ec22c50c33e16b1347e724f053ab11b039",
+      "evidence": [
+        "internal/codingagent/session_name_scan_test.go#TestSessionNameFollowsAppendsAfterLookup",
+        "internal/codingagent/session_name_scan_test.go#TestSessionNameStartsOverOnReplacement",
+        "internal/codingagent/session_name_scan_test.go#TestGetSessionNameEqualsTheBackwardScan"
+      ],
+      "rationale": "Both in-memory cases cover a cached absence, intervening model changes, whitespace clearing, a second name, replacement by an equal-length named file, and a fresh session. Compiled mutations ignoring an empty name or retaining the previous name on replacement fail the respective cases."
     },
     {
       "path": "packages/coding-agent/test/session-manager/tree-traversal.test.ts",
