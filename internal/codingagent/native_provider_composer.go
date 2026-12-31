@@ -402,9 +402,12 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 	if !configured && extension == nil {
 		return base, nil
 	}
-	var mu sync.RWMutex
-	var refreshed []ai.AnyModel
-	var oauthCredential *ai.Credential
+	// Both catalog readers observe the models and credential from the same refresh publication.
+	var publication struct {
+		mu         sync.RWMutex
+		models     []ai.AnyModel
+		credential *ai.Credential
+	}
 	configuredModels := func() ([]*ai.Model, error) {
 		models, err := base.GetModels()
 		if err != nil {
@@ -462,10 +465,9 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 		if err != nil {
 			return nil, err
 		}
-		mu.RLock()
-		dynamic := refreshed
-		credential := oauthCredential
-		mu.RUnlock()
+		publication.mu.RLock()
+		dynamic, credential := publication.models, publication.credential
+		publication.mu.RUnlock()
 		if extension != nil {
 			definitions := extension.Models
 			if dynamic != nil {
@@ -524,10 +526,9 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 		if err != nil {
 			return nil, err
 		}
-		mu.RLock()
-		dynamic := refreshed
-		credential := oauthCredential
-		mu.RUnlock()
+		publication.mu.RLock()
+		dynamic, credential := publication.models, publication.credential
+		publication.mu.RUnlock()
 		var definitions []ai.AnyModel
 		if extension != nil {
 			definitions = extension.Models
@@ -605,8 +606,8 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 			authConfig.AuthHeader = extension.AuthHeader
 		}
 		authConfig.Headers = maps.Clone(config.Headers)
-		if authConfig.Headers == nil {
-			authConfig.Headers = map[string]*string{}
+		if authConfig.Headers == nil && len(extension.Headers) != 0 {
+			authConfig.Headers = make(map[string]*string, len(extension.Headers))
 		}
 		for key, value := range extension.Headers {
 			authConfig.Headers[key] = new(value)
@@ -714,14 +715,14 @@ func (r *ModelRegistry) composeProvider(base *ai.ModelsProvider, extension *Prov
 				}
 			}
 			_, err := ctx.Publish(ai.ModelsPublication{Update: func() {
-				mu.Lock()
-				defer mu.Unlock()
+				publication.mu.Lock()
+				defer publication.mu.Unlock()
 				if models != nil {
-					refreshed = slices.Clone(models)
+					publication.models = slices.Clone(models)
 				}
-				oauthCredential = nil
+				publication.credential = nil
 				if ctx.Credential != nil && ctx.Credential.Type == ai.CredentialOAuth {
-					oauthCredential = new(*ctx.Credential)
+					publication.credential = new(*ctx.Credential)
 				}
 			}})
 			return err
