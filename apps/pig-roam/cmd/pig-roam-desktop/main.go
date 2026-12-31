@@ -58,16 +58,8 @@ type desktopConfig struct {
 	AllowRemoteSet         bool
 	AllowRemoteTerminal    bool
 	AllowRemoteTerminalSet bool
-	Lane                   string
+	Lane                   transport.Lane
 	LaneSet                bool
-}
-
-type desktopNetworkConfig struct {
-	Host                string
-	Port                int
-	AllowRemote         bool
-	AllowRemoteTerminal bool
-	Lane                transport.Lane
 }
 
 func shouldRequestSingleInstanceLock(cfg desktopConfig) bool {
@@ -104,7 +96,7 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	port := fs.Int("port", 0, "HTTP listen port (0 = ephemeral)")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding and advertising on non-loopback network addresses")
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow remote peers to open terminals")
-	lane := fs.String("lane", string(transport.LanePersonal), "deployment lane (personal, enterprise, sandbox, sovereign)")
+	lane := fs.String("lane", string(transport.LanePersonal), "deployment lane (personal, enterprise, sandbox, sovereign; env: PIG_ROAM_LANE)")
 	if err := fs.Parse(args); err != nil {
 		return desktopConfig{}, err
 	}
@@ -130,8 +122,11 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	if portSet && (*port < 0 || *port > 65535) {
 		return desktopConfig{}, fmt.Errorf("invalid --port %d (expected 0-65535)", *port)
 	}
+	var parsedLane transport.Lane
 	if laneSet {
-		if _, err := transport.ParseLane(*lane); err != nil {
+		var err error
+		parsedLane, err = transport.ParseLane(*lane)
+		if err != nil {
 			return desktopConfig{}, err
 		}
 	}
@@ -203,72 +198,38 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 		AllowRemoteSet:         allowRemoteSet,
 		AllowRemoteTerminal:    *allowRemoteTerminal,
 		AllowRemoteTerminalSet: allowRemoteTerminalSet,
-		Lane:                   strings.TrimSpace(*lane),
+		Lane:                   parsedLane,
 		LaneSet:                laneSet,
 	}, nil
 }
 
-// resolveDesktopNetworkConfig merges pi.json defaults with explicit CLI flags
-// and validates bind and lane invariants.
-func resolveDesktopNetworkConfig(cfg desktopConfig, piCfg *base.PiConfig) (desktopNetworkConfig, error) {
-	out := desktopNetworkConfig{
-		Host: "127.0.0.1",
-		Port: 0,
-		Lane: transport.LanePersonal,
+// resolveDesktopNetworkConfig merges pi.json, PIG_ROAM_LANE, and explicit CLI
+// flags through the shared base.ResolveStartupConfig resolver and server.ValidateBind.
+func resolveDesktopNetworkConfig(cfg desktopConfig, piCfg *base.PiConfig) (base.ResolvedStartupConfig, error) {
+	resolved, err := base.ResolveStartupConfig(base.StartupConfigInput{
+		DefaultPort: 0,
+		PiConfig:    piCfg,
+		EnvLane:     os.Getenv("PIG_ROAM_LANE"),
+		Overrides: base.StartupConfigOverrides{
+			Host:                   cfg.Host,
+			HostSet:                cfg.HostSet,
+			Port:                   cfg.Port,
+			PortSet:                cfg.PortSet,
+			AllowRemote:            cfg.AllowRemote,
+			AllowRemoteSet:         cfg.AllowRemoteSet,
+			AllowRemoteTerminal:    cfg.AllowRemoteTerminal,
+			AllowRemoteTerminalSet: cfg.AllowRemoteTerminalSet,
+			Lane:                   cfg.Lane,
+			LaneSet:                cfg.LaneSet,
+		},
+	})
+	if err != nil {
+		return base.ResolvedStartupConfig{}, err
 	}
-	if piCfg != nil {
-		if strings.TrimSpace(piCfg.Host) != "" {
-			out.Host = strings.TrimSpace(piCfg.Host)
-		}
-		if piCfg.Port != nil {
-			out.Port = *piCfg.Port
-		}
-		if piCfg.AllowRemote != nil {
-			out.AllowRemote = *piCfg.AllowRemote
-		}
-		if piCfg.AllowRemoteTerminal != nil {
-			out.AllowRemoteTerminal = *piCfg.AllowRemoteTerminal
-		}
-		if strings.TrimSpace(piCfg.Lane) != "" {
-			l, err := transport.ParseLane(piCfg.Lane)
-			if err != nil {
-				return desktopNetworkConfig{}, err
-			}
-			out.Lane = l
-		}
+	if err := server.ValidateBind(resolved.Host, resolved.AllowRemote); err != nil {
+		return base.ResolvedStartupConfig{}, err
 	}
-
-	if cfg.HostSet {
-		h := strings.TrimSpace(cfg.Host)
-		if h == "" {
-			h = "127.0.0.1"
-		}
-		out.Host = h
-	}
-	if cfg.PortSet {
-		out.Port = cfg.Port
-	}
-	if cfg.AllowRemoteSet {
-		out.AllowRemote = cfg.AllowRemote
-	}
-	if cfg.AllowRemoteTerminalSet {
-		out.AllowRemoteTerminal = cfg.AllowRemoteTerminal
-	}
-	if cfg.LaneSet {
-		l, err := transport.ParseLane(cfg.Lane)
-		if err != nil {
-			return desktopNetworkConfig{}, err
-		}
-		out.Lane = l
-	}
-
-	if out.Port < 0 || out.Port > 65535 {
-		return desktopNetworkConfig{}, fmt.Errorf("invalid port %d (expected 0-65535)", out.Port)
-	}
-	if err := server.ValidateBind(out.Host, out.AllowRemote); err != nil {
-		return desktopNetworkConfig{}, err
-	}
-	return out, nil
+	return resolved, nil
 }
 
 // resolveDesktopURLs keeps the embedded WebView on 127.0.0.1:<port> while computing
@@ -348,19 +309,18 @@ func runDesktop(args []string) int {
 		return 1
 	}
 
-	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
 	srv, err := server.New(server.Config{
 		Lane:                   netCfg.Lane,
 		Host:                   netCfg.Host,
 		Port:                   netCfg.Port,
 		AllowRemote:            netCfg.AllowRemote,
 		AllowRemoteTerminal:    netCfg.AllowRemoteTerminal,
-		AllowUserCLIExtensions: allowUserCLIExtensions,
+		AllowUserCLIExtensions: netCfg.AllowUserCLIExtensions,
 		CWD:                    cfg.CWD,
-		HomeDir:             cfg.HomeDir,
-		IsolatedRoot:        cfg.IsolatedRoot,
-		BinDirs:             cfg.BinDirs,
-		Runtime:             rt,
+		HomeDir:                cfg.HomeDir,
+		IsolatedRoot:           cfg.IsolatedRoot,
+		BinDirs:                cfg.BinDirs,
+		Runtime:                rt,
 		OnStop: func() {
 			mygo.App.Quit()
 		},

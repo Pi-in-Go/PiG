@@ -121,6 +121,24 @@ func Pis() ([]PiEntry, error) {
 	return out, nil
 }
 
+// DefaultPortForDataDir returns DefaultPort (8799) when dataDir is the default Pi
+// and 0 (ephemeral) otherwise. Compares real paths so symlinked HOME still matches
+// the default Pi.
+func DefaultPortForDataDir(dataDir string) (int, error) {
+	defaultRaw, err := DataDirOf(PiChoice{})
+	if err != nil {
+		return 0, err
+	}
+	defaultDir, err := filepath.EvalSymlinks(defaultRaw)
+	if err != nil {
+		defaultDir = defaultRaw
+	}
+	if dataDir == defaultDir {
+		return DefaultPort, nil
+	}
+	return 0, nil
+}
+
 // KeptPort returns the port kept in pi.json, or DefaultPort (8799) for the default Pi
 // and 0 (ephemeral) for other Pis. Compares real paths so symlinked HOME still matches
 // the default Pi (apps/p4/src/files.ts:48).
@@ -132,18 +150,11 @@ func KeptPort(dataDir string) (port int, kept bool, err error) {
 	if cfg != nil && cfg.Port != nil {
 		return *cfg.Port, true, nil
 	}
-	defaultRaw, err := DataDirOf(PiChoice{})
+	p, err := DefaultPortForDataDir(dataDir)
 	if err != nil {
 		return 0, false, err
 	}
-	defaultDir, err := filepath.EvalSymlinks(defaultRaw)
-	if err != nil {
-		defaultDir = defaultRaw
-	}
-	if dataDir == defaultDir {
-		return DefaultPort, false, nil
-	}
-	return 0, false, nil
+	return p, false, nil
 }
 
 // KeepPort persists port to <dataDir>/pi.json with 0600 permissions while preserving

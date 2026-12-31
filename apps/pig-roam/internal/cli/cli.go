@@ -245,12 +245,19 @@ func runSupervisorSubcommand(args []string) int {
 	})
 }
 
-// RunServer runs the Pi server in the foreground (apps/p4/src/bin.ts:144).
-func RunServer(args []string) int {
+type serverCLIConfig struct {
+	PiName       string
+	RawDataDir   string
+	IsolatedRoot string
+	CWD          string
+	Overrides    base.StartupConfigOverrides
+}
+
+func parseServerCLIConfig(args []string) (serverCLIConfig, error) {
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	var target targetFlags
 	bindTargetFlags(fs, &target)
-	host := fs.String("host", "127.0.0.1", "bind host (loopback-only unless --allow-remote)")
+	host := fs.String("host", base.DefaultHost, "bind host (loopback-only unless --allow-remote)")
 	portStr := fs.String("port", "", "bind port (0 for ephemeral; default kept in pi.json or 8799 for default PiG Roam)")
 	cwd := fs.String("cwd", ".", "workspace directory")
 	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup (sessions, harnesses, agent dir, data) under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
@@ -258,21 +265,34 @@ func RunServer(args []string) int {
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow non-loopback clients to open integrated PTY terminals (default off; bypasses harness approvals)")
 	laneFlag := fs.String("lane", "", "deployment lane: personal, enterprise, sandbox, or sovereign (env: PIG_ROAM_LANE)")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return serverCLIConfig{}, err
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(os.Stderr, "pig-roam server: unexpected arguments: %v\n", fs.Args())
-		return 2
+		return serverCLIConfig{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	rawLane := strings.TrimSpace(*laneFlag)
-	if rawLane == "" {
-		rawLane = strings.TrimSpace(os.Getenv("PIG_ROAM_LANE"))
+
+	var hostSet, allowRemoteSet, allowRemoteTerminalSet, laneSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "host":
+			hostSet = true
+		case "allow-remote":
+			allowRemoteSet = true
+		case "allow-remote-terminal":
+			allowRemoteTerminalSet = true
+		case "lane":
+			laneSet = true
+		}
+	})
+	var parsedLane transport.Lane
+	if laneSet {
+		var err error
+		parsedLane, err = transport.ParseLane(*laneFlag)
+		if err != nil {
+			return serverCLIConfig{}, err
+		}
 	}
-	lane, err := transport.ParseLane(rawLane)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
-		return 2
-	}
+
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
 	if isolatedRoot == "" {
 		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
@@ -284,38 +304,86 @@ func RunServer(args []string) int {
 	}
 	piName, rawDataDir, err := target.resolve()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
-		return 2
+		return serverCLIConfig{}, err
 	}
 	if isolatedRoot != "" && strings.TrimSpace(target.dir) == "" && strings.TrimSpace(target.dataDir) == "" {
 		rawDataDir = filepath.Join(isolatedRoot, "data", piName)
 	}
 	explicitPort, hasPort, err := parsePortFlag(*portStr)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
+		return serverCLIConfig{}, err
+	}
+
+	return serverCLIConfig{
+		PiName:       piName,
+		RawDataDir:   rawDataDir,
+		IsolatedRoot: isolatedRoot,
+		CWD:          *cwd,
+		Overrides: base.StartupConfigOverrides{
+			Host:                   strings.TrimSpace(*host),
+			HostSet:                hostSet,
+			Port:                   explicitPort,
+			PortSet:                hasPort,
+			AllowRemote:            *allowRemote,
+			AllowRemoteSet:         allowRemoteSet,
+			AllowRemoteTerminal:    *allowRemoteTerminal,
+			AllowRemoteTerminalSet: allowRemoteTerminalSet,
+			Lane:                   parsedLane,
+			LaneSet:                laneSet,
+		},
+	}, nil
+}
+
+func resolveServerStartupConfig(cfg serverCLIConfig, dataDir string) (resolved base.ResolvedStartupConfig, wasKept bool, err error) {
+	piCfg, err := base.ReadConfig(dataDir)
+	if err != nil {
+		return base.ResolvedStartupConfig{}, false, err
+	}
+	var defaultPort int
+	if piCfg != nil && piCfg.Port != nil {
+		defaultPort = *piCfg.Port
+		wasKept = true
+	} else {
+		defaultPort, err = base.DefaultPortForDataDir(dataDir)
+		if err != nil {
+			return base.ResolvedStartupConfig{}, false, err
+		}
+	}
+	resolved, err = base.ResolveStartupConfig(base.StartupConfigInput{
+		DefaultPort: defaultPort,
+		PiConfig:    piCfg,
+		EnvLane:     os.Getenv("PIG_ROAM_LANE"),
+		Overrides:   cfg.Overrides,
+	})
+	if err != nil {
+		return base.ResolvedStartupConfig{}, false, err
+	}
+	if err := server.ValidateBind(resolved.Host, resolved.AllowRemote); err != nil {
+		return base.ResolvedStartupConfig{}, false, err
+	}
+	return resolved, wasKept, nil
+}
+
+// RunServer runs the Pi server in the foreground (apps/p4/src/bin.ts:144).
+func RunServer(args []string) int {
+	cfg, err := parseServerCLIConfig(args)
+	if err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
+		}
 		return 2
 	}
 
-	dataDir, err := base.OpenDataDir(rawDataDir)
+	dataDir, err := base.OpenDataDir(cfg.RawDataDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 1
 	}
 
-	keptPortVal, wasKept, err := base.KeptPort(dataDir)
+	startupCfg, wasKept, err := resolveServerStartupConfig(cfg, dataDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
 		return 1
-	}
-	piCfg, err := base.ReadConfig(dataDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig-roam server: %v\n", err)
-		return 1
-	}
-	allowUserCLIExtensions := piCfg != nil && piCfg.AllowUserCLIExtensions != nil && *piCfg.AllowUserCLIExtensions
-	bindPort := keptPortVal
-	if hasPort {
-		bindPort = explicitPort
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -323,8 +391,8 @@ func RunServer(args []string) int {
 
 	var homeDirOverride string
 	var binDirsOverride []string
-	if isolatedRoot != "" {
-		homeDirOverride = filepath.Join(isolatedRoot, "home")
+	if cfg.IsolatedRoot != "" {
+		homeDirOverride = filepath.Join(cfg.IsolatedRoot, "home")
 		binDirsOverride = []string{filepath.Join(homeDirOverride, ".local", "bin")}
 		_ = os.MkdirAll(homeDirOverride, 0o700)
 		agentDir := filepath.Join(homeDirOverride, ".pig", "agent")
@@ -333,11 +401,11 @@ func RunServer(args []string) int {
 		_ = os.Setenv("PI_CODING_AGENT_DIR", agentDir)
 	}
 	rt, err := runtime.Start(ctx, runtime.Options{
-		Name:         piName,
+		Name:         cfg.PiName,
 		DataDir:      dataDir,
 		HomeDir:      homeDirOverride,
-		IsolatedRoot: isolatedRoot,
-		CWD:          *cwd,
+		IsolatedRoot: cfg.IsolatedRoot,
+		CWD:          cfg.CWD,
 		Version:      server.Version,
 		OnStop:       stop,
 	})
@@ -352,18 +420,18 @@ func RunServer(args []string) int {
 	}()
 
 	srv, err := server.New(server.Config{
-		Host:                   *host,
-		Port:                   bindPort,
-		AllowRemote:            *allowRemote,
-		AllowRemoteTerminal:    *allowRemoteTerminal,
-		AllowUserCLIExtensions: allowUserCLIExtensions,
-		Lane:                   lane,
-		CWD:                    *cwd,
-		HomeDir:             homeDirOverride,
-		IsolatedRoot:        isolatedRoot,
-		BinDirs:             binDirsOverride,
-		Runtime:             rt,
-		OnStop:              stop,
+		Host:                   startupCfg.Host,
+		Port:                   startupCfg.Port,
+		AllowRemote:            startupCfg.AllowRemote,
+		AllowRemoteTerminal:    startupCfg.AllowRemoteTerminal,
+		AllowUserCLIExtensions: startupCfg.AllowUserCLIExtensions,
+		Lane:                   startupCfg.Lane,
+		CWD:                    cfg.CWD,
+		HomeDir:                homeDirOverride,
+		IsolatedRoot:           cfg.IsolatedRoot,
+		BinDirs:                binDirsOverride,
+		Runtime:                rt,
+		OnStop:                 stop,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err)
@@ -385,7 +453,7 @@ func RunServer(args []string) int {
 			actualPort = la.Port
 		}
 	}
-	if !hasPort && !wasKept && actualPort > 0 {
+	if !cfg.Overrides.PortSet && !wasKept && actualPort > 0 {
 		_ = base.KeepPort(dataDir, actualPort)
 	} else {
 		_ = base.KeepConfig(dataDir)
