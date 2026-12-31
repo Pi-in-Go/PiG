@@ -1807,8 +1807,21 @@ jobs:
           # Fail-closed: unknown packages or inspection errors install all toolchains.
           # shellcheck disable=SC2086 # PACKAGES is a space-separated list of Go package paths
           python3 automation/ci/impact-toolchains.py --github-output $PACKAGES | tee -a "$GITHUB_OUTPUT"
+      # Only the Chord sandbox uses current Node. Restore the repository pin on PATH for every other test in the row.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: (steps.toolchains.outputs.need-oracle != 'false') && needs.changes.outputs.prebaked-image == ''
+        if: steps.toolchains.outputs.need-tui-node != 'false'
+        with:
+          node-version-file: automation/ci/node-current.version
+          package-manager-cache: false
+      - name: Bind the terminal sandbox to current Node
+        if: steps.toolchains.outputs.need-tui-node != 'false'
+        run: |
+          set -euo pipefail
+          sandbox_node=$(command -v node)
+          echo "CHORD_TUI_NODE=$sandbox_node" >> "$GITHUB_ENV"
+          echo "CHORD_REQUIRE_TUI_NODE=1" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.toolchains.outputs.need-tui-node != 'false' || (steps.toolchains.outputs.need-oracle != 'false' && needs.changes.outputs.prebaked-image == '')
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -2041,35 +2054,6 @@ jobs:
       - name: Run affected macOS Go tests
         shell: bash
         run: go test -count=1 ${{ matrix.packages }}
-
-  verify:
-    name: Linux verification
-    needs: [changes, linux, linux-impact, portmap-impact]
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require every Linux shard
-        env:
-          EVENT: ${{ github.event_name }}
-          CHANGES: ${{ needs.changes.result }}
-          PRODUCT: ${{ needs.changes.outputs.product }}
-          SKIP_UNCHANGED: ${{ needs.changes.outputs.skip-unchanged }}
-          IMPACT_FULL: ${{ needs.changes.outputs.impact-full }}
-          LINUX_IMPACT_PLANNED: ${{ needs.changes.outputs.linux-impact != '[]' }}
-          PORTMAP_CHANGED: ${{ needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' }}
-          RESULT: ${{ needs.linux.result }}
-          IMPACT_RESULT: ${{ needs.linux-impact.result }}
-          PORTMAP_RESULT: ${{ needs.portmap-impact.result }}
-        shell: bash
-        run: |
-          if [ "${IMPACT_FULL:-true}" = "false" ]; then
-            test "$CHANGES" = success
-            { [ "$LINUX_IMPACT_PLANNED" = "false" ] && [ "$IMPACT_RESULT" = skipped ]; } || [ "$IMPACT_RESULT" = success ]
-            { [ "$PORTMAP_CHANGED" = "false" ] && [ "$PORTMAP_RESULT" = skipped ]; } || [ "$PORTMAP_RESULT" = success ]
-          else
-            test "${RESULT:-}" = success || { test "${CHANGES:-}" = success && test "${RESULT:-}" = skipped && { test "${PRODUCT:-}" = false || { test "${EVENT:-}" = schedule && test "${SKIP_UNCHANGED:-}" = true; }; }; }
-          fi
 
   windows:
     name: Windows ${{ matrix.shard }}
@@ -2810,7 +2794,7 @@ jobs:
     # is label) a pull request's result fails unless this run is the full run
     # on the pull request's current head, so a head that only the light run
     # tested can never satisfy the required check.
-    needs: [changes, verdict, bookkeeping, bookkeeping-history, docs, preflight, preflight-platforms, linux-impact, portmap-impact, verify, node-runtime, chord, windows, macos, windows-impact, macos-impact, android, node-loader, durable-cf-host, durable-contract-ref, durable-contract]
+    needs: [changes, verdict, bookkeeping, bookkeeping-history, docs, preflight, preflight-platforms, linux, linux-impact, portmap-impact, node-runtime, chord, windows, macos, windows-impact, macos-impact, android, node-loader, durable-cf-host, durable-contract-ref, durable-contract]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -2818,7 +2802,32 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # Check the matrix here rather than waiting for a separate runner to report the verdict.
+      - name: Linux verification
+        id: verify
+        if: ${{ always() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGES: ${{ needs.changes.result }}
+          PRODUCT: ${{ needs.changes.outputs.product }}
+          SKIP_UNCHANGED: ${{ needs.changes.outputs.skip-unchanged }}
+          IMPACT_FULL: ${{ needs.changes.outputs.impact-full }}
+          LINUX_IMPACT_PLANNED: ${{ needs.changes.outputs.linux-impact != '[]' }}
+          PORTMAP_CHANGED: ${{ needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' }}
+          RESULT: ${{ needs.linux.result }}
+          IMPACT_RESULT: ${{ needs.linux-impact.result }}
+          PORTMAP_RESULT: ${{ needs.portmap-impact.result }}
+        shell: bash
+        run: |
+          if [ "${IMPACT_FULL:-true}" = "false" ]; then
+            test "$CHANGES" = success
+            { [ "$LINUX_IMPACT_PLANNED" = "false" ] && [ "$IMPACT_RESULT" = skipped ]; } || [ "$IMPACT_RESULT" = success ]
+            { [ "$PORTMAP_CHANGED" = "false" ] && [ "$PORTMAP_RESULT" = skipped ]; } || [ "$PORTMAP_RESULT" = success ]
+          else
+            test "${RESULT:-}" = success || { test "${CHANGES:-}" = success && test "${RESULT:-}" = skipped && { test "${PRODUCT:-}" = false || { test "${EVENT:-}" = schedule && test "${SKIP_UNCHANGED:-}" = true; }; }; }
+          fi
       - name: Require every job this change needs
+        if: ${{ always() }}
         env:
           EVENT: ${{ github.event_name }}
           PRODUCT: ${{ needs.changes.outputs.product }}
@@ -2848,7 +2857,7 @@ jobs:
           DOCS: ${{ needs.docs.result }}
           BOOKKEEPING: ${{ needs.bookkeeping.result }}
           BOOKKEEPING_HISTORY: ${{ needs.bookkeeping-history.result }}
-          VERIFY: ${{ needs.verify.result }}
+          VERIFY: ${{ steps.verify.outcome }}
           NODE_RUNTIME: ${{ needs.node-runtime.result }}
           CHORD: ${{ needs.chord.result }}
           WINDOWS: ${{ needs.windows.result }}

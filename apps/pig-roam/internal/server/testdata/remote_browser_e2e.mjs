@@ -1,12 +1,13 @@
 // Headless Chromium CDP end-to-end verification of PiG Roam's remote sign-in flow (--allow-remote).
-// Run via: bun internal/server/testdata/remote_browser_e2e.mjs
+// Run via: node internal/server/testdata/remote_browser_e2e.mjs
+import { roamBinary } from "./roam_binary.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 
-const repoRoot = path.resolve(import.meta.dir, "../../..");
+const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const chromeBin = process.env.CHROME_BIN || [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/google-chrome",
@@ -137,19 +138,7 @@ printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"
 // Copy the opencode skin into the isolated plugins directory so we can test skin switch + font loading.
 fs.cpSync(path.join(repoRoot, "skins", "opencode"), path.join(pluginsDir, "skin-opencode"), { recursive: true });
 
-// Build pig-roam binary into isoRoot so we don't pollute repo root.
-const roamBin = path.join(isoRoot, "pig-roam");
-const buildRes = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
-  cwd: repoRoot,
-  env: { ...process.env, GOWORK: "off", GOFLAGS: "-p=2" },
-  encoding: "utf8",
-});
-if (buildRes.status !== 0) {
-  console.error("go build failed:", buildRes.stderr);
-  fs.rmSync(isoRoot, { recursive: true, force: true });
-  process.exit(1);
-}
-
+const roamBin = roamBinary(isoRoot);
 const port = await getFreePort(lanIP);
 const debugPort = await getFreePort("127.0.0.1");
 const baseURL = `http://${lanIP}:${port}`;
@@ -227,7 +216,7 @@ try {
         return;
       }
       // The page asks whether it is signed in; before the first sign-in, it is not.
-      if (st === 401 && !signedIn && new URL(url).pathname === "/_p4/signed-in") return;
+      if (st === 401 && !signedIn && new URL(url).pathname === "/_pig-roam/signed-in") return;
       if (st >= 400 && !url.endsWith("/favicon.ico")) {
         failedRequests.push(`${st} ${url}`);
       }
@@ -243,8 +232,8 @@ try {
   await cdp.send("Page.navigate", { url: `${baseURL}/` });
   const signInURL = await waitUntil(async () => {
     const u = await cdp.evalJS("window.location.href");
-    return u && u.includes("/_p4/sign-in/owner/") ? u : null;
-  }, "redirect to /_p4/sign-in/owner/");
+    return u && u.includes("/_pig-roam/sign-in/owner/") ? u : null;
+  }, "redirect to /_pig-roam/sign-in/owner/");
   console.log("STEP1_SIGNIN_REDIRECT:", signInURL);
 
   // Step 2: Mint owner link via local CLI command.
@@ -342,7 +331,7 @@ try {
     history.replaceState(null, '', location.pathname + '#/coding');
     window.fetch = async (input, init) => {
       const answer = await send(input, init);
-      if (String(input?.url ?? input).includes('/_p4/sign-out')) {
+      if (String(input?.url ?? input).includes('/_pig-roam/sign-out')) {
         await window.__pigRoamShell.fetchResponse('/api/fleet').catch(() => {});
         await new Promise((r) => setTimeout(r, 100));
       }
@@ -361,8 +350,8 @@ try {
   }
   const afterSignOutURL = await waitUntil(async () => {
     const u = await cdp.evalJS("window.location.href");
-    return u && u.includes("/_p4/sign-in/owner/") ? u : null;
-  }, "redirect to /_p4/sign-in/owner/ after Sign out");
+    return u && u.includes("/_pig-roam/sign-in/owner/") ? u : null;
+  }, "redirect to /_pig-roam/sign-in/owner/ after Sign out");
   const afterStatus = await cdp.evalJS(`(async () => {
     const r = await fetch("/api/fleet", { headers: { "Authorization": "Bearer " + ${JSON.stringify(oldToken)} } });
     return { afterSignOutFleetStatus: r.status, storedToken: localStorage.getItem("p4.sign-in") };
