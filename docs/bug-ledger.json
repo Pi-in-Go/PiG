@@ -59975,6 +59975,28 @@
       ]
     },
     {
+      "id": "BF-d359487",
+      "title": "Node extension providers no longer wait for a socket drain after every small streamed event",
+      "symptom": "Node extension providers no longer wait for a socket drain after every small streamed event.",
+      "rootCause": "ProviderSocket.write returned undefined and the worker posted a drain for every completed write, so every provider event suspended and every tiny reply woke the main thread.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Node extension providers no longer wait for a socket drain after every small streamed event. A busy connection still pauses producers and wakes waiting extensions when it can accept more data.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d3594878eb",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/node_provider_cell_test.go::TestNodeProviderCellWriteCredit"
+      ]
+    },
+    {
       "id": "BF-d36b329",
       "title": "The edit tool no longer accepts a JSON-string `edits` value that starts or ends with non-JSON whitespace such…",
       "symptom": "The edit tool no longer accepts a JSON-string `edits` value that starts or ends with non-JSON whitespace such as a vertical tab or a no-break space; Pi's `JSON.parse` rejects it.",

@@ -279,3 +279,9 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "d3594878eb"
+path = "coding/extension/host/subprocess/node_provider_cell_test.go"
+class = "message-only"
+reason = "expectProviderCellFrame still compares the entire wire buffer with bytes.Equal and fails on any read error. The diagnostic now prints the lengths and at most 128 bytes from each side instead of dumping a 256 KiB pressure frame. TestNodeProviderCellWriteCredit is a new case; no existing expected frame changed."

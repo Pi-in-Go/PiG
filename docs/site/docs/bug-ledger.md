@@ -2219,6 +2219,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d2dafd7](#bf-d2dafd7) | Bedrock requests no longer fail when `strict: "prefer"` tools exceed Claude's strict tool limits, such as… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d305b76](#bf-d305b76) | A Go extension whose `go.mod` replace (or a Rust extension whose `pig-sdk` path dependency) points at an SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d3467f2](#bf-d3467f2) | fix(chord/store,ai): guard stale outbox trim, check ctx at SetOutbox turn, retry upstream SSE stream failed… | PiG's own defect | All platforms | Unreleased |
+| [BF-d359487](#bf-d359487) | Node extension providers no longer wait for a socket drain after every small streamed event | PiG's own defect | All platforms | Unreleased |
 | [BF-d36b329](#bf-d36b329) | The edit tool no longer accepts a JSON-string `edits` value that starts or ends with non-JSON whitespace such… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d37c769](#bf-d37c769) | A replacement request body from a `before_provider_request` hook on Anthropic Messages, and every OpenAI… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d38f3be](#bf-d38f3be) | fix(durable): record the requested thinking level without boxing a string in the turn package | PiG's own defect | All platforms | Unreleased |
@@ -33199,6 +33200,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `d3467f28b7` (2026-11-30)
 - **Tests:** `ai/assistant_retry_test.go::TestIsRetryableAssistantErrorClassification`, `chord/next/store/outbox_test.go::TestOutboxSwitchedOffTrimAndAbortedSetOutboxERNDL1155`
+
+### BF-d359487
+
+**Node extension providers no longer wait for a socket drain after every small streamed event**
+
+- **Source:** PiG's own defect
+- **Symptom:** Node extension providers no longer wait for a socket drain after every small streamed event.
+- **Root cause:** ProviderSocket.write returned undefined and the worker posted a drain for every completed write, so every provider event suspended and every tiny reply woke the main thread.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d3594878eb` (2026-12-31)
+- **Tests:** `coding/extension/host/subprocess/node_provider_cell_test.go::TestNodeProviderCellWriteCredit`
+- **Release note:** Node extension providers no longer wait for a socket drain after every small streamed event. A busy connection still pauses producers and wakes waiting extensions when it can accept more data.
 
 ### BF-d36b329
 
