@@ -127,7 +127,11 @@ func TestOpenFileSearchReplacementKeepsItsOwnHandle(t *testing.T) {
 	conn.mu.Unlock()
 	conn.teardown(current, lost("pi-env connection lost"))
 	second := open("second")
-	defer second.Close(background)
+	t.Cleanup(func() {
+		if err := second.Close(background); err != nil {
+			t.Error(err)
+		}
+	})
 	if _, err := first.Query(t.Context(), "", nil); err == nil || err.Error() != "pi-env connection lost" {
 		t.Fatalf("stale query: %v", err)
 	}

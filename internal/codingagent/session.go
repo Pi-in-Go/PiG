@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/agent"
@@ -751,11 +750,6 @@ func createSessionStageFile(dir string) (*os.File, error) {
 func writeSessionRecordsExclusive(path string, bufferSize int, hooks *sessionFileHooks, fill func(emit func(parts ...[]byte) error) error) error {
 	if err := ensureSessionDir(path); err != nil {
 		return err
-	}
-	if _, err := os.Lstat(path); err == nil {
-		return sessionPersistenceError(&os.PathError{Op: "open", Path: path, Err: syscall.EEXIST}, "open", path)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
 	}
 	stage, err := createSessionStageFile(filepath.Dir(path))
 	if err != nil {

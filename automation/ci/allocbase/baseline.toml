@@ -50,6 +50,21 @@ allocs = 66
 
 [[benchmark]]
 package = "./agent"
+benchmark = "BenchmarkLimitImagesPerRequest/no_image"
+allocs = 0
+
+[[benchmark]]
+package = "./agent"
+benchmark = "BenchmarkLimitImagesPerRequest/over"
+allocs = 15
+
+[[benchmark]]
+package = "./agent"
+benchmark = "BenchmarkLimitImagesPerRequest/within"
+allocs = 0
+
+[[benchmark]]
+package = "./agent"
 benchmark = "BenchmarkNormalizeAndConvertScaling/turns=50"
 allocs = 776
 

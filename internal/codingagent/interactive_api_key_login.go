@@ -74,7 +74,7 @@ func (m *InteractiveMode) runProviderLogin(parent context.Context, provider tui.
 	notifications := make(chan ai.AuthEvent)
 	done := make(chan error, 1)
 	// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:showApiKeyLoginDialog
-	if kind == ai.CredentialAPIKey && provider.ID == "amazon-bedrock" {
+	if kind == ai.CredentialAPIKey && provider.ID == "amazon-bedrock" { //portlint:allow providerliteral interactive-mode.ts:6627 shows the AWS profile hint for this provider only
 		theme := tui.ActiveTheme()
 		details := []string{theme.Fg("text", "You can also use an AWS profile, IAM keys, or role-based credentials.")}
 		// pig additive (D92): no docs path when the process strips the docs bundle.
@@ -119,7 +119,7 @@ func (m *InteractiveMode) runProviderLogin(parent context.Context, provider tui.
 			return nil
 		}
 		// A cancelled login prompt reopens the menu the login was started from (interactive-mode.ts:6160-6162).
-		if loginErr.Error() == errLoginCancelled.Error() {
+		if loginErr.Error() == errLoginCancelled.Error() { //portlint:allow erroridentity interactive-mode.ts:6658,6796 compares the provider's message, not error identity
 			return errLoginCancelled
 		}
 		if kind == ai.CredentialOAuth {

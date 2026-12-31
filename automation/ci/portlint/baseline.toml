@@ -3350,12 +3350,6 @@ func = "testingAssertions.Rejects"
 snippet = "if !strings.Contains(err.Error(), messageIncludes) {"
 
 [[hit]]
-check = "erroridentity"
-file = "internal/codingagent/interactive_api_key_login.go"
-func = "InteractiveMode.runAPIKeyLogin"
-snippet = "if loginErr.Error() == errLoginCancelled.Error() {"
-
-[[hit]]
 check = "golifetime"
 file = "ai/auth_store.go"
 func = "InMemoryAuthStorage.withLockAsync"
@@ -6505,12 +6499,6 @@ check = "providerliteral"
 file = "internal/codingagent/auth_warnings.go"
 func = "InteractiveMode.canWarnAboutAnthropicSubscriptionAuth"
 snippet = "return model != nil && model.Provider != nil && model.Provider.ID() == \"anthropic\""
-
-[[hit]]
-check = "providerliteral"
-file = "internal/codingagent/interactive_api_key_login.go"
-func = "InteractiveMode.runAPIKeyLogin"
-snippet = "if provider.ID == \"amazon-bedrock\" {"
 
 [[hit]]
 check = "providerliteral"

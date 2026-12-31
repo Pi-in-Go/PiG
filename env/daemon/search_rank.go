@@ -266,7 +266,7 @@ func (b *searchBest) offerFolder(candidate searchRanked) {
 
 func (b *searchBest) siftUp(i int) {
 	for i > 0 {
-		parent := (i - 1) / 2
+		parent := (i - 1) / 2 //portlint:allow numbers a zero-based heap parent is an integer index
 		// Keep the worst candidate at the root (max-heap by searchCompareRanked).
 		if searchCompareRanked(b.top[i], b.top[parent]) <= 0 {
 			break
@@ -306,7 +306,7 @@ func (b *searchBest) intoSorted() []searchHit {
 			}
 		}
 		b.top = kept
-		for i := len(b.top)/2 - 1; i >= 0; i-- {
+		for i := len(b.top)/2 - 1; i >= 0; i-- { //portlint:allow numbers start at the last non-leaf heap index
 			b.siftDown(i)
 		}
 		b.offer(b.folder)
@@ -363,20 +363,24 @@ func newSearchQuery(pattern *searchPattern, text string) searchQuery {
 			pattern:    pattern,
 			folded:     jsstring.ToLower(needle),
 			length:     utf8.RuneCountInString(needle),
-			good:       uint32(uint64(perfect) * uint64(searchGoodNameNum) / uint64(searchGoodNameDen)),
-			goodFolder: uint32(uint64(perfect) * uint64(searchGoodFolderNameNum) / uint64(searchGoodFolderNameDen)),
+			good:       searchThreshold(perfect, searchGoodNameNum, searchGoodNameDen),
+			goodFolder: searchThreshold(perfect, searchGoodFolderNameNum, searchGoodFolderNameDen),
 		}
 	}
 
 	plain := len(pattern.atoms) > 0
 	for i := range pattern.atoms {
 		a := &pattern.atoms[i]
-		if !a.plain || len(a.needle) >= int(searchOut) || !a.ascii {
+		if !a.plain || !a.ascii || len(a.needle) >= int(searchOut) { //portlint:allow utf16units search.rs:879 reserves OUT only for an ASCII byte sequence
 			plain = false
 			break
 		}
 	}
 	return searchQuery{pattern: pattern, name: name, plainASCII: plain}
+}
+
+func searchThreshold(perfect, numerator, denominator uint32) uint32 {
+	return uint32(uint64(perfect) * uint64(numerator) / uint64(denominator)) //portlint:allow numbers search.rs:864-865 uses unsigned integer thresholds
 }
 
 func (n *searchNameQuery) of(name string, dir bool) (searchNamedKind, uint32) {
@@ -534,10 +538,10 @@ func searchScoreCandidate(c *searchCorpus, scope uint32, index uint32, inherited
 func searchAdvance(done uint8, text, word string) uint8 {
 	pos := int(done)
 	for i := range len(text) {
-		if pos == len(word) {
+		if pos == len(word) { //portlint:allow utf16units search.rs:1042 counts bytes in an ASCII query word
 			break
 		}
-		if asciiLower(text[i]) == word[pos] {
+		if asciiLower(text[i]) == word[pos] { //portlint:allow utf16units search.rs:1045 advances by ASCII bytes only
 			pos++
 		}
 	}
@@ -547,12 +551,10 @@ func searchAdvance(done uint8, text, word string) uint8 {
 // searchStem returns name before its extension (`README.md` -> `README`); a
 // leading dot starts no extension.
 func searchStem(name string) string {
-	if len(name) == 0 {
-		return name
-	}
-	_, firstSize := utf8.DecodeRuneInString(name)
-	if dot := strings.IndexByte(name[firstSize:], '.'); dot >= 0 {
-		return name[:firstSize+dot]
+	for i, r := range name {
+		if i != 0 && r == '.' {
+			return name[:i] //portlint:allow utf16units range supplies the rune boundary of the first non-leading dot (search.rs:1055)
+		}
 	}
 	return name
 }

@@ -406,9 +406,10 @@ func countMessageImages(msg ai.Message) int {
 // Share one immutable text block across both content unions. Only copy block lists that actually lose an image.
 func omitOlderImages(msgs []ai.Message, drop, limit int) []ai.Message {
 	var marker ai.ContentBlock = ai.TextContent{Text: imageOmittedPlaceholder(limit)}
-	out := slices.Clone(msgs)
+	out := make([]ai.Message, len(msgs))
 	for i, msg := range msgs {
 		if drop == 0 {
+			copy(out[i:], msgs[i:])
 			break
 		}
 		switch m := msg.(type) {
@@ -416,15 +417,16 @@ func omitOlderImages(msgs []ai.Message, drop, limit int) []ai.Message {
 			if blocks, ok := m.Content.(ai.UserContentBlocks); ok {
 				if next := omitImageBlocks(blocks, &drop, marker); next != nil {
 					m.Content = ai.UserContentBlocks(next)
-					out[i] = m
+					msg = m
 				}
 			}
 		case ai.ToolResultMessage:
 			if next := omitImageBlocks(m.Content, &drop, marker); next != nil {
 				m.Content = next
-				out[i] = m
+				msg = m
 			}
 		}
+		out[i] = msg
 	}
 	return out
 }

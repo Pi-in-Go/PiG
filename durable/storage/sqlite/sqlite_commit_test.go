@@ -529,6 +529,7 @@ func commitCall(t *testing.T, s durable.Storage, batches [][]durable.StorageWrit
 func TestSqliteStorageBatchCommitsAgainstMemoryReference(t *testing.T) {
 	for _, seed := range []uint32{1, 2, 3, 4, 5, 6} {
 		t.Run(fmt.Sprintf("agrees with MemoryStorage on random batch calls (seed %d)", seed), func(t *testing.T) {
+			t.Parallel()
 			r := &rng{state: seed}
 			reference := storage.NewMemoryStorage()
 			t.Cleanup(func() { _ = reference.Close(testContext) })

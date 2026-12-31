@@ -15,6 +15,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
 	"github.com/Pi-in-Go/PiG/internal/nodeurl"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -185,7 +186,6 @@ func TestReadCandidatesAndFindExisting(t *testing.T) {
 		dir := t.TempDir()
 		for _, err := range []error{
 			os.Mkdir(filepath.Join(dir, "a\u00A0b"), 0o755),
-			os.Symlink("missing", filepath.Join(dir, "c\u00A0d")),
 			os.WriteFile(filepath.Join(dir, "a b"), []byte("x"), 0o644),
 			os.WriteFile(filepath.Join(dir, "c d"), []byte("x"), 0o644),
 		} {
@@ -196,6 +196,7 @@ func TestReadCandidatesAndFindExisting(t *testing.T) {
 		if got, want := lookUpLocal(t, "a\u00A0b", dir), filepath.Join(dir, "a\u00A0b"); got != want {
 			t.Fatalf("dir lookUp = %q, want %q", got, want)
 		}
+		testenv.Symlink(t, "missing", filepath.Join(dir, "c\u00A0d"))
 		if got, want := lookUpLocal(t, "c\u00A0d", dir), filepath.Join(dir, "c\u00A0d"); got != want {
 			t.Fatalf("symlink lookUp = %q, want %q", got, want)
 		}

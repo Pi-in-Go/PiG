@@ -16,7 +16,11 @@ func TestSearchSharesHandleBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	t.Cleanup(func() {
+		if err := file.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	s := &server{files: make(map[uint64]*fileHandle), dirs: make(map[uint64]*dirHandle), nextHandle: 1}
 	for range maxHandles - 1 {
 		if _, failure := s.insertFile(file, root); failure != nil {
