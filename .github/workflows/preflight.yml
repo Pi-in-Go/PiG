@@ -66,6 +66,7 @@ jobs:
             /.github/actionlint.yaml
             /LICENSES/
             /docs/parity/PORT_MAP.md
+            /docs/parity/PORT_MAP_ROAM.md
             /test/parity/interfaces/test-mapping-v*.json
             /test/parity/upstream-sync/*.toml
             /docs/parity/divergences/
@@ -170,6 +171,7 @@ jobs:
             /.github/actionlint.yaml
             /LICENSES/
             /docs/parity/PORT_MAP.md
+            /docs/parity/PORT_MAP_ROAM.md
             /test/parity/interfaces/test-mapping-v*.json
             /test/parity/upstream-sync/*.toml
             /docs/parity/divergences/

@@ -108,7 +108,7 @@ func write(t *testing.T, dir, name, content string) {
 }
 
 func TestCheckCoEditsRequiresAPiCitation(t *testing.T) {
-	piNames := map[string]bool{"a.ts": true, "agent-loop.test.ts": true}
+	piNames := reviewed.NewSources("packages/coding-agent/src/core/a.ts", "packages/agent/test/agent-loop.test.ts")
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() string { return \"first\" }\n")
@@ -343,20 +343,210 @@ func TestMutCompareRefusesUnpairedSamples(t *testing.T) {
 
 // The Pi file names come from the tracked inventories: PORT_MAP's sources and the test mapping's tests.
 func TestPiSourceNamesReadsTheTrackedInventories(t *testing.T) {
-	names, err := piSourceNames(testenv.ModuleRoot(t))
+	sources, err := piSourceNames(testenv.ModuleRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"agent-loop.ts", "agent-loop.test.ts", "interactive-mode.ts"} {
-		if !names[want] {
-			t.Errorf("%s is not a Pi file name", want)
+	for _, want := range []string{
+		"packages/agent/src/agent-loop.ts",
+		"packages/agent/test/agent-loop.test.ts",
+		"packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+	} {
+		if !sources.HasExact(want) {
+			t.Errorf("%s is not in the tracked Pi sources", want)
 		}
 	}
-	if names["index.d.ts"] || names["helper.ts"] {
-		t.Errorf("names hold a file Pi does not have")
+	for _, want := range []string{"agent-loop.ts", "agent-loop.test.ts", "interactive-mode.ts"} {
+		if !sources.Has(want) {
+			t.Errorf("%s is not an unambiguous Pi file name", want)
+		}
+	}
+	for _, bad := range []string{"index.d.ts", "helper.ts", "fake/dir/agent-loop.ts", "packages/agent/src/helper.ts"} {
+		if sources.Has(bad) {
+			t.Errorf("sources accepted %s, which Pi does not have", bad)
+		}
 	}
 	if _, err := piSourceNames(t.TempDir()); err == nil {
 		t.Error("an empty inventory produced no error")
+	}
+}
+
+func TestPiSourceNamesRoamPortMapAndCollisions(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "docs/parity/PORT_MAP.md", strings.Join([]string{
+		"| upstream | pig | status |",
+		"|---|---|---|",
+		"| `packages/agent/src/agent-loop.ts` | `agent/agent_loop.go` | ✅ |",
+		"| `packages/coding-agent/src/core/index.ts` | `coding/index.go` | ✅ |",
+	}, "\n")+"\n")
+	write(t, dir, "test/parity/interfaces/test-mapping-v1.json", `[{"path": "packages/agent/test/agent-loop.test.ts"}]`)
+	write(t, dir, "test/parity/upstream-sync/v1.toml", "path = \"packages/durable/src/harness/index.ts\"\n")
+	write(t, dir, "docs/parity/PORT_MAP_ROAM.md", strings.Join([]string{
+		"# PORT_MAP_ROAM",
+		"",
+		"Prose mentioning `apps/roam/prose-only/ignored.ts` must not be admitted.",
+		"",
+		"| upstream | pig-roam | status |",
+		"|---|---|---|",
+		"| `apps/roam/plugins/harness/tool-allowlist.ts` | `apps/pig-roam/internal/harness/allowlist.go` | ✅ |",
+		"| `apps/roam/plugins/auth/sign-in-form.tsx` | `apps/pig-roam/internal/roamauth/server.go` | 🟡 |",
+		"| `apps/roam/plugins/backup/web.tsx` | (unassessed; no inventory row cites this file) | ⬜ |",
+		"| `apps/roam/plugins/canvas/web.tsx` | (unassessed; no inventory row cites this file) | ⬜ |",
+		"| `apps/roam/plugins/harness/other.ts` | `apps/roam/second-col/fake.ts` | ✅ |",
+		"| `apps/roam/plugins/harness/readme.md` | (unassessed; no inventory row cites this file) | ⬜ |",
+	}, "\n")+"\n")
+
+	sources, err := piSourceNames(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"packages/agent/src/agent-loop.ts",
+		"packages/agent/test/agent-loop.test.ts",
+		"packages/coding-agent/src/core/index.ts",
+		"packages/durable/src/harness/index.ts",
+		"apps/roam/plugins/harness/tool-allowlist.ts",
+		"apps/roam/plugins/auth/sign-in-form.tsx",
+		"apps/roam/plugins/backup/web.tsx",
+		"apps/roam/plugins/canvas/web.tsx",
+	} {
+		if !sources.HasExact(want) {
+			t.Errorf("HasExact(%q) = false, want true", want)
+		}
+		if !sources.ValidCite(want + ":33") {
+			t.Errorf("ValidCite(%q) = false, want true", want+":33")
+		}
+	}
+	for _, wantBase := range []string{"agent-loop.ts", "agent-loop.test.ts", "tool-allowlist.ts", "sign-in-form.tsx"} {
+		if !sources.Has(wantBase) {
+			t.Errorf("Has(%q) = false, want true for unambiguous basename", wantBase)
+		}
+	}
+	for _, rejectPath := range []string{
+		"index.ts",
+		"web.tsx",
+		"fake/dir/tool-allowlist.ts",
+		"apps/roam/fake/tool-allowlist.ts",
+		"extensions/sdk-ts/src/index.ts",
+		"apps/roam/prose-only/ignored.ts",
+		"apps/roam/second-col/fake.ts",
+		"apps/roam/plugins/harness/readme.md",
+	} {
+		if sources.Has(rejectPath) {
+			t.Errorf("Has(%q) = true, want false", rejectPath)
+		}
+	}
+	for _, rejectCite := range []string{
+		"apps/roam/plugins/harness/tool-allowlist.ts:0",
+		"apps/roam/plugins/harness/tool-allowlist.ts:-1",
+		"apps/roam/plugins/harness/tool-allowlist.ts:abc",
+		"apps/roam/plugins/harness/tool-allowlist.ts:20-10",
+		"../apps/roam/plugins/harness/tool-allowlist.ts:33",
+		"fake/dir/tool-allowlist.ts:33",
+		"web.tsx:7",
+	} {
+		if sources.ValidCite(rejectCite) {
+			t.Errorf("ValidCite(%q) = true, want false", rejectCite)
+		}
+	}
+}
+
+func TestCheckCoEditsRoamExactAndCollidingCitations(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "docs/parity/PORT_MAP.md", "| upstream | pig | status |\n|---|---|---|\n| `packages/coding-agent/src/core/index.ts` | `coding/index.go` | ✅ |\n")
+	write(t, dir, "docs/parity/PORT_MAP_ROAM.md", strings.Join([]string{
+		"| upstream | pig-roam | status |",
+		"|---|---|---|",
+		"| `apps/roam/plugins/harness/tool-allowlist.ts` | `apps/pig-roam/internal/harness/allowlist.go` | ✅ |",
+		"| `apps/roam/plugins/auth/sign-in-form.tsx` | `apps/pig-roam/internal/roamauth/server.go` | 🟡 |",
+		"| `apps/roam/plugins/backup/web.tsx` | (unassessed) | ⬜ |",
+		"| `apps/roam/plugins/canvas/web.tsx` | (unassessed) | ⬜ |",
+		"| `apps/roam/plugins/harness/other.ts` | `apps/roam/second-col/fake.ts` | ✅ |",
+	}, "\n")+"\n")
+	write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() string { return \"init\" }\n")
+	write(t, dir, "pkg/a_test.go", "package pkg\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A() != \"init\" {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n")
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-q", "-m", "base")
+
+	sources, err := piSourceNames(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	commitEdit := func(value, testBody, message string) string {
+		before := gitIn(t, dir, "rev-parse", "HEAD")
+		write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() string { return \""+value+"\" }\n")
+		write(t, dir, "pkg/a_test.go", testBody)
+		gitIn(t, dir, "add", "pkg/a.go", "pkg/a_test.go")
+		gitIn(t, dir, "commit", "-q", "-m", message)
+		return before
+	}
+	plainTest := func(value string) string {
+		return fmt.Sprintf("package pkg\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A() != %q {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n", value)
+	}
+	commentedTest := func(value, comment string) string {
+		return fmt.Sprintf("package pkg\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\t// %s\n\tif A() != %q {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n", comment, value)
+	}
+	inlineSameLineTest := func(value, comment string) string {
+		return fmt.Sprintf("package pkg\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A() != %q { // %s\n\t\tt.Fatal(\"bad\")\n\t}\n}\n", value, comment)
+	}
+
+	for i, tc := range []struct {
+		name     string
+		testBody func(string) string
+		message  string
+		wantOK   bool
+	}{
+		{"valid roam ts trailer", plainTest, "roam\n\nPi-Behavior-Change: apps/roam/plugins/harness/tool-allowlist.ts:33", true},
+		{"valid roam tsx trailer", plainTest, "roam tsx\n\nPi-Behavior-Change: apps/roam/plugins/auth/sign-in-form.tsx:12", true},
+		{"valid roam ts comment", func(v string) string { return commentedTest(v, "apps/roam/plugins/harness/tool-allowlist.ts:33") }, "roam comment", true},
+		{"valid exact colliding-basename tsx comment", func(v string) string { return commentedTest(v, "apps/roam/plugins/backup/web.tsx:7") }, "roam exact tsx", true},
+		{"colliding basename false path trailer", plainTest, "fake\n\nPi-Behavior-Change: fake/dir/tool-allowlist.ts:33", false},
+		{"colliding packages basename false path trailer", plainTest, "fake\n\nPi-Behavior-Change: extensions/sdk-ts/src/index.ts:3", false},
+		{"colliding basename only comment", func(v string) string { return commentedTest(v, "see web.tsx:7") }, "ambiguous base", false},
+		{"same-line invalid path comment must not bypass", func(v string) string { return inlineSameLineTest(v, "fake/dir/tool-allowlist.ts:33") }, "same-line fake", false},
+		{"zero line trailer", plainTest, "zero\n\nPi-Behavior-Change: apps/roam/plugins/harness/tool-allowlist.ts:0", false},
+		{"second column roam path trailer", plainTest, "col2\n\nPi-Behavior-Change: apps/roam/second-col/fake.ts:3", false},
+	} {
+		val := fmt.Sprintf("v-%d", i)
+		before := commitEdit(val, tc.testBody(val), tc.message)
+		problems, err := checkCoEdits(dir, before+"..HEAD", time.Time{}, sources, nil, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if tc.wantOK && len(problems) != 0 {
+			t.Errorf("%s: rejected valid citation: %v", tc.name, problems)
+		}
+		if !tc.wantOK && len(problems) != 1 {
+			t.Errorf("%s: got %d problems (%v), want 1", tc.name, len(problems), problems)
+		}
+	}
+
+	// Verify ledger CITE validation for legitimate, colliding-basename, and invalid-line Roam paths.
+	before := commitEdit("ledger-case", plainTest("ledger-case"), "needs ledger")
+	tip := gitIn(t, dir, "rev-parse", "HEAD")
+	for _, tc := range []struct {
+		name   string
+		cite   string
+		wantOK bool
+	}{
+		{"roam ts ledger entry", "apps/roam/plugins/harness/tool-allowlist.ts:33", true},
+		{"roam tsx ledger entry", "apps/roam/plugins/auth/sign-in-form.tsx:12", true},
+		{"fake dir colliding basename ledger entry", "fake/dir/tool-allowlist.ts:33", false},
+		{"zero line ledger entry", "apps/roam/plugins/harness/tool-allowlist.ts:0", false},
+	} {
+		entry := reviewed.Entry{Path: "pkg/a_test.go", Commit: tip[:10], Class: "CITE", Cite: tc.cite, Reason: "r"}
+		problems, err := checkCoEdits(dir, before+"..HEAD", time.Time{}, sources, []reviewed.Entry{entry}, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if tc.wantOK && len(problems) != 0 {
+			t.Errorf("%s: rejected valid ledger cite: %v", tc.name, problems)
+		}
+		if !tc.wantOK && len(problems) != 1 {
+			t.Errorf("%s: got %d problems (%v), want 1", tc.name, len(problems), problems)
+		}
 	}
 }
 
@@ -446,7 +636,7 @@ func TestJourneyVerdictNeverStandsInForGuardsOrProtectedTests(t *testing.T) {
 }
 
 func TestCheckCoEditsLedger(t *testing.T) {
-	piNames := map[string]bool{"a.ts": true}
+	piNames := reviewed.NewSources("packages/x/a.ts")
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() string { return \"first\" }\n")
@@ -496,7 +686,7 @@ func TestCheckCoEditsLedger(t *testing.T) {
 // A commit whose trailer cites a Pi file whose line did not change cannot be rewritten: its reviewed entry is read before the
 // citation, so the record says what the change was (no Pi line governs it) and is not left stale.
 func TestCheckCoEditsLedgerEntryOutranksTheCommitsOwnCitation(t *testing.T) {
-	piNames := map[string]bool{"a.ts": true}
+	piNames := reviewed.NewSources("packages/x/a.ts")
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() string { return \"first\" }\n")
@@ -530,7 +720,7 @@ func TestCheckCoEditsLedgerEntryOutranksTheCommitsOwnCitation(t *testing.T) {
 }
 
 func TestLedgerSurvivesSquashMerge(t *testing.T) {
-	piNames := map[string]bool{"a.ts": true}
+	piNames := reviewed.NewSources("packages/x/a.ts")
 	const src = "package pkg\n\nfunc A() string { return \"%s\" }\n"
 	const tst = "package pkg\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A() != \"%s\" {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n"
 	dir := t.TempDir()
@@ -626,7 +816,7 @@ func TestLoadPiGoldenBasesNamesTheManifestThatDoesNotParse(t *testing.T) {
 
 // A tooling directory is outside the expected-value rule; a product path with the same edit still needs its citation.
 func TestCheckCoEditsSkipsOnlyListedToolingDirectories(t *testing.T) {
-	piNames := map[string]bool{"a.ts": true}
+	piNames := reviewed.NewSources("packages/x/a.ts")
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	paths := []string{"agent", "tui", "automation/ci/preflight", "automation/ci/other"}

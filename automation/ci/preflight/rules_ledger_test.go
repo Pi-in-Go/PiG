@@ -251,3 +251,113 @@ func TestReviewedLedgerFetchedAtTheHeadCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestRuleTestExpectationExactCitationsAndRoamMap(t *testing.T) {
+	r, p := shippedRule(t, "test-expectation")
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"docs/parity/PORT_MAP.md": strings.Join([]string{
+			"| `packages/coding-agent/src/core/agent.ts` | `coding/agent.go` | ✅ |",
+			"| `packages/ai/src/index.ts` | `ai/index.go` | ✅ |",
+			"| `packages/agent/src/index.ts` | `agent/index.go` | ✅ |",
+		}, "\n") + "\n",
+		"docs/parity/PORT_MAP_ROAM.md": strings.Join([]string{
+			"# PORT_MAP_ROAM",
+			"Prose mentioning `apps/roam/plugins/harness/in-prose.ts`.",
+			"| upstream | pig-roam | status |",
+			"|---|---|---|",
+			"| `apps/roam/plugins/harness/tool-allowlist.ts` | (unassessed) | ⬜ |",
+			"| `apps/roam/plugins/auth/sign-in-form.tsx` | `apps/pig-roam/x.go` | 🟡 |",
+			"| `apps/roam/plugins/harness/real.ts` | `apps/roam/plugins/harness/in-col2.ts` | ⬜ |",
+			"| `apps/roam/plugins/harness/other.js` | (unassessed) | ⬜ |",
+		}, "\n") + "\n",
+		"test/testdata-provenance.toml": "[[tooling]]\nprefix = \"automation/ci/other/\"\nreason = \"r\"\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := &ruleEnv{root: root}
+
+	cases := []struct {
+		name   string
+		cite   string
+		result string
+	}{
+		{"roam ts exact path", "apps/roam/plugins/harness/tool-allowlist.ts:33", resultPass},
+		{"roam tsx exact path", "apps/roam/plugins/auth/sign-in-form.tsx:42", resultPass},
+		{"packages exact path", "packages/coding-agent/src/core/agent.ts:9", resultPass},
+		{"unambiguous basename", "tool-allowlist.ts:33", resultPass},
+		{"ambiguous basename", "index.ts:3", resultFail},
+		{"fake dir with known basename", "fake/dir/tool-allowlist.ts:33", resultFail},
+		{"fake roam dir with known basename", "apps/roam/fake/tool-allowlist.ts:33", resultFail},
+		{"wrong packages dir with known basename", "packages/wrong/src/agent.ts:9", resultFail},
+		{"made-up roam dir", "apps/roam/made-up/file.ts:1", resultFail},
+		{"zero line", "apps/roam/plugins/harness/tool-allowlist.ts:0", resultFail},
+		{"invalid line", "apps/roam/plugins/harness/tool-allowlist.ts:abc", resultFail},
+		{"negative line", "apps/roam/plugins/harness/tool-allowlist.ts:-1", resultFail},
+		{"missing line", "apps/roam/plugins/harness/tool-allowlist.ts", resultFail},
+		{"arbitrary extension", "apps/roam/plugins/harness/tool-allowlist.js:33", resultFail},
+		{"other extension in roam map", "apps/roam/plugins/harness/other.js:33", resultFail},
+		{"second column path", "apps/roam/plugins/harness/in-col2.ts:10", resultFail},
+		{"prose path", "apps/roam/plugins/harness/in-prose.ts:10", resultFail},
+	}
+
+	for _, tc := range cases {
+		t.Run("ledger/"+tc.name, func(t *testing.T) {
+			d := &data{
+				Files:          ledgerFiles(ledgerTestA),
+				Commits:        []prCommit{commit(ledgerCommitA, "a: b", true)},
+				ReviewedLedger: ledgerRow(ledgerCommitA, ledgerTestA, "CITE", tc.cite, "Upstream changed."),
+				CommitFiles:    changedBy([]string{ledgerTestA}, ledgerCommitA),
+			}
+			if o := r.run(d, p, env); o.result != tc.result {
+				t.Fatalf("CITE %q: got %+v, want %s", tc.cite, o, tc.result)
+			}
+		})
+		t.Run("trailer/"+tc.name, func(t *testing.T) {
+			trailer := "Pi-Behavior-Change: " + tc.cite
+			d := &data{
+				Pull:    pull{Body: trailer},
+				Files:   ledgerFiles(ledgerTestA),
+				Commits: []prCommit{commit(ledgerCommitA, "a: b\n\n"+trailer, true)},
+			}
+			if o := r.run(d, p, env); o.result != tc.result {
+				t.Fatalf("trailer %q: got %+v, want %s", tc.cite, o, tc.result)
+			}
+		})
+	}
+
+	t.Run("pin bump adds first-column roam row only", func(t *testing.T) {
+		roamPatch := strings.Join([]string{
+			"@@ -1,2 +1,3 @@",
+			"-| `apps/roam/plugins/harness/removed.ts` | (unassessed) | ⬜ |",
+			"+| `apps/roam/plugins/harness/new-file.tsx` | `apps/roam/plugins/harness/col2-new.ts` | ⬜ |",
+		}, "\n")
+		baseFiles := append(ledgerFiles(ledgerTestA),
+			prFile{Filename: ".upstream/pin", Status: "modified", Patch: "@@ -1 +1 @@\n-old\n+new"},
+			prFile{Filename: "docs/parity/PORT_MAP_ROAM.md", Status: "modified", Patch: roamPatch},
+		)
+		for _, tc := range []struct {
+			cite   string
+			result string
+		}{
+			{"apps/roam/plugins/harness/new-file.tsx:7", resultPass},
+			{"apps/roam/plugins/harness/col2-new.ts:7", resultFail},
+			{"apps/roam/plugins/harness/removed.ts:7", resultFail},
+		} {
+			d := &data{
+				Files:          baseFiles,
+				Commits:        []prCommit{commit(ledgerCommitA, "a: b", true)},
+				ReviewedLedger: ledgerRow(ledgerCommitA, ledgerTestA, "CITE", tc.cite, "Pin bump."),
+				CommitFiles:    changedBy([]string{ledgerTestA}, ledgerCommitA),
+			}
+			if o := r.run(d, p, env); o.result != tc.result {
+				t.Fatalf("pin bump CITE %q: got %+v, want %s", tc.cite, o, tc.result)
+			}
+		}
+	})
+}
