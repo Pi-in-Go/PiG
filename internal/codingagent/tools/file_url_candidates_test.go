@@ -46,8 +46,10 @@ func TestEditFileURLReportsTheResolvedSpelling(t *testing.T) {
 	if err := os.WriteFile(path, []byte("before\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := nodeurl.PathToFileURL(path, runtime.GOOS == "windows")
-	input := strings.Replace(strings.Replace(want, "file:///", "file://localhost/", 1), "10%E2%80%AFAM.txt", "10%20AM.txt", 1)
+	fileURL := nodeurl.PathToFileURL(path, runtime.GOOS == "windows")
+	input := strings.Replace(strings.Replace(fileURL, "file:///", "file://localhost/", 1), "10%E2%80%AFAM.txt", "10%20AM.txt", 1)
+	// path-utils.ts urlForms re-encodes each path segment with encodeURIComponent, which leaves '~' unescaped (e.g. RUNNER~1) whereas pathToFileURL escapes '~' as %7E.
+	want := strings.ReplaceAll(fileURL, "%7E", "~")
 	args, err := json.Marshal(map[string]any{"path": input, "edits": []map[string]string{{"oldText": "before", "newText": "after"}}})
 	if err != nil {
 		t.Fatal(err)

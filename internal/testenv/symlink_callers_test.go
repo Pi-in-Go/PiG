@@ -165,6 +165,7 @@ var fileSymlinkCallers = map[string]string{
 	"coding/extension/builtin/codemode/execute_oracle_test.go::TestExecuteOutputMatchesPi":                                     "file link; the Pi oracle's cache entry links to the checked-in quickjs.wasm",
 	"coding/pigletbuild/source_identity_stream_test.go::TestPigSourceIdentityHashesASymlinkByItsTarget":                        "file link; the identity hashes a link by its target text",
 	"internal/codingagent/tools/mutation_queue_oracle_test.go::TestWithFileMutationQueueMatchesPi":                             "file links, a link to a missing target and a link loop; Pi compares their resolution against a directory symlink created the same way",
+	"internal/codingagent/tools/read_candidates_upstream_test.go::TestReadCandidatesAndFindExisting":                           "dangling symlink to a missing target; a directory junction cannot stand in for an unresolvable link target",
 	"internal/nodefs/readdir_test.go::TestEntryKindClassifiesLikePisCollectors":                                                "link to a missing target; the directory link uses RequireDirectoryLink",
 	"test/parity/cmd/interfaceinventory/main_test.go::TestMappingReferencesRejectEscapesAndMissingFragments":                   "file link",
 	"env/daemon/list_test.go::TestListFilesListsSymbolicLinksWithoutFollowingThem":                                             "a link to a missing target and directory links, one of them a loop; the listing reports each as a link without following it",
