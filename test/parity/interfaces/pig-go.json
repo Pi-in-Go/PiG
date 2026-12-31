@@ -35048,6 +35048,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#bodyReadPanicError",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "bodyReadPanicError",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(recovered any) error"
+      },
+      "shapeHash": "sha256:380d1166636f6c88a14cfefbc9f6e2cdb3276e3aec6cf4d9af28cf461e1b61b4"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#bodyReadSignal",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "bodyReadSignal",
@@ -63558,6 +63569,17 @@
         "type": "func(name string) ([]byte, error)"
       },
       "shapeHash": "sha256:d7de7db1d63712eb1ed7ec6bb5460df55a4d8f9ea291b20da87a38d300b55321"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#readBody",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "readBody",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(body io.Reader, dst []byte) (count int, err error)"
+      },
+      "shapeHash": "sha256:2a85ccefb414913469d481faecc8bca46160babf1fab765112ae961f813ef55a"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#readCodexRequest",
