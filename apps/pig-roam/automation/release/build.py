@@ -8,13 +8,19 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+_RELEASE_DIR = Path(__file__).resolve().parent
+if str(_RELEASE_DIR) not in sys.path:
+    sys.path.insert(0, str(_RELEASE_DIR))
+
+from mygo_pin import resolve_mygo_cli
 
 
 STAGE = Path.cwd() / "stage"
 DESKTOP = Path("cmd/pig-roam-desktop")
 ANDROID = ["bash", "automation/release/android-binary.sh"]
-MYGO = "github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13"
 SERVER = "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
 NOTICES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
 
@@ -55,10 +61,11 @@ def stage_notices(modules):
 def package(goos, arch, version, ldflags, out, *flags):
     # Run the pinned CLI on the host even when the target is another platform.
     # It gives the app what mygo.json says of it: name, icon, version, links.
+    mygo_cli = resolve_mygo_cli(DESKTOP / "go.mod")
     env = dict(os.environ, MYGO_LDFLAGS=ldflags)
     env.pop("GOOS", None)
     env.pop("GOARCH", None)
-    subprocess.run(["go", "run", MYGO, "build", "-platform", f"{goos}/{arch}",
+    subprocess.run(["go", "run", mygo_cli, "build", "-platform", f"{goos}/{arch}",
                     "-version", version, *flags, "-o", out], cwd=DESKTOP, env=env, check=True)
     return Path(out) / f"{goos}-{arch}"
 
