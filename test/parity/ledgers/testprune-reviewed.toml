@@ -279,3 +279,9 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "0acca0ef41"
+path = "apps/pig-roam/scripts/closure/closure_test.go"
+class = "NOBEHAVIOR"
+reason = "The inventory checker distinguishes unassessed declarations from documented differences. The synthetic sample/view with an unknown reason still fails, now requiring the more specific diagnostic 'undocumented or unapproved divergence'. The extracted sample interface list and the PiG runtime are unchanged."
