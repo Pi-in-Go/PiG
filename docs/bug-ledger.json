@@ -4429,6 +4429,29 @@
       ]
     },
     {
+      "id": "BF-1291871",
+      "title": "PiG Roam workers can open their session choices and report runnable background tasks even without an active…",
+      "symptom": "PiG Roam workers can open their session choices and report runnable background tasks even without an active turn or a scheduled wake.",
+      "rootCause": "OwnAgent exposed a followed query as a plain member, preventing activation. Worker reports also lost runnable Durable tasks outside a foreground run, and kept a mutable wake time as the applied snapshot.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam workers can open their session choices and report runnable background tasks even without an active turn or a scheduled wake. The start pass keeps those sessions pending until the work ends.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "129187152e",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/sessions/report_replay_test.go::TestReportReplayAcrossWorkers",
+        "apps/pig-roam/internal/sessions/server_test.go::TestActiveTaskKeepsIdleSessionPending"
+      ]
+    },
+    {
       "id": "BF-1296e60",
       "title": "fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on",
       "symptom": "fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on",
@@ -61136,6 +61159,30 @@
       ],
       "tests": [
         "durable/storage/sqlite/insert_values_differential_test.go::TestValuesInsertsStoreTheRowsOfPiJsonEachInserts"
+      ]
+    },
+    {
+      "id": "BF-d827363",
+      "title": "PiG Roam exports the full chat and counts all visible entries during compaction",
+      "symptom": "PiG Roam exports the full chat and counts all visible entries during compaction.",
+      "rootCause": "The UI window counted metadata, and export, compaction and rewind also used that limited window as if it were the whole transcript.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam exports the full chat and counts all visible entries during compaction. Editing an older message keeps the preceding history, and renaming or pinning a chat no longer hides its latest message from a limited view.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d8273638b7",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/backup_branch_replay_test.go::TestBackupBranchReplayGeneratedHistories",
+        "apps/pig-roam/internal/runtime/backup_branch_replay_test.go::TestLongTranscriptExportRewindAndCompaction",
+        "apps/pig-roam/internal/server/server_m3_test.go::TestM3DurableConversationRenameExportAndDelete"
       ]
     },
     {

@@ -192,6 +192,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1261fbf](#bf-1261fbf) | PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and… | PiG's own defect | All platforms | Unreleased |
 | [BF-1268115](#bf-1268115) | fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not… | PiG's own defect | All platforms | Unreleased |
 | [BF-1288336](#bf-1288336) | Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows… | PiG's own defect | Windows | 0.9.6 |
+| [BF-1291871](#bf-1291871) | PiG Roam workers can open their session choices and report runnable background tasks even without an active… | PiG's own defect | All platforms | Unreleased |
 | [BF-1296e60](#bf-1296e60) | fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on | PiG's own defect | All platforms | Unreleased |
 | [BF-12d5c56](#bf-12d5c56) | A Chord HTTP request or upgrade no longer reads the router and the authenticators from its own goroutine… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-12f281b](#bf-12f281b) | fix(chord/next/registries): drop the second NewestContribution, which the merge of fix/chord-host-tests… | PiG's own defect | All platforms | Unreleased |
@@ -2264,6 +2265,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d80c1cd](#bf-d80c1cd) | Where Pi calls `new URL(value)`, Pig now parses a `ws:`, `wss:`, `ftp:` or `file:` URL, and a bracketed IPv6… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d80cb24](#bf-d80cb24) | A Chord singleton state document's handle reads its value in a section of the host's loop, as its watch does… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d818c21](#bf-d818c21) | Durable's SQLite storage stores a lone UTF-16 surrogate in a row of more than 8 Ki characters as U+FFFD, the… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-d827363](#bf-d827363) | PiG Roam exports the full chat and counts all visible entries during compaction | PiG's own defect | All platforms | Unreleased |
 | [BF-d8357e2](#bf-d8357e2) | Cache warmer pure functions against live Pi: new `TestCacheWarmerPureFunctionsMatchPi`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d83abef](#bf-d83abef) | Quitting interactive mode with ctrl+c twice, ctrl+d or `/quit` while a turn is streaming now ends the turn… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d87a0c3](#bf-d87a0c3) | CI: the pre-flight no longer rejects a pull request for the merge of `main` that GitHub's "Update branch"… | PiG's own defect | All platforms | 0.8.0 |
@@ -5117,6 +5119,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `1288336761` (2026-12-20)
 - **Tests:** `chord/nextnode/plugins/plugins_watcher_deadlock_test.go`
 - **Release note:** Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.
+
+### BF-1291871
+
+**PiG Roam workers can open their session choices and report runnable background tasks even without an active…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam workers can open their session choices and report runnable background tasks even without an active turn or a scheduled wake.
+- **Root cause:** OwnAgent exposed a followed query as a plain member, preventing activation. Worker reports also lost runnable Durable tasks outside a foreground run, and kept a mutable wake time as the applied snapshot.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `129187152e` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/sessions/report_replay_test.go::TestReportReplayAcrossWorkers`, `apps/pig-roam/internal/sessions/server_test.go::TestActiveTaskKeepsIdleSessionPending`
+- **Release note:** PiG Roam workers can open their session choices and report runnable background tasks even without an active turn or a scheduled wake. The start pass keeps those sessions pending until the work ends.
 
 ### BF-1296e60
 
@@ -33819,6 +33835,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `d818c21407` (2026-11-08)
 - **Tests:** `durable/storage/sqlite/insert_values_differential_test.go::TestValuesInsertsStoreTheRowsOfPiJsonEachInserts`
 - **Release note:** Durable's SQLite storage stores a lone UTF-16 surrogate in a row of more than 8 Ki characters as U+FFFD, the text Pi's bound insert (node:sqlite) stores, instead of its raw WTF-8 bytes (rows of up to 8 Ki characters keep the bytes of Pi's JSON route, as before); the row's size is measured as Pi measures it, in UTF-16 units of the text with each ill-formed UTF-8 subpart as one U+FFFD. A test compares the stored bytes with Pi's own insertRows (statements.ts under Node) at 8 Ki characters and either side of it, for lone high and low surrogates, pairs, and ill-formed UTF-8.
+
+### BF-d827363
+
+**PiG Roam exports the full chat and counts all visible entries during compaction**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam exports the full chat and counts all visible entries during compaction.
+- **Root cause:** The UI window counted metadata, and export, compaction and rewind also used that limited window as if it were the whole transcript.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d8273638b7` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/backup_branch_replay_test.go::TestBackupBranchReplayGeneratedHistories`, `apps/pig-roam/internal/runtime/backup_branch_replay_test.go::TestLongTranscriptExportRewindAndCompaction`, `apps/pig-roam/internal/server/server_m3_test.go::TestM3DurableConversationRenameExportAndDelete`
+- **Release note:** PiG Roam exports the full chat and counts all visible entries during compaction. Editing an older message keeps the preceding history, and renaming or pinning a chat no longer hides its latest message from a limited view.
 
 ### BF-d8357e2
 
