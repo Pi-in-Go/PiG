@@ -11,10 +11,17 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsonopts"
 )
 
+func (me *managedExt) segmentable(event string) bool {
+	if event == "input" || eventsegment.Notification(event) {
+		return true
+	}
+	return me.hostsNodeRuntime() && eventsegment.NodeEvent(event)
+}
+
 func (me *managedExt) addEventProxy(ext *extension.Extension, event string, handlerID int) {
 	handler := me.makeEventHandler(event, handlerID)
 	conn := me.connection()
-	if conn == nil || conn.cell == nil || (event != "input" && !eventsegment.Notification(event)) {
+	if conn == nil || conn.cell == nil || !me.segmentable(event) {
 		ext.AddJSONEventHandler(event, handlerID, handler)
 		return
 	}

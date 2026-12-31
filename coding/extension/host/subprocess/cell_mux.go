@@ -38,6 +38,9 @@ type cellSocket struct {
 }
 
 type cellStream struct {
+	process *packedProcessState
+	// leading counts active requests on this stream running the handlers of several members.
+	leading atomic.Int32
 	id      uint32
 	mux     *cellSocket
 	group   *cellGroup
@@ -158,10 +161,33 @@ func (m *cellSocket) reserve(h *Host, me *managedExt, group *cellGroup) (*cellSt
 	s := &cellStream{id: m.next, mux: m, group: group, owner: newConnWithOptions(me.config.Name, nil, h.liveness), observe: h.inboundObserver,
 		inbox: make(chan *Envelope, 32), stop: make(chan struct{}), room: make(chan struct{}, 1)}
 	s.owner.cell = s
-	s.owner.onDispatch = func() { me.packedProcess.lastOwner.Store(&me.config.Name) }
+	s.process = me.packedProcess
+	s.owner.onDispatch = func() {
+		if s.process != nil {
+			s.process.lastOwner.Store(&me.config.Name)
+		}
+	}
 	h.observeXref(s.owner)
 	setLazy(&m.members, s.id, s)
 	return s, nil
+}
+
+// lead marks the time in which one request runs the handlers of several members. A process that dies then may have died in any of them, so until a member reports that it is waiting, no owner is known for recovery to blame.
+func (s *cellStream) lead(shared bool) {
+	if shared {
+		s.leading.Add(1)
+		s.unattributed()
+		return
+	}
+	if s.leading.Add(-1) > 0 {
+		s.unattributed()
+	}
+}
+
+func (s *cellStream) unattributed() {
+	if s.process != nil {
+		s.process.lastOwner.Store(nil)
+	}
 }
 
 func (s *cellStream) address() string {
@@ -229,23 +255,31 @@ func (m *cellSocket) read() error {
 			s.finish(fmt.Errorf("cell route %d: %w", s.id, errMalformedCellFrame))
 			continue
 		}
-		if state := env.RequestState; state != nil && env.Type == MsgRequestState && state.State == "started" && state.Reason == "segment" {
-			// Reserve the parent before the member can issue its first call.
-			if err := s.group.segments.promote(s, state.RequestID); err != nil {
-				return err
+		segmentCompleted := false
+		if state := env.RequestState; env.Type == MsgRequestState && state != nil {
+			if state.State == "started" && state.Reason == "segment" {
+				// Reserve the parent before the member can issue its first call.
+				if err := s.group.segments.promote(s, state.RequestID); err != nil {
+					return err
+				}
 			}
-		}
-		// A segment's owner changes in physical order, not in the order
-		// the Go scheduler happens to drain each member's inbox.
-		if env.Type == MsgRequestState && env.RequestState != nil && env.RequestState.State == "started" {
-			s.owner.onDispatch()
+			segmentCompleted = state.State == "completed" && (state.Reason == "segment" || state.Reason == "host_call" && len(state.RequestID) > 0 && state.RequestID[0] == 's')
+			// A segment's owner changes in physical order, not in the order
+			// the Go scheduler happens to drain each member's inbox.
+			switch {
+			case state.State == "started" && (state.Reason == "segment" || s.leading.Load() == 0):
+				s.owner.onDispatch()
+			case segmentCompleted:
+				// The next member may be running already.
+				s.unattributed()
+			}
 		}
 		if s.observe != nil {
 			s.observe(s.owner.name, env)
 		}
 		// A promoted member's reader must reserve its calls and install any completion fence on the lead before the lead's reply can retire the parent. The calls themselves can need this socket, so never join their execution here.
 		var fence *dispatchMark
-		if state := env.RequestState; env.Type == MsgRequestState && state != nil && state.State == "completed" && (state.Reason == "segment" || state.Reason == "host_call" && len(state.RequestID) > 0 && state.RequestID[0] == 's') {
+		if segmentCompleted {
 			fence = &dispatchMark{done: make(chan struct{})}
 			env.barrier = fence
 		}

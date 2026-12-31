@@ -1558,52 +1558,58 @@ func (r *Runner) EmitBoundary(
 	valid := true
 	dispatchCtx := r.dispatchContext(ctx)
 	wire := boundarywire.FromContext(ctx)
-	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, eventType) {
-		ext := snapshot.ext
-		for i, handler := range snapshot.handlers {
-			event, state := withBoundaryState(baseEvent, extension.BoundaryState{Entries: entries, Continue: shouldContinue, Context: preview, Outcome: outcome})
-			var handlerResult any
-			var handlerErr error
-			if wire != nil && !snapshot.jsonOnly[i] {
-				handlerErr = wire.Deliver(preview)
-			}
-			if handlerErr == nil {
-				handlerResult, handlerErr = callHandler(handler, event, dispatchCtx)
-			}
-			entries = state.Entries
-			if handlerErr != nil {
-				r.recordHandlerError(ctx, ext.Path, eventType, handlerErr)
-			} else if handlerResult != nil {
-				result, ok := coerceResult[extension.BoundaryResult](handlerResult)
-				if !ok {
-					if ptr, ptrOK := coerceResult[*extension.BoundaryResult](handlerResult); ptrOK && ptr != nil {
-						result, ok = *ptr, true
-					}
-				}
-				if !ok {
-					r.recordHandlerError(ctx, ext.Path, eventType, fmt.Errorf("handler returned %T, expected extension.BoundaryResult", handlerResult))
-				} else {
-					if result.Entries != nil {
-						entries = *result.Entries
-					}
-					if result.Continue != nil {
-						shouldContinue = *result.Continue
-					}
-				}
-			}
-			projected, projectErr := buildContext(entries)
-			if projectErr != nil {
-				valid = false
-				r.emitError(&extension.ExtensionError{
-					ExtensionPath: extensionPath(*ext),
-					Event:         eventType,
-					Error:         "Invalid boundary entries: " + projectErr.Error(),
-				})
-				continue
-			}
-			preview = projected
-			valid = true
+	cursor := eventsegment.Capture(r.extensions, eventType)
+	defer cursor.Release()
+	for len(cursor.Steps) > 0 {
+		first := cursor.Steps[0]
+		event, state := withBoundaryState(baseEvent, extension.BoundaryState{Entries: entries, Continue: shouldContinue, Context: preview, Outcome: outcome})
+		var handlerResult any
+		var handlerErr error
+		path := first.Path
+		if wire != nil && !first.JSONOnly {
+			handlerErr = wire.Deliver(preview)
 		}
+		if handlerErr == nil {
+			handlerResult, path, handlerErr = callNext(cursor, event, dispatchCtx)
+		} else {
+			cursor.Steps = cursor.Steps[1:]
+		}
+		entries = state.Entries
+		if handlerErr != nil {
+			r.recordHandlerError(ctx, path, eventType, handlerErr)
+			if cursor.Unknown {
+				break
+			}
+		} else if handlerResult != nil {
+			result, ok := coerceResult[extension.BoundaryResult](handlerResult)
+			if !ok {
+				if ptr, ptrOK := coerceResult[*extension.BoundaryResult](handlerResult); ptrOK && ptr != nil {
+					result, ok = *ptr, true
+				}
+			}
+			if !ok {
+				r.recordHandlerError(ctx, path, eventType, fmt.Errorf("handler returned %T, expected extension.BoundaryResult", handlerResult))
+			} else {
+				if result.Entries != nil {
+					entries = *result.Entries
+				}
+				if result.Continue != nil {
+					shouldContinue = *result.Continue
+				}
+			}
+		}
+		projected, projectErr := buildContext(entries)
+		if projectErr != nil {
+			valid = false
+			r.emitError(&extension.ExtensionError{
+				ExtensionPath: path,
+				Event:         eventType,
+				Error:         "Invalid boundary entries: " + projectErr.Error(),
+			})
+			continue
+		}
+		preview = projected
+		valid = true
 	}
 	if !valid {
 		return BoundaryDispatchResult{Context: preview}, nil
@@ -1651,51 +1657,132 @@ func (r *Runner) EmitToolCall(ctx context.Context, event extension.ToolCallEvent
 	dispatchCtx, wire := eventwire.WithDispatch(r.dispatchContext(ctx))
 	var result *extension.ToolCallEventResult
 
-	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, "tool_call") {
-		ext, handlers := snapshot.ext, snapshot.handlers
-		if len(handlers) == 0 {
+	cursor := eventsegment.Capture(r.extensions, "tool_call")
+	defer cursor.Release()
+	for len(cursor.Steps) > 0 {
+		first := cursor.Steps[0]
+		// A subprocess handler that assigned event.input left the next handlers that input (eventwire.Dispatch.Detach); the call's own input stays.
+		current := event
+		if detached, ok := wire.Detached().(extension.CustomToolCallEvent); ok {
+			current = detached
+		}
+		handlerResult, path, err := callNext(cursor, current, dispatchCtx)
+		if !first.JSONOnly {
+			// A handler that holds the event's Go values may have edited its input.
+			wire.Changed()
+		}
+		if err != nil {
+			return nil, err
+		}
+		if handlerResult == nil {
 			continue
 		}
-		for i, handler := range handlers {
-			// A subprocess handler that assigned event.input left the next handlers that input (eventwire.Dispatch.Detach); the call's own input stays.
-			current := event
-			if detached, ok := wire.Detached().(extension.CustomToolCallEvent); ok {
-				current = detached
-			}
-			handlerResult, err := callHandler(handler, current, dispatchCtx)
-			if !snapshot.jsonOnly[i] {
-				// A handler that holds the event's Go values may have edited its input.
-				wire.Changed()
-			}
-			if err != nil {
-				return nil, err
-			}
-			if handlerResult == nil {
-				continue
-			}
-			typed, ok := coerceResult[*extension.ToolCallEventResult](handlerResult)
-			if !ok {
-				r.recordHandlerError(ctx, ext.Path, "tool_call",
-					fmt.Errorf("handler returned %T, expected *extension.ToolCallEventResult", handlerResult))
-				continue
-			}
-			result = typed
-			if typed.Block {
-				return typed, nil
-			}
+		typed, ok := coerceResult[*extension.ToolCallEventResult](handlerResult)
+		if !ok {
+			r.recordHandlerError(ctx, path, "tool_call",
+				fmt.Errorf("handler returned %T, expected *extension.ToolCallEventResult", handlerResult))
+			continue
+		}
+		result = typed
+		if typed.Block {
+			return typed, nil
 		}
 	}
 	return result, nil
 }
 
-// AwaitEventLoopTurns gives each extension that handles event and runs on an event loop of its own (Extension.EventLoopTurn) one turn of that loop, concurrently, and returns when every one took it. Pi runs its tools on the extensions' event loop, so the callbacks an event handler queued run before the tool's result; this keeps that order when the tool ran elsewhere.
+// eventLoopGroupMember is an internal hook implemented by packed subprocess
+// route owners (via eventsegment.Route.Owner) when multiple extensions share
+// one process event loop.
+type eventLoopGroupMember interface {
+	EventLoopGroup() any
+	EventLoopBarrier(context.Context)
+}
+
+// AwaitEventLoopTurns gives each extension that handles event and runs on an event loop of its own (Extension.EventLoopTurn) one turn of that loop, concurrently, and returns when every one took it. Packed extensions whose internal event-segment route owner identifies one shared process event loop take one turn together and fence the remaining members' host-side queues locally. Pi runs its tools on the extensions' event loop, so the callbacks an event handler queued run before the tool's result; this keeps that order when the tool ran elsewhere.
 // pig additive (D19): a turn that fails is not waited for; the extension's next dispatch reports its connection.
 func (r *Runner) AwaitEventLoopTurns(ctx context.Context, event string) {
-	var turns sync.WaitGroup
-	for _, snapshot := range snapshotEventHandlers(r.extensions, event) {
-		if turn := snapshot.ext.EventLoopTurn; turn != nil {
-			turns.Go(func() { _ = turn(ctx) })
+	type loopMember struct {
+		turn    func(context.Context) error
+		barrier func(context.Context)
+	}
+	type loopGroup struct {
+		members []loopMember
+	}
+	var (
+		turns   sync.WaitGroup
+		grouped map[any]*loopGroup
+		ordered []*loopGroup
+	)
+	for i := range r.extensions {
+		ext := &r.extensions[i]
+		if ext.EventLoopTurn == nil || !ext.HasEventHandlers(event) {
+			continue
 		}
+		var group any
+		var barrier func(context.Context)
+		cursor := eventsegment.Capture(r.extensions[i:i+1], event)
+		if len(cursor.Steps) == 0 {
+			cursor.Release()
+			continue
+		}
+		for _, step := range cursor.Steps {
+			if step.Route == nil {
+				continue
+			}
+			owner, ok := step.Route.Owner.(eventLoopGroupMember)
+			if !ok {
+				continue
+			}
+			if g := owner.EventLoopGroup(); g != nil {
+				group = g
+				barrier = owner.EventLoopBarrier
+				break
+			}
+		}
+		cursor.Release()
+		if group == nil {
+			turn := ext.EventLoopTurn
+			turns.Go(func() { _ = turn(ctx) })
+			continue
+		}
+		if grouped == nil {
+			grouped = make(map[any]*loopGroup)
+		}
+		entry := grouped[group]
+		if entry == nil {
+			entry = &loopGroup{}
+			grouped[group] = entry
+			ordered = append(ordered, entry)
+		}
+		entry.members = append(entry.members, loopMember{turn: ext.EventLoopTurn, barrier: barrier})
+	}
+	for _, entry := range ordered {
+		members := entry.members
+		turns.Go(func() {
+			leadIdx := -1
+			for i, m := range members {
+				if m.turn(ctx) == nil {
+					leadIdx = i
+					break
+				}
+				if ctx.Err() != nil {
+					return
+				}
+			}
+			if leadIdx < 0 {
+				return
+			}
+			for i, m := range members {
+				if i == leadIdx || m.barrier == nil {
+					continue
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				m.barrier(ctx)
+			}
+		})
 	}
 	turns.Wait()
 }
@@ -2709,73 +2796,74 @@ func (r *Runner) EmitBeforeAgentStart(
 	hasRendered := false
 	var forcedByResult string
 
-	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, "before_agent_start") {
-		ext, handlers := snapshot.ext, snapshot.handlers
-		if len(handlers) == 0 {
+	cursor := eventsegment.Capture(r.extensions, "before_agent_start")
+	defer cursor.Release()
+	for len(cursor.Steps) > 0 {
+		first := cursor.Steps[0]
+		actions := r.actions()
+		actions.GetSystemPrompt = func() string {
+			if err := r.assertActive(); err != nil {
+				panic(err)
+			}
+			text, err := renderCurrentSystemPrompt()
+			if err != nil {
+				panic(err) // runner.ts:1433: the getter throws and the handler fails
+			}
+			return text
+		}
+		extCtx := extension.NewContext(r.cwd, nil, r.assertActive, actions)
+		dispatchCtx := extension.WithContext(promptCtx, extCtx)
+		version := wire.Version()
+		if first.JSONOnly && (!hasRendered || renderedVersion != version) {
+			if _, renderErr := renderCurrentSystemPrompt(); renderErr != nil {
+				r.recordHandlerError(ctx, first.Path, "before_agent_start", renderErr)
+				cursor.Steps = cursor.Steps[1:]
+				continue
+			}
+			renderedVersion, hasRendered = version, true
+		}
+		event := extension.BeforeAgentStartEvent{
+			Type:                "before_agent_start",
+			MessageType:         trigger.MessageType,
+			Prompt:              trigger.Prompt,
+			Images:              trigger.Images,
+			Message:             trigger.Message,
+			SystemPrompt:        systemPrompt,
+			SystemPromptOptions: *currentOptions,
+		}
+		handlerResult, path, err := callNext(cursor, event, dispatchCtx)
+		if !first.JSONOnly {
+			// A handler that holds the shared options may have edited them.
+			wire.Changed()
+		}
+		if err != nil {
+			r.recordHandlerError(ctx, path, "before_agent_start", err)
+			if cursor.Unknown {
+				break
+			}
 			continue
 		}
-		for i, handler := range handlers {
-			actions := r.actions()
-			actions.GetSystemPrompt = func() string {
-				if err := r.assertActive(); err != nil {
-					panic(err)
-				}
-				text, err := renderCurrentSystemPrompt()
-				if err != nil {
-					panic(err) // runner.ts:1433: the getter throws and the handler fails
-				}
-				return text
-			}
-			extCtx := extension.NewContext(r.cwd, nil, r.assertActive, actions)
-			dispatchCtx := extension.WithContext(promptCtx, extCtx)
-			version := wire.Version()
-			if snapshot.jsonOnly[i] && (!hasRendered || renderedVersion != version) {
-				if _, renderErr := renderCurrentSystemPrompt(); renderErr != nil {
-					r.recordHandlerError(ctx, ext.Path, "before_agent_start", renderErr)
-					continue
-				}
-				renderedVersion, hasRendered = version, true
-			}
-			event := extension.BeforeAgentStartEvent{
-				Type:                "before_agent_start",
-				MessageType:         trigger.MessageType,
-				Prompt:              trigger.Prompt,
-				Images:              trigger.Images,
-				Message:             trigger.Message,
-				SystemPrompt:        systemPrompt,
-				SystemPromptOptions: *currentOptions,
-			}
-			handlerResult, err := callHandler(handler, event, dispatchCtx)
-			if !snapshot.jsonOnly[i] {
-				// A handler that holds the shared options may have edited them.
-				wire.Changed()
-			}
-			if err != nil {
-				r.recordHandlerError(ctx, ext.Path, "before_agent_start", err)
-				continue
-			}
-			if handlerResult == nil {
-				continue
-			}
-			typed, ok := coerceResult[*extension.BeforeAgentStartEventResult](handlerResult)
-			if !ok {
-				r.recordHandlerError(ctx, ext.Path, "before_agent_start",
-					fmt.Errorf("handler returned %T, expected *extension.BeforeAgentStartEventResult", handlerResult))
-				continue
-			}
-			if typed == nil {
-				continue
-			}
-			if typed.Message != nil {
-				messages = append(messages, *typed.Message)
-			}
-			// upstream: `if (result.systemPrompt !== undefined)`.
-			if typed.SystemPrompt != nil {
-				forcedByResult = *typed.SystemPrompt
-				currentOptions.ForceSystemPrompt = new(*typed.SystemPrompt)
-				systemPromptModified = true
-				wire.Changed()
-			}
+		if handlerResult == nil {
+			continue
+		}
+		typed, ok := coerceResult[*extension.BeforeAgentStartEventResult](handlerResult)
+		if !ok {
+			r.recordHandlerError(ctx, path, "before_agent_start",
+				fmt.Errorf("handler returned %T, expected *extension.BeforeAgentStartEventResult", handlerResult))
+			continue
+		}
+		if typed == nil {
+			continue
+		}
+		if typed.Message != nil {
+			messages = append(messages, *typed.Message)
+		}
+		// upstream: `if (result.systemPrompt !== undefined)`.
+		if typed.SystemPrompt != nil {
+			forcedByResult = *typed.SystemPrompt
+			currentOptions.ForceSystemPrompt = new(*typed.SystemPrompt)
+			systemPromptModified = true
+			wire.Changed()
 		}
 	}
 

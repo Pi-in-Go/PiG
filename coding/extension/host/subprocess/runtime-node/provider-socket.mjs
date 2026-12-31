@@ -284,6 +284,10 @@ function decodeFrame(worker, { frame, id }) {
 
 let primary;
 
+// framesDelivered counts the frames of the host this process has read. Several can arrive in one turn of the event loop.
+let delivered = 0;
+export const framesDelivered = () => delivered;
+
 class SocketTransport {
   constructor(path, cell) {
     this.path = path;
@@ -368,6 +372,7 @@ class SocketTransport {
 
   deliver(message) {
     if (message.kind === "envelope") {
+      delivered++;
       // Return read credit in batches. The worker pauses at MAX_FRAME_SIZE,
       // so a partial batch can never leave a paused socket without a wakeup.
       this.consumed += message.bytes;

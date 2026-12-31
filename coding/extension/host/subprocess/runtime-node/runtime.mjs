@@ -8,7 +8,7 @@ import { mountedOverlayHandle, overlayFocusTarget } from "./overlay-handle.mjs";
 import { disposeIndependentSessions } from "./independent-session-owner.mjs";
 import { dispatchNativeProvider, nativeDeclaration } from "./native-provider.mjs";
 import { dispatchProviderObjectSync, dispatchProviderObjectCallback, refreshModelsContext, remoteProvider } from "./provider-object.mjs";
-import { frameBytes, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
+import { frameBytes, framesDelivered, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
 import { diagnose } from "./diagnostic.mjs";
 import { constants as bufferConstants } from "node:buffer";
 import { MessageChannel } from "node:worker_threads";
@@ -372,6 +372,12 @@ function advanceInput(reply, args, result) {
 }
 
 // A handler may leave work scheduled in its async-local scope. Never reuse that scope for the next handler. The lead alone owns the segment until a member actually needs a host-visible lifetime.
+// hostEffects counts the calls and notifications this process sent for its packed members. Any of them may have changed what the host's state says, whichever member made it: a listener or a timer of one runs while another's handler does.
+let hostEffects = 0;
+
+// loopTurns changes whenever the event loop turned or a frame of the host was read. Pi's handlers read the session live, and only that lets a user, the run or another process change it between two of them. A runtime without the loop's count reports a turn each time.
+const loopTurns = () => (performance.nodeTiming?.uvMetricsInfo?.loopCount ?? NaN) + framesDelivered();
+
 class SegmentMember {
   constructor(runtime, controller, index, event, nested) {
     this.connection = runtime.conn;
@@ -379,6 +385,7 @@ class SegmentMember {
     this.index = index;
     this.event = event;
     this.nested = nested;
+    this.quitTail = drainFor(runtime.group).active && (event === "turn_end" || event === "agent_settled");
     this.settled = false;
     this.responded = false;
   }
@@ -494,14 +501,16 @@ function eventOnlyArrow(handler) {
 }
 
 // Assimilate thenables in the handler's scope (including a user-defined then getter), not the lead's. The loop itself awaits the return exactly once, even when it is synchronous.
-function callSegmentHandler(member, handlerID, payload, streamError) {
+function callSegmentHandler(member, handlerID, payload, streamError, setupCtx) {
   if (streamError) throw streamError;
   const runtime = member.connection.owner;
   const selected = runtime.eventHandler(member.event, handlerID);
   const handler = selected.handler;
   const ctx = !runtime.baseContextExposed && eventOnlyHandlers.has(handler) ? undefined : runtime.createRequestContext(member.controller);
+  if (ctx && setupCtx) setupCtx(ctx);
   const value = Reflect.apply(handler, selected, [payload, ctx]);
   if (!mayAwait(value)) return value;
+  member.turns ??= loopTurns();
   member.promote();
   return Promise.resolve(value);
 }
@@ -510,17 +519,18 @@ function callSegmentHandler(member, handlerID, payload, streamError) {
 // segment, including observation and continuations, not once per member.
 const dispatchSegment = outsideTimer((runtime, env, nested, before) => runtime.runEventSegment(env, nested, before));
 
-function invokeSegmentHandler(member, handlerID, payload, streamError, before) {
+function invokeSegmentHandler(member, handlerID, payload, streamError, before, setupCtx) {
   const { connection } = member;
   const runtime = connection.owner;
   if (member.index) {
     if (connection.handedOff || connection.queue.length) runtime.applyUnreadPrefix(connection);
   } else before?.();
   if (runtime.loadedPromise && !runtime.loadedHandlersDone && !member.nested) {
+    member.turns ??= loopTurns();
     member.promote();
-    return runtime.loadedPromise.then(() => callSegmentHandler(member, handlerID, payload, streamError));
+    return runtime.loadedPromise.then(() => callSegmentHandler(member, handlerID, payload, streamError, setupCtx));
   }
-  return callSegmentHandler(member, handlerID, payload, streamError);
+  return callSegmentHandler(member, handlerID, payload, streamError, setupCtx);
 }
 
 // Only skip the wire conversion for plain data that advanceInput consumes immediately without retaining the author's object. Accessors, proxies, toJSON("result"), omissions and noncanonical values keep the single-handler JSON boundary.
@@ -1740,7 +1750,7 @@ function armTurnWindow(owner, span = undefined) {
 function segmentWindow(member, span) {
   const runtime = member.connection.owner;
   const turn = runtime.runSignal === undefined && PROMPT_END_MODES.has(runtime.ready?.mode);
-  if (!turn && !(member.event === "input" && runtime.contextValues.mode === "rpc")) return;
+  if (!turn && !((member.event === "input" || member.event === "before_agent_start") && runtime.contextValues.mode === "rpc")) return;
   if (turn) member.turnWindow = true;
   else member.reportsWait = true;
   if (span && span.turn === turn) {
@@ -2042,10 +2052,10 @@ export class Connection {
   send(...envs) {
     if (envs[0]?.type === "register") this.socket.registered = true;
     if (this.socket.cellID !== undefined && (envs[0].type === "notify" || envs[0].type === "call")) {
+      hostEffects++;
       const member = this.owner?.requestContext.getStore();
       if (member instanceof SegmentMember && !member.settled) {
         member.promote();
-        member.effect = true;
       }
     }
     return this.socket.write(frameBytes(this.socket, envs));
@@ -4049,17 +4059,45 @@ export class Runtime {
     controller.lead = this.conn;
     this.activeRequests.set(env.id, controller);
     const reply = { taken: 0 };
+    const effects = hostEffects;
     const input = event === "input";
+    const turnEnd = event === "turn_end";
+    const toolCall = event === "tool_call";
+    const beforeAgentStart = event === "before_agent_start";
     let failure, span;
+    if (env.request.signal_aborted) abortSignalOnly(controller, "context canceled");
     const cancelMember = () => {
+      // Pi awaits every tool_call handler through the run's abort, which fires the handler's signal and cancels none of its host calls.
+      if (!cancelsHostCalls(controller)) return;
       const member = controller.segmentMember;
       if (member) member.connection.cancelParent(member.id);
     };
     controller.signal.addEventListener("abort", cancelMember, { once: true });
     try {
       let frozen, membersBefore, keys, snapshot;
+      let turnEndEntries, turnEndEntriesBefore, turnEndMessages, turnEndMessagesBefore, turnEndKeys;
+      let toolCallInput, toolCallBefore;
+      let basOptions, basBefore, basRendered;
+      if (turnEnd) {
+        if (env.request.message_seqs) shareEventMessages("turn_end", args, env.request.message_seqs);
+        turnEndEntries = args.entries;
+        turnEndEntriesBefore = JSON.stringify(turnEndEntries);
+        turnEndMessages = eventEditMessages("turn_end", args);
+        turnEndMessagesBefore = snapshotEventMessages(turnEndMessages);
+        turnEndKeys = Object.keys(args);
+      } else if (toolCall) {
+        toolCallInput = args.input;
+        toolCallBefore = JSON.stringify(toolCallInput);
+      } else if (beforeAgentStart) {
+        basOptions = args.systemPromptOptions;
+        for (const [name, empty] of [["selectedTools", () => []], ["hiddenTools", () => []], ["toolSnippets", () => ({})], ["toolGuidelines", () => ({})], ["promptGuidelines", () => []], ["contextFiles", () => []], ["skills", () => []]]) {
+          if (basOptions[name] === undefined) basOptions[name] = empty();
+        }
+        basBefore = JSON.stringify(basOptions);
+        basRendered = { key: basBefore, prompt: args.systemPrompt };
+      }
       for (let i = 0; i <= segment.length; i++) {
-        if (controller.signal.aborted) break;
+        if (cancelsHostCalls(controller)) break;
         const step = i === 0 ? undefined : segment[i - 1];
         const runtime = step ? cellRuntimes.get(step[0]) : this;
         if (step && (!runtime?.readyStateApplied || runtime.group !== this.group || runtime.conn.closed || runtime.conn.socket.cellGroup !== socket.cellGroup)) break;
@@ -4067,9 +4105,45 @@ export class Runtime {
         const member = new SegmentMember(runtime, controller, i, event, nested);
         // pig additive (D19): readers share one detached snapshot per dispatch. Build the ordinary copy plan only if a writable member is actually reached.
         const readOnly = event === "message_update" && runtime.messagesReadOnly;
-        let payload;
+        let payload, setupCtx;
+        let contextAccessed = false;
         if (input) payload = segmentInput(args);
-        else if (readOnly) payload = frozen ??= freezeMessageUpdate(args);
+        else if (turnEnd) {
+          let contextVal = args.context;
+          payload = {};
+          for (let k = 0; k < turnEndKeys.length; k++) {
+            const key = turnEndKeys[k];
+            if (key === "context") {
+              Object.defineProperty(payload, "context", {
+                enumerable: true,
+                configurable: true,
+                get() { contextAccessed = true; return contextVal; },
+                set(v) { contextAccessed = true; contextVal = v; },
+              });
+            } else {
+              payload[key] = args[key];
+            }
+          }
+        } else if (toolCall) {
+          payload = { ...args, input: toolCallInput };
+        } else if (beforeAgentStart) {
+          const renderCurrentSystemPrompt = () => {
+            const key = JSON.stringify(basOptions);
+            if (key !== basRendered.key) {
+              const parent = !member.settled ? member.id : runtime.activeRequest()?.id ?? "";
+              basRendered = { key, prompt: member.connection.callSync("renderSystemPrompt", { options: basOptions }, parent)?.prompt ?? "" };
+            }
+            return basRendered.prompt;
+          };
+          payload = { ...args, systemPromptOptions: basOptions };
+          Object.defineProperty(payload, "systemPrompt", { enumerable: true, configurable: true, get: renderCurrentSystemPrompt });
+          setupCtx = (ctx) => {
+            ctx.getSystemPrompt = () => {
+              runtime.extensionRuntime.assertActive();
+              return renderCurrentSystemPrompt();
+            };
+          };
+        } else if (readOnly) payload = frozen ??= freezeMessageUpdate(args);
         else {
           if (!snapshot) {
             membersBefore = { ...args };
@@ -4087,13 +4161,16 @@ export class Runtime {
             // Pi awaits even a plain return (runner.ts:1116,1558). A
             // microtask may change the result, call the host, or prepare
             // the next member. Only actual waits promote the member.
-            result = await runtime.requestContext.run(member, invokeSegmentHandler, member, handlerID, payload, streamError, before);
+            result = await runtime.requestContext.run(member, invokeSegmentHandler, member, handlerID, payload, streamError, before, setupCtx);
           } catch (error) {
-            failure = error instanceof Error ? error : new Error(String(error));
+            if (toolCall) failure = error instanceof Error ? error : new Error(`Extension failed, blocking execution: ${String(error)}`);
+            else failure = error instanceof Error ? error : new Error(String(error));
           }
           // Getters and toJSON are extension code, too. Keep edits made before a throw and attribute observation failures to this handler.
           try {
-            if (readOnly) {
+            if (turnEnd || toolCall || beforeAgentStart) {
+              if (result != null) result = JSON.parse(runtime.requestContext.run(member, () => JSON.stringify({ result }))).result;
+            } else if (readOnly) {
               if (result != null) runtime.requestContext.run(member, observeReadOnlyResult, result);
             } else if (input ? result != null && (member.pending?.size || !plainInputResult(result))
                              : result != null || !unchangedSegmentMembers(payload, membersBefore, keys)) {
@@ -4120,11 +4197,38 @@ export class Runtime {
             reply.prefix = reply.result;
             reply.result = undefined;
           } else if (!advanceInput(reply, args, result)) break;
+        } else if (turnEnd) {
+          const edits = eventMessageEdits(turnEndMessages, turnEndMessagesBefore);
+          const entriesChanged = payload.entries !== turnEndEntries || JSON.stringify(turnEndEntries) !== turnEndEntriesBefore;
+          if (failure || result != null || edits || entriesChanged || hostEffects !== effects || contextAccessed) {
+            if (failure || result != null || edits || entriesChanged) {
+              reply.result = { _pigBoundaryEntries: payload.entries, _pigBoundaryResult: result, ...(edits ? { _pigEventEdits: edits } : {}) };
+            }
+            break;
+          }
+        } else if (toolCall) {
+          const edited = JSON.stringify(toolCallInput) !== toolCallBefore;
+          const assigned = payload.input !== toolCallInput;
+          if (failure || result != null || edited || assigned || hostEffects !== effects) {
+            if (failure || result != null || edited || assigned) {
+              reply.result = { ...(edited ? { _pigToolCallInput: toolCallInput } : {}), ...(assigned ? { _pigToolCallEventInput: payload.input } : {}), _pigToolCallResult: result };
+            }
+            break;
+          }
+        } else if (beforeAgentStart) {
+          const edited = JSON.stringify(basOptions) !== basBefore;
+          if (failure || result != null || edited || hostEffects !== effects) {
+            if (failure || result != null || edited) {
+              reply.result = { _pigPromptSections: basOptions.sections, _pigPromptSelectedTools: basOptions.selectedTools, _pigPromptOptions: basOptions, _pigPromptResult: result };
+            }
+            break;
+          }
         } else if (!readOnly && result?._pigEventEdits) {
           reply.result = result;
           break;
         }
-        if (failure || member.effect) break;
+        // The next handler reads the state the host has after this one's wait, or after a call any member made meanwhile, so it needs a request of its own.
+        if (failure || hostEffects !== effects || (member.turns !== undefined && loopTurns() !== member.turns)) break;
       }
       this.conn.respond(env.id, reply, failure, controller.orderedMember?.index === 0);
     } catch (error) {
@@ -4274,6 +4378,9 @@ export class Runtime {
             if (controller) controller.signalOnly = false;
             controller?.abort(env.cancel?.reason || "cancelled");
             this.conn.cancelParent(requestId);
+            // The abort event does not fire again for a controller a signal-only cancel aborted.
+            const member = controller?.segmentMember;
+            if (member) member.connection.cancelParent(member.id);
           }
           refreshQuitDrain(drainFor(this.group));
           continue;

@@ -55413,6 +55413,30 @@
       ]
     },
     {
+      "id": "BF-c3c3a84",
+      "title": "After a packed handler waits, the next handler sees the latest session state",
+      "symptom": "After a packed handler waits, the next handler sees the latest session state.",
+      "rootCause": "Shared dispatch kept the earlier state across a wait and associated the lead member with an unattributed exit.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "After a packed handler waits, the next handler sees the latest session state. A shared process exit without an identified cause no longer blames the first extension in the request.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c3c3a846a9",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputCrashBlamesNoOtherMember",
+        "coding/extension/host/subprocess/input_segment_state_test.go::TestCellSegmentInputReadsStateChangedDuringAWait",
+        "coding/extension/host/subprocess/packed_turn_state_test.go::TestPackedTurnHooksMatchIsolated"
+      ]
+    },
+    {
       "id": "BF-c416945",
       "title": "fix(ai): tool-argument member order keeps a key with an escaped lone surrogate",
       "symptom": "fix(ai): tool-argument member order keeps a key with an escaped lone surrogate",

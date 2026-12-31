@@ -89,7 +89,8 @@ type Envelope struct {
 	Type string `json:"type"`
 
 	// barrier, when set, is a host-side marker, not a frame: the dispatcher closes it when it reaches it, so everything the read loop read before the marker is dispatched.
-	barrier *dispatchMark
+	barrier          *dispatchMark
+	barrierWaitLanes bool
 
 	// pooled is the reusable frame the read loop built this envelope in (response_frame.go); releaseResponse returns it.
 	pooled *responseFrame
@@ -1769,7 +1770,7 @@ type PongPayload struct {
 type RequestStatePayload struct {
 	RequestID string `json:"request_id"`
 	State     string `json:"state"`            // started | progress | blocked | completed | suspended
-	Reason    string `json:"reason,omitempty"` // user | host_call | external_io
+	Reason    string `json:"reason,omitempty"` // user | host_call | external_io | segment
 
 	// effects joins a cell handler's completed report to its host-call lane, off the reader.
 	effects *orderedCompletion

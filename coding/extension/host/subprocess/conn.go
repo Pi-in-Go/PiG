@@ -1038,7 +1038,10 @@ func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.
 	defer c.endWork()
 
 	// Send the request.
-	if c.onDispatch != nil {
+	if env.Request.hasSegment() && c.cell != nil {
+		c.cell.lead(true)
+		defer c.cell.lead(false)
+	} else if c.onDispatch != nil {
 		c.onDispatch()
 	}
 	signal := requestSignal(ctx)
@@ -1453,6 +1456,15 @@ func (c *Conn) readLoop(ctx context.Context) {
 			}
 			return
 		}
+		if env.barrier != nil && env.Type == "" {
+			select {
+			case c.inCh <- env:
+			case <-ctx.Done():
+				env.barrier.release()
+				return
+			}
+			continue
+		}
 		if c.inbound != nil && (env.Type != MsgResponse || c.inboundWantsResponse == nil || c.inboundWantsResponse(env.ID)) {
 			c.inbound(env)
 		}
@@ -1813,6 +1825,22 @@ func (c *Conn) awaitEventLoopTurn(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 		return context.Cause(ctx)
+	}
+}
+
+// awaitCellLoopBarrier waits until every frame already queued on this packed member's cell stream has been dispatched by handleIncoming and its call lanes have settled. It sends no bytes over the socket.
+func (c *Conn) awaitCellLoopBarrier(ctx context.Context) {
+	if c.cell == nil || c.closed.Load() {
+		return
+	}
+	mark := &dispatchMark{done: make(chan struct{})}
+	if !c.cell.deliver(&Envelope{barrier: mark, barrierWaitLanes: true}, 0) {
+		return
+	}
+	select {
+	case <-mark.done:
+	case <-c.done:
+	case <-ctx.Done():
 	}
 }
 

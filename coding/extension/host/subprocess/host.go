@@ -4473,6 +4473,27 @@ func (h *Host) buildExtension(me *managedExt, reg *RegisterPayload) *extension.E
 	return ext
 }
 
+// EventLoopGroup identifies the shared process event loop for packed Node cell
+// members so inproc.Runner.AwaitEventLoopTurns can coalesce turns via the
+// internal eventsegment.Route.Owner hook without expanding extension.Extension.
+func (me *managedExt) EventLoopGroup() any {
+	conn := me.connection()
+	if conn == nil || conn.cell == nil || conn.closed.Load() {
+		return nil
+	}
+	return conn.cell.group
+}
+
+// EventLoopBarrier fences frames already queued on this packed member's cell
+// stream without sending a wire turn request.
+func (me *managedExt) EventLoopBarrier(ctx context.Context) {
+	conn := me.connection()
+	if conn == nil {
+		return
+	}
+	conn.awaitCellLoopBarrier(ctx)
+}
+
 // pig divergence (D56): renderer inactivity and transport heartbeat are separate host policy.
 const rendererInactivity = 5 * time.Second
 
@@ -5030,7 +5051,7 @@ func reloadChainEvent(args []any) bool {
 //pig:hotpath
 func (me *managedExt) makeEventHandler(event string, handlerID int) extension.HandlerFn {
 	var registered *Conn
-	if c := me.connection(); c != nil && c.cell != nil && (event == "input" || eventsegment.Notification(event)) {
+	if c := me.connection(); c != nil && c.cell != nil && me.segmentable(event) {
 		registered = c
 	}
 	return func(args ...any) (any, error) {
@@ -5176,7 +5197,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			stateCtx = &signalOnlyCtx{Context: parent, signal: parent}
 		}
 		var cursor *eventsegment.Cursor
-		if conn.cell != nil && len(args) > 2 && boundaryWire == nil {
+		if conn.cell != nil && len(args) > 2 && (boundaryWire == nil || event == "turn_end") {
 			cursor, _ = args[2].(*eventsegment.Cursor)
 		}
 		segment, stateErr := me.prepareSegment(stateCtx, conn, cursor)
@@ -5553,6 +5574,15 @@ func (h *Host) handleIncoming(me *managedExt, conn *Conn) {
 	}
 	for env := range conn.Incoming() {
 		if env.barrier != nil {
+			if env.barrierWaitLanes {
+				mark := env.barrier
+				applied := lanes.barrierMark()
+				h.goDrainTask(func() {
+					applied()
+					mark.release()
+				})
+				continue
+			}
 			env.barrier.release()
 			continue
 		}
