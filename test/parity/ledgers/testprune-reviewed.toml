@@ -279,3 +279,10 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "7cb614a735"
+path = "chord/next/data/errors_test.go"
+class = "CITE"
+cite = "packages/chord/test/data/errors.test.ts:18"
+reason = "TestStacklessReleasedError adds the pinned stackless released/ended pairing and message, including the JSON seen by consumers. No previous expected value changed; the removed lines described compile-time assertions now exercised by the declaration test."
