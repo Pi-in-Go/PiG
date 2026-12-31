@@ -104,6 +104,8 @@ jobs:
       skip-unchanged: ${{ steps.unchanged.outputs.skip-unchanged }}
       skip-reason: ${{ steps.unchanged.outputs.skip-reason }}
       impact-full: ${{ steps.impact.outputs.full || 'true' }}
+      # A nested module can trigger platform tests of root packages without changing a root Go file. Both platform jobs need both compile gates.
+      preflight-planned: ${{ steps.impact.outputs.full != 'false' || steps.classify.outputs.go-changed != 'false' || steps.impact.outputs.windows-impact != '[]' || steps.impact.outputs.macos-impact != '[]' }}
       linux-impact: ${{ steps.impact.outputs.linux-impact || '[]' }}
       windows-impact: ${{ steps.impact.outputs.windows-impact || '[]' }}
       macos-impact: ${{ steps.impact.outputs.macos-impact || '[]' }}
@@ -639,7 +641,7 @@ jobs:
     # On release and integration branches (os-parallel) a failed Bookkeeping or preflight no longer skips them. !cancelled(), not
     # always(): a run that concurrency cancels must stop these jobs too.
     needs: [changes, verdict]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && needs.verdict.result == 'success' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.preflight-planned != 'false' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -700,7 +702,7 @@ jobs:
     # running in parallel with Bookkeeping instead of behind it so Windows, macOS and Node loader wait only for
     # Linux / preflight after Bookkeeping finishes (saving ~10-15 min of critical-path latency without dropping any gate).
     needs: [changes, verdict]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.verdict.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.verdict.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.preflight-planned != 'false' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -2858,7 +2860,7 @@ jobs:
           DURABLE_CF_HOST: ${{ needs.durable-cf-host.result }}
           DURABLE_CONTRACT_REF: ${{ needs.durable-contract-ref.result }}
           DURABLE_CONTRACT: ${{ needs.durable-contract.result }}
-          PREFLIGHT_PLANNED: ${{ needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false' }}
+          PREFLIGHT_PLANNED: ${{ needs.changes.outputs.preflight-planned }}
           PREFLIGHT: ${{ needs.preflight.result }}
           PREFLIGHT_PLATFORMS: ${{ needs.preflight-platforms.result }}
         shell: bash
@@ -2925,12 +2927,15 @@ jobs:
           expect "Project documents" "$DOCS" "$docs_skip"
           expect "Bookkeeping" "$BOOKKEEPING" false
           expect "Linux verification" "$VERIFY" false
-          preflight_skip=$product_skip; [ "${PREFLIGHT_PLANNED:-true}" = false ] && preflight_skip=true
+          preflight_skip=$product_skip
+          if [ "${PREFLIGHT_PLANNED:-true}" = false ] && [ "$WINDOWS_IMPACT_PLANNED" = false ] && [ "$MACOS_IMPACT_PLANNED" = false ]; then
+            preflight_skip=true
+          fi
           expect "Linux preflight" "$PREFLIGHT" "$preflight_skip"
           expect "Linux preflight-platforms" "$PREFLIGHT_PLATFORMS" "$preflight_skip"
           expect "Node extensions" "$NODE_RUNTIME" "$(skip_unless_planned "$RUN_NODE_RUNTIME")"
           expect "Chord surfaces" "$CHORD" "$(skip_unless_planned "$RUN_CHORD")"
-          # The light run is one runner: all its Windows and macOS rows are queue rows, so it plans none.
+          # Impact jobs come from the package plan, separately from the full native matrices.
           windows_skip=$product_skip; [ "$WINDOWS_PLANNED" = false ] && windows_skip=true
           macos_skip=$product_skip; [ "$MACOS_PLANNED" = false ] && macos_skip=true
           windows_impact_skip=$product_skip; [ "$WINDOWS_IMPACT_PLANNED" = false ] && windows_impact_skip=true
