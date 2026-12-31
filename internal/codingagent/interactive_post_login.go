@@ -33,6 +33,11 @@ func (m *InteractiveMode) synchronizeLoginCredential(ctx context.Context, provid
 	if err == nil {
 		return false
 	}
+	m.showLoginSyncError(providerID, providerName, authType, redact, err)
+	return true
+}
+
+func (m *InteractiveMode) showLoginSyncError(providerID, providerName string, authType ai.CredentialType, redact func(string) string, err error) {
 	if redact == nil {
 		redact = func(text string) string { return text }
 	}
@@ -41,10 +46,9 @@ func (m *InteractiveMode) synchronizeLoginCredential(ctx context.Context, provid
 		actionLabel = "Saved API key for " + providerName
 	}
 	m.showError(redact(actionLabel + ", but local model state could not be synchronized: " + err.Error()))
-	return true
 }
 
-// completeProviderAuthentication completes local selection before starting the bounded catalog refresh. Deferred selection never replaces a model or session chosen during that refresh. authPath is the credential store's reported location; an empty path uses the ordinary auth.json store.
+// completeProviderAuthentication completes local selection before starting the bounded catalog refresh. Deferred selection never replaces a model or session chosen during that refresh. Only stores that report a location get a path in the completion message.
 func (m *InteractiveMode) completeProviderAuthentication(providerID, providerName string, authType ai.CredentialType, previousModel *ai.Model, authPath string, redact func(string) string) {
 	if redact == nil {
 		redact = func(text string) string { return text }
@@ -52,7 +56,16 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 	m.invalidatePostLoginSelection()
 	generation := m.modelSelectionGeneration
 	if authPath == "" {
-		authPath = filepath.Join(m.opts.AgentDir, "auth.json")
+		if registry := m.opts.ModelRegistry; registry != nil {
+			registry.mu.RLock()
+			store, _ := registry.credentialStore.(*ai.AuthStorage)
+			registry.mu.RUnlock()
+			if store != nil {
+				authPath = store.Path()
+			}
+		} else {
+			authPath = filepath.Join(m.opts.AgentDir, "auth.json")
+		}
 	}
 	actionLabel := m.oauthSignedInLabel(providerID, providerName)
 	if authType == ai.CredentialAPIKey {
@@ -113,11 +126,22 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 		})
 	}
 	if deferSelection {
-		m.showStatus(redact(fmt.Sprintf("%s. Credentials saved to %s. Refreshing model catalog…", actionLabel, authPath)))
+		status := actionLabel
+		if authPath != "" {
+			status = withLoginLocation(status+".", authPath)
+		}
+		m.showStatus(redact(status + ". Refreshing model catalog…"))
 		refresh()
 	} else {
 		m.finishProviderAuthentication(providerID, actionLabel, previousModel, authPath, redact, refresh)
 	}
+}
+
+func withLoginLocation(message, path string) string {
+	if path == "" {
+		return message
+	}
+	return message + " Credentials saved to " + path
 }
 
 func (m *InteractiveMode) oauthSignedInLabel(providerID, providerName string) string {
@@ -202,13 +226,13 @@ func (m *InteractiveMode) finishProviderAuthentication(providerID, actionLabel s
 		m.updateProviderInfo()
 		switch {
 		case selected != nil:
-			m.showStatus(redact(fmt.Sprintf("%s. Selected %s. Credentials saved to %s", actionLabel, selected.ID, authPath)))
+			m.showStatus(redact(withLoginLocation(fmt.Sprintf("%s. Selected %s.", actionLabel, selected.ID), authPath)))
 			m.maybeWarnAboutAnthropicSubscriptionAuthAsync()
 		case selectionStatus != "":
-			m.showStatus(redact(selectionStatus + " Credentials saved to " + authPath))
+			m.showStatus(redact(withLoginLocation(selectionStatus, authPath)))
 			m.maybeWarnAboutAnthropicSubscriptionAuthAsync()
 		default:
-			m.showStatus(redact(actionLabel + ". Credentials saved to " + authPath))
+			m.showStatus(redact(withLoginLocation(actionLabel+".", authPath)))
 			if selectionError != "" {
 				m.showError(redact(selectionError))
 			} else {

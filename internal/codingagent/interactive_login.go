@@ -27,16 +27,22 @@ func (m *InteractiveMode) providerAuth(id string) ai.ProviderAuth {
 }
 
 func (m *InteractiveMode) getLogoutProviderOptions() ([]tui.OAuthProvider, error) {
-	auth, err := ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json"))
-	if err != nil {
-		return nil, err
-	}
-	// listCredentials({ signal: AbortSignal.timeout(15_000) }) (interactive-mode.ts:5836) yields the providers in auth.json's member order, which the stable
+	// listCredentials({ signal: AbortSignal.timeout(15_000) }) (interactive-mode.ts:6229) yields the providers in credential store order, which the stable
 	// name sort below keeps for equal names. With a signal, a failed reload is an error rather than the last snapshot (auth-storage.ts:431-432).
 	//portlint:allow ctxbackground AbortSignal.timeout(15_000) is the listing's only abort; it is not tied to the mode or a caller (interactive-mode.ts:5836)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	listed, err := auth.List(ctx)
+	var listed []ai.CredentialInfo
+	var err error
+	if registry := m.opts.ModelRegistry; registry != nil {
+		listed, err = registry.ListCredentials(ctx)
+	} else {
+		auth, openErr := ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json"))
+		if openErr != nil {
+			return nil, openErr
+		}
+		listed, err = auth.List(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -45,9 +51,7 @@ func (m *InteractiveMode) getLogoutProviderOptions() ([]tui.OAuthProvider, error
 		id, credential := info.ProviderID, info
 		name := buildAuthProviderName(id)
 		if registry := m.opts.ModelRegistry; registry != nil {
-			if provider := registry.GetProvider(id); provider != nil {
-				name = provider.Name
-			}
+			name = registry.GetProviderDisplayName(id)
 		}
 		providers = append(providers, tui.OAuthProvider{ID: id, Name: name, AuthType: string(credential.Type), Status: &ai.AuthCheck{Type: credential.Type, Source: "stored credential"}})
 	}
@@ -82,6 +86,27 @@ func sortAuthProviders(providers []tui.OAuthProvider) {
 	sortx.Stable(providers, func(a, b tui.OAuthProvider) int {
 		return compareProviders(providerRef{ID: a.ID, Name: a.Name}, providerRef{ID: b.ID, Name: b.Name})
 	})
+}
+
+func (m *InteractiveMode) loginSelectorStatus(id string) tui.AuthCheck {
+	status := m.opts.ModelRegistry.GetProviderAuthStatus(id)
+	return authSelectorStatus(status, m.loginUsesStoredOAuth(id, status))
+}
+
+func (m *InteractiveMode) loginUsesStoredOAuth(id string, status ai.AuthStatus) bool {
+	if !status.Configured || status.Source != ai.AuthSourceStored {
+		return false
+	}
+	// Finding the method must not execute a stored command on the input loop.
+	registry := m.opts.ModelRegistry
+	registry.mu.RLock()
+	store := registry.credentialStore
+	registry.mu.RUnlock()
+	if store == nil {
+		return false
+	}
+	credential, ok, _ := ai.ReadRawCredential(m.loginContext(), store, id)
+	return ok && credential.Type == ai.CredentialOAuth
 }
 
 func (m *InteractiveMode) getLoginProviderOptions(includeStatus ...bool) []tui.OAuthProvider {
@@ -119,16 +144,7 @@ func (m *InteractiveMode) getLoginProviderOptions(includeStatus ...bool) []tui.O
 					continue
 				}
 				if len(includeStatus) == 0 || includeStatus[0] {
-					status := registry.GetProviderAuthStatus(id)
-					usingOAuth := false
-					if status.Configured && status.Source == ai.AuthSourceStored {
-						if store, err := ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json")); err == nil {
-							if credential, exists, err := store.GetRaw(id); err == nil && exists {
-								usingOAuth = credential.Type == ai.CredentialOAuth
-							}
-						}
-					}
-					option.Status = authSelectorStatus(status, usingOAuth)
+					option.Status = m.loginSelectorStatus(id)
 				}
 				if index >= 0 {
 					providers[index] = option

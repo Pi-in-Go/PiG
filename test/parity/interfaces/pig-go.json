@@ -286827,6 +286827,28 @@
       "shapeHash": "sha256:2772bfd50c097d28edada4f5495615f96d4e404bc144ff9c5a19e6196937e6e8"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.loginSelectorStatus",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.loginSelectorStatus",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(id string) github.com/Pi-in-Go/PiG/tui.AuthCheck"
+      },
+      "shapeHash": "sha256:80bda3fceb5eb692b4c47fb10a84317e4ac2c92d09ff69ec97354115fc4ae7a5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.loginUsesStoredOAuth",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.loginUsesStoredOAuth",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(id string, status github.com/Pi-in-Go/PiG/ai.AuthStatus) bool"
+      },
+      "shapeHash": "sha256:a9fcbe9f3e676ba1a9cfd41f78c685a00f9540c222adaf1152248e3eaca3ee53"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.lookupOAuthProvider",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "InteractiveMode.lookupOAuthProvider",
@@ -289522,6 +289544,17 @@
       "shapeHash": "sha256:7dd3052e2712f9f957e75e17d84fa5ce271a7b3e559b67ef3d91aea89266ac39"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.runProviderLogin",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.runProviderLogin",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(parent context.Context, provider github.com/Pi-in-Go/PiG/tui.OAuthProvider, kind github.com/Pi-in-Go/PiG/ai.AuthType, title string) error"
+      },
+      "shapeHash": "sha256:28707de2ae1a6d9268f1315d055b8b6de5e6cd335821d108778970a47371822c"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.runQueuedUITasks",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "InteractiveMode.runQueuedUITasks",
@@ -290334,6 +290367,17 @@
         "type": "func(providers []github.com/Pi-in-Go/PiG/tui.OAuthProvider) (string, bool)"
       },
       "shapeHash": "sha256:cb7de6f14051c8134d47c3f843489125fa243f3ff3f398cf4ca3ef3926c2bf19"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.showLoginSyncError",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.showLoginSyncError",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(providerID string, providerName string, authType github.com/Pi-in-Go/PiG/ai.CredentialType, redact func(string) string, err error)"
+      },
+      "shapeHash": "sha256:b193479a405cb73aad31850da9a28a4fdfd773832e174b531c781ecbedb30794"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.showManagedToolStatus",
@@ -348689,6 +348733,17 @@
         "type": "func(ctx context.Context, sequence MessageSequencer, sequences func() []uint64) context.Context"
       },
       "shapeHash": "sha256:3fbbdb9b1f11c6e82c7006971c8e797bbfe08d7eb2c5067cb622f01631f50342"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#withLoginLocation",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "withLoginLocation",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(message string, path string) string"
+      },
+      "shapeHash": "sha256:2772c26d9490eef4c12ce4eba2b2bdb4c295336ad5f10ec874328b7a339a606d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#withMockDefaultClient",
