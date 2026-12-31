@@ -117,7 +117,7 @@ var (
 		contracts.Prop("opensWith", ViewOrNullSchema),
 	)
 
-	// WholeReportSchema matches upstream WholeReport (contract.ts:306).
+	// WholeReportSchema includes runnable background work even when the foreground is idle (own.ts:38-48).
 	WholeReportSchema = contracts.Obj(
 		contracts.Prop("kind", contracts.Lit("whole")),
 		contracts.Prop("seq", contracts.Int(contracts.Min(1))),
@@ -127,9 +127,10 @@ var (
 		contracts.Prop("lastMessageAt", EpochMsSchema),
 		contracts.Prop("answeredAt", EpochMsSchema),
 		contracts.Prop("wakeAt", contracts.Union([]contracts.Schema{EpochMsSchema, contracts.Nul()})),
+		contracts.Prop("active", contracts.Bool()),
 	)
 
-	// ChangesReportSchema matches upstream ChangesReport (contract.ts:318).
+	// ChangesReportSchema omits fields unchanged since the last applied report (own.ts:51-62).
 	ChangesReportSchema = contracts.Obj(
 		contracts.Prop("kind", contracts.Lit("changes")),
 		contracts.Prop("seq", contracts.Int(contracts.Min(1))),
@@ -140,6 +141,7 @@ var (
 		contracts.Prop("lastMessageAt", contracts.Opt(EpochMsSchema)),
 		contracts.Prop("answeredAt", contracts.Opt(EpochMsSchema)),
 		contracts.Prop("wakeAt", contracts.Opt(contracts.Union([]contracts.Schema{EpochMsSchema, contracts.Nul()}))),
+		contracts.Prop("active", contracts.Opt(contracts.Bool())),
 	)
 
 	// ReportSchema matches upstream Report (contract.ts:331).
@@ -796,7 +798,7 @@ var OwnAgent = mustRemoteContract(PluginID("own-agent"), contracts.RemoteDeclara
 	Admission: func() *contracts.Schema { s := contracts.Obj(); return &s }(),
 	State: []contracts.RemoteStateEntry{
 		contracts.StateEntry("settings", contracts.Union([]contracts.Schema{FollowedSettingsSchema, contracts.Nul()})),
-		contracts.StateEntry("choices", listOfSchema(ConversationSettingSchema)),
+		contracts.StateEntry("choices", contracts.ListOf(ConversationSettingSchema)),
 	},
 	Methods: []contracts.RemoteMethodEntry{
 		contracts.Meth("report", contracts.NewMethod(ReportSchema, ReportAnswerSchema)),
