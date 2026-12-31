@@ -2381,7 +2381,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -6599,7 +6599,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -7868,7 +7868,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -7890,7 +7890,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -7912,7 +7912,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -7934,7 +7934,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -7956,7 +7956,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -9491,7 +9491,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -10482,7 +10482,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -14809,7 +14809,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -15578,7 +15578,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -15860,7 +15860,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -17801,7 +17801,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -18352,7 +18352,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -18951,7 +18951,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -21924,7 +21924,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -27994,7 +27994,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -29564,7 +29564,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -30470,7 +30470,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -32301,7 +32301,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -35239,7 +35239,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -35992,7 +35992,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -38887,7 +38887,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -39684,7 +39684,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -40501,7 +40501,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -41326,7 +41326,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -43257,7 +43257,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -44038,7 +44038,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -45605,7 +45605,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -47200,7 +47200,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -48013,7 +48013,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -49423,7 +49423,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -50916,7 +50916,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -52969,7 +52969,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -55732,7 +55732,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -57221,7 +57221,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -57243,7 +57243,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -57265,7 +57265,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -57287,7 +57287,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -57309,7 +57309,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -58868,7 +58868,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -59903,7 +59903,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -64476,7 +64476,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -65245,7 +65245,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -65527,7 +65527,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -68242,7 +68242,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -68793,7 +68793,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -69436,7 +69436,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -72590,7 +72590,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -78740,7 +78740,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -80354,7 +80354,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -81304,7 +81304,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -83179,7 +83179,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -86483,7 +86483,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -87632,7 +87632,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.buildParams"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:agent/agent_upstream_test.go#TestAgent_ForwardsSessionIDToStreamOptions",
@@ -100174,7 +100174,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -100456,7 +100456,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -107478,7 +107478,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -107500,7 +107500,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -107522,7 +107522,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -107544,7 +107544,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -107566,7 +107566,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.parseAnthropicSSE"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -107628,7 +107628,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -159257,7 +159257,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -159280,7 +159280,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -163202,7 +163202,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -163225,7 +163225,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -167759,7 +167759,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -167782,7 +167782,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -309104,7 +309104,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:coding/mcp_session_upstream_test.go#TestAgentSessionMCPWithdrawsAndRestoresMCPToolsTheServerChanges",

@@ -47,6 +47,30 @@ func TestFilterableListBackspaceShrinksFilter(t *testing.T) {
 	}
 }
 
+func TestFilterableListKittyAndModifyOtherKeysBackspace(t *testing.T) {
+	for _, seq := range []string{
+		"\x7f",
+		"\b",
+		"\x1b[127u",
+		"\x1b[127;1u",
+		"\x1b[127;65u",
+		"\x1b[27;1;127~",
+	} {
+		f := NewFilterableList("", []string{"alpha", "zeta"})
+		f.HandleInput("p")
+		if f.filter != "p" || len(f.filtered) != 1 {
+			t.Fatalf("seq %q setup: filter=%q len=%d", seq, f.filter, len(f.filtered))
+		}
+		f.HandleInput(seq)
+		if f.filter != "" {
+			t.Errorf("seq %q: filter=%q after backspace, want empty", seq, f.filter)
+		}
+		if len(f.filtered) != 2 {
+			t.Errorf("seq %q: filtered=%d after backspace, want 2", seq, len(f.filtered))
+		}
+	}
+}
+
 func TestFilterableListEnterCommitsSelectedIndex(t *testing.T) {
 	f := NewFilterableList("", []string{"alpha", "beta", "gamma"})
 	f.HandleInput("\x1b[B") // down

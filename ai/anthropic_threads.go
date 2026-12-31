@@ -400,7 +400,7 @@ func (p *anthropicProvider) sendThreaded(ctx, requestContext context.Context, re
 	if !newThread && !unsupported {
 		return resp, rejected, nil
 	}
-	if obsErr := observeProviderResponse(ctx, opts, resp, providerEventModel(p.cfg.ModelMetadata, APIAnthropicMessages, p.cfg.ProviderID, p.cfg.Model)); obsErr != nil {
+	if obsErr := observeProviderResponseAttempt(ctx, opts, resp, providerEventModel(p.cfg.ModelMetadata, APIAnthropicMessages, p.cfg.ProviderID, p.cfg.Model), true); obsErr != nil {
 		return nil, nil, obsErr
 	}
 	// Recorded before the resend, so a failed resend keeps it.

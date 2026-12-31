@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The callback sites differ upstream: SDK withResponse paths expose success
@@ -207,3 +210,307 @@ func TestFauxResponseObservationPrecedesFactoryAndEmptyQueue(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 }
+
+type trackingTransport struct {
+	roundTrip func(*http.Request) (*http.Response, error)
+}
+
+func (t trackingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.roundTrip(req)
+}
+
+type trackedReadCloser struct {
+	reads, closes atomic.Int32
+	data          string
+}
+
+func (b *trackedReadCloser) Read(p []byte) (int, error) {
+	b.reads.Add(1)
+	if len(b.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, b.data)
+	b.data = b.data[n:]
+	return n, nil
+}
+
+func (b *trackedReadCloser) Close() error {
+	b.closes.Add(1)
+	return nil
+}
+
+func TestProviderResponseWillRetryAndAwaitResponse(t *testing.T) {
+	clearAnthropicAuthEnv(t)
+	type providerFactory struct {
+		name string
+		make func(baseURL string) Provider
+		sse  string
+	}
+	factories := []providerFactory{
+		{
+			name: "openai-completions",
+			make: func(baseURL string) Provider {
+				return NewOpenAIProvider(OpenAIConfig{APIKey: "key", Model: "probe", BaseURL: baseURL})
+			},
+			sse: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+		},
+		{
+			name: "openai-responses",
+			make: func(baseURL string) Provider {
+				return NewOpenAIResponsesProvider(OpenAIResponsesConfig{APIKey: "key", Model: "probe", BaseURL: baseURL})
+			},
+			sse: "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\"}}\n\n",
+		},
+		{
+			name: "anthropic",
+			make: func(baseURL string) Provider {
+				return NewAnthropicProvider(AnthropicConfig{APIKey: "key", Model: "probe", BaseURL: baseURL})
+			},
+			sse: "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"probe\",\"content\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+		},
+	}
+
+	for _, pf := range factories {
+		t.Run(pf.name+"/http_413_sync_interception", func(t *testing.T) {
+			body := &trackedReadCloser{data: `{"error":"payload too large"}`}
+			rt := trackingTransport{roundTrip: func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusRequestEntityTooLarge, Status: "413 Payload Too Large", Header: http.Header{"X-Limit": {"1mb"}}, Body: body}, nil
+			}}
+			provider := pf.make("http://probe.invalid")
+			defer func() { _ = provider.Close() }()
+
+			beforeGoroutines := runtime.NumGoroutine()
+			sentinel := errors.New("request entity too large intercepted")
+			var seen []ProviderResponse
+			stream, err := provider.Stream(WithProviderMaxRetries(t.Context(), 1), piMessagesTestContext(), StreamOptions{
+				Fetch:         &http.Client{Transport: rt},
+				AwaitResponse: true,
+				OnResponse: func(_ context.Context, r ProviderResponse, _ *Model) error {
+					seen = append(seen, r)
+					if r.Status == http.StatusRequestEntityTooLarge && !r.WillRetry {
+						return sentinel
+					}
+					return nil
+				},
+			})
+			if stream != nil || !errors.Is(err, sentinel) {
+				t.Fatalf("Stream() = (%v, %v), want (nil, %v)", stream, err, sentinel)
+			}
+			if len(seen) != 1 || seen[0].Status != 413 || seen[0].WillRetry || seen[0].Headers["x-limit"] != "1mb" {
+				t.Fatalf("seen = %#v", seen)
+			}
+			if body.reads.Load() != 0 || body.closes.Load() != 1 {
+				t.Fatalf("body reads/closes = %d/%d, want 0/1", body.reads.Load(), body.closes.Load())
+			}
+			deadline := time.Now().Add(200 * time.Millisecond)
+			for runtime.NumGoroutine() > beforeGoroutines && time.Now().Before(deadline) {
+				runtime.Gosched()
+			}
+			if after := runtime.NumGoroutine(); after > beforeGoroutines {
+				t.Fatalf("goroutines leaked: before=%d after=%d", beforeGoroutines, after)
+			}
+		})
+
+		t.Run(pf.name+"/will_retry_true_then_final_false", func(t *testing.T) {
+			var attempts atomic.Int32
+			body1 := &trackedReadCloser{data: `{"error":"rate limited"}`}
+			body2 := &trackedReadCloser{data: pf.sse}
+			rt := trackingTransport{roundTrip: func(*http.Request) (*http.Response, error) {
+				if attempts.Add(1) == 1 {
+					return &http.Response{
+						StatusCode: http.StatusTooManyRequests,
+						Status:     "429 Too Many Requests",
+						Header:     http.Header{"Retry-After-Ms": {"0"}},
+						Body:       body1,
+					}, nil
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Status:     "200 OK",
+					Header:     http.Header{"Content-Type": {"text/event-stream"}},
+					Body:       body2,
+				}, nil
+			}}
+			provider := pf.make("http://probe.invalid")
+			defer func() { _ = provider.Close() }()
+
+			var seen []ProviderResponse
+			stream, err := provider.Stream(WithProviderMaxRetries(t.Context(), 1), piMessagesTestContext(), StreamOptions{
+				Fetch:         &http.Client{Transport: rt},
+				AwaitResponse: true,
+				OnResponse: func(_ context.Context, r ProviderResponse, _ *Model) error {
+					seen = append(seen, r)
+					return nil
+				},
+			})
+			if err != nil || stream == nil {
+				t.Fatalf("Stream() = (%v, %v)", stream, err)
+			}
+			if len(seen) != 2 || seen[0].Status != 429 || !seen[0].WillRetry || seen[1].Status != 200 || seen[1].WillRetry {
+				t.Fatalf("seen before consuming stream = %#v, want [{429 WillRetry:true}, {200 WillRetry:false}]", seen)
+			}
+			if res := stream.Result(); res == nil || res.StopReason != StopReasonStop {
+				t.Fatalf("Result() = %#v, want StopReasonStop", res)
+			}
+		})
+
+		t.Run(pf.name+"/will_retry_exhausted_final_false", func(t *testing.T) {
+			var attempts atomic.Int32
+			rt := trackingTransport{roundTrip: func(*http.Request) (*http.Response, error) {
+				attempts.Add(1)
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Status:     "429 Too Many Requests",
+					Header:     http.Header{"Retry-After-Ms": {"0"}},
+					Body:       &trackedReadCloser{data: `{"error":"still limited"}`},
+				}, nil
+			}}
+			provider := pf.make("http://probe.invalid")
+			defer func() { _ = provider.Close() }()
+
+			sentinel := errors.New("exhausted 429 rejected")
+			var seen []ProviderResponse
+			stream, err := provider.Stream(WithProviderMaxRetries(t.Context(), 1), piMessagesTestContext(), StreamOptions{
+				Fetch:         &http.Client{Transport: rt},
+				AwaitResponse: true,
+				OnResponse: func(_ context.Context, r ProviderResponse, _ *Model) error {
+					seen = append(seen, r)
+					if !r.WillRetry {
+						return sentinel
+					}
+					return nil
+				},
+			})
+			if stream != nil || !errors.Is(err, sentinel) {
+				t.Fatalf("Stream() = (%v, %v), want (nil, %v)", stream, err, sentinel)
+			}
+			if len(seen) != 2 || !seen[0].WillRetry || seen[1].WillRetry {
+				t.Fatalf("seen = %#v, want [WillRetry:true, WillRetry:false]", seen)
+			}
+		})
+
+		t.Run(pf.name+"/pre_stream_http_setup_failure", func(t *testing.T) {
+			setupErr := errors.New("dial failed")
+			rt := trackingTransport{roundTrip: func(*http.Request) (*http.Response, error) {
+				return nil, setupErr
+			}}
+			provider := pf.make("http://probe.invalid")
+			defer func() { _ = provider.Close() }()
+
+			stream, err := provider.Stream(WithProviderMaxRetries(t.Context(), 0), piMessagesTestContext(), StreamOptions{
+				Fetch:         &http.Client{Transport: rt},
+				AwaitResponse: true,
+			})
+			if stream != nil || !errors.Is(err, setupErr) {
+				t.Fatalf("Stream() = (%v, %v), want (nil, %v)", stream, err, setupErr)
+			}
+		})
+
+		t.Run(pf.name+"/cancellation_during_await", func(t *testing.T) {
+			body := &trackedReadCloser{data: pf.sse}
+			rt := trackingTransport{roundTrip: func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{}, Body: body}, nil
+			}}
+			provider := pf.make("http://probe.invalid")
+			defer func() { _ = provider.Close() }()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			entered := make(chan struct{})
+			done := make(chan error, 1)
+			go func() {
+				stream, err := provider.Stream(ctx, piMessagesTestContext(), StreamOptions{
+					Fetch:         &http.Client{Transport: rt},
+					AwaitResponse: true,
+					OnResponse: func(cbCtx context.Context, _ ProviderResponse, _ *Model) error {
+						close(entered)
+						<-cbCtx.Done()
+						return cbCtx.Err()
+					},
+				})
+				if stream != nil {
+					done <- errors.New("expected nil stream on cancellation")
+					return
+				}
+				done <- err
+			}()
+			<-entered
+			cancel()
+			err := <-done
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancel err = %v, want context.Canceled", err)
+			}
+			if body.reads.Load() != 0 || body.closes.Load() != 1 {
+				t.Fatalf("body reads/closes = %d/%d, want 0/1", body.reads.Load(), body.closes.Load())
+			}
+		})
+
+		t.Run(pf.name+"/default_await_false_async_unchanged", func(t *testing.T) {
+			release := make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				select {
+				case <-release:
+					w.WriteHeader(http.StatusRequestEntityTooLarge)
+					_, _ = io.WriteString(w, `{"error":"too large"}`)
+				case <-r.Context().Done():
+				}
+			}))
+			defer server.Close()
+			provider := pf.make(server.URL)
+			defer func() { _ = provider.Close() }()
+
+			sentinel := errors.New("async rejection")
+			stream, err := provider.Stream(WithProviderMaxRetries(t.Context(), 0), piMessagesTestContext(), StreamOptions{
+				AwaitResponse: false,
+				OnResponse: func(_ context.Context, r ProviderResponse, _ *Model) error {
+					if r.Status == http.StatusRequestEntityTooLarge {
+						return sentinel
+					}
+					return nil
+				},
+			})
+			if err != nil || stream == nil {
+				t.Fatalf("AwaitResponse=false should return stream before headers: (%v, %v)", stream, err)
+			}
+			unblock()
+			res := stream.Result()
+			if res == nil || res.StopReason != StopReasonError || !strings.Contains(res.ErrorMessage, sentinel.Error()) {
+				t.Fatalf("Result() = %#v, want StopReasonError(%v)", res, sentinel)
+			}
+		})
+	}
+
+	t.Run("retry_provider_request_will_retry", func(t *testing.T) {
+		var attempts atomic.Int32
+		var seen []ProviderResponse
+		_, err := RetryProviderRequest(t.Context(), func() (struct{}, error) {
+			if attempts.Add(1) == 1 {
+				return struct{}{}, providerTestReqErr{status: 429, headers: http.Header{"Retry-After-Ms": {"0"}}}
+			}
+			return struct{}{}, providerTestReqErr{status: 413, headers: http.Header{}}
+		}, ProviderRetryOptions{
+			MaxRetries: new(1),
+			OnErrorResponse: func(r ProviderResponse) error {
+				seen = append(seen, r)
+				return nil
+			},
+		})
+		if err == nil {
+			t.Fatal("expected error from RetryProviderRequest")
+		}
+		if len(seen) != 2 || seen[0].Status != 429 || !seen[0].WillRetry || seen[1].Status != 413 || seen[1].WillRetry {
+			t.Fatalf("seen = %#v, want [{429 WillRetry:true}, {413 WillRetry:false}]", seen)
+		}
+	})
+}
+
+type providerTestReqErr struct {
+	status  int
+	headers http.Header
+}
+
+func (e providerTestReqErr) Error() string                { return fmt.Sprintf("HTTP %d", e.status) }
+func (e providerTestReqErr) ProviderStatus() *int         { return &e.status }
+func (e providerTestReqErr) ProviderHeaders() http.Header { return e.headers }
