@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -17,12 +18,25 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/procpolicy"
 )
 
+// pig additive (D174): bound the runtime link walk separately from GOMAXPROCS to limit filesystem metadata contention.
+const maxLinkWorkers = 4
+
+func cleanDirPrefix(cleanPath string) string {
+	if strings.HasSuffix(cleanPath, string(filepath.Separator)) {
+		return cleanPath
+	}
+	return cleanPath + string(filepath.Separator)
+}
+
 // materializeNodeRuntime publishes one immutable tree per runtime content and version. Each launcher keeps a self-contained hard-linked tree, so cache pruning and Piglet artifact copies never depend on a shared path surviving. Filesystems without hard links receive ordinary copies.
 //
 // Ports packages/coding-agent/src/core/extensions/virtual-modules.ts (the shim tree that serves VIRTUAL_MODULES reaches each launcher through it).
 func materializeNodeRuntime(ctx context.Context, cacheDir, destination string) (err error) {
 	// pig additive (D92): a Piglet that strips node-extensions has no runtime to publish.
 	if err := nodeRuntimeUnavailable(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	digest := sha256.Sum256(append([]byte(nodeRuntimeVersion), nodeRuntimeDigest()...))
@@ -52,74 +66,98 @@ func materializeNodeRuntime(ctx context.Context, cacheDir, destination string) (
 		return err
 	}
 	defer func() { err = errors.Join(err, lease.Release()) }()
-	source := filepath.Join(entry.Dir, "runtime")
-	// The walk creates every directory in order; the links are independent, so they run on GOMAXPROCS workers. The error reported is
-	// the walk-order first one.
-	type link struct{ source, target string }
-	var links []link
-	if err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	sourceClean := filepath.Clean(filepath.Join(entry.Dir, "runtime"))
+	destClean := filepath.Clean(destination)
+	if err := os.MkdirAll(destClean, 0o755); err != nil {
+		return err
+	}
+	sourcePrefix := cleanDirPrefix(sourceClean)
+	destPrefix := cleanDirPrefix(destClean)
+	var files []string
+	if err := filepath.WalkDir(sourceClean, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		relative, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
+		if path == sourceClean {
+			return nil
 		}
-		target := filepath.Join(destination, relative)
-		if entry.IsDir() {
+		if d.IsDir() {
+			// WalkDir visits parents first. Only an existing path needs the directory check in MkdirAll.
+			target := destPrefix + strings.TrimPrefix(path, sourcePrefix)
+			if err := os.Mkdir(target, 0o755); !errors.Is(err, fs.ErrExist) {
+				return err
+			}
 			return os.MkdirAll(target, 0o755)
 		}
-		links = append(links, link{path, target})
+		files = append(files, path)
 		return nil
 	}); err != nil {
 		return err
 	}
-	return linkInWalkOrder(ctx, len(links), func(i int) error { return fspublish.LinkOrCopy(links[i].source, links[i].target) })
+	return linkInWalkOrder(ctx, len(files), func(i int) error {
+		src := files[i]
+		return fspublish.LinkOrCopy(src, destPrefix+strings.TrimPrefix(src, sourcePrefix))
+	})
 }
 
-// linkInWalkOrder runs link(0..n-1) on GOMAXPROCS workers and returns the error of the lowest failing index, the one a sequential loop returns. After a failure at index f a worker skips only indices above f, so every index below the lowest failure runs.
+// linkInWalkOrder runs link(0..n-1) on up to maxLinkWorkers workers and returns the error of the lowest failing index, the one a sequential loop returns. After a failure at index f a worker skips only indices above f, so every index below the lowest failure runs.
 func linkInWalkOrder(ctx context.Context, n int, link func(int) error) error {
-	errs := make([]error, n)
-	var next atomic.Int64
-	var firstFailed atomic.Int64
-	firstFailed.Store(int64(n))
-	if n > 1 {
-		// pig additive (D174): a Node extension's launch waits on these links; they run at the runtime default width.
-		defer procpolicy.Widen()()
+	if n <= 0 {
+		return nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if n == 1 {
+		return link(0)
+	}
+	// pig additive (D174): a Node extension's launch waits on these links; they run at the runtime default width, capped at maxLinkWorkers to avoid filesystem metadata lock contention.
+	defer procpolicy.Widen()()
+	workerCount := min(runtime.GOMAXPROCS(0), maxLinkWorkers, n)
+	if workerCount <= 1 {
+		for i := range n {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := link(i); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var next, firstFailed atomic.Int64
+	firstFailed.Store(int64(n))
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
 	var workers sync.WaitGroup
-	for range min(runtime.GOMAXPROCS(0), n) {
+	for range workerCount {
 		workers.Go(func() {
 			for {
 				i := next.Add(1) - 1
-				if i >= int64(n) || i > firstFailed.Load() {
+				if i >= firstFailed.Load() {
 					return
 				}
-				if err := ctx.Err(); err != nil {
-					errs[i] = err
-				} else {
-					errs[i] = link(int(i))
+				err := ctx.Err()
+				if err == nil {
+					err = link(int(i))
 				}
-				if errs[i] == nil {
-					continue
-				}
-				for {
-					failed := firstFailed.Load()
-					if i >= failed || firstFailed.CompareAndSwap(failed, i) {
-						break
+				if err != nil {
+					mu.Lock()
+					if i < firstFailed.Load() {
+						firstFailed.Store(i)
+						firstErr = err
 					}
+					mu.Unlock()
+					return
 				}
 			}
 		})
 	}
 	workers.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return firstErr
 }

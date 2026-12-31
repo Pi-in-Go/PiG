@@ -2660,6 +2660,31 @@ allocs = 36566
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkNodeRuntimeStaging/cold_runtime"
+allocs = 52394
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkNodeRuntimeStaging/packed_cell_10_cold"
+allocs = 52603
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkNodeRuntimeStaging/packed_cell_10_warm"
+allocs = 117
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkNodeRuntimeStaging/packed_cell_10_warm_runtime"
+allocs = 15144
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
+benchmark = "BenchmarkNodeRuntimeStaging/warm_runtime_cold_launcher"
+allocs = 14942
+
+[[benchmark]]
+package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeToolCallEvent"
 allocs = 33
 
