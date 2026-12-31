@@ -4407,6 +4407,28 @@
       ]
     },
     {
+      "id": "BF-1261fbf",
+      "title": "PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and…",
+      "symptom": "PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and started/stopped native plugin reloads into `ApplyResult`, returned error, `recordApplyOutcomeWithFailures`, and `applyRecords` when Chord is active.",
+      "rootCause": "Runtime.Apply only surfaced goPlugins.Apply failures on the inactive-Chord branch and discarded goErr and goRes.Failed when Chord was active.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and started/stopped native plugin reloads into `ApplyResult`, returned error, `recordApplyOutcomeWithFailures`, and `applyRecords` when Chord is active.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1261fbf2db",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestApplyReportsNativePluginBuildFailureWhenChordIsActive"
+      ]
+    },
+    {
       "id": "BF-1268115",
       "title": "fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not…",
       "symptom": "fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not a setup error",
@@ -9115,6 +9137,29 @@
         "internal/codingagent/assistant_markdown_transformers_cost_test.go::TestAssistantMarkdownTransformDoesNotRebuildItsTransformersPerRender",
         "test/extension-conformance/tool_renderer_resolvers_test.go::TestToolRendererRegisteredAfterLoadingAcrossSDKs",
         "test/extension-conformance/tool_renderer_resolvers_test.go::TestToolRendererResolversAcrossSDKs"
+      ]
+    },
+    {
+      "id": "BF-25bab83",
+      "title": "Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to…",
+      "symptom": "Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to enter the host loop while the host loop runs a detach callback calling `watch.Stop()`: added inline once-only unsubscribe for in-section `Stop()` across `referenceSource.OpenWatch`, `state.Source.OpenWatch`, and `native_source.go`, plus off-section `watch.Stop()` in `HereRows` detach for `GOWORK=off` builds.",
+      "rootCause": "watchLifecycle.Stop waited on \u003c-watch.closed inside the host loop while Abort waited to acquire that same host loop to run detach before closing watch.closed.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to enter the host loop while the host loop runs a detach callback calling `watch.Stop()`: added inline once-only unsubscribe for in-section `Stop()` across `referenceSource.OpenWatch`, `state.Source.OpenWatch`, and `native_source.go`, plus off-section `watch.Stop()` in `HereRows` detach for `GOWORK=off` builds.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "25bab83e89",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/roamsessions/presence_test.go::TestPresenceAndSessionHere",
+        "chord/next/host/host_watch_deadlock_test.go::TestWatchStopOnHostLoopDoesNotDeadlockWithConcurrentAbort"
       ]
     },
     {
@@ -17264,6 +17309,28 @@
         "extensions/sdk/recovered_panic_reporting_test.go::TestInvalidatorPanicOnStopIsReported",
         "extensions/sdk/recovered_panic_reporting_test.go::TestSameOverlayComponentNeverPanicsOnUncomparableValues",
         "extensions/sdk/recovered_panic_reporting_test.go::TestTerminalInputHandlerPanicIsReportedAndYieldsNoVerdict"
+      ]
+    },
+    {
+      "id": "BF-44da3ab",
+      "title": "fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs",
+      "symptom": "fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs",
+      "rootCause": "ResolveRegistryTypedModelAuth did not read imageModelOverrides or classifierModelOverrides headers, and configschema allocated excess intermediate schema objects on startup.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "44da3abaa0",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "coding/cli/startup_alloc_budget_test.go::TestStartupAllocationBudgetWithModelsJSON",
+        "internal/codingagent/radius_composition_test.go::TestResolveRegistryTypedModelAuthAppliesImageAndClassifierOverrideHeaders"
       ]
     },
     {
@@ -37115,6 +37182,31 @@
       ]
     },
     {
+      "id": "BF-84f115e",
+      "title": "Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping`…",
+      "symptom": "Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.",
+      "rootCause": "Initial Bloodlang SDK loop read synchronously inside Context.call without queuing incoming requests or servicing heartbeats off the handler path, and packagecontent/platform lacked package.blood/bin.exe entries.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "84f115e860",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/blood_extension_test.go::TestBloodExtensionSubprocessRoundTrip",
+        "coding/extension/host/subprocess/builder_test.go::TestBuilder_DetectBuildType",
+        "coding/extension/host/subprocess/platform_test.go::TestExtensionArtifactNameByPlatform",
+        "coding/packagecontent/extension_discovery_upstream_test.go::TestNativeBuildDirectoriesRemainExtensionEntries"
+      ]
+    },
+    {
       "id": "BF-851696e",
       "title": "fix(tui): a boundary compaction and a provider logout no longer erase the scrollback",
       "symptom": "fix(tui): a boundary compaction and a provider logout no longer erase the scrollback",
@@ -50338,6 +50430,29 @@
       ]
     },
     {
+      "id": "BF-acae549",
+      "title": "OpenRouter key personalization now keeps the larger of model-level `context_length` and…",
+      "symptom": "OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
+      "rootCause": "PersonalizeOpenRouterCatalog preferred top_provider limits unconditionally over model-level context_length",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "acae549e56",
+          "date": "2026-12-30",
+          "pr": "566"
+        }
+      ],
+      "tests": [
+        "ai/openrouter_user_models_test.go::TestPersonalizeOpenRouterCatalogLimits"
+      ]
+    },
+    {
       "id": "BF-acc1492",
       "title": "chord: a client whose link dropped while it was away (a laptop or phone woken, a network changed) reconnects…",
       "symptom": "chord: a client whose link dropped while it was away (a laptop or phone woken, a network changed) reconnects at once instead of first waiting for its `CanRetry` check: with a check that takes 3 s, the next attempt went 3 250 ms after the wake and now goes at 0 ms.",
@@ -52684,6 +52799,29 @@
       ]
     },
     {
+      "id": "BF-b7119a6",
+      "title": "`tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via…",
+      "symptom": "`tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via `MatchesKeyID(data, Key.Backspace)` alongside `\\x7f` and `\\b` (`#662`).",
+      "rootCause": "FilterableList.HandleInput only checked raw \"\\x7f\" and \"\\b\" bytes for backspace, ignoring CSI-u sequences sent by Kitty-protocol terminals",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via `MatchesKeyID(data, Key.Backspace)` alongside `\\x7f` and `\\b` (`#662`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b7119a6195",
+          "date": "2026-12-25",
+          "pr": "692"
+        }
+      ],
+      "tests": [
+        "tui/select_filterable_test.go::TestFilterableListKittyAndModifyOtherKeysBackspace"
+      ]
+    },
+    {
       "id": "BF-b730205",
       "title": "OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now…",
       "symptom": "OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now generate: when `chat/completions` refuses the model, PiG retries through `/images` (D128, pi-mono #10652).",
@@ -54245,6 +54383,34 @@
         "ai/assistant_retry_test.go::TestIsRetryableAssistantErrorBedrockThrottling",
         "codemode/sandbox_test.go::TestAllowsLocalToolsAndConsoleDeclarations",
         "codemode/sandbox_test.go::TestEmbeddedSourcesMatchTheirRecordedHashes"
+      ]
+    },
+    {
+      "id": "BF-becc44e",
+      "title": "Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess…",
+      "symptom": "Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess IPC payloads, and the CLI provider bridge, and added an EOF regression guard for MCP JSON-RPC message parsing.",
+      "rootCause": "json.NewDecoder.Decode stopped after the first JSON value without checking for trailing non-whitespace tokens before EOF",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess IPC payloads, and the CLI provider bridge, and added an EOF regression guard for MCP JSON-RPC message parsing.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "becc44eccd",
+          "date": "2026-12-28"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/counterexample_request_eof_test.go::TestCounterexampleCodeColorsTrailingRequest",
+        "apps/pig-roam/internal/server/counterexample_request_eof_test.go::TestCounterexampleGitStageTrailingRequest",
+        "coding/cli/counterexample_decoder_eof_test.go::TestCounterexampleProviderBridgeDecoderEOF",
+        "coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleEventPayloadDecodersRejectTrailingTokens",
+        "coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleRegisterPayloadRejectsTrailingTokens",
+        "coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleResponsePayloadsRejectTrailingTokens",
+        "mcp/jsonrpc_eof_test.go::TestParseJSONRPCMessageRejectsTrailingData"
       ]
     },
     {
@@ -59201,6 +59367,34 @@
       "tests": [
         "codemode/deterministic_test.go::TestAVMThatIsToldTheSameResultNumberTwiceCrashes",
         "codemode/wire_oracle_test.go::TestWireBehaviorMatchesPi"
+      ]
+    },
+    {
+      "id": "BF-d1c1e36",
+      "title": "Core `v1.12.0` parity \u0026 reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and…",
+      "symptom": "Core `v1.12.0` parity \u0026 reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and CLI startup dynamic model discovery (honoring `PIG_OFFLINE`), preserved `imageModelOverrides`/`classifierModelOverrides` providers and per-type headers, prevented a TUI mouse-dispatch panic on `maxLines`-capped containers, and registered built-in classifier providers at `init()` instead of overwriting custom registrations",
+      "rootCause": "v1.12.0 port omitted Radius default-model/refresh wiring on builtinBase and CLI startupModelRuntime, omitted image/classifier override maps in dropUncomposableProviders and rawModelHeaders, indexed truncated layout.entries on maxLines-capped TUI containers, and lazily overwrote custom classifier registrations on first lookup",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Core `v1.12.0` parity \u0026 reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and CLI startup dynamic model discovery (honoring `PIG_OFFLINE`), preserved `imageModelOverrides`/`classifierModelOverrides` providers and per-type headers, prevented a TUI mouse-dispatch panic on `maxLines`-capped containers, and registered built-in classifier providers at `init()` instead of overwriting custom registrations",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d1c1e3676a",
+          "date": "2026-12-29"
+        }
+      ],
+      "tests": [
+        "ai/classifier_api_registry_test.go::TestClassifierCustomProviderNotOverwrittenByBuiltIns",
+        "coding/cli/startup_model_test.go::TestSelectStartupModelDynamicProviderDiscoveryAndFallback",
+        "internal/codingagent/initial_model_test.go::TestFindInitialModelHonorsPIGOffline",
+        "internal/codingagent/radius_composition_test.go::TestDropUncomposableProvidersAllowsImageAndClassifierModelOverrides",
+        "internal/codingagent/radius_composition_test.go::TestRadiusBuiltinBaseAndDefaultModelID",
+        "internal/codingagent/radius_composition_test.go::TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides",
+        "tui/mouse_test.go::TestContainerHandleMouseCappedMaxLines"
       ]
     },
     {
@@ -65761,6 +65955,33 @@
         "test/extension-conformance/thrown_error_message_test.go::TestConformance_ThrownToolErrorMessagesAgreeAcrossSDKs",
         "test/longsession/session_oracle_test.go::TestSessionManagerMatchesPi",
         "test/parity/scenarios/rpc/58-rpc-session-wrong-typed-members.toml"
+      ]
+    },
+    {
+      "id": "BF-e289b8f",
+      "title": "Stabilized main CI flakes and Windows file-share/invite races: guarded…",
+      "symptom": "Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.",
+      "rootCause": "Windows os.Open lacked FILE_SHARE_DELETE during concurrent plugin base-input hashing, invite routes fell through to 404 before InviteProvider registered, and several CI tests had races or tiny-allocator/stripped-build assumptions.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e289b8f9b7",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "ai/v112_hotpath_test.go::TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20",
+        "apps/pig-roam/internal/environments/keeper_test.go::TestKeeperDroppedConnections",
+        "apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation",
+        "chord/next/state/framed_test.go::TestFramedSourceAvailabilityWaitsThroughFirstFailure",
+        "chord/nextnode/plugins/plugins_watcher_base_test.go::TestTheBaseMarkIgnoresASwapFileMarksANewSourceFileAndClearsOnceItIsRemoved",
+        "durable/harness/harness_compaction_test.go::TestBlockingThresholdCompaction"
       ]
     },
     {
@@ -75641,7 +75862,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 63,
+    "Follow-up to unreleased work": 68,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "lint": 1,

@@ -1,0 +1,4 @@
+Package {
+    name: "pig_sdk"
+    version: "0.1.0"
+}

@@ -1448,6 +1448,11 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 		// upstream: packages/durable/test/harness-compaction.test.ts:1126
 		chat := openCompaction(t, compactionOptions{contextWindow: 1000})
 		chat.history(t)
+		setupPage := must(chat.root.Entries(testContext, durable.EntryQuery{}, 1, nil))
+		var afterEntryID durable.EntryId
+		if len(setupPage.Items) > 0 {
+			afterEntryID = setupPage.Items[0].Id
+		}
 		chat.setPolicy(blockingPolicy())
 		chat.faux.pushSummary(scriptFailure("bad request"))
 		var endMu sync.Mutex
@@ -1458,6 +1463,9 @@ func TestBlockingThresholdCompaction(t *testing.T) {
 			Hooks: []durable.HookRegistration{
 				Hook(GenerationTask, &GenerationHooks{
 					OnRunEnd: func(_ context.Context, end RunEnd, _ RunEndApi) error {
+						if end.First != nil && *end.First <= afterEntryID {
+							return nil
+						}
 						endMu.Lock()
 						ends = append(ends, end)
 						endMu.Unlock()

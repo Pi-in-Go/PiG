@@ -3,12 +3,14 @@ package state
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/chord"
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
+	"github.com/Pi-in-Go/PiG/internal/watchentered"
 )
 
 // Ports packages/chord/src/state/watchable.ts (Subscriber, WatchStart, handedOut, Dependent, Source, constant,
@@ -263,13 +265,25 @@ func (s *Source) OpenWatch(ctx context.Context) (*chord.Watch[delta.JsonValue], 
 		value = start.Last
 	}
 	var watch *chord.Watch[delta.JsonValue]
-	watch = chord.NewWatch(value, func() {
-		s.batch.Section(func() {
+	var unsubOnce sync.Once
+	unsub := func() {
+		unsubOnce.Do(func() {
 			if s.watches.Delete(watch) {
 				s.Unfollow()
 			}
 		})
-	}, s.batch.ReportListener)
+	}
+	watchentered.WithInlineDetach(func() bool {
+		if !s.batch.InSection() {
+			return false
+		}
+		unsub()
+		return true
+	}, func() {
+		watch = chord.NewWatch(value, func() {
+			s.batch.Section(unsub)
+		}, s.batch.ReportListener)
+	})
 	if scheduler := s.batch.deliveries(); scheduler != nil {
 		watch.On(scheduler)
 	}

@@ -190,6 +190,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-121ba35](#bf-121ba35) | The Durable core's conversation view follows Pi f3255de7's mount: a second observer of a conversation only… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-123827b](#bf-123827b) | Go, Rust, Python and Lisp extensions: a bash tool built on `createLocalBashOperations()` now says `The shell… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1239dac](#bf-1239dac) | fix(chord/nextnode/plugins): the Node host resolves pi-schema, and example 37's shapes file imports it as… | PiG's own defect | All platforms | Unreleased |
+| [BF-1261fbf](#bf-1261fbf) | PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and… | PiG's own defect | All platforms | Unreleased |
 | [BF-1268115](#bf-1268115) | fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not… | PiG's own defect | All platforms | Unreleased |
 | [BF-1288336](#bf-1288336) | Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows… | PiG's own defect | Windows | 0.9.6 |
 | [BF-1296e60](#bf-1296e60) | fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on | PiG's own defect | All platforms | Unreleased |
@@ -358,6 +359,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-257263d](#bf-257263d) | Cancelling the context of `tui.StartTerminal` now ends the terminal client as `Stop` does, as its… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-25a90ea](#bf-25a90ea) | fix(tui): scroll regions only where the terminal is trusted with them (D205 approved) | PiG's own defect | All platforms | Unreleased |
 | [BF-25aa7fd](#bf-25aa7fd) | A subprocess extension's markdown transform that was busy past the five-second renderer inactivity boundary… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-25bab83](#bf-25bab83) | Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to… | PiG's own defect | All platforms | Unreleased |
 | [BF-25c854d](#bf-25c854d) | Session directories (the agent directory, `sessions` and each project's directory) are created owner-only… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-261fecd](#bf-261fecd) | `tool_search` and codemode `searchTools()` (the coding agent's and durable's) find tools by words in any… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-264127b](#bf-264127b) | `tool_search` and codemode `searchTools()` no longer rank a tool below tools that only mention its name in… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
@@ -660,6 +662,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-448d2a9](#bf-448d2a9) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-448ff71](#bf-448ff71) | A panic in an extension error listener is now named on stderr instead of vanishing, and extension SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-448ff71-2](#bf-448ff71-2) | MCP notifications no longer swallow every panic from the notify callback; only the "MCP failed to load"… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-44da3ab](#bf-44da3ab) | fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs | PiG's own defect | All platforms | Unreleased |
 | [BF-44f8d86](#bf-44f8d86) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-44f93fe](#bf-44f93fe) | A left click on a custom message or entry card now toggles it as it does in Pi: a message renderer receives… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-451287c](#bf-451287c) | `/reload` and every session replacement now install the configured git and npm packages that are missing and… | PiG's own defect | All platforms | 0.8.0 |
@@ -1401,6 +1404,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-849f5f9-2](#bf-849f5f9-2) | `registerMarkdownTransformer`'s `context` and `ui.onThemeChange`'s `theme` were `any`: `index.d.ts` named… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-84adf0c](#bf-84adf0c) | Fullscreen: copying a selection with OSC 52 (when no clipboard tool is set, as an extension screen does… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-84b2fca](#bf-84b2fca) | Code that fails to highlight takes the code-block color, as in Pi: `highlightCode` returns it in the… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-84f115e](#bf-84f115e) | Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping`… | PiG's own defect | Windows | Unreleased |
 | [BF-851696e](#bf-851696e) | fix(tui): a boundary compaction and a provider logout no longer erase the scrollback | PiG's own defect | All platforms | Unreleased |
 | [BF-852652e](#bf-852652e) | PiG no longer names documentation that does not exist | PiG's own defect | All platforms | 0.5.0 |
 | [BF-852c46b](#bf-852c46b) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -1877,6 +1881,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ac7e3e9](#bf-ac7e3e9) | fix(durable/core): the observer's abort and microtasks wait a hop without new heap sites | PiG's own defect | All platforms | Unreleased |
 | [BF-ac8664c](#bf-ac8664c) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-aca35e7](#bf-aca35e7) | In print and JSON mode, a Node extension no longer runs a timer or other callback between a prompt's last… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-acae549](#bf-acae549) | OpenRouter key personalization now keeps the larger of model-level `context_length` and… | PiG's own defect | All platforms | Unreleased |
 | [BF-acc1492](#bf-acc1492) | chord: a client whose link dropped while it was away (a laptop or phone woken, a network changed) reconnects… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ad0c167](#bf-ad0c167) | Bold, italic, underline, strikethrough and inverse text (markdown headings, quotes, table headers, links and… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-ad24cdf](#bf-ad24cdf) | The waits that keep upstream's one-thread order no longer return early for a goroutine the Go runtime has… | PiG's own defect | All platforms | 0.8.0 |
@@ -1961,6 +1966,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b684b81](#bf-b684b81) | RPC and session JSON write an assistant message's members in the order Pi's providers assign them… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b6c65b3](#bf-b6c65b3) | `!` command and RPC `bash` output no longer keeps fragments of color codes, such as a stray `m`, when an… | A fix Pi shipped that PiG ported | All platforms | 0.5.0 |
 | [BF-b6d8ab0](#bf-b6d8ab0) | Fix changelog fragment and bug ledger naming the pre-squash commit of #307 (#317) | PiG's own defect | All platforms | Unreleased |
+| [BF-b7119a6](#bf-b7119a6) | `tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via… | PiG's own defect | All platforms | Unreleased |
 | [BF-b730205](#bf-b730205) | OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-b751326](#bf-b751326) | When an extension in a shared Go, Rust or Python process crashes, the error for each stopped extension now… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b78cdae](#bf-b78cdae) | A YAML parse error on a block scalar used as an implicit key (`name: x` followed by `\|description: ...`)… | PiG's own defect | All platforms | 0.5.0 |
@@ -2021,6 +2027,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-be8900b](#bf-be8900b) | A turn that ends with a provider error reading `Connection closed.`, such as a gateway cutting a stream with… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-bebe9e9](#bf-bebe9e9) | Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish… | PiG's own defect | All platforms | 0.9.5 |
 | [BF-bec6dbf](#bf-bec6dbf) | fix(codemode,ai,sdk): allow local tools/console declarations in codemode and retry Bedrock Throttling error… | PiG's own defect | All platforms | Unreleased |
+| [BF-becc44e](#bf-becc44e) | Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess… | PiG's own defect | All platforms | Unreleased |
 | [BF-bedd7ec](#bf-bedd7ec) | chord: a server that is still loading its plugins refuses requests and links with 503, as Pi's does, instead… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-beeb36a](#bf-beeb36a) | Running with no home directory now fails the way Pi's package manager does, instead of reading the project's… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-bf094af](#bf-bf094af) | The OpenAI Responses API now gets the session-affinity header `session-id` instead of `session_id`, as in Pi… | PiG's own defect | All platforms | 0.8.0 |
@@ -2194,6 +2201,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d1af7ae](#bf-d1af7ae) | The crash message of a deterministic code mode VM that is told a result number it cannot take now reads as… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d1af7ae-2](#bf-d1af7ae-2) | The errors that name a code mode tool or global (`Tool "x" is already registered`, `Invalid global name "x"`… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d1af7ae-3](#bf-d1af7ae-3) | A code mode `done` message that carries no store writes now fails the execution with Pi's `store writes is… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-d1c1e36](#bf-d1c1e36) | Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and… | PiG's own defect | All platforms | Unreleased |
 | [BF-d1c99e5](#bf-d1c99e5) | fix(codingagent): the Radius login menu copies the selector lines before it writes its animated row | PiG's own defect | All platforms | Unreleased |
 | [BF-d1cbde3](#bf-d1cbde3) | The pi-messages, Cloudflare Workers AI and TypeSafe System One, and OpenAI decisions request URLs are built… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d1f258f](#bf-d1f258f) | The `/settings` search edits like Pi's search input: the cursor moves with the arrow keys, Ctrl+W, Ctrl+K… | PiG's own defect | All platforms | 0.5.0 |
@@ -2402,6 +2410,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e24487e](#bf-e24487e) | fix(cli): PIG_VERSION_FORMAT=pi prints the pinned Pi package version | PiG's own defect | All platforms | Unreleased |
 | [BF-e249b5c](#bf-e249b5c) | fix(coding): default the openai provider to gpt-6.1-sol (Pi) | PiG's own defect | All platforms | Unreleased |
 | [BF-e25a09f](#bf-e25a09f) | A tool argument or event payload with a number outside the double range (`1e400`), at any nesting depth, no… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-e289b8f](#bf-e289b8f) | Stabilized main CI flakes and Windows file-share/invite races: guarded… | PiG's own defect | Windows | Unreleased |
 | [BF-e2bbcc5](#bf-e2bbcc5) | A lone UTF-16 surrogate now keeps its unit through the coding paths that still went through `encoding/json`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e2db931](#bf-e2db931) | On Windows, refreshing an MCP server's OAuth token no longer fails with `EPERM` when another `pig` process is… | PiG's own defect | Windows | 0.5.0 |
 | [BF-e2e5706](#bf-e2e5706) | fix(tools): type the D252 and D253 call-site markers | PiG's own defect | All platforms | Unreleased |
@@ -5083,6 +5092,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `1239dac51b` (2026-11-01)
 - **Tests:** `chord/nextnode/plugins/plugins_examples_test.go::TestExample37PluginImports`, `chord/nextnode/plugins/plugins_runtime_test.go::TestRuntimeLoadsNoEsbuildAWorkerThatOnlyEvaluatesNeverImportsIt`
 
+### BF-1261fbf
+
+**PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and started/stopped native plugin reloads into `ApplyResult`, returned error, `recordApplyOutcomeWithFailures`, and `applyRecords` when Chord is active.
+- **Root cause:** Runtime.Apply only surfaced goPlugins.Apply failures on the inactive-Chord branch and discarded goErr and goRes.Failed when Chord was active.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `1261fbf2db` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestApplyReportsNativePluginBuildFailureWhenChordIsActive`
+- **Release note:** PiG Roam `Runtime.Apply` now propagates native plugin build/apply errors (`goErr` and `goRes.Failed`) and started/stopped native plugin reloads into `ApplyResult`, returned error, `recordApplyOutcomeWithFailures`, and `applyRecords` when Chord is active.
+
 ### BF-1268115
 
 **fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not…**
@@ -7393,6 +7416,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `84e70fc701` (2026-10-13), `25aa7fd80b` (2026-10-14), `5119ce3155` (2026-10-14), `d7855fd99b` (2026-10-14)
 - **Tests:** `coding/extension/host/subprocess/markdown_transform_retry_test.go::TestMarkdownTransformAsksTheRestartedExtensionForAnAbandonedTransform`, `coding/extension/host/subprocess/markdown_transform_retry_test.go::TestMarkdownTransformBacksOffFromATransformerThatAlwaysAnswersLate`, `coding/extension/host/subprocess/markdown_transform_retry_test.go::TestMarkdownTransformBacksOffFromAnExtensionThatNeverAnswers`, `coding/extension/host/subprocess/markdown_transform_retry_test.go::TestMarkdownTransformDropsARetryNoMessageTakes`, `coding/extension/host/subprocess/markdown_transform_retry_test.go::TestMarkdownTransformRendersAgainOnceTheExtensionAnswersAnAbandonedTransform`, `coding/extension/host/subprocess/markdown_transform_retry_test.go::TestMarkdownTransformRetriesEveryMessageWithTheSameText`, `coding/extension/host/subprocess/render_retry_backoff_test.go::TestRenderRetryBackoffDoublesUpToItsCap`, `coding/extension/host/subprocess/render_retry_test.go::TestRenderProxyBacksOffFromARendererThatAlwaysAnswersLate` and 6 more in docs/bug-ledger.json
 - **Release note:** A subprocess extension's markdown transform that was busy past the five-second renderer inactivity boundary no longer leaves the message untransformed until something else draws it again: the host asks again once the extension answers the abandoned transform, or after a backoff that starts at five seconds and doubles to one minute for an extension that keeps missing the boundary, and the message transforms again on its next frame.
+
+### BF-25bab83
+
+**Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to enter the host loop while the host loop runs a detach callback calling `watch.Stop()`: added inline once-only unsubscribe for in-section `Stop()` across `referenceSource.OpenWatch`, `state.Source.OpenWatch`, and `native_source.go`, plus off-section `watch.Stop()` in `HereRows` detach for `GOWORK=off` builds.
+- **Root cause:** watchLifecycle.Stop waited on <-watch.closed inside the host loop while Abort waited to acquire that same host loop to run detach before closing watch.closed.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `25bab83e89` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/roamsessions/presence_test.go::TestPresenceAndSessionHere`, `chord/next/host/host_watch_deadlock_test.go::TestWatchStopOnHostLoopDoesNotDeadlockWithConcurrentAbort`
+- **Release note:** Prevented a Chord shutdown deadlock when a watch's context cancellation (`watchLifecycle.Abort`) waits to enter the host loop while the host loop runs a detach callback calling `watch.Stop()`: added inline once-only unsubscribe for in-section `Stop()` across `referenceSource.OpenWatch`, `state.Source.OpenWatch`, and `native_source.go`, plus off-section `watch.Stop()` in `HereRows` detach for `GOWORK=off` builds.
 
 ### BF-25c854d
 
@@ -11564,6 +11601,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `448ff71f1f` (2026-10-09)
 - **Tests:** `automation/ci/divguard/divguard_test.go::TestBareRecoverScansEveryProductionPackage`, `coding/mcpext/notify_panic_internal_test.go::TestNotifyPanicPropagatesExceptOnTheLoadFailurePath`, `coding/session_event_panic_test.go::TestReportExtensionErrorNamesAPanickingListener`, `extensions/sdk/recovered_panic_reporting_test.go::TestInvalidatorPanicOnStopIsReported`, `extensions/sdk/recovered_panic_reporting_test.go::TestSameOverlayComponentNeverPanicsOnUncomparableValues`, `extensions/sdk/recovered_panic_reporting_test.go::TestTerminalInputHandlerPanicIsReportedAndYieldsNoVerdict`
 - **Release note:** MCP notifications no longer swallow every panic from the notify callback; only the "MCP failed to load" message ignores a throwing notify, as Pi does.
+
+### BF-44da3ab
+
+**fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(codingagent): apply image/classifier override headers in typed auth and cut configschema startup allocs
+- **Root cause:** ResolveRegistryTypedModelAuth did not read imageModelOverrides or classifierModelOverrides headers, and configschema allocated excess intermediate schema objects on startup.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `44da3abaa0` (2026-12-30)
+- **Tests:** `coding/cli/startup_alloc_budget_test.go::TestStartupAllocationBudgetWithModelsJSON`, `internal/codingagent/radius_composition_test.go::TestResolveRegistryTypedModelAuthAppliesImageAndClassifierOverrideHeaders`
 
 ### BF-44f8d86
 
@@ -21824,6 +21874,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `test/extension-conformance/tui_theme_test.go::TestHighlightCodeThatFailsTakesTheCodeBlockColorAcrossSDKs`, `tui/highlight_failure_oracle_test.go::TestHighlightFailureMatchesPi`, `tui/highlight_test.go::TestHighlightCodeThatFailsTakesTheCodeBlockColor`
 - **Release note:** Code that fails to highlight takes the code-block color, as in Pi: `highlightCode` returns it in the `mdCodeBlock` color in the Go, Rust, Python and Lisp extension SDKs when the host's highlighter fails or cannot be reached, and in the host for a theme that lacks a syntax color, where PiG panicked. `getMarkdownTheme().highlightCode` is `highlightCode`, so the `highlight.code` host call no longer has a `markdown` member.
 
+### BF-84f115e
+
+**Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.
+- **Root cause:** Initial Bloodlang SDK loop read synchronously inside Context.call without queuing incoming requests or servicing heartbeats off the handler path, and packagecontent/platform lacked package.blood/bin.exe entries.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `84f115e860` (2026-12-30)
+- **Tests:** `coding/extension/host/subprocess/blood_extension_test.go::TestBloodExtensionSubprocessRoundTrip`, `coding/extension/host/subprocess/builder_test.go::TestBuilder_DetectBuildType`, `coding/extension/host/subprocess/platform_test.go::TestExtensionArtifactNameByPlatform`, `coding/packagecontent/extension_discovery_upstream_test.go::TestNativeBuildDirectoriesRemainExtensionEntries`
+- **Release note:** Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.
+
 ### BF-851696e
 
 **fix(tui): a boundary compaction and a provider logout no longer erase the scrollback**
@@ -28466,6 +28530,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `coding/extension/host/subprocess/runtime_node_prompt_end_unix_test.go::TestNodePromptEndWaitEndsWithTheProcess`, `test/parity/scenarios/extensions-runtime/73-print-prompt-end-command.toml`, `test/parity/scenarios/extensions-runtime/73-print-prompt-end-input.toml`, `test/parity/scenarios/extensions-runtime/73-print-prompt-end-settled.toml`
 - **Release note:** In print and JSON mode, a Node extension no longer runs a timer or other callback between a prompt's last extension call (its command, a handled input or `agent_settled`) and `session_shutdown`, nor between `session_shutdown` and the runtime going stale. Pi runs those steps without an event-loop turn between them. Before, pi-goal-x's `create_goal` could start a goal turn while the run was ending, print `Extension error (<runtime>): This extension ctx is stale ...` and leave the goal paused.
 
+### BF-acae549
+
+**OpenRouter key personalization now keeps the larger of model-level `context_length` and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).
+- **Root cause:** PersonalizeOpenRouterCatalog preferred top_provider limits unconditionally over model-level context_length
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `acae549e56` (2026-12-30, #566)
+- **Tests:** `ai/openrouter_user_models_test.go::TestPersonalizeOpenRouterCatalogLimits`
+- **Release note:** OpenRouter key personalization now keeps the larger of model-level `context_length` and `top_provider.context_length` instead of adopting a cheaper endpoint's shrunken context/output limits (Fixes #566).
+
 ### BF-acc1492
 
 **chord: a client whose link dropped while it was away (a laptop or phone woken, a network changed) reconnects…**
@@ -29626,6 +29704,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `b6d8ab0bfa` (2026-10-24, #317)
 - **Tests:** `ai/socket_read_monitor_linux_norace_test.go::TestSocketWriterHelper`, `ai/socket_read_monitor_linux_norace_test.go::TestStreamingTransportReadDoesNotWakeTheRuntimeMonitor`, `coding/extension/host/subprocess/conn_close_test.go::TestCloseAfterThePeerClosedSucceeds`, `coding/extension/host/subprocess/conn_close_test.go::TestCloseReturnsARealTransportCloseFailure`, `coding/extension/host/subprocess/conn_close_test.go::TestTransportAlreadyClosedClasses`, `tui/config_selector_oracle_test.go::TestConfigSelectorMatchesPi`, `tui/terminal_negotiation_stop_test.go::TestTerminalInputCarriesOnlyWhatIsSent`, `tui/terminal_split_reply_test.go::TestForwardTerminalConsumesAnOwedReplySplitAcrossSlowReads`
 
+### BF-b7119a6
+
+**`tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via…**
+
+- **Source:** PiG's own defect
+- **Symptom:** `tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via `MatchesKeyID(data, Key.Backspace)` alongside `\x7f` and `\b` (`#662`).
+- **Root cause:** FilterableList.HandleInput only checked raw "\x7f" and "\b" bytes for backspace, ignoring CSI-u sequences sent by Kitty-protocol terminals
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b7119a6195` (2026-12-25, #692)
+- **Tests:** `tui/select_filterable_test.go::TestFilterableListKittyAndModifyOtherKeysBackspace`
+- **Release note:** `tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via `MatchesKeyID(data, Key.Backspace)` alongside `\x7f` and `\b` (`#662`).
+
 ### BF-b730205
 
 **OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now…**
@@ -30453,6 +30545,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `bec6dbf6a4` (2026-11-30)
 - **Tests:** `ai/assistant_retry_test.go::TestIsRetryableAssistantErrorBedrockThrottling`, `codemode/sandbox_test.go::TestAllowsLocalToolsAndConsoleDeclarations`, `codemode/sandbox_test.go::TestEmbeddedSourcesMatchTheirRecordedHashes`
+
+### BF-becc44e
+
+**Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess IPC payloads, and the CLI provider bridge, and added an EOF regression guard for MCP JSON-RPC message parsing.
+- **Root cause:** json.NewDecoder.Decode stopped after the first JSON value without checking for trailing non-whitespace tokens before EOF
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `becc44eccd` (2026-12-28)
+- **Tests:** `apps/pig-roam/internal/server/counterexample_request_eof_test.go::TestCounterexampleCodeColorsTrailingRequest`, `apps/pig-roam/internal/server/counterexample_request_eof_test.go::TestCounterexampleGitStageTrailingRequest`, `coding/cli/counterexample_decoder_eof_test.go::TestCounterexampleProviderBridgeDecoderEOF`, `coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleEventPayloadDecodersRejectTrailingTokens`, `coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleRegisterPayloadRejectsTrailingTokens`, `coding/extension/host/subprocess/counterexample_protocol_eof_test.go::TestCounterexampleResponsePayloadsRejectTrailingTokens`, `mcp/jsonrpc_eof_test.go::TestParseJSONRPCMessageRejectsTrailingData`
+- **Release note:** Rejected trailing JSON tokens in single-request decoders across PiG Roam HTTP handlers, extension subprocess IPC payloads, and the CLI provider bridge, and added an EOF regression guard for MCP JSON-RPC message parsing.
 
 ### BF-bedd7ec
 
@@ -32845,6 +32951,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `d1af7aece3` (2026-10-24)
 - **Tests:** `codemode/deterministic_test.go::TestAVMThatIsToldTheSameResultNumberTwiceCrashes`, `codemode/wire_oracle_test.go::TestWireBehaviorMatchesPi`
 - **Release note:** A code mode `done` message that carries no store writes now fails the execution with Pi's `store writes is not valid JSON` instead of `unknown message from the worker`.
+
+### BF-d1c1e36
+
+**Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and CLI startup dynamic model discovery (honoring `PIG_OFFLINE`), preserved `imageModelOverrides`/`classifierModelOverrides` providers and per-type headers, prevented a TUI mouse-dispatch panic on `maxLines`-capped containers, and registered built-in classifier providers at `init()` instead of overwriting custom registrations
+- **Root cause:** v1.12.0 port omitted Radius default-model/refresh wiring on builtinBase and CLI startupModelRuntime, omitted image/classifier override maps in dropUncomposableProviders and rawModelHeaders, indexed truncated layout.entries on maxLines-capped TUI containers, and lazily overwrote custom classifier registrations on first lookup
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d1c1e3676a` (2026-12-29)
+- **Tests:** `ai/classifier_api_registry_test.go::TestClassifierCustomProviderNotOverwrittenByBuiltIns`, `coding/cli/startup_model_test.go::TestSelectStartupModelDynamicProviderDiscoveryAndFallback`, `internal/codingagent/initial_model_test.go::TestFindInitialModelHonorsPIGOffline`, `internal/codingagent/radius_composition_test.go::TestDropUncomposableProvidersAllowsImageAndClassifierModelOverrides`, `internal/codingagent/radius_composition_test.go::TestRadiusBuiltinBaseAndDefaultModelID`, `internal/codingagent/radius_composition_test.go::TestRequestAuthRuntimeRawModelHeadersImageAndClassifierOverrides`, `tui/mouse_test.go::TestContainerHandleMouseCappedMaxLines`
+- **Release note:** Core `v1.12.0` parity & reliability: exposed built-in Radius default model and refresh in `ModelRegistry` and CLI startup dynamic model discovery (honoring `PIG_OFFLINE`), preserved `imageModelOverrides`/`classifierModelOverrides` providers and per-type headers, prevented a TUI mouse-dispatch panic on `maxLines`-capped containers, and registered built-in classifier providers at `init()` instead of overwriting custom registrations
 
 ### BF-d1c99e5
 
@@ -35721,6 +35841,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `6a6fffa638` (2026-10-10), `6229289c22` (2026-10-11), `78ceab7584` (2026-10-11), `a4e5b071cb` (2026-10-11), `e25a09f2ac` (2026-10-11)
 - **Tests:** `agent/message_json_number_spelling_test.go::TestAgentMessageDecodeKeepsANonNumberWhereAnIntegerIsExpected`, `agent/message_json_test.go::TestAgentMessageJSONRejectsInvalidUnion`, `agent/message_type_mismatch_test.go::TestDecodedMessageKeepsMembersOfAnyType`, `agent/provider_content_block_decode_test.go::TestUnknownContentBlockCostsOnlyThatBlock`, `extensions/sdk-py/tests/test_compaction_estimate.py`, `extensions/sdk/compaction_estimate_test.go::TestEstimateTokensCountsUTF16UnitsAndJSONStringifyLength`, `extensions/sdk/compaction_estimate_test.go::TestJSNumberStringMatchesNumberToString`, `extensions/sdk/json/decode_numbers_test.go::TestUnmarshalReadsANumberOutOfRangeAsInfinity` and 8 more in docs/bug-ledger.json
 - **Release note:** A tool argument or event payload with a number outside the double range (`1e400`), at any nesting depth, no longer fails the call in the Go SDK or ends a Rust extension; it reads as Infinity (Go) or `null` (Rust), as `JSON.parse` and `JSON.stringify` do.
+
+### BF-e289b8f
+
+**Stabilized main CI flakes and Windows file-share/invite races: guarded…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.
+- **Root cause:** Windows os.Open lacked FILE_SHARE_DELETE during concurrent plugin base-input hashing, invite routes fell through to 404 before InviteProvider registered, and several CI tests had races or tiny-allocator/stripped-build assumptions.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `e289b8f9b7` (2026-12-30)
+- **Tests:** `ai/v112_hotpath_test.go::TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20`, `apps/pig-roam/internal/environments/keeper_test.go::TestKeeperDroppedConnections`, `apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation`, `chord/next/state/framed_test.go::TestFramedSourceAvailabilityWaitsThroughFirstFailure`, `chord/nextnode/plugins/plugins_watcher_base_test.go::TestTheBaseMarkIgnoresASwapFileMarksANewSourceFileAndClearsOnceItIsRemoved`, `durable/harness/harness_compaction_test.go::TestBlockingThresholdCompaction`
+- **Release note:** Stabilized main CI flakes and Windows file-share/invite races: guarded `TestV112_BuiltinProviders_AmazonBedrockImageModelsMaxPerMessage20` in stripped Bedrock builds, serialized commits in `TestFramedSourceAvailabilityWaitsThroughFirstFailure`, tracked per-connector ownership in `TestKeeperDroppedConnections`, ignored late setup callbacks in `TestBlockingThresholdCompaction`, opened hashed plugin base-input files with `FILE_SHARE_DELETE` on Windows, returned `503` on invite paths before `InviteProvider` registration, avoided 16-byte tiny-allocator false retention in `TestStoppedEventListenerGC`, and closed scheduled `portmap-2`/`portmap-4`/`portmap-9` coverage and mutant gates.
 
 ### BF-e2bbcc5
 
@@ -40257,7 +40391,7 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 
 - Failure found by the integration build of unreleased work: 2
 - Fix reverted before release: 2
-- Follow-up to unreleased work: 63
+- Follow-up to unreleased work: 68
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
 - lint: 1

@@ -4,7 +4,6 @@ package codingagent
 
 import (
 	"context"
-	"os"
 	"strings"
 	"time"
 )
@@ -123,8 +122,8 @@ func FindInitialModel(options FindInitialModelOptions) (InitialModelResult, erro
 	var pendingOrder []string
 	dynamicRT, isDynamic := runtime.(DynamicInitialModelRuntime)
 	if isDynamic {
-		//perf:ok startup-only check of PI_OFFLINE during initial model selection
-		if _, offline := os.LookupEnv("PI_OFFLINE"); !offline {
+		//perf:ok startup-only check of PI_OFFLINE/PIG_OFFLINE during initial model selection
+		if ModelNetworkEnabled() {
 			for _, info := range dynamicRT.DynamicDefaultProviders() {
 				if runtime.HasConfiguredAuth(info.ID) {
 					if _, seen := pending[info.ID]; !seen {

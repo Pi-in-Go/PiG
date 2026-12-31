@@ -1,0 +1,171 @@
+namespace pig_sdk
+
+/// Events delivered from the dedicated socket reader thread to the extension loop.
+pub enum ReaderEvent {
+    Frame { env: Envelope },
+    Shutdown,
+    Eof,
+    Error { err: SdkError },
+}
+
+/// Active request context passed to tool, event, and command handlers.
+/// Holds the host socket borrow/fd, reusable frame buffer, state replica,
+/// parent request correlation ID for host calls, and any queued requests
+/// received while awaiting a host call result.
+pub struct Context {
+    pub fd: std.os.Fd,
+    pub buf: FrameBuffer,
+    pub state: StateReplica,
+    pub parent_request_id: str,
+    pub next_call_seq: u64,
+    pub shutdown_requested: bool,
+    pub pending_requests: Vec<Envelope> = [],
+    pub tx_sink: Option<std.sync.Sink<Envelope>> = .None,
+    pub rx_ch: Option<std.sync.Channel<ReaderEvent>> = .None,
+}
+
+/// Return a snapshot of the current replicated host state (kept up to date by `ready` and `state_update`).
+pub fn Context.get_state(ctx: Context) -> StateReplica {
+    ctx.state.clone()
+}
+
+/// Send a diagnostic log line to stderr (captured by the host's extension stderr log).
+pub fn Context.log(ctx: Context, message: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(message)
+}
+
+/// Call `ui.notify` on the host UI.
+pub fn Context.ui_notify(mut ctx: Context, message: str, level: str = "info") needs { std.sys.Net } fails { SdkError } {
+    let args = UiNotifyArgs { message: message.clone(), level: level.clone() }
+    let _ = ctx.call(CALL_UI_NOTIFY, std.json.encode<UiNotifyArgs>(args))?
+}
+
+/// Close any attached I/O channels and the underlying socket fd, ignoring close errors (for `defer`).
+pub fn Context.close_quiet(move ctx: Context) needs { std.sys.Net } {
+    match move ctx.tx_sink {
+        .Some(s) => s.release()
+        .None => {}
+    }
+    match move ctx.rx_ch {
+        .Some(ch) => ch.release()
+        .None => {}
+    }
+    let _ = try std.sys.Net.close(move ctx.fd)
+}
+
+/// Send an envelope via the writer task channel when active, or directly to `ctx.fd`.
+pub fn Context.send_envelope(mut ctx: Context, move env: Envelope) needs { std.sys.Net } fails { SdkError } {
+    if ctx.tx_sink is .Some(s) {
+        match s.send(move env) {
+            .Ok(()) => {}
+            .Err(_) => fail .Io { message: "writer channel closed" }
+        }
+        return
+    }
+    write_envelope(ctx.fd, mut ctx.buf, env)?
+}
+
+/// Receive the next reader event from the reader thread channel when active, or directly from `ctx.fd`.
+pub fn Context.recv_event(mut ctx: Context) -> ReaderEvent needs { std.sys.Net } fails { SdkError } {
+    if ctx.rx_ch is .Some(ch) {
+        return try {
+            ch.recv()?
+        } catch {
+            _ => .Eof
+        }
+    }
+    match read_envelope_opt(ctx.fd, mut ctx.buf)? {
+        .Some(env) => .Frame { env: env }
+        .None => .Eof
+    }
+}
+
+/// Create a lazy `#726` `compaction.branchPage` pager for a `session_before_compact` event payload.
+pub fn Context.compaction_branch_pager(ctx: Context, event_args_json: str, max_bytes: u64 = 0) -> CompactionBranchPager fails { SdkError } {
+    CompactionBranchPager.from_event_args(event_args_json, max_bytes)?
+}
+
+/// Invoke any host method (`MsgCall`) and await its `MsgCallResult`.
+/// Interleaved `ping` and `notify` (`state_update`, `width_change`) frames are
+/// serviced transparently, and interleaved `request` frames are queued on
+/// `ctx.pending_requests` so `run_on_fd` drains them after the active handler finishes.
+pub fn Context.call(mut ctx: Context, method: str, args_json: str = "") -> str needs { std.sys.Net } fails { SdkError } {
+    ctx.next_call_seq = ctx.next_call_seq + 1
+    let call_id = "call-${ctx.next_call_seq}"
+    let env = Envelope.call_msg(call_id.clone(), CallPayload {
+        method: method.clone(),
+        args: args_json.clone(),
+        parent_request_id: ctx.parent_request_id.clone(),
+    })
+    ctx.send_envelope(move env)?
+
+    loop {
+        let incoming = match ctx.recv_event()? {
+            .Frame { env } => env
+            .Shutdown => {
+                ctx.shutdown_requested = true
+                fail .Shutdown
+            }
+            .Eof => fail .UnexpectedEof
+            .Error { err } => fail err
+        }
+        if incoming.kind == MSG_CALL_RESULT && incoming.id == call_id {
+            let .Some(cr) = incoming.call_result else {
+                fail .Protocol { message: "call_result missing payload" }
+            }
+            if cr.error is .Some(err) {
+                fail .HostCall { code: err.code, message: err.message }
+            }
+            return cr.result
+        }
+        if incoming.kind == MSG_PING {
+            if incoming.ping is .Some(p) {
+                ctx.send_envelope(move Envelope.pong_msg(p.nonce))?
+            }
+            continue
+        }
+        if incoming.kind == MSG_NOTIFY {
+            if incoming.notify is .Some(n) {
+                ctx.handle_notify(n)?
+            }
+            continue
+        }
+        if incoming.kind == MSG_REQUEST {
+            ctx.pending_requests.push(incoming)
+            continue
+        }
+        if incoming.kind == MSG_SHUTDOWN {
+            ctx.shutdown_requested = true
+            fail .Shutdown
+        }
+    }
+}
+
+/// Apply an incoming host notification (`state_update`, `width_change`, etc.).
+pub fn Context.handle_notify(mut ctx: Context, notify: NotifyPayload) fails { SdkError } {
+    if notify.method == NOTIFY_STATE_UPDATE {
+        ctx.state.apply_state_update_json(notify.args)?
+    } else if notify.method == NOTIFY_WIDTH_CHANGE && !notify.args.is_empty() {
+        let val = try {
+            std.json.Value.parse(notify.args)?
+        } catch {
+            e => fail .Json { message: e.format() }
+        }
+        match val {
+            .Object { keys, values } => {
+                for i in 0..keys.len() {
+                    if keys[i] == "width" {
+                        if values[i].as_u64() is .Some(w) {
+                            ctx.state.width = w
+                        }
+                    } else if keys[i] == "height" {
+                        if values[i].as_u64() is .Some(h) {
+                            ctx.state.height = h
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}

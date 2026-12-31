@@ -1,0 +1,387 @@
+namespace pig_sdk
+
+/// Helper constructors for `ResponsePayload`.
+pub fn ResponsePayload.ok(result_json: str) -> ResponsePayload {
+    ResponsePayload { result: result_json.clone() }
+}
+
+pub fn ResponsePayload.empty() -> ResponsePayload {
+    ResponsePayload { result: "" }
+}
+
+pub fn ResponsePayload.tool_result(res: ToolResult) -> ResponsePayload {
+    ResponsePayload { result: std.json.encode<ToolResult>(res) }
+}
+
+pub fn ResponsePayload.err(message: str, code: str = "") -> ResponsePayload {
+    ResponsePayload { error: .Some(ErrorInfo { code: code.clone(), message: message.clone() }) }
+}
+
+/// PiG subprocess extension manifest and runtime loop.
+pub struct Extension {
+    pub name: str,
+    pub version: str,
+    pub tools: Vec<ToolDecl>,
+    pub handlers: Vec<HandlerDecl>,
+    pub commands: Vec<CommandDecl>,
+    pub flags: Vec<FlagDecl>,
+    next_handler_id: u64,
+}
+
+pub fn Extension.new(name: str, version: str = "0.1.0") -> Extension {
+    Extension {
+        name: name.clone(),
+        version: version.clone(),
+        tools: [],
+        handlers: [],
+        commands: [],
+        flags: [],
+        next_handler_id: 1,
+    }
+}
+
+/// Declare a tool with its JSON Schema parameters.
+pub fn Extension.tool(
+    mut ext: Extension,
+    name: str,
+    description: str,
+    parameters_schema: str,
+    label: str = "",
+) {
+    ext.tools.push(ToolDecl {
+        name: name.clone(),
+        label: label.clone(),
+        description: description.clone(),
+        parameters: parameters_schema.clone(),
+    })
+}
+
+/// Declare a lifecycle event handler (`session_start`, `tool_call`, `session_before_compact`, etc.).
+/// Returns the assigned positive `handler_id`.
+pub fn Extension.on(mut ext: Extension, event: str) -> u64 {
+    let id = ext.next_handler_id
+    ext.next_handler_id = id + 1
+    ext.handlers.push(HandlerDecl { event: event.clone(), handler_id: id })
+    id
+}
+
+/// Declare a slash command.
+pub fn Extension.command(mut ext: Extension, name: str, description: str) {
+    ext.commands.push(CommandDecl { name: name.clone(), description: description.clone() })
+}
+
+/// Declare a CLI flag.
+pub fn Extension.flag(mut ext: Extension, name: str, kind: str, description: str = "", default_json: str = "") {
+    ext.flags.push(FlagDecl {
+        name: name.clone(),
+        description: description.clone(),
+        kind: kind.clone(),
+        default_val: default_json.clone(),
+    })
+}
+
+/// Build the `RegisterPayload` sent during the initial handshake.
+pub fn Extension.register_payload(ext: Extension) -> RegisterPayload {
+    RegisterPayload {
+        name: ext.name.clone(),
+        version: ext.version.clone(),
+        tools: ext.tools.clone(),
+        commands: ext.commands.clone(),
+        handlers: ext.handlers.clone(),
+        flags: ext.flags.clone(),
+    }
+}
+
+fn run_writer_loop(raw_fd: i32, tx_ch: std.sync.Channel<Envelope>) needs { std.sys.Net } {
+    let wfd = std.os.from_raw(raw_fd)
+    let wbuf = FrameBuffer.new()
+    loop {
+        let env = try {
+            tx_ch.recv()?
+        } catch {
+            _ => break
+        }
+        let res = try write_envelope(wfd, mut wbuf, env)
+        if res.is_err() {
+            break
+        }
+    }
+    let _ = std.os.into_raw(move wfd)
+}
+
+fn run_reader_loop(
+    raw_fd: i32,
+    rx_sink: std.sync.Sink<ReaderEvent>,
+    tx_sink: std.sync.Sink<Envelope>,
+) needs { std.sys.Net } {
+    let rfd = std.os.from_raw(raw_fd)
+    let rbuf = FrameBuffer.new()
+    loop {
+        let next_env = try {
+            read_envelope_opt(rfd, mut rbuf)?
+        } catch {
+            e => {
+                let _ = rx_sink.send(.Error { err: e })
+                break
+            }
+        }
+        let .Some(env) = next_env else {
+            let _ = rx_sink.send(.Eof)
+            break
+        }
+        if env.kind == MSG_PING {
+            if env.ping is .Some(p) {
+                let _ = tx_sink.send(Envelope.pong_msg(p.nonce))
+            }
+            continue
+        }
+        if env.kind == MSG_SHUTDOWN {
+            let _ = rx_sink.send(.Shutdown)
+            break
+        }
+        if rx_sink.send(.Frame { env: env }).is_err() {
+            break
+        }
+    }
+    let _ = std.os.into_raw(move rfd)
+}
+
+/// Dispatch one `RequestPayload` to `on_request` and build the reply `Envelope`.
+pub fn dispatch_request(
+    mut ctx: Context,
+    req_id: str,
+    req: RequestPayload,
+    on_request: |mut Context, RequestPayload| -> ResponsePayload fails E,
+) -> Envelope fails E {
+    ctx.parent_request_id = req_id.clone()
+    let resp_payload = on_request(mut ctx, req)?
+    ctx.parent_request_id = ""
+    Envelope {
+        kind: MSG_RESPONSE,
+        id: req_id.clone(),
+        response: .Some(resp_payload),
+    }
+}
+
+fn sdk_error_to_response(err: SdkError) -> ResponsePayload {
+    match err {
+        .HostCall { code, message } => ResponsePayload.err(message, code)
+        .Json { message } => ResponsePayload.err(message, "json_error")
+        .Protocol { message } => ResponsePayload.err(message, "protocol_error")
+        .Io { message } => ResponsePayload.err(message, "io_error")
+        .FrameTooLarge { len } => ResponsePayload.err("frame too large: $len", "frame_too_large")
+        .UnexpectedEof => ResponsePayload.err("unexpected EOF", "unexpected_eof")
+        .MissingSocketEnv => ResponsePayload.err("missing socket env", "missing_socket_env")
+        .Shutdown => ResponsePayload.err("extension shutting down", "shutdown")
+    }
+}
+
+/// Dispatch one `RequestPayload`, converting any handler `SdkError` into a
+/// `ResponsePayload.err` envelope instead of crashing the extension process.
+pub fn dispatch_request_safe(
+    mut ctx: Context,
+    req_id: str,
+    req: RequestPayload,
+    on_request: |mut Context, RequestPayload| -> std.Result<ResponsePayload, SdkError>,
+) -> Envelope {
+    ctx.parent_request_id = req_id.clone()
+    let resp_payload = match on_request(mut ctx, req) {
+        .Ok(rp) => rp
+        .Err(err) => sdk_error_to_response(err)
+    }
+    ctx.parent_request_id = ""
+    Envelope {
+        kind: MSG_RESPONSE,
+        id: req_id.clone(),
+        response: .Some(resp_payload),
+    }
+}
+
+/// Connect to `PIG_EXT_SOCKET`, run the `register` / `ready` handshake,
+/// and serve requests until `shutdown` or EOF.
+pub fn Extension.run(
+    ext: Extension,
+    on_request: |mut Context, RequestPayload| -> std.Result<ResponsePayload, SdkError>,
+) needs { std.sys.Env, std.sys.Unix, std.sys.Net, std.tasks.Tasks } fails { SdkError } {
+    let fd = connect_host_socket()?
+    ext.run_on_fd(move fd, on_request)?
+}
+
+/// Run the extension protocol loop over an already-connected socket fd.
+/// Forks dedicated reader and writer tasks so host `ping` heartbeats are
+/// answered immediately even while a handler is executing.
+/// Closes `fd` before returning.
+pub fn Extension.run_on_fd(
+    ext: Extension,
+    move fd: std.os.Fd,
+    on_request: |mut Context, RequestPayload| -> std.Result<ResponsePayload, SdkError>,
+) needs { std.sys.Net, std.tasks.Tasks } fails { SdkError } {
+    let ctx = Context {
+        fd: move fd,
+        buf: FrameBuffer.new(),
+        state: StateReplica.new(),
+        parent_request_id: "",
+        next_call_seq: 0,
+        shutdown_requested: false,
+    }
+    defer ctx.close_quiet()
+
+    // 1. Send register handshake.
+    write_envelope(ctx.fd, mut ctx.buf, Envelope.register_msg(ext.register_payload()))?
+
+    // 2. Wait for ready (handling any early state_update or ping).
+    // Uses read_envelope_exact so no bytes from subsequent frames are buffered in ctx.buf.rx.
+    loop {
+        let env = read_envelope_exact(ctx.fd, mut ctx.buf)?
+        if env.kind == MSG_READY {
+            if env.ready is .Some(r) {
+                ctx.state.apply_ready(r)?
+            }
+            break
+        } else if env.kind == MSG_NOTIFY {
+            if env.notify is .Some(n) {
+                ctx.handle_notify(n)?
+            }
+        } else if env.kind == MSG_PING {
+            if env.ping is .Some(p) {
+                write_envelope(ctx.fd, mut ctx.buf, Envelope.pong_msg(p.nonce))?
+            }
+        } else if env.kind == MSG_SHUTDOWN {
+            ctx.shutdown_requested = true
+            break
+        }
+    }
+
+    if ctx.shutdown_requested {
+        return
+    }
+
+    // 3. Fork dedicated writer and reader tasks inside a structured concurrency scope
+    //    so pings are serviced immediately off the handler path.
+    let raw_fd = ctx.fd.borrow().raw_fd()
+    let tx_ch = std.sync.Channel.unbounded<Envelope>()
+    let rx_ch = std.sync.Channel.unbounded<ReaderEvent>()
+    let main_tx = tx_ch.sink()
+    let reader_tx = tx_ch.sink()
+    let reader_rx = rx_ch.sink()
+    let prev_tx = move ctx.tx_sink
+    ctx.tx_sink = .Some(move main_tx)
+    match move prev_tx {
+        .Some(s) => s.release()
+        .None => {}
+    }
+    let prev_rx = move ctx.rx_ch
+    ctx.rx_ch = .Some(move rx_ch)
+    match move prev_rx {
+        .Some(ch) => ch.release()
+        .None => {}
+    }
+
+    let loop_err: Option<SdkError> = .None
+    scope {
+        let writer_task = fork {
+            run_writer_loop(raw_fd, tx_ch)
+        }
+        let reader_task = fork {
+            run_reader_loop(raw_fd, reader_rx, reader_tx)
+        }
+
+        // 4. Main request/event loop (drains pending_requests queued during Context.call first).
+        loop {
+            if ctx.shutdown_requested {
+                break
+            }
+            let env = if !ctx.pending_requests.is_empty() {
+                try {
+                    ctx.pending_requests.remove(0)?
+                } catch {
+                    _ => continue
+                }
+            } else {
+                let ev = try {
+                    ctx.recv_event()?
+                } catch {
+                    e => {
+                        loop_err = .Some(e)
+                        break
+                    }
+                }
+                match ev {
+                    .Frame { env } => env
+                    .Shutdown => {
+                        ctx.shutdown_requested = true
+                        break
+                    }
+                    .Eof => break
+                    .Error { err } => {
+                        loop_err = .Some(err)
+                        break
+                    }
+                }
+            }
+            if env.kind == MSG_REQUEST {
+                if env.request is .Some(req) {
+                    let resp = dispatch_request_safe(mut ctx, env.id, req, on_request)
+                    if ctx.shutdown_requested {
+                        break
+                    }
+                    let send_res = try ctx.send_envelope(move resp)
+                    if send_res is .Err(err) {
+                        loop_err = .Some(err)
+                        break
+                    }
+                } else {
+                    let resp = Envelope {
+                        kind: MSG_RESPONSE,
+                        id: env.id,
+                        response: .Some(ResponsePayload.err("request missing payload", "invalid_request")),
+                    }
+                    let send_res = try ctx.send_envelope(move resp)
+                    if send_res is .Err(err) {
+                        loop_err = .Some(err)
+                        break
+                    }
+                }
+            } else if env.kind == MSG_NOTIFY {
+                if env.notify is .Some(n) {
+                    let notify_res = try ctx.handle_notify(n)
+                    if notify_res is .Err(err) {
+                        loop_err = .Some(err)
+                        break
+                    }
+                }
+            } else if env.kind == MSG_SHUTDOWN {
+                ctx.shutdown_requested = true
+                break
+            }
+        }
+
+        // 5. Tear down channels and join worker tasks before defer closes ctx.fd.
+        if loop_err.is_some() {
+            let _ = try std.sys.Net.shutdown_write(ctx.fd)
+        }
+        let _ = reader_task.join_ok()
+        tx_ch.close()
+        let _ = writer_task.join_ok()
+    }
+
+    let old_tx = move ctx.tx_sink
+    ctx.tx_sink = .None
+    match move old_tx {
+        .Some(s) => s.release()
+        .None => {}
+    }
+    let old_rx = move ctx.rx_ch
+    ctx.rx_ch = .None
+    match move old_rx {
+        .Some(ch) => ch.release()
+        .None => {}
+    }
+    reader_tx.release()
+    reader_rx.release()
+    tx_ch.release()
+
+    if loop_err is .Some(err) {
+        fail err
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "roam-blood-plugin",
+  "version": "0.1.0",
+  "description": "Zero-Node Bloodlang v0.0.28 PiG Roam plugin over Chord protocol v6",
+  "runtime": "blood"
+}

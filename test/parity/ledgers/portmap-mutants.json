@@ -3354,8 +3354,8 @@
  "packages/chord/test/examples/18-routines.ts": [
   {
    "file": "chord/next/host/host_routines.go",
-   "new": "if start.Kind != state.StartValue {",
-   "old": "if start.Kind == state.StartValue {"
+   "new": "\troutineFailed(o.owner, o.declaration.at, done.err)\n\to.basis = basisLast",
+   "old": "\troutineFailed(o.owner, o.declaration.at, done.err)\n\to.basis = basisNone"
   }
  ],
  "packages/chord/test/examples/19-jobs.ts": [
@@ -5709,6 +5709,13 @@
    "file": "durable/harness/json.go",
    "new": "if _, has := record[name]; has {",
    "old": "if _, has := record[name]; !has {"
+  }
+ ],
+ "packages/durable/src/harness/namespaces.ts": [
+  {
+   "file": "durable/harness/namespaces.go",
+   "new": "\t\tif !namespace.Pending {\n",
+   "old": "\t\tif namespace.Pending {\n"
   }
  ],
  "packages/durable/src/harness/parks.ts": [

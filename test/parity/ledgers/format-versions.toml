@@ -800,6 +800,15 @@ classification = "upstream"
 rationale = "pi-chord packages/chord/src/registries/contribution.ts `version`: the registry version a contribution was built against, which testPlugin returns in the table of `contributions(R)` (packages/chord/src/node/plugins/testing.ts); Pi owns the number, the port carries it unchanged and reads no format from it."
 
 [[fields]]
+id = "chord/sdk/sdk.go#Manifest.Version:json:version"
+path = "chord/sdk/sdk.go"
+owner = "Manifest"
+field = "Version"
+wire_name = "version"
+classification = "release-content"
+rationale = "Plugin release version string declared in a Go Roam plugin's Manifest (descriptive metadata for the plugin, not a schema discriminator and never read to select a wire or storage format)."
+
+[[fields]]
 id = "chord/sqlite/migrations.go#SqliteMigration.Version:go:-"
 path = "chord/sqlite/migrations.go"
 owner = "SqliteMigration"

@@ -1,0 +1,178 @@
+namespace pig_sdk
+
+/// Reusable framing buffer for 4-byte big-endian length-prefixed JSON frames.
+/// Reuses underlying Bytes allocations across reads and writes.
+pub struct FrameBuffer {
+    pub tx: std.bytes.Bytes,
+    pub rx: std.bytes.Bytes,
+}
+
+pub fn FrameBuffer.new() -> FrameBuffer {
+    FrameBuffer {
+        tx: std.bytes.Bytes.with_capacity(4096),
+        rx: std.bytes.Bytes.with_capacity(4096),
+    }
+}
+
+/// Encode `payload` into `buf.tx` as `[u32 BE length][payload bytes]`.
+pub fn FrameBuffer.encode_frame(mut b: FrameBuffer, payload: [u8]) fails { SdkError } {
+    let n = payload.len
+    if n > MAX_FRAME_SIZE {
+        fail .FrameTooLarge { len: n }
+    }
+    b.tx.clear()
+    b.tx.reserve(4 + n)
+    b.tx.push_u32_be(n.to_u32())
+    b.tx.push_bytes(payload)
+}
+
+/// Encode an Envelope into `buf.tx` as a length-prefixed frame.
+pub fn FrameBuffer.encode_envelope(mut b: FrameBuffer, env: Envelope) fails { SdkError } {
+    let json_text = encode_envelope(env)
+    let n = json_text.len()
+    if n > MAX_FRAME_SIZE {
+        fail .FrameTooLarge { len: n }
+    }
+    b.tx.clear()
+    b.tx.reserve(4 + n)
+    b.tx.push_u32_be(n.to_u32())
+    b.tx.push_str(json_text)
+}
+
+/// Decode a 4-byte big-endian frame length from `hdr[0..4]`.
+pub fn decode_frame_length(hdr: [u8]) -> u64 fails { SdkError } {
+    if hdr.len < 4 {
+        fail .UnexpectedEof
+    }
+    let b0: u64 = hdr[0].to_u64()
+    let b1: u64 = hdr[1].to_u64()
+    let b2: u64 = hdr[2].to_u64()
+    let b3: u64 = hdr[3].to_u64()
+    let n: u64 = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    if n > MAX_FRAME_SIZE {
+        fail .FrameTooLarge { len: n }
+    }
+    n
+}
+
+/// Try to pop one complete length-prefixed frame payload from `buf.rx`.
+/// Returns `.None` if more bytes are needed.
+pub fn FrameBuffer.try_pop_frame(mut b: FrameBuffer) -> Option<Vec<u8>> fails { SdkError } {
+    if b.rx.len() < 4 {
+        return .None
+    }
+    let n = decode_frame_length(b.rx.view_range(0, 4))?
+    let total = 4 + n
+    if b.rx.len() < total {
+        return .None
+    }
+    let payload = b.rx.view_range(4, total).to_vec()
+    b.rx.consume(total)
+    .Some(payload)
+}
+
+/// Read exactly `need` bytes into `buf.rx` (in addition to existing bytes if `buf.rx.len() < need`)
+/// from a connected socket fd.
+fn ensure_rx_bytes(fd: std.os.Fd, mut rx: std.bytes.Bytes, target_len: u64) needs { std.sys.Net } fails { SdkError } {
+    loop {
+        if rx.len() >= target_len {
+            break
+        }
+        let want = target_len - rx.len()
+        let chunk = if want < 65536 { 65536 } else { want }
+        let got = try {
+            std.sys.Net.recv_upto(fd, mut rx, chunk)?
+        } catch {
+            std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+        }
+        if got == 0 {
+            fail .UnexpectedEof
+        }
+    }
+}
+
+/// Write one length-prefixed Envelope frame to `fd`, reusing `buf.tx`.
+pub fn write_envelope(fd: std.os.Fd, mut buf: FrameBuffer, env: Envelope) needs { std.sys.Net } fails { SdkError } {
+    buf.encode_envelope(env)?
+    try {
+        std.sys.Net.send(fd, buf.tx.view_of())?
+    } catch {
+        std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+    }
+}
+
+/// Read one length-prefixed Envelope frame from `fd`, reusing `buf.rx`.
+/// Returns `.None` on a clean EOF at a frame boundary (`buf.rx` empty and `recv` returns 0).
+/// Fails with `SdkError.UnexpectedEof` if EOF occurs mid-header or mid-payload.
+pub fn read_envelope_opt(fd: std.os.Fd, mut buf: FrameBuffer) -> Option<Envelope> needs { std.sys.Net } fails { SdkError } {
+    if buf.rx.is_empty() {
+        let got = try {
+            std.sys.Net.recv_upto(fd, mut buf.rx, 65536)?
+        } catch {
+            std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+        }
+        if got == 0 {
+            return .None
+        }
+    }
+    ensure_rx_bytes(fd, mut buf.rx, 4)?
+    let n = decode_frame_length(buf.rx.view_range(0, 4))?
+    let total = 4 + n
+    ensure_rx_bytes(fd, mut buf.rx, total)?
+    let env = decode_envelope_bytes(buf.rx.view_range(4, total))?
+    buf.rx.consume(total)
+    .Some(env)
+}
+
+fn ensure_rx_bytes_exact(fd: std.os.Fd, mut rx: std.bytes.Bytes, target_len: u64) needs { std.sys.Net } fails { SdkError } {
+    loop {
+        if rx.len() >= target_len {
+            break
+        }
+        let want = target_len - rx.len()
+        let got = try {
+            std.sys.Net.recv_upto(fd, mut rx, want)?
+        } catch {
+            std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+        }
+        if got == 0 {
+            fail .UnexpectedEof
+        }
+    }
+}
+
+/// Read exactly one length-prefixed Envelope frame from `fd` without reading ahead
+/// past the end of the frame. Used during the initial handshake before handing
+/// `fd` to the dedicated reader task so no buffered bytes are left behind.
+pub fn read_envelope_exact(fd: std.os.Fd, mut buf: FrameBuffer) -> Envelope needs { std.sys.Net } fails { SdkError } {
+    ensure_rx_bytes_exact(fd, mut buf.rx, 4)?
+    let n = decode_frame_length(buf.rx.view_range(0, 4))?
+    let total = 4 + n
+    ensure_rx_bytes_exact(fd, mut buf.rx, total)?
+    let env = decode_envelope_bytes(buf.rx.view_range(4, total))?
+    buf.rx.consume(total)
+    env
+}
+
+/// Read one length-prefixed Envelope frame from `fd`, reusing `buf.rx`.
+pub fn read_envelope(fd: std.os.Fd, mut buf: FrameBuffer) -> Envelope needs { std.sys.Net } fails { SdkError } {
+    let .Some(env) = read_envelope_opt(fd, mut buf)? else {
+        fail .UnexpectedEof
+    }
+    env
+}
+
+/// Connect to the host AF_UNIX socket specified by `PIG_EXT_SOCKET`.
+pub fn connect_host_socket() -> std.os.Fd needs { std.sys.Env, std.sys.Unix } fails { SdkError } {
+    let .Some(sock_path) = std.sys.Env.var(ENV_SOCKET) else {
+        fail .MissingSocketEnv
+    }
+    if sock_path.is_empty() {
+        fail .MissingSocketEnv
+    }
+    try {
+        std.sys.Unix.connect(sock_path)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail .Io { message: kind.message() }
+    }
+}

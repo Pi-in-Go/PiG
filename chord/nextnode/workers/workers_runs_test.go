@@ -1,6 +1,7 @@
 package workers
 
 import (
+	"encoding/json"
 	"maps"
 	"testing"
 
@@ -64,5 +65,21 @@ func TestWorkerRunComparisonsERNDL1309(t *testing.T) {
 	}
 	if RunsAll(ranA, []plugins.PluginScript{okA2}) {
 		t.Fatal("RunsAll = true for mismatched digest")
+	}
+
+	// Runs round-trips across the worker control channel preserving both digest and plugin directory.
+	raw, err := envelope(FromWorker{Kind: FromWorkerReady, Report: &CrossedReport{}, Runs: ranA})
+	if err != nil {
+		t.Fatalf("envelope(FromWorkerReady): %v", err)
+	}
+	decoded, ok := controlOf[FromWorker](json.RawMessage(raw))
+	if !ok {
+		t.Fatalf("controlOf[FromWorker] = false for %s", raw)
+	}
+	if !RunsAll(decoded.Runs, []plugins.PluginScript{okA}) {
+		t.Fatalf("RunsAll(decoded.Runs, okA) = false, decoded.Runs = %v", decoded.Runs)
+	}
+	if RunsAll(decoded.Runs, []plugins.PluginScript{okAOtherDir}) {
+		t.Fatalf("RunsAll(decoded.Runs, okAOtherDir) = true, decoded.Runs = %v", decoded.Runs)
 	}
 }

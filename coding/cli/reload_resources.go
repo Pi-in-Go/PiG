@@ -30,7 +30,7 @@ func reloadResourceSnapshotProvider(cwd, agentDir string, sm *codingagent.Settin
 		skillScan := codingagent.NewAgentsSkillScan(cwd)
 		skillPaths := collectSkillInputsIn(skillScan, cwd, agentDir, sm, flags, skillScopes)
 		contextFiles := loadContextFiles(cwd, agentDir, flags.NoContextFiles, loadsProjectContextFiles(flags, sm.IsProjectTrusted()))
-		infos := resourceSourceInfosIn(skillScan, cwd, agentDir, sm, flags, extConfigs)
+		infos := resourceSourceInfosValidatedIn(skillScan, cwd, agentDir, sm, flags, promptPaths, themePaths, extConfigs)
 		return codingagent.ReloadResourceSnapshot{
 			PromptPaths:             promptPaths,
 			ThemePaths:              themePaths,

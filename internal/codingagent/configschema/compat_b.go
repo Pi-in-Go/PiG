@@ -74,9 +74,13 @@ func ProviderCompatSchema() *Schema {
 			groups = append(groups, propsOf(compatSchemaNamed(entry.Schema)))
 		}
 	}
-	var merged []Prop
-	index := map[string]int{}
-	duplicates := map[string]bool{}
+	total := 0
+	for _, group := range groups {
+		total += len(group)
+	}
+	merged := make([]Prop, 0, total)
+	index := make(map[string]int, total)
+	duplicates := make(map[string]bool, len(overrides))
 	for _, group := range groups {
 		for _, p := range group {
 			if i, seen := index[p.Name]; seen {
@@ -94,8 +98,9 @@ func ProviderCompatSchema() *Schema {
 		}
 		merged[index[o.Name]] = o
 	}
+	allowed := overrideNames(overrides)
 	for name := range duplicates {
-		if _, ok := overrideNames(overrides)[name]; !ok {
+		if !allowed[name] {
 			panic("duplicate compatibility schema property requires an override: " + name)
 		}
 	}
@@ -103,7 +108,7 @@ func ProviderCompatSchema() *Schema {
 }
 
 func overrideNames(props []Prop) map[string]bool {
-	out := map[string]bool{}
+	out := make(map[string]bool, len(props))
 	for _, p := range props {
 		out[p.Name] = true
 	}
@@ -113,15 +118,18 @@ func overrideNames(props []Prop) map[string]bool {
 // propsOf reads the properties of an Object schema back, so schemas compose the way `schema.properties` does in TypeScript.
 func propsOf(s *Schema) []Prop {
 	properties, _ := s.get("properties")
-	required := map[string]bool{}
+	var required map[string]bool
 	if list, ok := s.get("required"); ok {
-		for _, name := range list.([]any) {
+		names := list.([]any)
+		required = make(map[string]bool, len(names))
+		for _, name := range names {
 			required[name.(string)] = true
 		}
 	}
-	var out []Prop
-	for _, kv := range properties.(*Schema).kv {
-		out = append(out, Prop{Name: kv.K, Schema: kv.V.(*Schema), Optional: !required[kv.K]})
+	propKV := properties.(*Schema).kv
+	out := make([]Prop, len(propKV))
+	for i, kv := range propKV {
+		out[i] = Prop{Name: kv.K, Schema: kv.V.(*Schema), Optional: !required[kv.K]}
 	}
 	return out
 }

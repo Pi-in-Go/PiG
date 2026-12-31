@@ -292,8 +292,25 @@ func (r *ModelRegistry) ResolveRegistryTypedModelAuth(ctx context.Context, model
 		}
 		maps.Copy(headerEnv, overrides[0].Env)
 	}
-	// models.json definitions and overrides are chat-only. Extension definitions are matched by type and id so colliding models cannot share headers (provider-composer.ts rawModelHeaders).
+	// models.json definitions are chat-only, while imageModelOverrides and classifierModelOverrides apply to matching non-chat models.
+	// Extension definitions are matched by type and id so colliding models cannot share headers (provider-composer.ts rawModelHeaders).
 	var configured []orderedHeaderEntry
+	r.mu.RLock()
+	var providerCfg providerConfig
+	if r.config != nil {
+		providerCfg = r.config.Providers[providerID]
+	}
+	r.mu.RUnlock()
+	switch model.ModelType() {
+	case ai.ModelTypeImage:
+		if override, ok := providerCfg.ImageModelOverrides[modelID]; ok {
+			configured = overlayHeaders(configured, orderedHeaders(override.Headers, nil))
+		}
+	case ai.ModelTypeClassifier:
+		if override, ok := providerCfg.ClassifierModelOverrides[modelID]; ok {
+			configured = overlayHeaders(configured, orderedHeaders(override.Headers, nil))
+		}
+	}
 	if input := r.GetRegisteredProviderConfig(providerID); input != nil {
 		for _, entry := range input.Models {
 			if entry.ModelType() != model.ModelType() || entry.ModelID() != modelID {

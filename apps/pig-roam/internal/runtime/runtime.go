@@ -164,7 +164,8 @@ type PluginInfo struct {
 	Name         string             `json:"name"`
 	Dir          string             `json:"dir"`
 	Path         string             `json:"path"`
-	Source       string             `json:"source"` // "builtin" | "user"
+	Source       string             `json:"source"`            // "builtin" | "user"
+	Runtime      string             `json:"runtime,omitempty"` // "go" for pure-Go plugins
 	Dirty        bool               `json:"dirty"`
 	Status       string             `json:"status"` // "clean" | "dirty" | "error"
 	Harness      *fleet.HarnessDecl `json:"harness,omitempty"`
@@ -263,6 +264,7 @@ type Runtime struct {
 	startedAt         time.Time
 	chordApp          *chordapp.App
 	chordNode         *plugins.NodeHost // the plugins' process of chordApp, which an apply may take out of it
+	goPlugins         *GoPluginHost
 	chordActive       bool
 	chordURL          string
 	ownerLink         string
@@ -534,7 +536,11 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	rt.durableActive = true
 	h.Resume()
 
-	// 2. Boot real chord/nextnode/app server on 127.0.0.1:0.
+	// 2a. Start pure-Go plugins unconditionally (works even when Node.js is absent or Chord is disabled).
+	rt.goPlugins = NewGoPluginHost(userPluginsDir, filepath.Join(dataDir, "go-plugins-cache"))
+	_ = rt.goPlugins.StartAll(ctx)
+
+	// 2b. Boot real chord/nextnode/app server on 127.0.0.1:0.
 	if !opts.DisableChord {
 		rt.startPlugins = func(ctx context.Context) { rt.startChord(ctx, apiModulePath, webFiles) }
 		rt.applyMu.Lock() // a plugin may end the process before the start is over
@@ -1428,6 +1434,28 @@ func (r *Runtime) ChordApp() *chordapp.App {
 	return r.chordApp
 }
 
+// GoPluginHost returns the pure-Go plugin host managing standalone Go Roam plugins.
+func (r *Runtime) GoPluginHost() *GoPluginHost {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.goPlugins
+}
+
+// GoPluginHandler returns an http.Handler serving embedded web assets for running
+// Go plugins under /api/go-plugins/<name>/.
+func (r *Runtime) GoPluginHandler() http.Handler {
+	gp := r.GoPluginHost()
+	if gp == nil {
+		return http.NotFoundHandler()
+	}
+	return gp.Handler()
+}
+
+// ListPlugins returns all discovered built-in, Node, and pure-Go plugins with live status.
+func (r *Runtime) ListPlugins() []PluginInfo {
+	return r.Status().Plugins
+}
+
 // Liveness returns the fields of Status held in memory. Status also scans the plugin folders and counts the stored
 // conversations, too much for a call made on every proxied request.
 func (r *Runtime) Liveness() RuntimeStatus {
@@ -1476,6 +1504,19 @@ func (r *Runtime) Status() RuntimeStatus {
 			st.WebBase = chordApp.Web.Base()
 		}
 		st.WebScripts = readWebScriptsSnapshot(chordApp)
+	}
+	r.mu.Lock()
+	goPlugins := r.goPlugins
+	r.mu.Unlock()
+	if goPlugins != nil {
+		if failedCopy == nil {
+			failedCopy = map[string]string{}
+		}
+		for name, gpStatus := range goPlugins.Status() {
+			if gpStatus.Error != "" {
+				failedCopy[name] = gpStatus.Error
+			}
+		}
 	}
 	workerStatus := r.WorkerStatus()
 	st.Workers = &workerStatus
@@ -1530,8 +1571,15 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 
 	r.mu.Lock()
 	chordApp := r.chordApp
+	goPlugins := r.goPlugins
 	chordActive := r.chordActive && !r.closed
 	r.mu.Unlock()
+
+	var goRes GoApplyResult
+	var goErr error
+	if goPlugins != nil {
+		goRes, goErr = goPlugins.Apply(ctx)
+	}
 
 	res := ApplyResult{
 		AppliedAt:       time.Now().UTC(),
@@ -1543,6 +1591,38 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	}
 
 	if !chordActive || chordApp == nil {
+		if goRes.Discovered > 0 || len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || goErr != nil {
+			res.DurationMs = time.Since(start).Milliseconds()
+			res.Steps = append(res.Steps, "go-plugins")
+			res.ReloadedPlugins = append(res.ReloadedPlugins, goRes.Started...)
+			res.ReloadedPlugins = append(res.ReloadedPlugins, goRes.Stopped...)
+			sort.Strings(res.ReloadedPlugins)
+			var errMsgs []string
+			if goErr != nil {
+				errMsgs = append(errMsgs, goErr.Error())
+			}
+			for name, msg := range goRes.Failed {
+				errMsgs = append(errMsgs, fmt.Sprintf("%s: %s", name, msg))
+			}
+			sort.Strings(errMsgs)
+			res.Errors = errMsgs
+			if len(errMsgs) > 0 {
+				res.OK = false
+				res.Error = strings.Join(errMsgs, "; ")
+				returnErr := errors.New(res.Error)
+				r.recordApplyOutcomeWithFailures(res, goRes.Failed, returnErr)
+				r.mu.Lock()
+				res.ApplyCount = r.applyCount
+				r.mu.Unlock()
+				return res, returnErr
+			}
+			res.OK = true
+			r.recordApplyOutcomeWithFailures(res, goRes.Failed, nil)
+			r.mu.Lock()
+			res.ApplyCount = r.applyCount
+			r.mu.Unlock()
+			return res, nil
+		}
 		res.DurationMs = time.Since(start).Milliseconds()
 		res.Error = "chord plugin runtime is not active"
 		r.mu.Lock()
@@ -1553,6 +1633,9 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		res.Errors = []string{res.Error}
 		r.recordApplyOutcome(res, errors.New(res.Error))
 		return res, errors.New(res.Error)
+	}
+	if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
+		res.Steps = append(res.Steps, "go-plugins")
 	}
 	if restarted {
 		res.Steps = append(res.Steps, "restart")
@@ -1593,6 +1676,28 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	failedMap := map[string]string{}
 	reloadedSet := map[string]bool{}
 	var errMsgs []string
+
+	for _, p := range goRes.Started {
+		reloadedSet[p] = true
+	}
+	for _, p := range goRes.Stopped {
+		reloadedSet[p] = true
+	}
+	if goErr != nil {
+		errMsgs = append(errMsgs, goErr.Error())
+	}
+	if len(goRes.Failed) > 0 {
+		goFailedNames := make([]string, 0, len(goRes.Failed))
+		for name := range goRes.Failed {
+			goFailedNames = append(goFailedNames, name)
+		}
+		sort.Strings(goFailedNames)
+		for _, name := range goFailedNames {
+			msg := fmt.Sprintf("%s: %s", name, goRes.Failed[name])
+			failedMap[name] = msg
+			errMsgs = append(errMsgs, msg)
+		}
+	}
 
 	for _, step := range rollout.Steps {
 		res.Steps = append(res.Steps, step.Name)
@@ -1681,7 +1786,38 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		returnErr = errors.New(res.Error)
 	}
 	if r.applyRecords != nil {
-		steps := make([]base.ApplyStepRecord, 0, len(rollout.Steps))
+		steps := make([]base.ApplyStepRecord, 0, len(rollout.Steps)+1)
+		if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
+			goHosts := make([]base.AppliedHost, 0, 1)
+			if goErr != nil {
+				goHosts = append(goHosts, base.AppliedHost{
+					Kind:  "failed",
+					Host:  "native",
+					Lines: base.LinesOf(goErr),
+				})
+			} else {
+				var nativeFailed []base.FailedPlugin
+				if len(goRes.Failed) > 0 {
+					goFailedNames := make([]string, 0, len(goRes.Failed))
+					for name := range goRes.Failed {
+						goFailedNames = append(goFailedNames, name)
+					}
+					sort.Strings(goFailedNames)
+					for _, name := range goFailedNames {
+						nativeFailed = append(nativeFailed, base.FailedPlugin{
+							Plugin: base.PluginPath(name),
+							Lines:  base.LinesOf(errors.New(goRes.Failed[name])),
+						})
+					}
+				}
+				goHosts = append(goHosts, base.AppliedHost{
+					Kind:   "reloaded",
+					Host:   "native",
+					Failed: nativeFailed,
+				})
+			}
+			steps = append(steps, base.ApplyStepRecord{Name: "go-plugins", Hosts: goHosts})
+		}
 		for _, step := range rollout.Steps {
 			hosts := make([]base.AppliedHost, 0, len(step.Hosts))
 			for _, h := range step.Hosts {
@@ -1771,6 +1907,8 @@ func (r *Runtime) Close(ctx context.Context) error {
 	}
 	r.closed = true
 	chordApp, chordNode := r.chordApp, r.chordNode
+	goPlugins := r.goPlugins
+	r.goPlugins = nil
 	notesRef := r.notesStoreRef
 	r.notesStoreRef = nil
 	bStoreRef := r.backupStoreRef
@@ -1799,6 +1937,11 @@ func (r *Runtime) Close(ctx context.Context) error {
 				bCURef.Release()
 			}
 		})
+	}
+	if goPlugins != nil {
+		if err := goPlugins.Close(ctx); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if chordApp != nil {
 		if err := endPlugins(ctx, chordNode, chordApp); err != nil {
@@ -1974,10 +2117,26 @@ func discoverPluginsOnDisk(builtinDir, userDir string, dirtySet map[string]bool,
 			}
 			pluginPath := filepath.Join(root, entry.Name())
 			name := readPluginPackageName(pluginPath, entry.Name())
+			runtimeKind := ""
+			goErr := ""
+			if source == "user" {
+				if goSpec, isGo := inspectGoPluginDir(pluginPath, entry.Name()); isGo {
+					runtimeKind = goSpec.Runtime
+					if runtimeKind == "" {
+						runtimeKind = "go"
+					}
+					name = goSpec.Name
+					goErr = goSpec.Error
+				}
+			}
 			decl, hErr := readPluginHarnessManifest(pluginPath, name)
 			isDirty := dirtySet[name]
+			errText := failed[name]
+			if errText == "" && goErr != "" {
+				errText = goErr
+			}
 			status := "clean"
-			if _, hasErr := failed[name]; hasErr {
+			if errText != "" {
 				status = "error"
 			} else if hErr != nil {
 				status = "error"
@@ -1989,10 +2148,11 @@ func discoverPluginsOnDisk(builtinDir, userDir string, dirtySet map[string]bool,
 				Dir:     entry.Name(),
 				Path:    pluginPath,
 				Source:  source,
+				Runtime: runtimeKind,
 				Dirty:   isDirty,
 				Status:  status,
 				Harness: decl,
-				Error:   pluginErrorText(failed[name]),
+				Error:   pluginErrorText(errText),
 			}
 			if hErr != nil {
 				info.HarnessError = hErr.Error()

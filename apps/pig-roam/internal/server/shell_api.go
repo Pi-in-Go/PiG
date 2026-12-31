@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"mime"
 	"net"
@@ -449,8 +448,7 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 		Values map[string]any `json:"values"`
 		Cancel bool           `json:"cancel"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 256*1024, &req) {
 		return
 	}
 	if strings.TrimSpace(req.ID) == "" {

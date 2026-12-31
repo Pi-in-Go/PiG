@@ -339,8 +339,13 @@ func TestEventsWhoGetsNothingThroughAReexposingViewOnceTheSourceFailedBeforeTheF
 func TestEventsGCStoppedSubscriptionsReleasedReferencesAndAFlushedListKeepNothing(t *testing.T) {
 	t.Parallel()
 	k := ticking(t, loadedOptions{})
+	// Exceed Go's 16-byte tiny-allocator threshold so weak.Make never shares a block with an unrelated live allocation.
+	type gcMarker struct {
+		v int
+		_ [24]byte
+	}
 	type refs struct {
-		listener, kept   weak.Pointer[int]
+		listener, kept   weak.Pointer[gcMarker]
 		subscription     weak.Pointer[subscription]
 		keptSubscription weak.Pointer[subscription]
 		value            weak.Pointer[delta.JsonObject]
@@ -348,11 +353,11 @@ func TestEventsGCStoppedSubscriptionsReleasedReferencesAndAFlushedListKeepNothin
 	}
 	made := func() refs {
 		ticker := mustGet(t, k.Host, Ticker, jsonObject())
-		listener := new(int)
-		sub := on(t, ticker, "ticks", func(contracts.EventDelivery[delta.JsonValue]) { _ = *listener }, background)
+		listener := &gcMarker{}
+		sub := on(t, ticker, "ticks", func(contracts.EventDelivery[delta.JsonValue]) { _ = listener.v }, background)
 		other := mustGet(t, k.Host, Ticker, jsonObject())
-		keptMarker := new(int)
-		kept := on(t, other, "ticks", func(contracts.EventDelivery[delta.JsonValue]) { _ = *keptMarker }, background)
+		keptMarker := &gcMarker{}
+		kept := on(t, other, "ticks", func(contracts.EventDelivery[delta.JsonValue]) { _ = keptMarker.v }, background)
 		value := sample(2)
 		hostTurn(k.Host, func() {
 			_ = k.Source().Emit(sample(1))

@@ -1211,6 +1211,9 @@ func (p *anthropicProvider) Stream(ctx context.Context, transcript TranscriptCon
 	recordLevel := func(level AnthropicEffort) { builder.setResponseMetadata("", "", "", string(level), nil) }
 	request, err := p.prepareStream(ctx, transcript, opts, model, recordLevel)
 	if err != nil {
+		if opts.AwaitResponse {
+			return nil, err
+		}
 		reason := StopReasonError
 		if ctx.Err() != nil {
 			reason = StopReasonAborted
@@ -1220,8 +1223,33 @@ func (p *anthropicProvider) Stream(ctx context.Context, transcript TranscriptCon
 	}
 	requestContext, abort := context.WithCancel(ctx)
 	builder.abort = abort
+	var preResp *http.Response
+	var preThread *anthThreadRequest
+	if opts.AwaitResponse {
+		var httpErr, err error
+		preResp, preThread, httpErr, err = p.acquireFinalResponse(ctx, requestContext, request, opts, model, builder) //nolint:bodyclose // closed by streamResponse
+		if err == nil && httpErr == nil {
+			if obsErr := observeProviderResponse(ctx, opts, preResp, model); obsErr != nil {
+				_ = preResp.Body.Close()
+				err = obsErr
+			}
+		}
+		if err != nil {
+			request.client.federation.release()
+			abort()
+			return nil, err
+		}
+		if httpErr != nil {
+			request.client.federation.release()
+			abort()
+			builder.fail(StopReasonError, httpErr)
+			return builder.stream, nil
+		}
+	}
 	//portlint:allow asyncorder Pi's stream() starts a detached async IIFE and returns the stream (anthropic-messages.ts:820, :1178); the stream owns this goroutine, which sends the request and runs the body pipeline as a turn of the stream's continuation executor (responseTurn in streamResponse), the ordering point with the consumer; TestAnthropicMicrotaskTrace holds each delivery's macrotask and microtask position to Pi's
-	go builder.runResponse(func() error { return p.streamResponse(ctx, requestContext, request, opts, model, builder) })
+	go builder.runResponse(func() error {
+		return p.streamResponse(ctx, requestContext, request, preResp, preThread, opts, model, builder)
+	})
 	return builder.stream, nil
 }
 
@@ -1331,11 +1359,9 @@ func (p *anthropicProvider) send(ctx, requestContext context.Context, client ant
 			return nil, err
 		}
 	}
-	if onResp := opts.OnResponse; onResp != nil {
+	if opts.OnResponse != nil {
 		responseModel := providerEventModel(p.cfg.ModelMetadata, APIAnthropicMessages, p.cfg.ProviderID, p.cfg.Model)
-		httpRequest = httpRequest.WithContext(withRetryErrorResponse(httpRequest.Context(), func(r *http.Response) error {
-			return onResp(ctx, ProviderResponse{Status: r.StatusCode, Headers: headersToRecord(r.Header)}, responseModel)
-		}))
+		httpRequest = withRetryOnResponse(ctx, httpRequest, opts, responseModel)
 	}
 	resp, err := p.do(ctx, httpRequest, opts)
 	if err == nil {
@@ -1344,67 +1370,76 @@ func (p *anthropicProvider) send(ctx, requestContext context.Context, client ant
 	return resp, err
 }
 
-// streamResponse sends the request, handles a non-success status, and runs the body pipeline on the provider's executor turn. The request context is canceled with the caller's and when the pipeline ends.
-func (p *anthropicProvider) streamResponse(ctx, requestContext context.Context, request *anthropicStreamRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder) error {
-	defer request.client.federation.release()
-	resp, thread, err := p.sendThreaded(ctx, requestContext, request, request.first, opts, builder.partial)
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
+func (p *anthropicProvider) acquireFinalResponse(ctx, requestContext context.Context, request *anthropicStreamRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder) (*http.Response, *anthThreadRequest, error, error) {
+	outgoing := request.first
+	for retried := false; ; retried = true {
+		resp, thread, err := p.sendThreaded(ctx, requestContext, request, outgoing, opts, builder.partial)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if resp.StatusCode == http.StatusOK {
+			return resp, thread, nil, nil
+		}
 		if obsErr := observeProviderResponse(ctx, opts, resp, model); obsErr != nil {
 			_ = resp.Body.Close()
-			return obsErr
+			return nil, nil, nil, obsErr
 		}
 		b, _ := readWebText(resp.Body)
 		_ = resp.Body.Close()
-		// pig divergence (D37): retry once without rejected thinking signatures.
-		var retry *anthropicOutgoing
-		strictRejectionMessage, strictRejectionReason, strictRejected := anthropicStrictToolRejection(resp.StatusCode, b)
-		switch {
-		case request.withoutStrict != nil && strictRejected && ctx.Err() == nil:
-			// upstream: anthropic-messages.ts:stream (a rejected strict tool set is sent once more with "prefer" tools non-strict)
-			AppendAssistantMessageDiagnostic(builder.partial, AssistantMessageDiagnostic{
-				Type:      "anthropic_strict_tools_fallback",
-				Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:843 `timestamp: Date.now()`; the package's clock seams belong to OAuth and backoff structs, not to diagnostics
-				Error:     &DiagnosticErrorInfo{Message: strictRejectionMessage},
-				Details:   map[string]any{"reason": string(strictRejectionReason)},
-			})
-			markStrictToolsRejected(opts.SessionID)
-			retry, err = request.withoutStrict()
-		case resp.StatusCode == http.StatusBadRequest && isThinkingSignatureError(b):
-			request.params.request.Messages, err = request.params.convertMessages(stripThinkingSignatures(request.params.conversation), request.params.claudeCodeToolNames)
+		if !retried {
+			strictRejectionMessage, strictRejectionReason, strictRejected := anthropicStrictToolRejection(resp.StatusCode, b)
+			switch {
+			case request.withoutStrict != nil && strictRejected && ctx.Err() == nil:
+				// upstream: anthropic-messages.ts:stream (a rejected strict tool set is sent once more with "prefer" tools non-strict)
+				AppendAssistantMessageDiagnostic(builder.partial, AssistantMessageDiagnostic{
+					Type:      "anthropic_strict_tools_fallback",
+					Timestamp: time.Now().UnixMilli(), //portlint:allow clock anthropic-messages.ts:843 `timestamp: Date.now()`; the package's clock seams belong to OAuth and backoff structs, not to diagnostics
+					Error:     &DiagnosticErrorInfo{Message: strictRejectionMessage},
+					Details:   map[string]any{"reason": string(strictRejectionReason)},
+				})
+				markStrictToolsRejected(opts.SessionID)
+				outgoing, err = request.withoutStrict()
+				// pig divergence (D37): retry once without rejected thinking signatures.
+			case resp.StatusCode == http.StatusBadRequest && isThinkingSignatureError(b):
+				request.params.request.Messages, err = request.params.convertMessages(stripThinkingSignatures(request.params.conversation), request.params.claudeCodeToolNames)
+				if err == nil {
+					outgoing, err = p.prepareParams(ctx, request.baseURL, request.client, request.params, model, opts)
+				}
+			default:
+				noteFailureResponse(ctx, resp)
+				return nil, nil, anthHTTPError(resp.StatusCode, b), nil
+			}
 			if err != nil {
-				return err
+				return nil, nil, nil, err
 			}
-			retry, err = p.prepareParams(ctx, request.baseURL, request.client, request.params, model, opts)
-		default:
-			noteFailureResponse(ctx, resp)
-			return anthHTTPError(resp.StatusCode, b)
+			continue
 		}
+		noteFailureResponse(ctx, resp)
+		return nil, nil, anthHTTPError(resp.StatusCode, b), nil
+	}
+}
+
+// streamResponse sends the request, handles a non-success status, and runs the body pipeline on the provider's executor turn. The request context is canceled with the caller's and when the pipeline ends.
+func (p *anthropicProvider) streamResponse(ctx, requestContext context.Context, request *anthropicStreamRequest, resp *http.Response, thread *anthThreadRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder) error {
+	defer request.client.federation.release()
+	alreadyObserved := resp != nil
+	if !alreadyObserved {
+		var httpErr, err error
+		resp, thread, httpErr, err = p.acquireFinalResponse(ctx, requestContext, request, opts, model, builder)
 		if err != nil {
 			return err
 		}
-		resp, thread, err = p.sendThreaded(ctx, requestContext, request, retry, opts, builder.partial)
-		if err != nil {
-			return err
-		}
-		if resp.StatusCode != http.StatusOK {
-			if obsErr := observeProviderResponse(ctx, opts, resp, model); obsErr != nil {
-				_ = resp.Body.Close()
-				return obsErr
-			}
-			b2, _ := readWebText(resp.Body)
-			_ = resp.Body.Close()
-			noteFailureResponse(ctx, resp)
-			return anthHTTPError(resp.StatusCode, b2)
+		if httpErr != nil {
+			return httpErr
 		}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, builder.managed = resp.Body.(*observedResponseBody)
 	return builder.responseTurn(func() error {
-		if err := observeProviderResponse(ctx, opts, resp, model); err != nil { // anthropic-messages.ts:595
-			return err
+		if !alreadyObserved {
+			if err := observeProviderResponse(ctx, opts, resp, model); err != nil { // anthropic-messages.ts:595
+				return err
+			}
 		}
 		body := io.Reader(resp.Body)
 		if observed, ok := resp.Body.(*observedResponseBody); ok {

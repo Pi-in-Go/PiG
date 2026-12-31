@@ -34,7 +34,16 @@ func D(text string) Opt      { return Opt{"description", text} }
 func Default(v any) Opt      { return Opt{"default", v} }
 func node(kv ...Opt) *Schema { return &Schema{kv: kv} }
 
+func nodeWithOpts(opts []Opt, base ...Opt) *Schema {
+	kv := make([]Opt, len(base), len(base)+len(opts))
+	copy(kv, base)
+	return withOpts(&Schema{kv: kv}, opts)
+}
+
 func withOpts(s *Schema, opts []Opt) *Schema {
+	if len(opts) == 0 {
+		return s
+	}
 	for _, o := range opts {
 		s.set(o.K, o.V)
 	}
@@ -65,11 +74,11 @@ func (s *Schema) clone() *Schema { return &Schema{kv: append([]Opt(nil), s.kv...
 // With returns a copy of the schema with the options set (Type options passed as the last TypeBox argument).
 func (s *Schema) With(opts ...Opt) *Schema { return withOpts(s.clone(), opts) }
 
-func String(opts ...Opt) *Schema  { return withOpts(node(Opt{"type", "string"}), opts) }
-func Number(opts ...Opt) *Schema  { return withOpts(node(Opt{"type", "number"}), opts) }
-func Integer(opts ...Opt) *Schema { return withOpts(node(Opt{"type", "integer"}), opts) }
-func Boolean(opts ...Opt) *Schema { return withOpts(node(Opt{"type", "boolean"}), opts) }
-func Null(opts ...Opt) *Schema    { return withOpts(node(Opt{"type", "null"}), opts) }
+func String(opts ...Opt) *Schema  { return nodeWithOpts(opts, Opt{"type", "string"}) }
+func Number(opts ...Opt) *Schema  { return nodeWithOpts(opts, Opt{"type", "number"}) }
+func Integer(opts ...Opt) *Schema { return nodeWithOpts(opts, Opt{"type", "integer"}) }
+func Boolean(opts ...Opt) *Schema { return nodeWithOpts(opts, Opt{"type", "boolean"}) }
+func Null(opts ...Opt) *Schema    { return nodeWithOpts(opts, Opt{"type", "null"}) }
 
 // Literal is Type.Literal of a string, a boolean or a number.
 func Literal(value any, opts ...Opt) *Schema {
@@ -80,7 +89,7 @@ func Literal(value any, opts ...Opt) *Schema {
 	case int, float64:
 		kind = "number"
 	}
-	return withOpts(node(Opt{"type", kind}, Opt{"const", value}), opts)
+	return nodeWithOpts(opts, Opt{"type", kind}, Opt{"const", value})
 }
 
 // Union is Type.Union.
@@ -89,42 +98,43 @@ func Union(alternatives []*Schema, opts ...Opt) *Schema {
 	for i, a := range alternatives {
 		list[i] = a
 	}
-	return withOpts(node(Opt{"anyOf", list}), opts)
+	return nodeWithOpts(opts, Opt{"anyOf", list})
 }
 
 func Array(items *Schema, opts ...Opt) *Schema {
-	return withOpts(node(Opt{"type", "array"}, Opt{"items", items}), opts)
+	return nodeWithOpts(opts, Opt{"type", "array"}, Opt{"items", items})
 }
 
 // Unknown is Type.Unknown, which accepts any value.
-func Unknown(opts ...Opt) *Schema { return withOpts(node(), opts) }
+func Unknown(opts ...Opt) *Schema { return nodeWithOpts(opts) }
 
 // Record is Type.Record(Type.String(), value): an object whose every property matches value.
 func Record(value *Schema, opts ...Opt) *Schema {
-	return withOpts(node(Opt{"type", "object"}, Opt{"patternProperties", node(Opt{"^.*$", value})}), opts)
+	return nodeWithOpts(opts, Opt{"type", "object"}, Opt{"patternProperties", node(Opt{"^.*$", value})})
 }
 
 // Object is Type.Object: the required list holds the properties that are not Optional.
 func Object(props []Prop, opts ...Opt) *Schema {
 	var required []any
-	properties := &Schema{}
-	for _, p := range props {
+	properties := &Schema{kv: make([]Opt, len(props))}
+	for i, p := range props {
 		if !p.Optional {
 			required = append(required, p.Name)
 		}
-		properties.kv = append(properties.kv, Opt{p.Name, p.Schema})
+		properties.kv[i] = Opt{p.Name, p.Schema}
 	}
-	s := node(Opt{"type", "object"})
+	kv := make([]Opt, 0, 3+len(opts))
+	kv = append(kv, Opt{"type", "object"})
 	if required != nil {
-		s.kv = append(s.kv, Opt{"required", required})
+		kv = append(kv, Opt{"required", required})
 	}
-	s.kv = append(s.kv, Opt{"properties", properties})
-	return withOpts(s, opts)
+	kv = append(kv, Opt{"properties", properties})
+	return withOpts(&Schema{kv: kv}, opts)
 }
 
 // Ref is a local reference to a $defs entry; annotations follow the $ref like the generator's output.
 func ref(name string, annotations []Opt) *Schema {
-	return withOpts(node(Opt{"$ref", "#/$defs/" + name}), annotations)
+	return nodeWithOpts(annotations, Opt{"$ref", "#/$defs/" + name})
 }
 
 // marshal writes JSON.stringify(value, null, 2) for a schema tree.

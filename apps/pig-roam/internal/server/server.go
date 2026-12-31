@@ -12,6 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/files"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/platform"
 	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/pluginlib"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
@@ -63,9 +64,10 @@ type Config struct {
 	Lane              transport.Lane
 	TransportBridge   *transport.LoopbackBridge
 	Transport         transport.Backend
-	TransportBackends []transport.Backend
-	TransportSpecs    []TransportBackendSpec
-	DiscoverLANIP     func() (net.IP, error)
+	TransportBackends   []transport.Backend
+	TransportSpecs      []TransportBackendSpec
+	PlatformRelayPolicy platform.RelayPolicy
+	DiscoverLANIP       func() (net.IP, error)
 }
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
@@ -111,10 +113,11 @@ type Server struct {
 	transportBridge   *transport.LoopbackBridge
 	transportBackends []transport.Backend
 	pairingManager    *transport.PairingManager
-	transportKernelMu sync.Mutex
-	transportKernel   kerneltransport.State
-	v2WebUI           http.Handler
-	listenPort        atomic.Int64
+	transportKernelMu  sync.Mutex
+	transportKernel    kerneltransport.State
+	platformRegistries *platform.Registries
+	v2WebUI            http.Handler
+	listenPort         atomic.Int64
 }
 
 // ValidateBind checks that non-loopback binds are rejected unless AllowRemote is true.
@@ -476,10 +479,12 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/runtime", AudienceOwner, s.handleRuntime)
 	s.registerRoute("/api/runtime/stop", AudienceOwner, s.guardMutation(s.handleRuntimeStop))
 	s.registerRoute("/api/v2/transport/pair", AudienceOwner, s.guardMutation(s.handleV2TransportPair))
+	s.registerRoute("/_v2/api/platform/registries", AudienceOwner, s.handleV2PlatformRegistries)
 	s.registerRoute("/api/update", AudienceOwner, s.guardMutation(s.handleUpdate))
 	s.registerRoute("/api/update/restart", AudienceOwner, s.guardMutation(s.handleUpdateRestart))
 	s.registerRoute("/api/plugins", AudienceOwner, s.handlePlugins)
 	s.registerRoute("/api/plugins/apply", AudienceOwner, s.guardMutation(s.handlePluginsApply))
+	s.registerRoute("/api/go-plugins/", AudienceOwner, s.handleGoPlugins)
 	s.registerRoute("/api/fleet", AudienceOwner, s.handleFleet)
 	s.registerRoute("/api/sessions", AudienceOwner, s.handleSessions)
 	s.registerRoute("/api/sessions/messages", AudienceOwner, s.handleSessionMessages)
@@ -1003,6 +1008,18 @@ func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.cfg.Runtime.Plugins())
 }
 
+func (s *Server) handleGoPlugins(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if s.cfg.Runtime == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.cfg.Runtime.GoPluginHandler().ServeHTTP(w, r)
+}
+
 func (s *Server) handlePluginsApply(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -1339,8 +1356,7 @@ func (s *Server) handleWorkspaceSelect(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 1<<20, &req) {
 		return
 	}
 	// Non-loopback callers may only switch to an already-known recent workspace or
@@ -1623,8 +1639,7 @@ func (s *Server) handleDurableConversationItem(w http.ResponseWriter, r *http.Re
 			Title string `json:"title"`
 			Model string `json:"model"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		if strings.TrimSpace(req.Title) == "" && strings.TrimSpace(req.Model) == "" {
@@ -1758,8 +1773,7 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 			Role string `json:"role"`
 			Text string `json:"text"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 1<<20, &req) {
 			return
 		}
 		if strings.TrimSpace(req.Text) == "" {
@@ -1796,8 +1810,7 @@ func (s *Server) handleDurableConversationFork(w http.ResponseWriter, r *http.Re
 	var req struct {
 		EntryID string `json:"entryId"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeDecodeError(w, err)
+	if !decodeJSON(w, r, 64*1024, &req) {
 		return
 	}
 	if strings.TrimSpace(req.EntryID) == "" {
@@ -1846,8 +1859,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 			Key   string `json:"key"`
 			Value string `json:"value"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 256*1024, &req) {
 			return
 		}
 		meta, err := s.cfg.Runtime.SetSecret(req.Key, req.Value)
@@ -1910,8 +1922,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			DefaultThinking *string                `json:"defaultThinking"`
 			Slots           []runtime.ProviderSlot `json:"slots"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 256*1024, &req) {
 			return
 		}
 		current := s.cfg.Runtime.GetProvidersConfig()
@@ -1973,8 +1984,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodPost:
 		var req runtime.WorkspaceThing
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		created, err := s.cfg.Runtime.CreateThing(req)
@@ -2004,8 +2014,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			Description *string `json:"description"`
 			Pinned      *bool   `json:"pinned"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		targetID := strings.TrimSpace(idFromRoute)
@@ -2126,8 +2135,7 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 			Bash  *bool `json:"bash"`
 			MCP   *bool `json:"mcp"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeDecodeError(w, err)
+		if !decodeJSON(w, r, 64*1024, &req) {
 			return
 		}
 		policy := s.cfg.Runtime.GetToolsPolicy()
@@ -2206,7 +2214,7 @@ func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
 	bodyReader := http.MaxBytesReader(w, r.Body, maxBackupBytes)
 	defer bodyReader.Close()
 	var raw json.RawMessage
-	if err := json.NewDecoder(bodyReader).Decode(&raw); err != nil {
+	if err := decodeSingleJSON(json.NewDecoder(bodyReader), &raw, false); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid json backup payload")
 		return
 	}
@@ -2297,6 +2305,16 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, http.StatusUnauthorized, "not signed in")
 }
 
+func isInvitePath(reqPath string) bool {
+	for _, base := range []string{signin.BasePrefix, signin.PiRoamBasePrefix, signin.LegacyBasePrefix} {
+		if strings.HasPrefix(reqPath, base+signin.InviteProvider+"/") ||
+			strings.HasPrefix(reqPath, base+"sign-in/"+signin.InviteProvider+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // handleP4SignIn dispatches public GET/POST /_pig-roam/sign-in/<provider>/*, /_pig-roam/invite/*,
 // and their /_pi-roam/* and /_p4/* compatibility aliases via the SignIn ProviderRegistry.
 func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
@@ -2304,6 +2322,11 @@ func (s *Server) handleP4SignIn(w http.ResponseWriter, r *http.Request) {
 	if !off && signin.IsOwnerPath(r.URL.Path) {
 		// The owner's page is there once the sign-in started, so without it the start did not get that far.
 		_, there := s.cfg.Runtime.SignInProviders().Get(signin.OwnerProvider)
+		off = !there
+	}
+	if !off && isInvitePath(r.URL.Path) {
+		// The invite provider is registered once Chord sign-in started, so without it the start did not get that far.
+		_, there := s.cfg.Runtime.SignInProviders().Get(signin.InviteProvider)
 		off = !there
 	}
 	if off {

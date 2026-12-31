@@ -1,0 +1,1000 @@
+namespace chord_sdk
+
+pub const PROTOCOL_VERSION: u64 = 6
+pub const MAX_FRAME_BYTES: u64 = 67108864
+
+pub const KIND_HELLO: u8 = 0
+pub const KIND_HOLD: u8 = 1
+pub const KIND_RELEASE: u8 = 2
+pub const KIND_CALL: u8 = 3
+pub const KIND_ABORT: u8 = 4
+pub const KIND_BOUND: u8 = 5
+pub const KIND_STATE: u8 = 6
+pub const KIND_FAILED: u8 = 7
+pub const KIND_RESULT: u8 = 8
+pub const KIND_ERROR: u8 = 9
+pub const KIND_GONE: u8 = 10
+pub const KIND_RETRY: u8 = 11
+pub const KIND_LOADING: u8 = 12
+pub const KIND_ACK: u8 = 13
+pub const KIND_CLOSED: u8 = 14
+pub const KIND_PING: u8 = 15
+pub const KIND_PONG: u8 = 16
+pub const KIND_REVOKE: u8 = 17
+pub const KIND_EVENT: u8 = 18
+pub const KIND_FOLLOW: u8 = 19
+pub const KIND_PRINCIPAL: u8 = 20
+pub const KIND_COUNT: u8 = 21
+
+pub const ORIGIN_FLAG: u8 = 0x80
+pub const TRACE_FLAG: u8 = 0x40
+pub const OLD_FLAG: u8 = 0x20
+
+pub const PAYLOAD_PRESENT: u64 = 1
+pub const PAYLOAD_SEGMENTS: u64 = 2
+
+pub const HOLD_PRINCIPAL: u8 = 1
+pub const HOLD_INCARNATION: u8 = 2
+pub const HOLD_CHAIN: u8 = 4
+pub const HOLD_LIMIT: u8 = 8
+pub const HOLD_FOLLOWS: u8 = 16
+pub const HOLD_REBIND: u8 = 32
+
+pub const DEFLATED_FLAG: u64 = 1
+
+pub const CAUSE_TRANSIENT: u8 = 0
+pub const CAUSE_BROKEN: u8 = 1
+pub const CAUSE_WAITING: u8 = 2
+pub const CAUSE_DENIED: u8 = 3
+
+const MAX_SAFE_INTEGER: u64 = 9007199254740991
+
+pub struct CodecError {
+    pub msg: str
+}
+
+pub struct Part {
+    pub bytes: Vec<u8>
+    pub deflated: bool
+}
+
+pub fn part_from_str(s: str) -> Part {
+    Part { bytes: std.bytes.of_str(s), deflated: false }
+}
+
+pub fn part_to_str(p: Part) -> str fails { CodecError } {
+    try {
+        std.text.from_utf8_slice(p.bytes.view_of())?
+    } catch {
+        std.Malformed { .. } => fail CodecError { msg: "binary: invalid utf-8 in part" }
+    }
+}
+
+pub struct Payload {
+    pub part: Option<Part>
+    pub segments: Option<Vec<Vec<u8>>>
+}
+
+pub fn payload_empty() -> Payload {
+    Payload { part: Option.None, segments: Option.None }
+}
+
+pub fn payload_json(json: str) -> Payload {
+    Payload { part: Option.Some(part_from_str(json)), segments: Option.None }
+}
+
+pub struct WireAddress {
+    pub kind: str
+    pub params_json: str
+}
+
+pub struct FollowSet {
+    pub members: Vec<u64>
+    pub n: u64
+}
+
+pub struct BoundMember {
+    pub member: u64
+    pub value: Part
+}
+
+pub struct FailedMember {
+    pub member: u64
+    pub error_json: str
+}
+
+pub struct BoundEntry {
+    pub hold: u64
+    pub granted: Vec<u64>
+    pub members: Vec<BoundMember>
+    pub failed: Vec<FailedMember>
+    pub follows: Option<u64>
+}
+
+pub struct StateMember {
+    pub member: u64
+    pub ops: Part
+}
+
+pub struct FreshMember {
+    pub member: u64
+    pub n: u64
+}
+
+pub struct StateEntry {
+    pub hold: u64
+    pub members: Vec<StateMember>
+    pub failed: Vec<FailedMember>
+    pub retired: Vec<u64>
+    pub fresh: Vec<FreshMember>
+}
+
+pub struct WireEvent {
+    pub hold: u64
+    pub member: u64
+    pub at: u64
+    pub value: Part
+}
+
+pub enum WireMessage {
+    Hello { protocol: u64, incarnation: str, calls: u64 }
+    Hold {
+        origin: Option<u64>
+        trace_json: Option<str>
+        hold: u64
+        contract_type: str
+        version: u64
+        fingerprint: str
+        params: Part
+        address: WireAddress
+        principal_json: Option<str>
+        incarnation: Option<str>
+        chain: Option<Vec<str>>
+        limit: Option<u64>
+        follows: Option<FollowSet>
+        rebind: bool
+    }
+    Release { origin: Option<u64>, hold: u64 }
+    Call {
+        origin: Option<u64>
+        trace_json: Option<str>
+        old: bool
+        call_id: u64
+        hold: u64
+        method: u64
+        args: Payload
+    }
+    Abort { origin: Option<u64>, call_id: u64 }
+    Bound { origin: Option<u64>, holds: Vec<BoundEntry> }
+    State { origin: Option<u64>, holds: Vec<StateEntry> }
+    Failed {
+        origin: Option<u64>
+        hold: u64
+        cause_kind: u8
+        error_json: str
+        retry_in: Option<u64>
+    }
+    ResultMsg { origin: Option<u64>, call_id: u64, value: Payload }
+    ErrorMsg { origin: Option<u64>, call_id: u64, error_json: str }
+    Gone { origin: Option<u64>, hold: u64, error_json: str }
+    Retry { origin: Option<u64>, hold: u64, hops: u64 }
+    Loading { origin: Option<u64>, hold: u64 }
+    Ack { origin: Option<u64>, events: Option<u64> }
+    Closed { origin: u64 }
+    Ping
+    Pong
+    Revoke { revocation_json: str }
+    Event { origin: Option<u64>, events: Vec<WireEvent> }
+    Follow { origin: Option<u64>, hold: u64, members: Vec<u64>, n: u64 }
+    Principal { origin: Option<u64>, holds: Vec<u64>, principal_json: str }
+}
+
+pub fn json_escape(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 2)
+    out.push_byte(34)
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == 34 {
+            out.push_str("\\\"")
+        } else if b == 92 {
+            out.push_str("\\\\")
+        } else if b == 10 {
+            out.push_str("\\n")
+        } else if b == 13 {
+            out.push_str("\\r")
+        } else if b == 9 {
+            out.push_str("\\t")
+        } else {
+            out.push_byte(b)
+        }
+        i = i + 1
+    }
+    out.push_byte(34)
+    out.into_str_lossy()
+}
+
+pub fn wire_error_json(code: str, message: str) -> str {
+    let c = json_escape(code)
+    let m = json_escape(message)
+    "{\"code\":$c,\"message\":$m}"
+}
+
+pub fn write_varint(mut out: std.bytes.Bytes, value: u64) {
+    let rest = value
+    while rest >= 0x80 {
+        let low = (rest % 0x80).to_u8()
+        out.push_byte(low | 0x80)
+        rest = rest / 0x80
+    }
+    out.push_byte(rest.to_u8())
+}
+
+fn write_string(mut out: std.bytes.Bytes, s: str) {
+    write_varint(mut out, s.len())
+    out.push_str(s)
+}
+
+fn write_part(mut out: std.bytes.Bytes, p: Part) {
+    let prefix = p.bytes.len() * 2
+    if p.deflated {
+        write_varint(mut out, prefix + DEFLATED_FLAG)
+    } else {
+        write_varint(mut out, prefix)
+    }
+    out.push_bytes(p.bytes.view_of())
+}
+
+fn write_payload(mut out: std.bytes.Bytes, p: Payload) {
+    match p.part {
+        Option.None => {
+            write_varint(mut out, 0)
+        }
+        Option.Some(part) => {
+            match p.segments {
+                Option.None => {
+                    write_varint(mut out, PAYLOAD_PRESENT)
+                    write_part(mut out, part)
+                }
+                Option.Some(segs) => {
+                    write_varint(mut out, PAYLOAD_PRESENT | PAYLOAD_SEGMENTS)
+                    write_part(mut out, part)
+                    write_varint(mut out, segs.len())
+                    let i: u64 = 0
+                    while i < segs.len() {
+                        write_varint(mut out, segs[i].len())
+                        i = i + 1
+                    }
+                    let j: u64 = 0
+                    while j < segs.len() {
+                        out.push_bytes(segs[j].view_of())
+                        j = j + 1
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn write_indexes(mut out: std.bytes.Bytes, xs: Vec<u64>) {
+    write_varint(mut out, xs.len())
+    let i: u64 = 0
+    while i < xs.len() {
+        write_varint(mut out, xs[i])
+        i = i + 1
+    }
+}
+
+fn write_failed_entries(mut out: std.bytes.Bytes, failed: Vec<FailedMember>) {
+    let i: u64 = 0
+    while i < failed.len() {
+        write_varint(mut out, failed[i].member)
+        write_string(mut out, failed[i].error_json)
+        i = i + 1
+    }
+}
+
+fn hex_nibble(b: u8) -> u8 fails { CodecError } {
+    if b >= 48 && b <= 57 {
+        b - 48
+    } else if b >= 97 && b <= 102 {
+        b - 97 + 10
+    } else if b >= 65 && b <= 70 {
+        b - 65 + 10
+    } else {
+        fail CodecError { msg: "binary: invalid hex digit" }
+    }
+}
+
+fn write_hex_raw(mut out: std.bytes.Bytes, text: str, expected_bytes: u64) fails { CodecError } {
+    let clean = std.bytes.Bytes.with_capacity(expected_bytes * 2)
+    let i: u64 = 0
+    while i < text.len() {
+        let ch = text.byte(i)
+        if ch != 45 {
+            clean.push_byte(ch)
+        }
+        i = i + 1
+    }
+    if clean.len() != expected_bytes * 2 {
+        fail CodecError { msg: "binary: unexpected hex length" }
+    }
+    let j: u64 = 0
+    while j < expected_bytes {
+        let hi = hex_nibble(clean.byte(j * 2))?
+        let lo = hex_nibble(clean.byte(j * 2 + 1))?
+        out.push_byte((hi << 4) | lo)
+        j = j + 1
+    }
+}
+
+fn write_header(mut out: std.bytes.Bytes, kind: u8, origin: Option<u64>, trace_json: Option<str>, old: bool) {
+    let first = kind
+    if old {
+        first = first | OLD_FLAG
+    }
+    if trace_json.is_some() {
+        first = first | TRACE_FLAG
+    }
+    match origin {
+        Option.Some(o) => {
+            out.push_byte(first | ORIGIN_FLAG)
+            write_varint(mut out, o)
+        }
+        Option.None => {
+            out.push_byte(first)
+        }
+    }
+    match trace_json {
+        Option.Some(t) => write_string(mut out, t)
+        Option.None => {}
+    }
+}
+
+pub fn encode_message(msg: WireMessage) -> Vec<u8> fails { CodecError } {
+    let out = std.bytes.Bytes.with_capacity(128)
+    match msg {
+        WireMessage.Hello { protocol, incarnation, calls } => {
+            write_header(mut out, KIND_HELLO, Option.None, Option.None, false)
+            write_varint(mut out, protocol)
+            write_hex_raw(mut out, incarnation, 16)?
+            write_varint(mut out, calls)
+        }
+        WireMessage.Hold {
+            origin,
+            trace_json,
+            hold,
+            contract_type,
+            version,
+            fingerprint,
+            params,
+            address,
+            principal_json,
+            incarnation,
+            chain,
+            limit,
+            follows,
+            rebind,
+        } => {
+            write_header(mut out, KIND_HOLD, origin, trace_json, false)
+            write_varint(mut out, hold)
+            write_string(mut out, contract_type)
+            write_varint(mut out, version)
+            write_hex_raw(mut out, fingerprint, 8)?
+            write_part(mut out, params)
+            write_string(mut out, address.kind)
+            write_string(mut out, address.params_json)
+            let flags: u8 = 0
+            if principal_json.is_some() { flags = flags | HOLD_PRINCIPAL }
+            if incarnation.is_some() { flags = flags | HOLD_INCARNATION }
+            if chain.is_some() { flags = flags | HOLD_CHAIN }
+            if limit.is_some() { flags = flags | HOLD_LIMIT }
+            if follows.is_some() { flags = flags | HOLD_FOLLOWS }
+            if rebind { flags = flags | HOLD_REBIND }
+            out.push_byte(flags)
+            if principal_json is .Some(pj) {
+                write_string(mut out, pj)
+            }
+            if incarnation is .Some(inc) {
+                write_hex_raw(mut out, inc, 16)?
+            }
+            if chain is .Some(ids) {
+                write_varint(mut out, ids.len())
+                let ci: u64 = 0
+                while ci < ids.len() {
+                    write_hex_raw(mut out, ids[ci], 16)?
+                    ci = ci + 1
+                }
+            }
+            if limit is .Some(lim) {
+                write_varint(mut out, lim)
+            }
+            if follows is .Some(fl) {
+                write_indexes(mut out, fl.members)
+                write_varint(mut out, fl.n)
+            }
+        }
+        WireMessage.Release { origin, hold } => {
+            write_header(mut out, KIND_RELEASE, origin, Option.None, false)
+            write_varint(mut out, hold)
+        }
+        WireMessage.Call { origin, trace_json, old, call_id, hold, method, args } => {
+            write_header(mut out, KIND_CALL, origin, trace_json, old)
+            write_varint(mut out, call_id)
+            write_varint(mut out, hold)
+            write_varint(mut out, method)
+            write_payload(mut out, args)
+        }
+        WireMessage.Abort { origin, call_id } => {
+            write_header(mut out, KIND_ABORT, origin, Option.None, false)
+            write_varint(mut out, call_id)
+        }
+        WireMessage.Bound { origin, holds } => {
+            write_header(mut out, KIND_BOUND, origin, Option.None, false)
+            write_varint(mut out, holds.len())
+            let i: u64 = 0
+            while i < holds.len() {
+                let entry = holds[i]
+                write_varint(mut out, entry.hold)
+                write_indexes(mut out, entry.granted)
+                write_varint(mut out, entry.members.len())
+                let mi: u64 = 0
+                while mi < entry.members.len() {
+                    write_varint(mut out, entry.members[mi].member)
+                    write_part(mut out, entry.members[mi].value)
+                    mi = mi + 1
+                }
+                let ff: u64 = if entry.follows.is_some() { 1 } else { 0 }
+                write_varint(mut out, entry.failed.len() * 2 + ff)
+                write_failed_entries(mut out, entry.failed)
+                if entry.follows is .Some(fn_num) {
+                    write_varint(mut out, fn_num)
+                }
+                i = i + 1
+            }
+        }
+        WireMessage.State { origin, holds } => {
+            write_header(mut out, KIND_STATE, origin, Option.None, false)
+            write_varint(mut out, holds.len())
+            let i: u64 = 0
+            while i < holds.len() {
+                let entry = holds[i]
+                write_varint(mut out, entry.hold)
+                write_varint(mut out, entry.members.len())
+                let mi: u64 = 0
+                while mi < entry.members.len() {
+                    write_varint(mut out, entry.members[mi].member)
+                    write_part(mut out, entry.members[mi].ops)
+                    mi = mi + 1
+                }
+                let flags: u64 = 0
+                if entry.retired.len() > 0 { flags = flags | 1 }
+                if entry.fresh.len() > 0 { flags = flags | 2 }
+                write_varint(mut out, entry.failed.len() * 4 + flags)
+                write_failed_entries(mut out, entry.failed)
+                if entry.retired.len() > 0 {
+                    write_indexes(mut out, entry.retired)
+                }
+                if entry.fresh.len() > 0 {
+                    write_varint(mut out, entry.fresh.len())
+                    let fi: u64 = 0
+                    while fi < entry.fresh.len() {
+                        write_varint(mut out, entry.fresh[fi].member)
+                        write_varint(mut out, entry.fresh[fi].n)
+                        fi = fi + 1
+                    }
+                }
+                i = i + 1
+            }
+        }
+        WireMessage.Failed { origin, hold, cause_kind, error_json, retry_in } => {
+            write_header(mut out, KIND_FAILED, origin, Option.None, false)
+            write_varint(mut out, hold)
+            out.push_byte(cause_kind)
+            write_string(mut out, error_json)
+            match retry_in {
+                Option.Some(ms) => write_varint(mut out, ms + 1)
+                Option.None => write_varint(mut out, 0)
+            }
+        }
+        WireMessage.ResultMsg { origin, call_id, value } => {
+            write_header(mut out, KIND_RESULT, origin, Option.None, false)
+            write_varint(mut out, call_id)
+            write_payload(mut out, value)
+        }
+        WireMessage.ErrorMsg { origin, call_id, error_json } => {
+            write_header(mut out, KIND_ERROR, origin, Option.None, false)
+            write_varint(mut out, call_id)
+            write_string(mut out, error_json)
+        }
+        WireMessage.Gone { origin, hold, error_json } => {
+            write_header(mut out, KIND_GONE, origin, Option.None, false)
+            write_varint(mut out, hold)
+            write_string(mut out, error_json)
+        }
+        WireMessage.Retry { origin, hold, hops } => {
+            write_header(mut out, KIND_RETRY, origin, Option.None, false)
+            write_varint(mut out, hold)
+            write_varint(mut out, hops)
+        }
+        WireMessage.Loading { origin, hold } => {
+            write_header(mut out, KIND_LOADING, origin, Option.None, false)
+            write_varint(mut out, hold)
+        }
+        WireMessage.Ack { origin, events } => {
+            match events {
+                Option.Some(ev) => {
+                    write_header(mut out, KIND_ACK, origin, Option.None, true)
+                    write_varint(mut out, ev)
+                }
+                Option.None => {
+                    write_header(mut out, KIND_ACK, origin, Option.None, false)
+                }
+            }
+        }
+        WireMessage.Closed { origin } => {
+            write_header(mut out, KIND_CLOSED, Option.Some(origin), Option.None, false)
+        }
+        WireMessage.Ping => {
+            write_header(mut out, KIND_PING, Option.None, Option.None, false)
+        }
+        WireMessage.Pong => {
+            write_header(mut out, KIND_PONG, Option.None, Option.None, false)
+        }
+        WireMessage.Revoke { revocation_json } => {
+            write_header(mut out, KIND_REVOKE, Option.None, Option.None, false)
+            write_string(mut out, revocation_json)
+        }
+        WireMessage.Event { origin, events } => {
+            write_header(mut out, KIND_EVENT, origin, Option.None, false)
+            write_varint(mut out, events.len())
+            let i: u64 = 0
+            while i < events.len() {
+                write_varint(mut out, events[i].hold)
+                write_varint(mut out, events[i].member)
+                write_varint(mut out, events[i].at)
+                write_part(mut out, events[i].value)
+                i = i + 1
+            }
+        }
+        WireMessage.Follow { origin, hold, members, n } => {
+            write_header(mut out, KIND_FOLLOW, origin, Option.None, false)
+            write_varint(mut out, hold)
+            write_indexes(mut out, members)
+            write_varint(mut out, n)
+        }
+        WireMessage.Principal { origin, holds, principal_json } => {
+            write_header(mut out, KIND_PRINCIPAL, origin, Option.None, false)
+            write_indexes(mut out, holds)
+            write_string(mut out, principal_json)
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+struct Reader {
+    data: Vec<u8>
+    offset: u64
+}
+
+fn reader_byte(mut r: Reader) -> u8 fails { CodecError } {
+    if r.offset >= r.data.len() {
+        fail CodecError { msg: "binary: the message ends early" }
+    }
+    let b = r.data[r.offset]
+    r.offset = r.offset + 1
+    b
+}
+
+pub fn read_varint(mut r: Reader) -> u64 fails { CodecError } {
+    let value: u64 = 0
+    let shift: u64 = 0
+    let count: u64 = 0
+    while true {
+        count = count + 1
+        if count > 8 {
+            fail CodecError { msg: "binary: a varint does not fit" }
+        }
+        let next = reader_byte(mut r)?
+        let part = (next & 0x7f).to_u64() << shift
+        value = value + part
+        if value > MAX_SAFE_INTEGER {
+            fail CodecError { msg: "binary: a varint does not fit" }
+        }
+        if next < 0x80 {
+            return value
+        }
+        shift = shift + 7
+    }
+    value
+}
+
+fn reader_raw(mut r: Reader, length: u64) -> Vec<u8> fails { CodecError } {
+    if length > r.data.len() - r.offset {
+        fail CodecError { msg: "binary: the message ends early" }
+    }
+    let out = r.data.slice(r.offset, r.offset + length)
+    r.offset = r.offset + length
+    out
+}
+
+fn reader_count(mut r: Reader) -> u64 fails { CodecError } {
+    let count = read_varint(mut r)?
+    if count > r.data.len() - r.offset {
+        fail CodecError { msg: "binary: a count does not fit" }
+    }
+    count
+}
+
+fn reader_string(mut r: Reader) -> str fails { CodecError } {
+    let len = read_varint(mut r)?
+    let raw = reader_raw(mut r, len)?
+    try {
+        std.text.from_utf8_slice(raw.view_of())?
+    } catch {
+        std.Malformed { .. } => fail CodecError { msg: "binary: invalid utf-8 string" }
+    }
+}
+
+fn reader_part(mut r: Reader) -> Part fails { CodecError } {
+    let prefix = read_varint(mut r)?
+    let raw = reader_raw(mut r, prefix / 2)?
+    let deflated = (prefix % 2) == DEFLATED_FLAG
+    Part { bytes: raw, deflated: deflated }
+}
+
+fn reader_payload(mut r: Reader) -> Payload fails { CodecError } {
+    let flags = read_varint(mut r)?
+    if flags == 0 {
+        return payload_empty()
+    }
+    if flags != PAYLOAD_PRESENT && flags != (PAYLOAD_PRESENT | PAYLOAD_SEGMENTS) {
+        fail CodecError { msg: "binary: unknown payload flags" }
+    }
+    let part = reader_part(mut r)?
+    if flags == PAYLOAD_PRESENT {
+        return Payload { part: Option.Some(part), segments: Option.None }
+    }
+    let seg_count = reader_count(mut r)?
+    let lengths = Vec.with_capacity<u64>(seg_count)
+    let i: u64 = 0
+    while i < seg_count {
+        lengths.push(read_varint(mut r)?)
+        i = i + 1
+    }
+    let segs = Vec.with_capacity<Vec<u8>>(seg_count)
+    let j: u64 = 0
+    while j < seg_count {
+        segs.push(reader_raw(mut r, lengths[j])?)
+        j = j + 1
+    }
+    Payload { part: Option.Some(part), segments: Option.Some(segs) }
+}
+
+fn reader_indexes(mut r: Reader) -> Vec<u64> fails { CodecError } {
+    let n = reader_count(mut r)?
+    let out = Vec.with_capacity<u64>(n)
+    let i: u64 = 0
+    while i < n {
+        out.push(read_varint(mut r)?)
+        i = i + 1
+    }
+    out
+}
+
+fn reader_failed_entries(mut r: Reader, count: u64) -> Vec<FailedMember> fails { CodecError } {
+    if count > r.data.len() - r.offset {
+        fail CodecError { msg: "binary: a count does not fit" }
+    }
+    let out = Vec.with_capacity<FailedMember>(count)
+    let i: u64 = 0
+    while i < count {
+        let member = read_varint(mut r)?
+        let err_json = reader_string(mut r)?
+        out.push(FailedMember { member: member, error_json: err_json })
+        i = i + 1
+    }
+    out
+}
+
+fn hex_char(nibble: u8) -> u8 {
+    if nibble < 10 {
+        48 + nibble
+    } else {
+        97 + (nibble - 10)
+    }
+}
+
+fn bytes_to_hex(raw: Vec<u8>) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len() * 2)
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = raw[i]
+        out.push_byte(hex_char((b >> 4) & 0x0f))
+        out.push_byte(hex_char(b & 0x0f))
+        i = i + 1
+    }
+    out.into_str_lossy()
+}
+
+fn bytes_to_uuid(raw: Vec<u8>) -> str {
+    let h = bytes_to_hex(raw)
+    let out = std.bytes.Bytes.with_capacity(36)
+    let i: u64 = 0
+    while i < h.len() {
+        if i == 8 || i == 12 || i == 16 || i == 20 {
+            out.push_byte(45)
+        }
+        out.push_byte(h.byte(i))
+        i = i + 1
+    }
+    out.into_str_lossy()
+}
+
+pub fn decode_message(raw: [u8]) -> WireMessage fails { CodecError } {
+    let r = Reader { data: raw.to_vec(), offset: 0 }
+    let first = reader_byte(mut r)?
+    let has_origin = (first & ORIGIN_FLAG) != 0
+    let origin: Option<u64> = if has_origin {
+        Option.Some(read_varint(mut r)?)
+    } else {
+        Option.None
+    }
+    let has_old = (first & OLD_FLAG) != 0
+    let has_trace = (first & TRACE_FLAG) != 0
+    let kind = first & 0x1f
+    if kind >= KIND_COUNT || (has_old && kind != KIND_CALL && kind != KIND_ACK) {
+        fail CodecError { msg: "binary: an unknown kind" }
+    }
+    let trace_json: Option<str> = if has_trace {
+        Option.Some(reader_string(mut r)?)
+    } else {
+        Option.None
+    }
+
+    let msg = if kind == KIND_HELLO {
+        if has_origin || has_trace { fail CodecError { msg: "binary: unexpected flag on hello" } }
+        let protocol = read_varint(mut r)?
+        let inc = bytes_to_uuid(reader_raw(mut r, 16)?)
+        let calls = read_varint(mut r)?
+        WireMessage.Hello { protocol: protocol, incarnation: inc, calls: calls }
+    } else if kind == KIND_HOLD {
+        let hold = read_varint(mut r)?
+        let ctype = reader_string(mut r)?
+        let version = read_varint(mut r)?
+        let fp = bytes_to_hex(reader_raw(mut r, 8)?)
+        let params = reader_part(mut r)?
+        let addr_kind = reader_string(mut r)?
+        let addr_params = reader_string(mut r)?
+        let flags = reader_byte(mut r)?
+        if flags > (HOLD_PRINCIPAL | HOLD_INCARNATION | HOLD_CHAIN | HOLD_LIMIT | HOLD_FOLLOWS | HOLD_REBIND) {
+            fail CodecError { msg: "binary: unknown hold flags" }
+        }
+        let principal_json: Option<str> = if (flags & HOLD_PRINCIPAL) != 0 {
+            Option.Some(reader_string(mut r)?)
+        } else {
+            Option.None
+        }
+        let inc: Option<str> = if (flags & HOLD_INCARNATION) != 0 {
+            Option.Some(bytes_to_uuid(reader_raw(mut r, 16)?))
+        } else {
+            Option.None
+        }
+        let chain: Option<Vec<str>> = if (flags & HOLD_CHAIN) != 0 {
+            let n = reader_count(mut r)?
+            let ids = Vec.with_capacity<str>(n)
+            let ci: u64 = 0
+            while ci < n {
+                ids.push(bytes_to_uuid(reader_raw(mut r, 16)?))
+                ci = ci + 1
+            }
+            Option.Some(ids)
+        } else {
+            Option.None
+        }
+        let limit: Option<u64> = if (flags & HOLD_LIMIT) != 0 {
+            Option.Some(read_varint(mut r)?)
+        } else {
+            Option.None
+        }
+        let follows: Option<FollowSet> = if (flags & HOLD_FOLLOWS) != 0 {
+            let members = reader_indexes(mut r)?
+            let n = read_varint(mut r)?
+            Option.Some(FollowSet { members: members, n: n })
+        } else {
+            Option.None
+        }
+        let rebind = (flags & HOLD_REBIND) != 0
+        WireMessage.Hold {
+            origin: origin,
+            trace_json: trace_json,
+            hold: hold,
+            contract_type: ctype,
+            version: version,
+            fingerprint: fp,
+            params: params,
+            address: WireAddress { kind: addr_kind, params_json: addr_params },
+            principal_json: principal_json,
+            incarnation: inc,
+            chain: chain,
+            limit: limit,
+            follows: follows,
+            rebind: rebind,
+        }
+    } else if kind == KIND_RELEASE {
+        WireMessage.Release { origin: origin, hold: read_varint(mut r)? }
+    } else if kind == KIND_CALL {
+        let call_id = read_varint(mut r)?
+        let hold = read_varint(mut r)?
+        let method = read_varint(mut r)?
+        let args = reader_payload(mut r)?
+        WireMessage.Call {
+            origin: origin,
+            trace_json: trace_json,
+            old: has_old,
+            call_id: call_id,
+            hold: hold,
+            method: method,
+            args: args,
+        }
+    } else if kind == KIND_ABORT {
+        WireMessage.Abort { origin: origin, call_id: read_varint(mut r)? }
+    } else if kind == KIND_BOUND {
+        let count = reader_count(mut r)?
+        let holds = Vec.with_capacity<BoundEntry>(count)
+        let i: u64 = 0
+        while i < count {
+            let hold = read_varint(mut r)?
+            let granted = reader_indexes(mut r)?
+            let mcount = reader_count(mut r)?
+            let members = Vec.with_capacity<BoundMember>(mcount)
+            let mi: u64 = 0
+            while mi < mcount {
+                let m_idx = read_varint(mut r)?
+                let val = reader_part(mut r)?
+                members.push(BoundMember { member: m_idx, value: val })
+                mi = mi + 1
+            }
+            let fflags = read_varint(mut r)?
+            let failed = reader_failed_entries(mut r, fflags / 2)?
+            let follows: Option<u64> = if (fflags & 1) != 0 {
+                Option.Some(read_varint(mut r)?)
+            } else {
+                Option.None
+            }
+            holds.push(BoundEntry {
+                hold: hold,
+                granted: granted,
+                members: members,
+                failed: failed,
+                follows: follows,
+            })
+            i = i + 1
+        }
+        WireMessage.Bound { origin: origin, holds: holds }
+    } else if kind == KIND_STATE {
+        let count = reader_count(mut r)?
+        let holds = Vec.with_capacity<StateEntry>(count)
+        let i: u64 = 0
+        while i < count {
+            let hold = read_varint(mut r)?
+            let mcount = reader_count(mut r)?
+            let members = Vec.with_capacity<StateMember>(mcount)
+            let mi: u64 = 0
+            while mi < mcount {
+                let m_idx = read_varint(mut r)?
+                let ops = reader_part(mut r)?
+                members.push(StateMember { member: m_idx, ops: ops })
+                mi = mi + 1
+            }
+            let fflags = read_varint(mut r)?
+            let failed = reader_failed_entries(mut r, fflags / 4)?
+            let retired: Vec<u64> = if (fflags & 1) != 0 {
+                reader_indexes(mut r)?
+            } else {
+                Vec.new<u64>()
+            }
+            let fresh: Vec<FreshMember> = if (fflags & 2) != 0 {
+                let fc = reader_count(mut r)?
+                let fl = Vec.with_capacity<FreshMember>(fc)
+                let fi: u64 = 0
+                while fi < fc {
+                    let fm = read_varint(mut r)?
+                    let fn_num = read_varint(mut r)?
+                    fl.push(FreshMember { member: fm, n: fn_num })
+                    fi = fi + 1
+                }
+                fl
+            } else {
+                Vec.new<FreshMember>()
+            }
+            holds.push(StateEntry {
+                hold: hold,
+                members: members,
+                failed: failed,
+                retired: retired,
+                fresh: fresh,
+            })
+            i = i + 1
+        }
+        WireMessage.State { origin: origin, holds: holds }
+    } else if kind == KIND_FAILED {
+        let hold = read_varint(mut r)?
+        let cause = reader_byte(mut r)?
+        if cause >= 4 {
+            fail CodecError { msg: "binary: an unknown failure kind" }
+        }
+        let err_json = reader_string(mut r)?
+        let retry_raw = read_varint(mut r)?
+        let retry_in: Option<u64> = if retry_raw == 0 { Option.None } else { Option.Some(retry_raw - 1) }
+        WireMessage.Failed {
+            origin: origin,
+            hold: hold,
+            cause_kind: cause,
+            error_json: err_json,
+            retry_in: retry_in,
+        }
+    } else if kind == KIND_RESULT {
+        let call_id = read_varint(mut r)?
+        let value = reader_payload(mut r)?
+        WireMessage.ResultMsg { origin: origin, call_id: call_id, value: value }
+    } else if kind == KIND_ERROR {
+        let call_id = read_varint(mut r)?
+        let err_json = reader_string(mut r)?
+        WireMessage.ErrorMsg { origin: origin, call_id: call_id, error_json: err_json }
+    } else if kind == KIND_GONE {
+        let hold = read_varint(mut r)?
+        let err_json = reader_string(mut r)?
+        WireMessage.Gone { origin: origin, hold: hold, error_json: err_json }
+    } else if kind == KIND_RETRY {
+        let hold = read_varint(mut r)?
+        let hops = read_varint(mut r)?
+        WireMessage.Retry { origin: origin, hold: hold, hops: hops }
+    } else if kind == KIND_LOADING {
+        WireMessage.Loading { origin: origin, hold: read_varint(mut r)? }
+    } else if kind == KIND_ACK {
+        if has_old {
+            WireMessage.Ack { origin: origin, events: Option.Some(read_varint(mut r)?) }
+        } else {
+            WireMessage.Ack { origin: origin, events: Option.None }
+        }
+    } else if kind == KIND_CLOSED {
+        match origin {
+            Option.Some(o) => WireMessage.Closed { origin: o }
+            Option.None => WireMessage.Closed { origin: 0 }
+        }
+    } else if kind == KIND_PING {
+        WireMessage.Ping
+    } else if kind == KIND_PONG {
+        WireMessage.Pong
+    } else if kind == KIND_REVOKE {
+        WireMessage.Revoke { revocation_json: reader_string(mut r)? }
+    } else if kind == KIND_EVENT {
+        let count = reader_count(mut r)?
+        let events = Vec.with_capacity<WireEvent>(count)
+        let i: u64 = 0
+        while i < count {
+            let hold = read_varint(mut r)?
+            let member = read_varint(mut r)?
+            let at = read_varint(mut r)?
+            let val = reader_part(mut r)?
+            events.push(WireEvent { hold: hold, member: member, at: at, value: val })
+            i = i + 1
+        }
+        WireMessage.Event { origin: origin, events: events }
+    } else if kind == KIND_FOLLOW {
+        let hold = read_varint(mut r)?
+        let members = reader_indexes(mut r)?
+        let n = read_varint(mut r)?
+        WireMessage.Follow { origin: origin, hold: hold, members: members, n: n }
+    } else {
+        let holds = reader_indexes(mut r)?
+        let pj = reader_string(mut r)?
+        WireMessage.Principal { origin: origin, holds: holds, principal_json: pj }
+    }
+
+    if r.offset != r.data.len() {
+        fail CodecError { msg: "binary: bytes after the message" }
+    }
+    msg
+}

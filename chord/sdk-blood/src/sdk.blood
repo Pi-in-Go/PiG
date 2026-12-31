@@ -1,0 +1,391 @@
+namespace chord_sdk
+
+pub struct PluginError {
+    pub code: str
+    pub message: str
+}
+
+pub struct StateMemberDef {
+    pub name: str
+    pub value_json: str
+}
+
+pub struct MethodDef {
+    pub name: str
+    pub handler: fn(str) -> Result<str, PluginError>
+}
+
+pub struct ContributionDef {
+    pub target: str
+    pub payload_json: str
+}
+
+pub struct Facet {
+    pub contract_type: str
+    pub version: u64
+    pub states: Vec<StateMemberDef>
+    pub methods: Vec<MethodDef>
+    pub events: Vec<str>
+    pub contributions: Vec<ContributionDef>
+}
+
+pub struct Plugin {
+    pub name: str
+    pub version: str
+    pub incarnation: str
+    pub facets: Vec<Facet>
+}
+
+pub fn define_facet(contract_type: str) -> Facet {
+    Facet {
+        contract_type: contract_type.clone(),
+        version: 1,
+        states: Vec.new<StateMemberDef>(),
+        methods: Vec.new<MethodDef>(),
+        events: Vec.new<str>(),
+        contributions: Vec.new<ContributionDef>(),
+    }
+}
+
+pub fn serve(mut facet: Facet, method_name: str, handler: fn(str) -> Result<str, PluginError>) {
+    facet.methods.push(MethodDef { name: method_name.clone(), handler: handler })
+}
+
+pub fn serve_state(mut facet: Facet, state_name: str, value_json: str) {
+    facet.states.push(StateMemberDef { name: state_name.clone(), value_json: value_json.clone() })
+}
+
+pub fn serve_event(mut facet: Facet, event_name: str) {
+    facet.events.push(event_name.clone())
+}
+
+pub fn contribute(mut facet: Facet, target: str, payload_json: str) {
+    facet.contributions.push(ContributionDef { target: target.clone(), payload_json: payload_json.clone() })
+}
+
+fn str_lt(a: str, b: str) -> bool {
+    let min_len = if a.len() < b.len() { a.len() } else { b.len() }
+    let i: u64 = 0
+    while i < min_len {
+        let ab = a.byte(i)
+        let bb = b.byte(i)
+        if ab != bb {
+            return ab < bb
+        }
+        i = i + 1
+    }
+    a.len() < b.len()
+}
+
+fn sorted_state_order(states: Vec<StateMemberDef>) -> Vec<u64> {
+    let n = states.len()
+    let order = Vec.with_capacity<u64>(n)
+    let i: u64 = 0
+    while i < n {
+        order.push(i)
+        i = i + 1
+    }
+    let a: u64 = 0
+    while a < n {
+        let b = a + 1
+        while b < n {
+            if str_lt(states[order[b]].name, states[order[a]].name) {
+                let tmp = order[a]
+                order[a] = order[b]
+                order[b] = tmp
+            }
+            b = b + 1
+        }
+        a = a + 1
+    }
+    order
+}
+
+fn sorted_method_order(methods: Vec<MethodDef>) -> Vec<u64> {
+    let n = methods.len()
+    let order = Vec.with_capacity<u64>(n)
+    let i: u64 = 0
+    while i < n {
+        order.push(i)
+        i = i + 1
+    }
+    let a: u64 = 0
+    while a < n {
+        let b = a + 1
+        while b < n {
+            if str_lt(methods[order[b]].name, methods[order[a]].name) {
+                let tmp = order[a]
+                order[a] = order[b]
+                order[b] = tmp
+            }
+            b = b + 1
+        }
+        a = a + 1
+    }
+    order
+}
+
+struct ActiveHold {
+    origin: Option<u64>
+    hold: u64
+    facet_idx: u64
+    followed: Vec<u64>
+    follow_n: u64
+}
+
+fn option_u64_eq(a: Option<u64>, b: Option<u64>) -> bool {
+    match a {
+        Option.None => b.is_none()
+        Option.Some(av) => {
+            match b {
+                Option.Some(bv) => av == bv
+                Option.None => false
+            }
+        }
+    }
+}
+
+fn find_facet_idx(facets: Vec<Facet>, contract_type: str) -> Option<u64> {
+    let i: u64 = 0
+    while i < facets.len() {
+        if facets[i].contract_type == contract_type {
+            return Option.Some(i)
+        }
+        i = i + 1
+    }
+    Option.None
+}
+
+fn find_active_hold(holds: Vec<ActiveHold>, origin: Option<u64>, hold_id: u64) -> Option<u64> {
+    let i: u64 = 0
+    while i < holds.len() {
+        if holds[i].hold == hold_id && option_u64_eq(holds[i].origin, origin) {
+            return Option.Some(i)
+        }
+        i = i + 1
+    }
+    Option.None
+}
+
+pub fn run_stdio(plugin: Plugin) needs { std.sys.Stdio } fails { std.sys.IoError, CodecError } {
+    let link = stream_link_new()
+
+    let inc = if plugin.incarnation.len() > 0 {
+        plugin.incarnation.clone()
+    } else {
+        "00000000-0000-4000-8000-000000000001"
+    }
+
+    // 1. Receive and validate peer's Hello (protocol v6, with v5 compatibility for PiG v0.9.6).
+    let negotiated_protocol: u64 = PROTOCOL_VERSION
+    let first_opt = recv_message(mut link)?
+    match first_opt {
+        Option.None => return ()
+        Option.Some(first_msg) => {
+            match first_msg {
+                WireMessage.Hello { protocol, .. } => {
+                    if protocol != PROTOCOL_VERSION && protocol != 5 {
+                        fail CodecError { msg: "handshake: unsupported protocol version" }
+                    }
+                    negotiated_protocol = protocol
+                }
+                _ => {
+                    fail CodecError { msg: "handshake: expected hello as first frame" }
+                }
+            }
+        }
+    }
+
+    // 2. Reply with our Hello matching the negotiated protocol version.
+    send_message(WireMessage.Hello {
+        protocol: negotiated_protocol,
+        incarnation: inc,
+        calls: 0,
+    })?
+
+    // 3. Main protocol v6 dispatch loop.
+    let active_holds = Vec.new<ActiveHold>()
+    let event_seq: u64 = 0
+
+    while true {
+        let next_opt = recv_message(mut link)?
+        match next_opt {
+            Option.None => return ()
+            Option.Some(msg) => {
+                match msg {
+                    WireMessage.Ping => {
+                        send_message(WireMessage.Pong)?
+                    }
+                    WireMessage.Hold { origin, hold, contract_type, follows, .. } => {
+                        match find_facet_idx(plugin.facets, contract_type) {
+                            Option.None => {
+                                send_message(WireMessage.Failed {
+                                    origin: origin,
+                                    hold: hold,
+                                    cause_kind: CAUSE_WAITING,
+                                    error_json: wire_error_json("unavailable", "$contract_type is not served here"),
+                                    retry_in: Option.None,
+                                })?
+                            }
+                            Option.Some(fidx) => {
+                                let facet = plugin.facets[fidx]
+                                let state_order = sorted_state_order(facet.states)
+                                let members = Vec.with_capacity<BoundMember>(state_order.len())
+                                let si: u64 = 0
+                                while si < state_order.len() {
+                                    let st = facet.states[state_order[si]]
+                                    members.push(BoundMember {
+                                        member: si,
+                                        value: part_from_str(st.value_json),
+                                    })
+                                    si = si + 1
+                                }
+                                let follow_ack: Option<u64> = match follows {
+                                    Option.Some(fl) => Option.Some(fl.n)
+                                    Option.None => Option.None
+                                }
+                                let fl_members = match follows {
+                                    Option.Some(fl) => fl.members
+                                    Option.None => Vec.new<u64>()
+                                }
+                                let fl_n: u64 = match follows {
+                                    Option.Some(fl) => fl.n
+                                    Option.None => 0
+                                }
+
+                                match find_active_hold(active_holds, origin, hold) {
+                                    Option.Some(idx) => {
+                                        active_holds[idx] = ActiveHold {
+                                            origin: origin,
+                                            hold: hold,
+                                            facet_idx: fidx,
+                                            followed: fl_members,
+                                            follow_n: fl_n,
+                                        }
+                                    }
+                                    Option.None => {
+                                        active_holds.push(ActiveHold {
+                                            origin: origin,
+                                            hold: hold,
+                                            facet_idx: fidx,
+                                            followed: fl_members,
+                                            follow_n: fl_n,
+                                        })
+                                    }
+                                }
+
+                                let entries = Vec.with_capacity<BoundEntry>(1)
+                                entries.push(BoundEntry {
+                                    hold: hold,
+                                    granted: Vec.new<u64>(),
+                                    members: members,
+                                    failed: Vec.new<FailedMember>(),
+                                    follows: follow_ack,
+                                })
+                                send_message(WireMessage.Bound {
+                                    origin: origin,
+                                    holds: entries,
+                                })?
+                            }
+                        }
+                    }
+                    WireMessage.Release { origin, hold } => {
+                        match find_active_hold(active_holds, origin, hold) {
+                            Option.Some(idx) => {
+                                try {
+                                    let tail = active_holds.pop()?
+                                    if idx < active_holds.len() {
+                                        active_holds[idx] = move tail
+                                    }
+                                } catch {
+                                    std.NotFound => {}
+                                }
+                            }
+                            Option.None => {}
+                        }
+                    }
+                    WireMessage.Follow { origin, hold, members, n } => {
+                        match find_active_hold(active_holds, origin, hold) {
+                            Option.Some(idx) => {
+                                let fidx = active_holds[idx].facet_idx
+                                active_holds[idx] = ActiveHold {
+                                    origin: origin,
+                                    hold: hold,
+                                    facet_idx: fidx,
+                                    followed: members,
+                                    follow_n: n,
+                                }
+                                let facet = plugin.facets[fidx]
+                                if facet.contributions.len() > 0 && facet.events.len() > 0 {
+                                    let evs = Vec.with_capacity<WireEvent>(facet.contributions.len())
+                                    let ci: u64 = 0
+                                    while ci < facet.contributions.len() {
+                                        event_seq = event_seq + 1
+                                        evs.push(WireEvent {
+                                            hold: hold,
+                                            member: 0,
+                                            at: event_seq,
+                                            value: part_from_str(facet.contributions[ci].payload_json),
+                                        })
+                                        ci = ci + 1
+                                    }
+                                    send_message(WireMessage.Event {
+                                        origin: origin,
+                                        events: evs,
+                                    })?
+                                }
+                            }
+                            Option.None => {}
+                        }
+                    }
+                    WireMessage.Call { origin, call_id, hold, method, args, .. } => {
+                        match find_active_hold(active_holds, origin, hold) {
+                            Option.None => {
+                                send_message(WireMessage.ErrorMsg {
+                                    origin: origin,
+                                    call_id: call_id,
+                                    error_json: wire_error_json("gone", "hold is not active"),
+                                })?
+                            }
+                            Option.Some(hidx) => {
+                                let facet = plugin.facets[active_holds[hidx].facet_idx]
+                                let method_order = sorted_method_order(facet.methods)
+                                if method >= method_order.len() {
+                                    send_message(WireMessage.ErrorMsg {
+                                        origin: origin,
+                                        call_id: call_id,
+                                        error_json: wire_error_json("invalid", "unknown method index"),
+                                    })?
+                                } else {
+                                    let mdef = facet.methods[method_order[method]]
+                                    let args_json = match args.part {
+                                        Option.Some(p) => part_to_str(p)?
+                                        Option.None => "{}"
+                                    }
+                                    let h = mdef.handler
+                                    match h(args_json) {
+                                        Result.Ok(result_json) => {
+                                            send_message(WireMessage.ResultMsg {
+                                                origin: origin,
+                                                call_id: call_id,
+                                                value: payload_json(result_json),
+                                            })?
+                                        }
+                                        Result.Err(pe) => {
+                                            send_message(WireMessage.ErrorMsg {
+                                                origin: origin,
+                                                call_id: call_id,
+                                                error_json: wire_error_json(pe.code, pe.message),
+                                            })?
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
