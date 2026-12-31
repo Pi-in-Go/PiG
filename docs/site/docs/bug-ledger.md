@@ -2039,6 +2039,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c019ea9](#bf-c019ea9) | A panic in a background goroutine of an interactive session no longer ends PiG with only a stderr dump | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c04e543](#bf-c04e543) | fix(interactive): a quit runs the turn of a message an agent_settled handler sends, and waits for it, as Pi… | PiG's own defect | All platforms | Unreleased |
 | [BF-c05aa12](#bf-c05aa12) | A `turn_end` or `agent_before_settle` handler that returns a `context_edit` draft without the `replacement`… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-c071cc6](#bf-c071cc6) | Opening a session with a cycle in its parent links no longer hangs while tracing the branch | PiG's own defect | All platforms | Unreleased |
+| [BF-c071cc6-2](#bf-c071cc6-2) | After a failed first write or fork, PiG can retry without overwriting a session created by another writer | PiG's own defect | All platforms | Unreleased |
 | [BF-c0d8731](#bf-c0d8731) | tui: a renderer that draws on its own frame timer (one with no render dispatcher: the `tui.alt` screen of an… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c1055c4](#bf-c1055c4) | Package manifest globs match as Node's `fs.globSync` does in Pi: brace sets and sequences, extglobs such as… | PiG's own defect | Windows, macOS | 0.5.0 |
 | [BF-c10ae73](#bf-c10ae73) | In RPC mode, runs that an extension command's handler sends with `sendMessage` or `sendUserMessage` start in… | PiG's own defect | All platforms | 0.5.0 |
@@ -30708,6 +30710,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `65a97c7f91` (2026-11-13), `c05aa12b6c` (2026-11-13)
 - **Tests:** `coding/session_overflow_owner_test.go::TestExtensionOwnedCompactionContinuesAfterOverflow`, `test/extension-conformance/boundary_draft_members_test.go::TestBoundaryDraftNullAndAbsentMembersAcrossSDKs`, `test/extension-conformance/conformance_test.go::TestConformance_TransportsMatch`
 - **Release note:** A `turn_end` or `agent_before_settle` handler that returns a `context_edit` draft without the `replacement` member now stops the run as it does in Pi, with Pi's message that the replacement "must be null or contain string/array content": nothing is appended and the run does not continue. Before this fix, PiG took the absent member for null, left the target out of model context and continued. The cause: the host decoded an absent member and a null one into the same value.
+
+### BF-c071cc6
+
+**Opening a session with a cycle in its parent links no longer hangs while tracing the branch**
+
+- **Source:** PiG's own defect
+- **Symptom:** Opening a session with a cycle in its parent links no longer hangs while tracing the branch.
+- **Root cause:** The ancestry walk and tree builder assumed all parent links terminated.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c071cc62cb` (2026-12-31)
+- **Tests:** `internal/codingagent/session_cycle_and_oexcl_test.go::TestLazyTreeTerminatesOnDuplicateIDCycle`, `internal/codingagent/session_cycle_and_oexcl_test.go::TestSessionAppendOnCyclicLeafDoesNotAppearValid`, `internal/codingagent/session_cycle_and_oexcl_test.go::TestSessionCyclicAncestryTerminatesWithoutCorruptContext`
+- **Release note:** Opening a session with a cycle in its parent links no longer hangs while tracing the branch. Unrelated valid branches remain available.
+
+### BF-c071cc6-2
+
+**After a failed first write or fork, PiG can retry without overwriting a session created by another writer**
+
+- **Source:** PiG's own defect
+- **Symptom:** After a failed first write or fork, PiG can retry without overwriting a session created by another writer.
+- **Root cause:** A failed exclusive creation left a partial file at the final path, blocking the next attempt.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c071cc62cb` (2026-12-31)
+- **Tests:** `internal/codingagent/session_cycle_and_oexcl_test.go::TestFirstFlushFailurePreservesReplacementFileAndOExclCollision`, `internal/codingagent/session_cycle_and_oexcl_test.go::TestFirstFlushWriteFlushCloseFailuresCleanUpAndRetryOnSameSession`, `internal/codingagent/session_cycle_and_oexcl_test.go::TestForkFromFileFailuresCleanUpAndPreserveCollision`
+- **Release note:** After a failed first write or fork, PiG can retry without overwriting a session created by another writer.
 
 ### BF-c0d8731
 

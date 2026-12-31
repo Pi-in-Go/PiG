@@ -54678,6 +54678,54 @@
       ]
     },
     {
+      "id": "BF-c071cc6",
+      "title": "Opening a session with a cycle in its parent links no longer hangs while tracing the branch",
+      "symptom": "Opening a session with a cycle in its parent links no longer hangs while tracing the branch.",
+      "rootCause": "The ancestry walk and tree builder assumed all parent links terminated.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Opening a session with a cycle in its parent links no longer hangs while tracing the branch. Unrelated valid branches remain available.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c071cc62cb",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestLazyTreeTerminatesOnDuplicateIDCycle",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestSessionAppendOnCyclicLeafDoesNotAppearValid",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestSessionCyclicAncestryTerminatesWithoutCorruptContext"
+      ]
+    },
+    {
+      "id": "BF-c071cc6-2",
+      "title": "After a failed first write or fork, PiG can retry without overwriting a session created by another writer",
+      "symptom": "After a failed first write or fork, PiG can retry without overwriting a session created by another writer.",
+      "rootCause": "A failed exclusive creation left a partial file at the final path, blocking the next attempt.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "After a failed first write or fork, PiG can retry without overwriting a session created by another writer.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c071cc62cb",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestFirstFlushFailurePreservesReplacementFileAndOExclCollision",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestFirstFlushWriteFlushCloseFailuresCleanUpAndRetryOnSameSession",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestForkFromFileFailuresCleanUpAndPreserveCollision"
+      ]
+    },
+    {
       "id": "BF-c0d8731",
       "title": "tui: a renderer that draws on its own frame timer (one with no render dispatcher: the `tui.alt` screen of an…",
       "symptom": "tui: a renderer that draws on its own frame timer (one with no render dispatcher: the `tui.alt` screen of an extension, a program that embeds the package) wrote a frame from the timer goroutine while `ShowOverlay`, `HideCursor`, `ShowCursor`, `WriteRaw` or a stop wrote from the caller: two goroutines were in the terminal writer at once, and a cursor or raw sequence could land among the bytes of a frame, between its rows and its cursor placement.",
