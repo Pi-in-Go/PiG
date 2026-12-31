@@ -13881,6 +13881,28 @@
       "tests": []
     },
     {
+      "id": "BF-383470b",
+      "title": "PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider",
+      "symptom": "PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.",
+      "rootCause": "Normalization treated a configured restriction with no enabled entries as an omitted restriction.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "383470b044",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/relay_policy_test.go::TestRelayPolicyIntersection"
+      ]
+    },
+    {
       "id": "BF-3838d0b",
       "title": "Interactive mode is ready to type about 10 ms sooner when the recorded \"what's new\" version differs from the…",
       "symptom": "Interactive mode is ready to type about 10 ms sooner when the recorded \"what's new\" version differs from the running version without a newer release to show (a downgrade, or a settings file that carries a later version).",

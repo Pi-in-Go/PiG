@@ -536,6 +536,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-37dad58](#bf-37dad58) | Chord: a peer that held and released origins faster than the host tore their objects down could make the host… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3804a5a](#bf-3804a5a) | The pi-messages and classifier (System One, decisions) requests are sent to the URL as written and a URL with… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-380ea0e](#bf-380ea0e) | fix(durable/core): a settled outcome without error detail is no cut-off (Pi) | PiG's own defect | All platforms | Unreleased |
+| [BF-383470b](#bf-383470b) | PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider | PiG's own defect | All platforms | Unreleased |
 | [BF-3838d0b](#bf-3838d0b) | Interactive mode is ready to type about 10 ms sooner when the recorded "what's new" version differs from the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3840820](#bf-3840820) | MCP tool results whose content blocks carry members of another type than the protocol's (a numeric `text`, a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3868dd5](#bf-3868dd5) | MCP messages nested more than 10,000 levels deep (a tool `inputSchema`, `_meta` or `structuredContent` of a… | PiG's own defect | All platforms | 0.8.0 |
@@ -9867,6 +9868,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `380ea0ec20` (2026-10-27)
 - **Tests:** None recorded.
+
+### BF-383470b
+
+**PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.
+- **Root cause:** Normalization treated a configured restriction with no enabled entries as an omitted restriction.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `383470b044` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/server/relay_policy_test.go::TestRelayPolicyIntersection`
+- **Release note:** PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.
 
 ### BF-3838d0b
 
