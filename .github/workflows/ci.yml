@@ -2011,50 +2011,6 @@ jobs:
             automation/ci/gremlins-diff.sh "$BASE_SHA"
           fi
 
-  windows-impact:
-    name: Windows / ${{ matrix.shard }}
-    needs: [changes, preflight, preflight-platforms]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.windows-impact != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
-    runs-on: windows-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.windows-impact) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: .go-version
-          cache: false
-      - name: Run affected Windows Go tests
-        shell: bash
-        run: go test -count=1 ${{ matrix.packages }}
-
-  macos-impact:
-    name: macOS / ${{ matrix.shard }}
-    needs: [changes, preflight, preflight-platforms]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.macos-impact != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.macos-impact) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: .go-version
-          cache: false
-      - name: Run affected macOS Go tests
-        shell: bash
-        run: go test -count=1 ${{ matrix.packages }}
-
   windows:
     name: Windows ${{ matrix.shard }}
     needs: [changes, preflight, preflight-platforms]
@@ -2075,10 +2031,11 @@ jobs:
         # 60-minute limit. Longest jobs first. The shards come from automation/ci/ci-tiers.txt through the changes job:
         # the light pull-request run keeps native-1, the full run every shard, under the same check names.
         include: ${{ fromJSON(needs.changes.outputs.windows) }}
-    steps:
+    steps: &windows-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ startsWith(matrix.shard, 'impact-') && '0' || '1' }}
       # GitHub's hosted Windows images put RUNNER_TEMP on the D: drive, which handles many small files faster than C:; the
       # step prints the drives to show it. The Go build cache, the Pi oracle store, and the shared extension cell cache
       # (testenv.SharedCellCacheDir, which otherwise lands under C:\Users\...\AppData\Local\pig-dev\cell-cache and slows
@@ -2215,19 +2172,19 @@ jobs:
           if ((Get-Content -Raw (Join-Path $acceptanceRoot 'rpc.jsonl')) -notmatch '"type":"response"') { throw "Windows RPC response missing" }
       - name: Restore the pinned SBCL installer
         id: cache-pinned-sbcl
-        if: startsWith(matrix.shard, 'extension-') || startsWith(matrix.shard, 'cli-') || matrix.shard == 'sdk-smoke'
+        if: startsWith(matrix.shard, 'extension-') || startsWith(matrix.shard, 'cli-') || matrix.shard == 'sdk-smoke' || startsWith(matrix.shard, 'impact-')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\sbcl-installer
           key: sbcl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('automation/dev/toolchains.lock', 'automation/ci/install-sbcl.ps1') }}
       - name: Install the pinned SBCL
         # The Lisp SDK rows run in the extension jobs, sdk-smoke, and in cmd/pig's TestReplacedSession2860AcrossSDKs, which starts every SDK's realization and fails without sbcl; SBCL's official Windows installer is checked against the lock's SHA-256.
-        if: startsWith(matrix.shard, 'extension-') || startsWith(matrix.shard, 'cli-') || matrix.shard == 'sdk-smoke'
+        if: startsWith(matrix.shard, 'extension-') || startsWith(matrix.shard, 'cli-') || matrix.shard == 'sdk-smoke' || startsWith(matrix.shard, 'impact-')
         shell: pwsh
         run: ./automation/ci/install-sbcl.ps1 -Cache (Join-Path $env:RUNNER_TEMP 'sbcl-installer') -GithubEnv
       - name: Restore the Cargo registry and test targets
         id: cache-cargo
-        if: startsWith(matrix.shard, 'native-') || startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke'
+        if: startsWith(matrix.shard, 'native-') || startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke' || startsWith(matrix.shard, 'impact-')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -2254,6 +2211,36 @@ jobs:
             *) echo "unexpected shard $SHARD" >&2; exit 1 ;;
           esac
           ./automation/ci/test-warm.sh --rust-only "${targets[@]}"
+      - &native-impact-tests
+        name: Run affected native Go tests
+        if: startsWith(matrix.shard, 'impact-')
+        shell: bash
+        env:
+          PACKAGES: ${{ matrix.packages }}
+          SHARDS: ${{ matrix.shards }}
+          PI_TEST_NATIVE_CLIPBOARD: '1'
+        run: |
+          set -euo pipefail
+          read -ra packages <<< "$PACKAGES"
+          test "${#packages[@]}" -gt 0
+          targets=()
+          for pkg in "${packages[@]}"; do
+            case "$pkg" in
+              */coding/extension/host/subprocess) targets+=(subprocess) ;;
+              */coding/extension/host/runtimecell) targets+=(runtimecell) ;;
+              */env) targets+=(env-oracle) ;;
+            esac
+          done
+          if (( ${#targets[@]} )); then automation/ci/test-warm.sh --rust-only "${targets[@]}"; fi
+          if [[ -z "$SHARDS" ]]; then
+            go test -count=1 "${packages[@]}"
+          else
+            test "${#packages[@]}" -eq 1
+            for ((i=1; i<=SHARDS; i++)); do
+              pattern=$(automation/ci/test-shard-pattern.sh "$i" "$SHARDS" "$PACKAGES")
+              go test -count=1 -run "$pattern" "$PACKAGES"
+            done
+          fi
       - name: Test every package with Windows tests
         # The extension-host shard runs the extension host packages, and the
         # cli-N shards run cmd/pig in shards. The package
@@ -2407,7 +2394,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'true' && needs.changes.outputs.macos != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
     runs-on: macos-15
     timeout-minutes: 40
-    env:
+    env: &macos-env
       # brew install would otherwise update every tap first and clean up afterwards.
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -2435,10 +2422,11 @@ jobs:
         # The shards come from automation/ci/ci-tiers.txt through the changes job: the light pull-request run keeps native,
         # the full run every shard, under the same check names.
         include: ${{ fromJSON(needs.changes.outputs.macos) }}
-    steps:
+    steps: &macos-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ startsWith(matrix.shard, 'impact-') && '0' || '1' }}
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: .go-version
@@ -2595,6 +2583,7 @@ jobs:
           if [ "${#targets[@]}" -gt 0 ]; then
             ./automation/ci/test-warm.sh --rust-only "${targets[@]}"
           fi
+      - *native-impact-tests
       - name: Build and test native macOS paths
         if: matrix.shard == 'native'
         run: |
@@ -2704,6 +2693,30 @@ jobs:
           path: ~/Library/Caches/go-build
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
+  windows-impact:
+    name: Windows / ${{ matrix.shard }}
+    needs: [changes, preflight, preflight-platforms]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.windows-impact != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.windows-impact) }}
+    steps: *windows-steps
+
+  macos-impact:
+    name: macOS / ${{ matrix.shard }}
+    needs: [changes, preflight, preflight-platforms]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.macos-impact != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: *macos-env
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.macos-impact) }}
+    steps: *macos-steps
   android:
     name: Android build
     needs: [changes, verdict]
