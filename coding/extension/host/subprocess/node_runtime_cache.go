@@ -18,7 +18,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/procpolicy"
 )
 
-// maxLinkWorkers caps concurrent hard-link workers so high-core hosts do not thrash filesystem metadata locks (such as APFS volume/vnode locks).
+// pig additive (D174): bound the runtime link walk separately from GOMAXPROCS to limit filesystem metadata contention.
 const maxLinkWorkers = 4
 
 func cleanDirPrefix(cleanPath string) string {
