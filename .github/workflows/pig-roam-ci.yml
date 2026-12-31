@@ -557,6 +557,13 @@ jobs:
       - name: Install pinned Bun runtime
         run: bash scripts/install-bun-ci.sh
 
+      - name: Check the embedded browser bundle against its sources
+        run: |
+          python3 ../../automation/ci/npm-locked.py web
+          npm --prefix web run typecheck
+          npm --prefix web run build
+          git diff --exit-code --stat -- internal/webui/dist
+
       - name: Check route and interface closure
         run: |
           set -euo pipefail
@@ -585,6 +592,7 @@ jobs:
           node --check internal/server/testdata/remote_browser_e2e.mjs
           node --check internal/server/testdata/titlebar_geometry_e2e.mjs
           node --check internal/server/testdata/sign_in.mjs
+          node --check internal/server/testdata/roam_binary.mjs
 
       - name: Run headless Chromium E2E suite
         run: |
@@ -596,8 +604,4 @@ jobs:
           fi
           export CHROME_BIN="$CHROME_PATH"
           echo "Using Chrome: $CHROME_PATH ($("$CHROME_PATH" --version || true))"
-          bun internal/server/testdata/move_drag_transcript_e2e.mjs
-          bun internal/server/testdata/things_views_e2e.mjs
-          bun internal/server/testdata/roamgui_plugins_e2e.mjs
-          bun internal/server/testdata/remote_browser_e2e.mjs
-          bun internal/server/testdata/titlebar_geometry_e2e.mjs
+          make browser-e2e

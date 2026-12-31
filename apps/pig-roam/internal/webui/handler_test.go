@@ -123,7 +123,7 @@ func TestHandlerPerRequestCSPNonceAndHeaders(t *testing.T) {
 		if strings.Contains(body, noncePlaceholder) {
 			t.Fatalf("request %d: unreplaced nonce placeholder in HTML", i)
 		}
-		expectedScript := `<script type="module" nonce="` + nonce + `" src="/app.js"></script>`
+		expectedScript := `<script type="module" nonce="` + nonce + `" src="./app.js"></script>`
 		if !strings.Contains(body, expectedScript) {
 			t.Fatalf("request %d: HTML missing nonce-tagged script %q", i, expectedScript)
 		}

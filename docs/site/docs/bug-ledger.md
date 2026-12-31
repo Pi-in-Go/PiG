@@ -1350,6 +1350,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-7fc4ef4](#bf-7fc4ef4) | fix(coding): shut down the extension host of a DefaultResourceLoader an extension constructed when its last… | PiG's own defect | All platforms | Unreleased |
 | [BF-7fc7ced](#bf-7fc7ced) | Retry classifier now retries `"rate increased too quickly"` throttle errors (OpenAI 429 `slow_down` on Codex… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-7fc9ec3](#bf-7fc9ec3) | The pi-env daemon on macOS: a small reply (an `lstat`, a ping) could come after megabytes of queued command… | PiG's own defect | macOS | 0.8.0 |
+| [BF-7fda083](#bf-7fda083) | Durable benchmark samples on macOS now report measured CPU time and resident memory instead of zeros | PiG's own defect | macOS | Unreleased |
 | [BF-7fe6a16](#bf-7fe6a16) | Fix the compile errors of the merge: maps import, unused mcp import, UseSection inSection argument, Rust… | PiG's own defect | All platforms | Unreleased |
 | [BF-7febcec](#bf-7febcec) | Quitting while an OAuth token refresh is in flight no longer loses the new token | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8001cc5](#bf-8001cc5) | `SettingsManager` collection getters (getPackages, getExtensionPaths, getSkillPaths, getPromptTemplatePaths… | PiG's own defect | All platforms | 0.5.0 |
@@ -1627,6 +1628,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9425774](#bf-9425774) | `TestAuthCommandsMatchPiEndToEnd` now gives each concurrent Pi subprocess its own seeded temporary agent… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-94284ac](#bf-94284ac) | `pig -e git:<repo>@<branch>` no longer stays on its first checkout | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-942bc6c](#bf-942bc6c) | fix(coding-agent): preserve pi.exec spawn errors (Pi) | PiG's own defect | All platforms | Unreleased |
+| [BF-94496e3](#bf-94496e3) | PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser… | PiG's own defect | All platforms | Unreleased |
 | [BF-9486493](#bf-9486493) | The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94a2516](#bf-94a2516) | chord: a list or live query whose value was set several times in one commit (a list's row moving from one… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94bd9a5](#bf-94bd9a5) | Python SDK: a `setup` callback of `new_session` that leaves out the `data` of `append_custom_entry` or the… | PiG's own defect | All platforms | 0.8.0 |
@@ -21121,6 +21123,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller`
 - **Release note:** The pi-env daemon on macOS: a small reply (an `lstat`, a ping) could come after megabytes of queued command output, more than a client buffers, where Pi's daemon answers between output frames. The writer now flushes after every frame as Pi's does instead of holding up to 1 MiB, and the daemon waits on its inherited stdin and stdout through the runtime poller, so a request that arrives while the runtime is busy with the output no longer waits up to 10 ms for a worker.
 
+### BF-7fda083
+
+**Durable benchmark samples on macOS now report measured CPU time and resident memory instead of zeros**
+
+- **Source:** PiG's own defect
+- **Symptom:** Durable benchmark samples on macOS now report measured CPU time and resident memory instead of zeros.
+- **Root cause:** All non-Linux targets shared a fallback that returned zero for every resource counter.
+- **User impact:** Wrong output or ordering
+- **Platform:** macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `7fda08349a` (2026-12-31)
+- **Tests:** `bench/durableperf/sample_darwin_test.go::TestDarwinUsageMatchesProcessCounters`
+- **Release note:** Durable benchmark samples on macOS now report measured CPU time and resident memory instead of zeros.
+
 ### BF-7fe6a16
 
 **Fix the compile errors of the merge: maps import, unused mcp import, UseSection inSection argument, Rust…**
@@ -24976,6 +24992,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `942bc6c05b` (2026-10-22)
 - **Tests:** `coding/extension/exec_test.go::TestExecCommand_SilentExitKeepsStderrEmpty`, `coding/extension/exec_test.go::TestExecCommand_SpawnFailureResolvesWithCodeOne`
+
+### BF-94496e3
+
+**PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.
+- **Root cause:** The page requested assets from the server root and the browser host generated retired sign-in paths.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `94496e31cc` (2026-12-30)
+- **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`, `apps/pig-roam/internal/webui/handler_test.go::TestHandlerPerRequestCSPNonceAndHeaders`
+- **Release note:** PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.
 
 ### BF-9486493
 
