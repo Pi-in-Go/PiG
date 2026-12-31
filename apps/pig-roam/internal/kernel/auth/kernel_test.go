@@ -558,8 +558,8 @@ func baseAuthState() refState {
 				VaultID:    "v1",
 				Ciphertext: "enc-personal",
 			},
-			"cred-sovereign": {
-				CredID:     "cred-sovereign",
+			"cred-secure": {
+				CredID:     "cred-secure",
 				Lane:       laneSovereign,
 				VaultID:    "v1",
 				Ciphertext: "enc-sovereign",
@@ -892,7 +892,7 @@ func TestMultiLaneCredentialIsolation(t *testing.T) {
 	if _, _, err := step(st, refInput{Kind: inputReadCredential, RequestLane: laneSovereign, CredID: "cred-personal"}, env); err == nil || err.Code != "ERR_CROSS_LANE_CREDENTIAL" {
 		t.Fatalf("expected ERR_CROSS_LANE_CREDENTIAL on cross-lane request, got %v", err)
 	}
-	if _, _, err := step(st, refInput{Kind: inputReadCredential, RequestLane: lanePersonal, CredID: "cred-sovereign"}, env); err == nil || err.Code != "ERR_CROSS_LANE_CREDENTIAL" {
+	if _, _, err := step(st, refInput{Kind: inputReadCredential, RequestLane: lanePersonal, CredID: "cred-secure"}, env); err == nil || err.Code != "ERR_CROSS_LANE_CREDENTIAL" {
 		t.Fatalf("expected ERR_CROSS_LANE_CREDENTIAL on cross-lane record, got %v", err)
 	}
 
