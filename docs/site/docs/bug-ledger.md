@@ -2145,6 +2145,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-cb3eb3b](#bf-cb3eb3b) | fix(durable/core): memory-held commits record no telemetry events | PiG's own defect | All platforms | Unreleased |
 | [BF-cb409e6](#bf-cb409e6) | Chord: a context derived by `chordctx.WithAbortSignal` from a signal that is a context made by… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-cb54cf2](#bf-cb54cf2) | After a reload that failed (an extension that no longer loads, or a settings file the resource loader… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-cbc44ad](#bf-cbc44ad) | PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL… | PiG's own defect | All platforms | Unreleased |
 | [BF-cbc986b](#bf-cbc986b) | BMP and GIF images are now decoded the way Pi decodes them, pixel for pixel and error for error on every file… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-cbf4a52](#bf-cbf4a52) | The Go and Rust SDKs send an empty `prefill` of `Editor`/`editor` and an empty `placeholder` of… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-cc05ab3](#bf-cc05ab3) | Aborting a turn whose model is served by an extension provider (`registerProvider` with `streamSimple`) now… | PiG's own defect | All platforms | 0.8.0 |
@@ -32181,6 +32182,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `09139b98ee` (2026-11-16), `cb54cf290b` (2026-11-16)
 - **Tests:** `coding/cli/headless_reload_prompt_test.go::TestPromptsAfterAFailedReloadRunOnTheOldInstance`, `coding/extension/host/inproc/stale_emit_delivery_test.go::TestEmitInputAndToolCallOnAnInvalidatedRunnerHonourTheHandlers`, `coding/extension/host/inproc/stale_emit_delivery_test.go::TestEveryEmitDeliversToAnInvalidatedRunner`, `coding/session_reload_old_runner_emit_test.go::TestAFailedReloadLeavesTheSessionDeliveringToTheOldInstance`
 - **Release note:** After a reload that failed (an extension that no longer loads, or a settings file the resource loader rejects), the session goes on with the extensions of the old load, as in Pi: the next prompt reaches their input, before_agent_start, tool_call and tool_result handlers, their tools run, and a handler that reads its stale ctx gets an extension error while the prompt goes on. PiG ended the first event after the failed reload with the stale error instead: `pig -p` exited 1 with "This extension ctx is stale ...", and an RPC prompt never ran. Present in every release since v0.2.0.
+
+### BF-cbc44ad
+
+**PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role.
+- **Root cause:** The server treated navigation links like redeemable pairing tokens and included non-web endpoints in browser addresses.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `cbc44adf6a` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestRoamV2TransportStatusAndPairing`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportLANPairingURLNavigationAndSignInBoundary`, `apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPublicAddressValidationAndPrecedence`
+- **Release note:** PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role. Browser links use a configured public URL or an available web address, never an Iroh endpoint.
 
 ### BF-cbc986b
 

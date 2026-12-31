@@ -57766,6 +57766,30 @@
       ]
     },
     {
+      "id": "BF-cbc44ad",
+      "title": "PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL…",
+      "symptom": "PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role.",
+      "rootCause": "The server treated navigation links like redeemable pairing tokens and included non-web endpoints in browser addresses.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role. Browser links use a configured public URL or an available web address, never an Iroh endpoint.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cbc44adf6a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestRoamV2TransportStatusAndPairing",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportLANPairingURLNavigationAndSignInBoundary",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPublicAddressValidationAndPrecedence"
+      ]
+    },
+    {
       "id": "BF-cbc986b",
       "title": "BMP and GIF images are now decoded the way Pi decodes them, pixel for pixel and error for error on every file…",
       "symptom": "BMP and GIF images are now decoded the way Pi decodes them, pixel for pixel and error for error on every file of the oracle corpus, where PiG used to use Go's decoders.",
