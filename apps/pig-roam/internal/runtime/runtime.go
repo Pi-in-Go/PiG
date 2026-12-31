@@ -1560,7 +1560,8 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	// Serialize Apply calls so on-disk digest snapshots and rollout updates do not race.
 	r.applyMu.Lock()
 	defer r.applyMu.Unlock()
-	adoptProblems := adoptPiRoamPlugins(r.userPluginsDir)
+	adoptDirErrors := adoptPiRoamPlugins(r.userPluginsDir)
+	adoptProblems := append([]string(nil), adoptDirErrors...)
 	// A page that goes away does not leave the plugins half started.
 	restarted := r.restartPluginHost(context.WithoutCancel(ctx), r.takeBack())
 	if !restarted {
@@ -1591,48 +1592,60 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	}
 
 	if !chordActive || chordApp == nil {
-		if goRes.Discovered > 0 || len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || goErr != nil {
+		if goRes.Discovered > 0 || len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
 			res.DurationMs = time.Since(start).Milliseconds()
 			res.Steps = append(res.Steps, "go-plugins")
 			res.ReloadedPlugins = append(res.ReloadedPlugins, goRes.Started...)
 			res.ReloadedPlugins = append(res.ReloadedPlugins, goRes.Stopped...)
 			sort.Strings(res.ReloadedPlugins)
+			failedMap := make(map[string]string, len(goRes.Failed)+len(adoptDirErrors))
+			addAdoptFailures(failedMap, adoptDirErrors)
 			var errMsgs []string
 			if goErr != nil {
 				errMsgs = append(errMsgs, goErr.Error())
 			}
 			for name, msg := range goRes.Failed {
-				errMsgs = append(errMsgs, fmt.Sprintf("%s: %s", name, msg))
+				formatted := fmt.Sprintf("%s: %s", name, msg)
+				failedMap[name] = formatted
+				errMsgs = append(errMsgs, formatted)
 			}
 			sort.Strings(errMsgs)
-			res.Errors = errMsgs
-			if len(errMsgs) > 0 {
+			res.Errors = append(adoptProblems, errMsgs...)
+			r.recordNativeApplyRecord(adoptProblems, goRes, goErr)
+			if len(res.Errors) > 0 {
 				res.OK = false
-				res.Error = strings.Join(errMsgs, "; ")
+				res.Error = strings.Join(res.Errors, "; ")
 				returnErr := errors.New(res.Error)
-				r.recordApplyOutcomeWithFailures(res, goRes.Failed, returnErr)
+				r.recordApplyOutcomeWithFailures(res, failedMap, returnErr)
 				r.mu.Lock()
 				res.ApplyCount = r.applyCount
 				r.mu.Unlock()
 				return res, returnErr
 			}
 			res.OK = true
-			r.recordApplyOutcomeWithFailures(res, goRes.Failed, nil)
+			r.recordApplyOutcomeWithFailures(res, failedMap, nil)
 			r.mu.Lock()
 			res.ApplyCount = r.applyCount
 			r.mu.Unlock()
 			return res, nil
 		}
 		res.DurationMs = time.Since(start).Milliseconds()
-		res.Error = "chord plugin runtime is not active"
+		inactiveErr := "chord plugin runtime is not active"
 		r.mu.Lock()
 		if r.chordError != "" {
-			res.Error += ": " + r.chordError
+			inactiveErr += ": " + r.chordError
 		}
 		r.mu.Unlock()
-		res.Errors = []string{res.Error}
-		r.recordApplyOutcome(res, errors.New(res.Error))
-		return res, errors.New(res.Error)
+		failedMap := make(map[string]string, len(adoptDirErrors))
+		addAdoptFailures(failedMap, adoptDirErrors)
+		res.Errors = append(adoptProblems, inactiveErr)
+		res.Error = strings.Join(res.Errors, "; ")
+		returnErr := errors.New(res.Error)
+		r.recordApplyOutcomeWithFailures(res, failedMap, returnErr)
+		r.mu.Lock()
+		res.ApplyCount = r.applyCount
+		r.mu.Unlock()
+		return res, returnErr
 	}
 	if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
 		res.Steps = append(res.Steps, "go-plugins")
@@ -1673,7 +1686,8 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		return applied.RolloutResult, err
 	})
 	res.DurationMs = time.Since(start).Milliseconds()
-	failedMap := map[string]string{}
+	failedMap := make(map[string]string, len(goRes.Failed)+len(adoptDirErrors))
+	addAdoptFailures(failedMap, adoptDirErrors)
 	reloadedSet := map[string]bool{}
 	var errMsgs []string
 
@@ -1870,6 +1884,70 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	return res, returnErr
 }
 
+func addAdoptFailures(failed map[string]string, adoptDirErrors []string) {
+	for _, problem := range adoptDirErrors {
+		dirName, _, ok := strings.Cut(problem, ": ")
+		if ok && dirName != "" && failed[dirName] == "" {
+			failed[dirName] = problem
+		}
+	}
+}
+
+func (r *Runtime) recordNativeApplyRecord(adoptProblems []string, goRes GoApplyResult, goErr error) {
+	if r.applyRecords == nil {
+		return
+	}
+	steps := make([]base.ApplyStepRecord, 0, 2)
+	if len(adoptProblems) > 0 {
+		lines := make([]string, 0, len(adoptProblems))
+		lines = append(lines, adoptProblems...)
+		steps = append(steps, base.ApplyStepRecord{
+			Name: "adopt",
+			Hosts: []base.AppliedHost{{
+				Kind:  "failed",
+				Host:  "native",
+				Lines: lines,
+			}},
+		})
+	}
+	goHosts := make([]base.AppliedHost, 0, 1)
+	if goErr != nil {
+		goHosts = append(goHosts, base.AppliedHost{
+			Kind:  "failed",
+			Host:  "native",
+			Lines: base.LinesOf(goErr),
+		})
+	} else {
+		var nativeFailed []base.FailedPlugin
+		if len(goRes.Failed) > 0 {
+			goFailedNames := make([]string, 0, len(goRes.Failed))
+			for name := range goRes.Failed {
+				goFailedNames = append(goFailedNames, name)
+			}
+			sort.Strings(goFailedNames)
+			for _, name := range goFailedNames {
+				nativeFailed = append(nativeFailed, base.FailedPlugin{
+					Plugin: base.PluginPath(name),
+					Lines:  base.LinesOf(errors.New(goRes.Failed[name])),
+				})
+			}
+		}
+		goHosts = append(goHosts, base.AppliedHost{
+			Kind:   "reloaded",
+			Host:   "native",
+			Failed: nativeFailed,
+		})
+	}
+	steps = append(steps, base.ApplyStepRecord{Name: "go-plugins", Hosts: goHosts})
+	r.applyRecords.Record(base.ApplyRecord{
+		Seq:           r.applyRecords.Next(),
+		AppliedAt:     base.EpochNow(),
+		Steps:         steps,
+		RestartNeeded: []string{},
+		Comparison:    base.BaseComparison{Kind: "compared"},
+	})
+}
+
 func (r *Runtime) recordApplyOutcome(res ApplyResult, err error) {
 	r.recordApplyOutcomeWithFailures(res, nil, err)
 }
@@ -2018,6 +2096,9 @@ func (r *Runtime) Close(ctx context.Context) error {
 }
 
 func (r *Runtime) writeInstanceFileLocked() error {
+	if r.instanceFile == "" {
+		return nil
+	}
 	meta := InstanceMetadata{
 		Name:           r.name,
 		PID:            r.pid,
