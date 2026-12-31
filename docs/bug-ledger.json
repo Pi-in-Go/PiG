@@ -47494,6 +47494,28 @@
       ]
     },
     {
+      "id": "BF-a18072e",
+      "title": "Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile…",
+      "symptom": "Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile checks those tests require.",
+      "rootCause": "The compile gates could skip a non-root Go change even when the impact planner selected native tests that required both gates.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows, macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile checks those tests require.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a18072e481",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "test/ci-images/merge_queue_test.go::TestCIResultRequiresEveryPlannedJob"
+      ]
+    },
+    {
       "id": "BF-a184fda",
       "title": "fix(chord/plugins): harden discovery overlap checks, watcher build tracking, and superseded apply filtering…",
       "symptom": "fix(chord/plugins): harden discovery overlap checks, watcher build tracking, and superseded apply filtering (Pi ERNDL-1292/1305)",

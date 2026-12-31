@@ -1773,6 +1773,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a16d8b4](#bf-a16d8b4) | The Go, Rust, Python and Lisp SDKs asked the host on every read of the model object, the session id, the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a178939](#bf-a178939) | The Go and Python `serializeConversation` keep an unpaired UTF-16 surrogate in a message, a tool-call name or… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a17e2a1](#bf-a17e2a1) | A runtime API key (`--api-key`, `SetRuntimeAPIKey`) for a Radius provider now counts as its auth, as it does… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-a18072e](#bf-a18072e) | Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile… | PiG's own defect | Windows, macOS | Unreleased |
 | [BF-a184fda](#bf-a184fda) | fix(chord/plugins): harden discovery overlap checks, watcher build tracking, and superseded apply filtering… | PiG's own defect | All platforms | Unreleased |
 | [BF-a18da32](#bf-a18da32) | fix(schema): resolve relative references against file and custom-scheme bases as a URL parser does | PiG's own defect | All platforms | Unreleased |
 | [BF-a1af4d7](#bf-a1af4d7) | Fix BuildModel returning a model object for an id no registry lists | PiG's own defect | All platforms | Unreleased |
@@ -27042,6 +27043,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `a17e2a163e` (2026-11-10)
 - **Tests:** `internal/codingagent/model_registry_available_radius_test.go::TestGetAvailableModelDataListsARadiusCatalogExactlyWhenItsProviderHasAuth`, `internal/codingagent/model_registry_available_radius_test.go::TestRadiusRuntimeKeyIsRadiusAuthEverywhere`
 - **Release note:** A runtime API key (`--api-key`, `SetRuntimeAPIKey`) for a Radius provider now counts as its auth, as it does in Pi: the provider has configured auth, its models are in the available list and it counts as an available provider. Before, requests used the key but the Radius catalog was not listed.
+
+### BF-a18072e
+
+**Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile checks those tests require.
+- **Root cause:** The compile gates could skip a non-root Go change even when the impact planner selected native tests that required both gates.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows, macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `a18072e481` (2026-12-31)
+- **Tests:** `test/ci-images/merge_queue_test.go::TestCIResultRequiresEveryPlannedJob`
+- **Release note:** Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile checks those tests require.
 
 ### BF-a184fda
 
