@@ -11,7 +11,9 @@ export interface AppProps {
 
 export function App({ store }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const { activeHarness, activeRoute, applyGeneration } = snapshot.state;
+  const { activeRoute, applyGeneration } = snapshot.state;
+  const { home, main, transcript, composer } = snapshot.viewsBySlot;
+  const hasContent = home.length || main.length || transcript.length || composer.length;
 
   return (
     <RemountAtApplies generation={applyGeneration}>
@@ -24,27 +26,23 @@ export function App({ store }: AppProps) {
             <span>PiG Roam</span>
           </div>
           <div className="pig-topbar-slots">
-            <span className="pig-badge">{activeHarness}</span>
+            <a href="/">Open workspace</a>
             <LegacySlotViews slot="chrome" store={store} />
           </div>
         </header>
 
         <div className="pig-workspace">
           <aside className="pig-sidebar" aria-label="Workspace navigation">
-            <section className="pig-card">
-              <h2 className="pig-card-title">Sessions</h2>
-              <p className="pig-card-meta">Route: {activeRoute}</p>
-            </section>
             <LegacySlotViews slot="sidebar" store={store} />
           </aside>
 
           <main className="pig-main">
-            <section className="pig-card">
-              <h1 className="pig-card-title">PiG Roam Workbench</h1>
-              <p className="pig-card-meta">
-                Embedded React 19 shell with strict CSP and triple-namespace plugin host.
-              </p>
-            </section>
+            {!hasContent && (
+              <section className="pig-empty">
+                <h1>Plugin views</h1>
+                <p>No views are open. Go to the workspace to manage plugins.</p>
+              </section>
+            )}
             <LegacySlotViews slot="home" store={store} />
             <LegacySlotViews slot="main" store={store} />
             <LegacySlotViews slot="transcript" store={store} />
@@ -57,7 +55,6 @@ export function App({ store }: AppProps) {
         </div>
 
         <footer className="pig-footer">
-          <span>PiG Roam</span>
           <LegacySlotViews slot="layout" store={store} />
         </footer>
       </div>
