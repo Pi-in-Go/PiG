@@ -15961,6 +15961,32 @@
       ]
     },
     {
+      "id": "BF-40c7d5d",
+      "title": "PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths",
+      "symptom": "PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths.",
+      "rootCause": "The runtime skipped socket acquisition when a path exceeded the Unix address limit, and Windows used the same length-limited socket addresses.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths. Startup fails if the instance cannot own its control channel, instead of starting a server that `status` and `stop` cannot reach.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "40c7d5d772",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/base/local_pipe_windows_test.go::TestWindowsPipeLongPathStartAndAsk",
+        "apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketBindAskAndRelease",
+        "apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketExactLimit",
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartOwnsLongInstanceChannel",
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRefusesUnreachableInstance"
+      ]
+    },
+    {
       "id": "BF-40cd4f1",
       "title": "fix(view): the mount is told on the loop that its image is ready; the three reds of the gates",
       "symptom": "fix(view): the mount is told on the loop that its image is ready; the three reds of the gates",

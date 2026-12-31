@@ -612,6 +612,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-40b509f](#bf-40b509f) | CI only: the nightly run on main, a push to a `release/**` branch, a merge group and a dispatch run the full… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-40b5a89](#bf-40b5a89) | Assistant messages in session files and RPC output list `responseId` before `responseModel`, Codex's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-40bc651](#bf-40bc651) | The Anthropic event reader decides message_start and message_stop from the parsed event type as Pi does (not… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-40c7d5d](#bf-40c7d5d) | PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths | PiG's own defect | Windows | Unreleased |
 | [BF-40cd4f1](#bf-40cd4f1) | fix(view): the mount is told on the loop that its image is ready; the three reds of the gates | PiG's own defect | All platforms | Unreleased |
 | [BF-4106324](#bf-4106324) | A `session_tree` handler is no longer cancelled, and later extensions no longer miss the event, when the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-410d733](#bf-410d733) | `settings.json`, `trust.json` and `auth.json` are written as Pi's `JSON.stringify` writes them: `<`, `>` and… | PiG's own defect | All platforms | 0.5.0 |
@@ -10916,6 +10917,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `40bc651bae` (2026-10-10)
 - **Tests:** `ai/anthropic_sse_oracle_test.go::TestAnthropicEventReaderMatchesPi`
 - **Release note:** The Anthropic event reader decides message_start and message_stop from the parsed event type as Pi does (not the SSE event name), and a JSON null event fails with the TypeError Pi reports (a CRLF split across chunks still waits for the LF, D121).
+
+### BF-40c7d5d
+
+**PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths.
+- **Root cause:** The runtime skipped socket acquisition when a path exceeded the Unix address limit, and Windows used the same length-limited socket addresses.
+- **User impact:** An operation failed or was rejected
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `40c7d5d772` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/base/local_pipe_windows_test.go::TestWindowsPipeLongPathStartAndAsk`, `apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketBindAskAndRelease`, `apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketExactLimit`, `apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartOwnsLongInstanceChannel`, `apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRefusesUnreachableInstance`
+- **Release note:** PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths. Startup fails if the instance cannot own its control channel, instead of starting a server that `status` and `stop` cannot reach.
 
 ### BF-40cd4f1
 
