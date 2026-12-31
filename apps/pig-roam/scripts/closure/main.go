@@ -56,11 +56,18 @@ func run() error {
 		if *upstream == "" {
 			return errors.New("-extract requires -upstream")
 		}
+		rev, err := pinnedRevision(".")
+		if err != nil {
+			return err
+		}
+		if err := verifyUpstreamSource(*upstream, rev); err != nil {
+			return err
+		}
 		s, err := extract(*upstream)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("# earendil-works/pi %s\n%s", upstreamRevision, s.lines())
+		fmt.Printf("# earendil-works/pi %s\n%s", rev, s.lines())
 		return nil
 	}
 	if *http || !*interfaces {

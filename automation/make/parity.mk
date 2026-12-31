@@ -672,6 +672,7 @@ port-map-p4: check-pig-roam-dir ## Regenerate docs/parity/PORT_MAP_P4.md from .u
 
 port-map-drift: pin-check check-pig-roam-dir ## PORT_MAP completeness gate. Coverage uses docs/parity/PORT_MAP.md as its denominator;
 	@python3 -B -m unittest discover -s automation/ci -p test_port_map_drift.py
+	@cd apps/pig-roam && GOWORK=off go run ./scripts/closure -interfaces -upstream ../../.upstream/current
 	@./automation/ci/check-port-map-drift.py --upstream .upstream/current --port-map docs/parity/PORT_MAP.md --p4-port-map docs/parity/PORT_MAP_P4.md
 	@python3 -B automation/gen/gen-port-map-p4.py --upstream .upstream/current --piggy apps/pig-roam --pin .upstream/pin --out docs/parity/PORT_MAP_P4.md --check
 

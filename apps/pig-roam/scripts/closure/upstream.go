@@ -3,10 +3,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,8 +16,81 @@ import (
 	"github.com/tdewolff/parse/v2/js"
 )
 
-// The plugin API is newer than the file port map. Keep their pins independent.
-const upstreamRevision = "8c9aa787aa4c4f57491f692a10b56f9bd355732b"
+func isHexSHA(s string) bool {
+	if len(s) != 40 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// pinnedRevision reads the repository's single upstream commit pin from
+// <repo>/.upstream/pin, resolved relative to the apps/pig-roam root.
+func pinnedRevision(root string) (string, error) {
+	pinPath := filepath.Join(root, "..", "..", ".upstream", "pin")
+	data, err := os.ReadFile(pinPath)
+	if err != nil {
+		return "", fmt.Errorf("read upstream pin %s: %w", pinPath, err)
+	}
+	var commit string
+	for line := range strings.Lines(string(data)) {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(trimmed, "=")
+		if !ok {
+			continue
+		}
+		if strings.TrimSpace(k) == "commit" {
+			commit = strings.TrimSpace(v)
+		}
+	}
+	if !isHexSHA(commit) {
+		return "", fmt.Errorf("invalid or missing commit in %s: %q", pinPath, commit)
+	}
+	return commit, nil
+}
+
+// verifyUpstreamSource fails closed unless upstream proves it matches the
+// expected pinned commit via .pig-upstream-source.json or git HEAD.
+func verifyUpstreamSource(upstream, expected string) error {
+	markerPath := filepath.Join(upstream, ".pig-upstream-source.json")
+	if data, err := os.ReadFile(markerPath); err == nil {
+		var meta struct {
+			Commit string `json:"commit"`
+		}
+		if err := json.Unmarshal(data, &meta); err != nil {
+			return fmt.Errorf("parse %s: %w", markerPath, err)
+		}
+		if !isHexSHA(meta.Commit) {
+			return fmt.Errorf("invalid commit in %s: %q", markerPath, meta.Commit)
+		}
+		if meta.Commit != expected {
+			return fmt.Errorf("stale upstream mirror %s: commit %s != pinned %s", upstream, meta.Commit, expected)
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", markerPath, err)
+	}
+	if _, err := os.Stat(filepath.Join(upstream, ".git")); err == nil {
+		out, err := exec.Command("git", "-C", upstream, "rev-parse", "HEAD").Output()
+		if err != nil {
+			return fmt.Errorf("read git HEAD of %s: %w", upstream, err)
+		}
+		head := strings.TrimSpace(string(out))
+		if head != expected {
+			return fmt.Errorf("stale upstream checkout %s: HEAD %s != pinned %s", upstream, head, expected)
+		}
+		return nil
+	}
+	return fmt.Errorf("unverified upstream tree %s: missing .pig-upstream-source.json or .git (pin requires %s)", upstream, expected)
+}
 
 type surface map[string]map[string]bool
 
@@ -196,7 +271,7 @@ func (v *exports) Exit(node js.INode) {
 }
 
 func extract(root string) (surface, error) {
-	base := filepath.Join(root, "apps", "p4", "plugins")
+	base := filepath.Join(root, "apps", "roam", "plugins")
 	plugins, err := os.ReadDir(base)
 	if err != nil {
 		return nil, err
