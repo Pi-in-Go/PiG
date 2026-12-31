@@ -5,6 +5,7 @@ package node
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -79,6 +80,19 @@ func TestNodeFileSystemThroughTheJsonlFileSystemInterface(t *testing.T) {
 	file := filepath.Join(abs, "log.jsonl")
 	if err := fs.WriteFile(ctx, file, "abc"); err != nil {
 		t.Fatal(err)
+	}
+	if err := fs.FlushDir(ctx, abs); err != nil {
+		t.Fatal(err)
+	}
+	// packages/durable/src/env/node.ts:1154: an existing file is not a missing directory.
+	for path, code := range map[string]durableenv.FileErrorCode{file: durableenv.FileErrorNotDirectory, filepath.Join(abs, "missing"): durableenv.FileErrorNotFound} {
+		fileErr, ok := errors.AsType[*durableenv.FileError](fs.FlushDir(ctx, path))
+		if !ok || fileErr.Code != code || fileErr.Path != path {
+			t.Fatalf("FlushDir(%q) = %v, want %s", path, fileErr, code)
+		}
+		if runtime.GOOS == "windows" && code == durableenv.FileErrorNotDirectory && fileErr.Message != "Not a directory" {
+			t.Fatalf("FlushDir(%q): %q", path, fileErr.Message)
+		}
 	}
 	if err := fs.AppendFile(ctx, file, []byte("def")); err != nil {
 		t.Fatal(err)

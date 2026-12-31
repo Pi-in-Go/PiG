@@ -9829,6 +9829,8 @@
       "disposition": "ported",
       "upstreamTestHash": "sha256:b678a04633b195b0d265e867994a963ea8e61ad191001cffeda4104b45392fdb",
       "evidence": [
+        "durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
+        "durable/env/node/flush_dir_unix_test.go#TestFilesystemFlushDirRefusesFIFOWithoutBlocking",
         "durable/env/node/filesystem_test.go",
         "durable/env/node/shell_test.go",
         "durable/env/line_scan_test.go",
@@ -10291,7 +10293,10 @@
       "disposition": "ported",
       "upstreamTestHash": "sha256:90e2fbb5672d2c56b069fc6f5ccd0033a56fd91d0050ec5d6448b13debb8bb7d",
       "evidence": [
-        "durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn"
+        "durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn",
+        "durable/harness/run_ends_and_abort_test.go#TestRunEndApiCompleteSurface",
+        "durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging",
+        "durable/harness/run_end_reads_test.go#TestRunEndApiModelsAndNowReadPerAccess"
       ],
       "rationale": "Durable onRunEnd hook contract; ported in durable/harness/run_ends_and_abort_test.go."
     },

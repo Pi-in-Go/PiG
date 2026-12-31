@@ -254783,7 +254783,7 @@
       "evidence": [
         "test:durable/harness/harness_compaction_test.go#TestBlockingThresholdCompaction",
         "test:durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn",
-        "test:durable/harness/run_ends_and_abort_test.go#TestRunEndApiCompleteSurface"
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -254806,7 +254806,7 @@
       "evidence": [
         "test:durable/harness/harness_compaction_test.go#TestBlockingThresholdCompaction",
         "test:durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn",
-        "test:durable/harness/run_ends_and_abort_test.go#TestRunEndApiCompleteSurface"
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -258469,8 +258469,8 @@
       ],
       "evidence": [
         "test:durable/harness/harness_compaction_test.go#TestBlockingThresholdCompaction",
-        "test:durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn",
-        "test:durable/harness/run_ends_and_abort_test.go#TestRunEndApiCompleteSurface"
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging",
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiModelsAndNowReadPerAccess"
       ]
     },
     {
@@ -258480,18 +258480,65 @@
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:conversationId",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:62c15b55d7946235dd31e50056cccac9b5da185725ff9e8cb824be9398e830c7"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:62c15b55d7946235dd31e50056cccac9b5da185725ff9e8cb824be9398e830c7",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:conversationId is Go durable/harness/types.go#RunEndApi.ConversationId (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.ConversationId"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.ConversationId"
+      ],
+      "evidence": [
+        "test:durable/harness/run_ends_and_abort_test.go#TestRunEndApiCompleteSurface"
+      ]
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:entries",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:a78eb25fa1056a860a2e8be570f825f92140ac5a357beb67ce416ece1e24c0fb"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:a78eb25fa1056a860a2e8be570f825f92140ac5a357beb67ce416ece1e24c0fb",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:entries is Go durable/harness/types.go#RunEndApi.Entries (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.Entries"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.Entries"
+      ],
+      "evidence": [
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:entries::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:aa3677cb52c3cb6a11938a2b174d628aef2de5e2a5350ffdbfc89fd4bdd1364f"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:aa3677cb52c3cb6a11938a2b174d628aef2de5e2a5350ffdbfc89fd4bdd1364f",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:entries::call:0 is Go durable/harness/types.go#RunEndApi.Entries (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.Entries"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.Entries"
+      ],
+      "evidence": [
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:entry",
@@ -258500,8 +258547,24 @@
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:entry::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:5a7c5fd07def496f3e2f7c13435d1bb39248edee45863fe68aba65115f8f2160"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:5a7c5fd07def496f3e2f7c13435d1bb39248edee45863fe68aba65115f8f2160",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:entry::call:0 is Go durable/harness/types.go#RunEndApi.Entry (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.Entry"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.Entry"
+      ],
+      "evidence": [
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:entry::call:1",
@@ -258510,18 +258573,63 @@
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:models",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:7c9f0ef797568b90611e2c18e63ed5d3c837a55271cd14c48d6513c4641ca8e8"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:7c9f0ef797568b90611e2c18e63ed5d3c837a55271cd14c48d6513c4641ca8e8",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:models is Go durable/harness/types.go#RunEndApi.Models (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.Models"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.Models"
+      ],
+      "evidence": [
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiModelsAndNowReadPerAccess"
+      ]
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:now",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:cc7604879da6b051ce791a4901955f5acc73da975f330915257196c07d333e98"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:cc7604879da6b051ce791a4901955f5acc73da975f330915257196c07d333e98",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:now is Go durable/harness/types.go#RunEndApi.Now (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.Now"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.Now"
+      ],
+      "evidence": [
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiModelsAndNowReadPerAccess"
+      ]
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:now::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:3e0b081ebbd71e514bd05601ea038c0c56bc24b739bed58495893591b5062cba"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:3e0b081ebbd71e514bd05601ea038c0c56bc24b739bed58495893591b5062cba",
+      "rationale": "Derived by the interface gap detector: RunEndApi::property:now::call:0 is Go durable/harness/types.go#RunEndApi.Now (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/types.go#RunEndApi.Now"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/harness/types.go#RunEndApi.Now"
+      ],
+      "evidence": [
+        "test:durable/harness/run_end_reads_test.go#TestRunEndApiModelsAndNowReadPerAccess"
+      ]
     },
     {
       "id": "pkg:durable/.#RunEndApi::property:snapshot",
@@ -268780,7 +268888,7 @@
         "public-api:durable/env/env.go#FileSystem.CreateDir"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -268801,7 +268909,7 @@
         "public-api:durable/env/env.go#FileSystem.CreateDir"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -268978,6 +269086,7 @@
         "call:durable/tools/path_utils.go#ResolveReadToolPath"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
@@ -268999,6 +269108,7 @@
         "call:durable/tools/path_utils.go#ResolveReadToolPath"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
@@ -269047,13 +269157,45 @@
     },
     {
       "id": "pkg:durable/env#ExecutionEnv::property:flushDir",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e",
+      "rationale": "Derived by the interface gap detector: ExecutionEnv::property:flushDir is Go durable/env/env.go#FileSystem.FlushDir (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#ExecutionEnv::property:flushDir::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
+      "rationale": "Derived by the interface gap detector: ExecutionEnv::property:flushDir::call:0 is Go durable/env/env.go#FileSystem.FlushDir (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#ExecutionEnv::property:flushFile",
@@ -269415,9 +269557,9 @@
         "call:durable/tools/edit.go#editFile"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound",
-        "test:durable/tools/tools_test.go#TestBashReportsTheSpillOfACommandThatTimesOut"
+        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -269438,9 +269580,9 @@
         "call:durable/tools/edit.go#editFile"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound",
-        "test:durable/tools/tools_test.go#TestBashReportsTheSpillOfACommandThatTimesOut"
+        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -269671,9 +269813,9 @@
         "call:durable/codemode/call.go#call.outputFiles"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/coding_tools_pi_oracle_test.go#TestReadOfImagesMatchesPi",
-        "test:durable/tools/powershell_upstream_test.go#TestReadReadsALogThatGrowsWhileItIsRead"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
+        "test:durable/env/node/flush_dir_unix_test.go#TestFilesystemFlushDirSymlinkTargetsUnix",
+        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -269694,9 +269836,9 @@
         "call:durable/codemode/call.go#call.outputFiles"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/coding_tools_pi_oracle_test.go#TestReadOfImagesMatchesPi",
-        "test:durable/tools/powershell_upstream_test.go#TestReadReadsALogThatGrowsWhileItIsRead"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
+        "test:durable/env/node/flush_dir_unix_test.go#TestFilesystemFlushDirSymlinkTargetsUnix",
+        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -270895,7 +271037,7 @@
         "public-api:durable/env/env.go#FileSystem.CreateDir"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -270916,7 +271058,7 @@
         "public-api:durable/env/env.go#FileSystem.CreateDir"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -271047,6 +271189,7 @@
         "call:durable/tools/path_utils.go#ResolveReadToolPath"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
@@ -271068,6 +271211,7 @@
         "call:durable/tools/path_utils.go#ResolveReadToolPath"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
@@ -271116,13 +271260,45 @@
     },
     {
       "id": "pkg:durable/env#FileSystem::property:flushDir",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e",
+      "rationale": "Derived by the interface gap detector: FileSystem::property:flushDir is Go durable/env/env.go#FileSystem.FlushDir (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSystem::property:flushDir::call:0",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
+      "rationale": "Derived by the interface gap detector: FileSystem::property:flushDir::call:0 is Go durable/env/env.go#FileSystem.FlushDir (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:durable/env/env.go#FileSystem.FlushDir"
+      ],
+      "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:durable/env#FileSystem::property:flushFile",
@@ -271484,9 +271660,9 @@
         "call:durable/tools/edit.go#editFile"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound",
-        "test:durable/tools/tools_test.go#TestBashReportsTheSpillOfACommandThatTimesOut"
+        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -271507,9 +271683,9 @@
         "call:durable/tools/edit.go#editFile"
       ],
       "evidence": [
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
         "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound",
-        "test:durable/tools/tools_test.go#TestBashReportsTheSpillOfACommandThatTimesOut"
+        "test:durable/tools/path_utils_test.go#TestMutationQueueSurfacesCanonicalPathFailuresOtherThanNotFound"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -271740,9 +271916,9 @@
         "call:durable/codemode/call.go#call.outputFiles"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/coding_tools_pi_oracle_test.go#TestReadOfImagesMatchesPi",
-        "test:durable/tools/powershell_upstream_test.go#TestReadReadsALogThatGrowsWhileItIsRead"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
+        "test:durable/env/node/flush_dir_unix_test.go#TestFilesystemFlushDirSymlinkTargetsUnix",
+        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -271763,9 +271939,9 @@
         "call:durable/codemode/call.go#call.outputFiles"
       ],
       "evidence": [
-        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv",
-        "test:durable/tools/coding_tools_pi_oracle_test.go#TestReadOfImagesMatchesPi",
-        "test:durable/tools/powershell_upstream_test.go#TestReadReadsALogThatGrowsWhileItIsRead"
+        "test:durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
+        "test:durable/env/node/flush_dir_unix_test.go#TestFilesystemFlushDirSymlinkTargetsUnix",
+        "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
