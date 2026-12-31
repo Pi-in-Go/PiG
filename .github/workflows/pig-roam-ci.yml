@@ -162,6 +162,18 @@ jobs:
           go-version-file: .go-version
           cache: false
 
+      # MyGo embeds the Gradle project. Keep Maven artifacts and resolution metadata, never build outputs, scripts or signing state.
+      - name: Restore Android dependencies
+        id: android-deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &android-dependencies |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: pig-roam-android-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/cmd/pig-roam-desktop/go.mod', 'apps/pig-roam/cmd/pig-roam-desktop/mygo.json') }}
+          restore-keys: |
+            pig-roam-android-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build debug APK and enforce 16 KB ZIP and ELF alignment
         run: |
           set -euo pipefail
@@ -190,6 +202,13 @@ jobs:
             done
           done
           sha256sum "$GITHUB_WORKSPACE/apps/pig-roam/$apk"
+
+      - name: Save Android dependencies after APK verification
+        if: env.CACHE_SAVE == 'true' && steps.android-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *android-dependencies
+          key: ${{ steps.android-deps.outputs.cache-primary-key }}
 
   test:
     name: Test (${{ matrix.os }})
