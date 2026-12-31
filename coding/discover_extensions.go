@@ -81,10 +81,10 @@ func loadExtensionPaths(ctx context.Context, paths []string, cwd string) LoadExt
 
 // loadExtensionPathsIn is loadExtensionPaths with the Host registering in runtime (nil: its own), as resource-loader.ts loadExtensionPaths takes the runtime parameter.
 func loadExtensionPathsIn(ctx context.Context, paths []string, cwd string, runtime *extension.ExtensionRuntime) LoadExtensionsResult {
-	return loadExtensionPathsInWithDepth(ctx, paths, cwd, runtime, 0, 0)
+	return loadExtensionPathsInWithDepth(ctx, paths, cwd, runtime, 0, 0, nil)
 }
 
-func loadExtensionPathsInWithDepth(ctx context.Context, paths []string, cwd string, runtime *extension.ExtensionRuntime, childDepth, maxChildDepth int) LoadExtensionsResult {
+func loadExtensionPathsInWithDepth(ctx context.Context, paths []string, cwd string, runtime *extension.ExtensionRuntime, childDepth, maxChildDepth int, cells *subprocess.CellRegistry) LoadExtensionsResult {
 	configs := make([]subprocess.ExtConfig, 0, len(paths))
 	for _, path := range paths {
 		configs = append(configs, extensionPathConfigs(path)...)
@@ -97,6 +97,10 @@ func loadExtensionPathsInWithDepth(ctx context.Context, paths []string, cwd stri
 		return result
 	}
 	host := subprocess.NewHostWithConfigRoot(cwd, icodingagent.ConfigRoot())
+	if cells != nil {
+		// pig additive (D671): child sessions join the process's cell registry so same-cwd loads share one process per cell.
+		host.ShareCells(cells)
+	}
 	host.UseRuntime(runtime)
 	// A headless bridge: the loaded extensions' contexts read the Session state a Session binds to it (agent-session.ts _bindExtensionCore), and with no UI bound hasUI is false.
 	bridge := subprocess.NewUIBridge(func() {})

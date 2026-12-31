@@ -90912,9 +90912,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(ctx context.Context, paths []string, cwd string, runtime *github.com/Pi-in-Go/PiG/coding/extension.ExtensionRuntime, childDepth int, maxChildDepth int) LoadExtensionsResult"
+        "type": "func(ctx context.Context, paths []string, cwd string, runtime *github.com/Pi-in-Go/PiG/coding/extension.ExtensionRuntime, childDepth int, maxChildDepth int, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) LoadExtensionsResult"
       },
-      "shapeHash": "sha256:4d1fd2dfbcb18330732e455352b12e803b75848ebd67e6e7ad747e6bd4afb63a"
+      "shapeHash": "sha256:96ceabfda78e78941bb94a198068502e269e914186437cee7040cc62e8509b62"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding#loaderOperation",
@@ -94597,9 +94597,9 @@
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func(bridge *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.UIBridge, services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices)"
+        "type": "func(bridge *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.UIBridge, services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry)"
       },
-      "shapeHash": "sha256:dfce3c310c2b13d6c92cc20355d6512ae3d82eee825d07e431d8d24999ff6147"
+      "shapeHash": "sha256:083950e6c1bef36a1b04ba883e4fd5b153ae3d60bc3394a8f82fe8156da15185"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#Build",
@@ -94630,9 +94630,9 @@
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func(services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices) github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSessionFactory"
+        "type": "func(services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSessionFactory"
       },
-      "shapeHash": "sha256:4708251c627873c81b1a8ff06aa3d1451576d4581154e83e3a90164ddbde0c2f"
+      "shapeHash": "sha256:d5bd935da7d9c64d60d059c106c525e0bedcf29766755c82195e36611a063e5a"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#CreateAuthCheckModelRuntime",
@@ -100427,9 +100427,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(ctx context.Context, services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices, runtime *github.com/Pi-in-Go/PiG/coding.ModelRuntime, request github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSessionRequest) (*childSession, error)"
+        "type": "func(ctx context.Context, services *github.com/Pi-in-Go/PiG/coding.AgentSessionServices, runtime *github.com/Pi-in-Go/PiG/coding.ModelRuntime, request github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSessionRequest, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) (*childSession, error)"
       },
-      "shapeHash": "sha256:8a5857981ffe498114db3e16e3cee9e15cbf1e8cf8925eb2492aa104587377ea"
+      "shapeHash": "sha256:745db49c115badc9b4b7c9165ca87d33c246bfeb83743265b32074d57cd12027"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#createCredentialPrintRuntime",
@@ -104574,9 +104574,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(ctx context.Context, parent *github.com/Pi-in-Go/PiG/coding.AgentSessionServices, request github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSessionRequest) (github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSession, error)"
+        "type": "func(ctx context.Context, parent *github.com/Pi-in-Go/PiG/coding.AgentSessionServices, request github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSessionRequest, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) (github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.ChildSession, error)"
       },
-      "shapeHash": "sha256:aa9eba46c6d1236eaf5bb76c6c39365d3e7cd6f662453432589257a179dde1cd"
+      "shapeHash": "sha256:7f828f8d83ebd64b2a0d285e7dff64c5591d5ff78ed0536709a102f2d6914144"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#newConfigSelectorUI",
@@ -113580,6 +113580,17 @@
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#stopProfiles",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "stopProfiles",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#stopSharedCells",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "stopSharedCells",
       "kind": "variable",
       "exported": false,
       "shape": {

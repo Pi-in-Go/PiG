@@ -126,6 +126,8 @@ type DefaultResourceLoaderOptions struct {
 	// ReadyPayload before extensions load.
 	ChildSessionDepth    int
 	MaxChildSessionDepth int
+	// Cells is the registry this loader's extension host joins so sessions share cell processes. Nil keeps one process per loader. pig additive (D671): child sessions share their process's registry.
+	Cells *subprocess.CellRegistry
 	// LoadExtensions loads the extension set of a reload; nil loads the extension files of the resolved Packages and settings and of AdditionalExtensionPaths through a subprocess Extension Host (resource-loader.ts:513-600). A reload with ResolveProjectTrust calls it first for the bootstrap pass, then once for the final set.
 	LoadExtensions func(ctx context.Context, request ExtensionLoadRequest) (LoadExtensionsResult, error)
 }
