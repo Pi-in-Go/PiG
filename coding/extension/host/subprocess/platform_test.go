@@ -14,8 +14,10 @@ func TestExtensionArtifactNameByPlatform(t *testing.T) {
 	}{
 		{"windows", "go", "bin.exe"},
 		{"windows", "rust", "bin.exe"},
+		{"windows", "blood", "bin.exe"},
 		{"windows", "node", "bin"},
 		{"linux", "go", "bin"},
+		{"linux", "blood", "bin"},
 	}
 	for _, test := range tests {
 		if got := extensionArtifactName(test.goos, test.language); got != test.want {

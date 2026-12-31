@@ -1,0 +1,201 @@
+namespace pig_sdk
+
+/// Local state replica kept in sync with `ready.state` and `state_update` notifies.
+///
+/// Implements #756 omit-means-retain semantics:
+/// - Any key present in an incoming `state_update` replaces the stored value
+///   (including explicit `null`, `""`, `false`, or `[]`).
+/// - Any key omitted from an incoming `state_update` (such as unchanged `commands`,
+///   `systemPromptOptions`, `theme`, `keybindings`, `settings`) retains its prior value.
+/// - Session log entries in `session.entriesAppended` append incrementally.
+pub struct StateReplica {
+    pub cwd: str,
+    pub mode: str,
+    pub width: u64,
+    pub height: u64,
+    pub fields: Map<str, std.json.Value>,
+    pub session_fields: Map<str, std.json.Value>,
+    pub session_entries: Vec<std.json.Value>,
+}
+
+pub fn StateReplica.new() -> StateReplica {
+    StateReplica {
+        cwd: "",
+        mode: "",
+        width: 0,
+        height: 0,
+        fields: Map.new<str, std.json.Value>(),
+        session_fields: Map.new<str, std.json.Value>(),
+        session_entries: [],
+    }
+}
+
+/// Apply the initial `ReadyPayload` from the host handshake.
+pub fn StateReplica.apply_ready(mut s: StateReplica, ready: ReadyPayload) fails { SdkError } {
+    s.cwd = ready.cwd.clone()
+    s.mode = ready.mode.clone()
+    s.width = ready.width
+    s.height = ready.height
+    if !ready.state.is_empty() {
+        s.apply_state_json(ready.state)?
+    }
+}
+
+/// Apply a `state_update` notify payload (`args` is either `{"state": {...}}` or `{...}`).
+pub fn StateReplica.apply_state_update_json(mut s: StateReplica, raw_args: str) fails { SdkError } {
+    if raw_args.is_empty() {
+        return
+    }
+    let val = try {
+        std.json.Value.parse(raw_args)?
+    } catch {
+        e => fail .Json { message: e.format() }
+    }
+    // Unwrap `{"state": {...}}` if present, otherwise treat `val` itself as the state object.
+    match val {
+        .Object { keys, values } => {
+            let found_state = false
+            for i in 0..keys.len() {
+                if keys[i] == "state" {
+                    s.apply_state_value(values[i].clone())
+                    found_state = true
+                    break
+                }
+            }
+            if !found_state {
+                s.apply_state_object(keys, values)
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Apply a raw JSON state object directly.
+pub fn StateReplica.apply_state_json(mut s: StateReplica, raw_state: str) fails { SdkError } {
+    if raw_state.is_empty() {
+        return
+    }
+    let val = try {
+        std.json.Value.parse(raw_state)?
+    } catch {
+        e => fail .Json { message: e.format() }
+    }
+    s.apply_state_value(val)
+}
+
+pub fn StateReplica.apply_state_value(mut s: StateReplica, val: std.json.Value) {
+    match val {
+        .Object { keys, values } => s.apply_state_object(keys, values),
+        _ => {}
+    }
+}
+
+fn StateReplica.apply_state_object(mut s: StateReplica, keys: buf<str>, values: buf<std.json.Value>) {
+    for i in 0..keys.len() {
+        let k = keys[i].clone()
+        let v = values[i].clone()
+        if k == "session" {
+            s.apply_session_value(v.clone())
+        }
+        s.fields.insert(move k, move v)
+    }
+}
+
+fn StateReplica.apply_session_value(mut s: StateReplica, val: std.json.Value) {
+    match val {
+        .Object { keys, values } => {
+            // Reset incremental entries if sessionId changed.
+            let prev_id = s.session_str("sessionId")
+            for i in 0..keys.len() {
+                if keys[i] == "sessionId" {
+                    let next_id = values[i].as_str() ?? ""
+                    if !prev_id.is_empty() && next_id != prev_id {
+                        s.session_entries.clear()
+                    }
+                }
+            }
+            for i in 0..keys.len() {
+                let k = keys[i].clone()
+                let v = values[i].clone()
+                if k == "entriesAppended" {
+                    match v {
+                        .List { items } => {
+                            for j in 0..items.len() {
+                                s.session_entries.push(items[j].clone())
+                            }
+                        }
+                        _ => {}
+                    }
+                } else {
+                    s.session_fields.insert(move k, move v)
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Look up any top-level state field by JSON key.
+pub fn StateReplica.get_field(s: StateReplica, key: str) -> Option<std.json.Value> {
+    s.fields.lookup(key)
+}
+
+/// Look up a string top-level state field, returning `""` if absent or non-string.
+pub fn StateReplica.get_str(s: StateReplica, key: str) -> str {
+    let .Some(v) = s.fields.lookup(key) else {
+        return ""
+    }
+    v.as_str() ?? ""
+}
+
+/// Look up a boolean top-level state field, returning `false` if absent or non-bool.
+pub fn StateReplica.get_bool(s: StateReplica, key: str) -> bool {
+    let .Some(v) = s.fields.lookup(key) else {
+        return false
+    }
+    v.as_bool() ?? false
+}
+
+/// Look up a string field on `state.session`.
+pub fn StateReplica.session_str(s: StateReplica, key: str) -> str {
+    let .Some(v) = s.session_fields.lookup(key) else {
+        return ""
+    }
+    v.as_str() ?? ""
+}
+
+pub fn StateReplica.thinking_level(s: StateReplica) -> str {
+    s.get_str("thinkingLevel")
+}
+
+pub fn StateReplica.is_idle(s: StateReplica) -> bool {
+    s.get_bool("isIdle")
+}
+
+pub fn StateReplica.has_ui(s: StateReplica) -> bool {
+    s.get_bool("hasUI")
+}
+
+pub fn StateReplica.system_prompt(s: StateReplica) -> str {
+    s.get_str("systemPrompt")
+}
+
+pub fn StateReplica.editor_text(s: StateReplica) -> str {
+    s.get_str("editorText")
+}
+
+pub fn StateReplica.session_id(s: StateReplica) -> str {
+    s.session_str("sessionId")
+}
+
+pub fn StateReplica.session_name(s: StateReplica) -> str {
+    s.session_str("sessionName")
+}
+
+pub fn StateReplica.commands(s: StateReplica) -> Option<std.json.Value> {
+    s.get_field("commands")
+}
+
+pub fn StateReplica.system_prompt_options(s: StateReplica) -> Option<std.json.Value> {
+    s.get_field("systemPromptOptions")
+}

@@ -1,0 +1,99 @@
+namespace pig_sdk
+
+/// Lazy pager for `session_before_compact` `branchEntries` (#726).
+///
+/// Handlers that only inspect `preparation` never issue a `compaction.branchPage`
+/// host call. Calling `fetch_all` pages entries from the host in bounded frames
+/// using `_pigBranchEntriesToken` and caches the result.
+pub struct CompactionBranchPager {
+    pub token: str,
+    pub max_bytes: u64,
+    pub cached: Option<Vec<std.json.Value>>,
+}
+
+/// Construct a lazy pager from a `session_before_compact` event's raw JSON args.
+/// If the payload carries inline `branchEntries` (legacy/unpaged), caches them immediately.
+pub fn CompactionBranchPager.from_event_args(args_json: str, max_bytes: u64 = 0) -> CompactionBranchPager fails { SdkError } {
+    if args_json.is_empty() {
+        return CompactionBranchPager { token: "", max_bytes: max_bytes, cached: .Some([]) }
+    }
+    let val = try {
+        std.json.Value.parse(args_json)?
+    } catch {
+        e => fail .Json { message: e.format() }
+    }
+    let token = ""
+    let inline_entries: Option<Vec<std.json.Value>> = .None
+    match val {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys[i] == "_pigBranchEntriesToken" {
+                    token = values[i].as_str() ?? ""
+                } else if keys[i] == "branchEntries" {
+                    match values[i] {
+                        .List { items } => {
+                            let list: Vec<std.json.Value> = []
+                            for j in 0..items.len() {
+                                list.push(items[j].clone())
+                            }
+                            inline_entries = .Some(move list)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    if token.is_empty() {
+        let entries = inline_entries ?? []
+        return CompactionBranchPager { token: "", max_bytes: max_bytes, cached: .Some(move entries) }
+    }
+    CompactionBranchPager { token: token, max_bytes: max_bytes, cached: .None }
+}
+
+/// Fetch one page via `compaction.branchPage`.
+pub fn CompactionBranchPager.fetch_page(
+    p: CompactionBranchPager,
+    mut ctx: Context,
+    cursor: u64,
+) -> CompactionBranchPageResult needs { std.sys.Net } fails { SdkError } {
+    let args = CompactionBranchPageArgs {
+        token: p.token.clone(),
+        cursor: cursor,
+        max_bytes: p.max_bytes,
+    }
+    let raw_result = ctx.call(CALL_COMPACTION_BRANCH_PAGE, std.json.encode<CompactionBranchPageArgs>(args))?
+    try {
+        std.json.decode<CompactionBranchPageResult>(raw_result)?
+    } catch {
+        e => fail .Json { message: e.format() }
+    }
+}
+
+/// Lazily fetch all `branchEntries` across bounded `compaction.branchPage` calls and cache them.
+pub fn CompactionBranchPager.fetch_all(
+    mut p: CompactionBranchPager,
+    mut ctx: Context,
+) -> Vec<std.json.Value> needs { std.sys.Net } fails { SdkError } {
+    if p.cached is .Some(entries) {
+        return entries.clone()
+    }
+    let all: Vec<std.json.Value> = []
+    let cursor: u64 = 0
+    loop {
+        let page = p.fetch_page(mut ctx, cursor)?
+        for i in 0..page.entries.len() {
+            all.push(page.entries[i].clone())
+        }
+        if !page.has_more {
+            break
+        }
+        if page.next_cursor <= cursor {
+            fail .Protocol { message: "compaction.branchPage did not advance cursor" }
+        }
+        cursor = page.next_cursor
+    }
+    p.cached = .Some(all.clone())
+    all
+}
