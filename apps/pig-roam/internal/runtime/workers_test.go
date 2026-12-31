@@ -8,13 +8,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
 	if os.Getenv(WorkerEnvVar) == "1" {
 		os.Exit(RunWorkerProcess(os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	testenv.RunWithSocketDir(m)
 }
 
 func TestWorkerKindsRolloutOrderAndStatus(t *testing.T) {

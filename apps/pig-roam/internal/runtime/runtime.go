@@ -383,6 +383,9 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	if realDir, err := filepath.EvalSymlinks(dataDir); err == nil {
 		dataDir = realDir
 	}
+	if err := base.CheckSocketPaths(dataDir); err != nil {
+		return nil, err
+	}
 
 	cwd := strings.TrimSpace(opts.CWD)
 	if cwd == "" {
@@ -496,16 +499,14 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 
 	rt.initServerRuntime()
-	if base.CheckSocketPaths(dataDir) == nil {
-		taken, err := base.TakeSocket(base.ServerSocketPath(dataDir), ctx, rt.handleServerSocketRequest)
-		if err != nil {
-			return nil, fmt.Errorf("take server socket: %w", err)
-		}
-		if taken.Kind == base.TakeHeld {
-			return nil, fmt.Errorf("pig-roam: another server runs on %s", dataDir)
-		}
-		rt.serverSocket = taken.Socket
+	taken, err := base.TakeSocket(base.ServerSocketPath(dataDir), ctx, rt.handleServerSocketRequest)
+	if err != nil {
+		return nil, fmt.Errorf("take server socket: %w", err)
 	}
+	if taken.Kind == base.TakeHeld {
+		return nil, fmt.Errorf("pig-roam: another server runs on %s", dataDir)
+	}
+	rt.serverSocket = taken.Socket
 
 	rollback := func(cause error) (*Runtime, error) {
 		return nil, errors.Join(cause, rt.Close(context.WithoutCancel(ctx)))

@@ -33,6 +33,45 @@ func shortSocketTempDir(t *testing.T, prefix string) string {
 	return dir
 }
 
+func TestStartRefusesUnreachableInstance(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		t.Skip("the platform supplies an address independently of XDG_RUNTIME_DIR")
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	dir := filepath.Join(t.TempDir(), strings.Repeat("d", base.MaxSocketPathBytes))
+	rt, err := Start(t.Context(), Options{DataDir: dir, DisableChord: true})
+	if err == nil {
+		_ = rt.Close(context.Background())
+		t.Fatal("started an instance without owning its control channel")
+	}
+	if !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
+		t.Fatalf("wrong failure for the unreachable channel: %v", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("unreachable instance populated its directory: %v, %v", entries, err)
+	}
+}
+
+func TestStartOwnsLongInstanceChannel(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("d", base.MaxSocketPathBytes))
+	opts := Options{DataDir: dir, DisableChord: true}
+	rt, err := Start(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close(context.Background())
+	if other, err := Start(t.Context(), opts); err == nil {
+		_ = other.Close(context.Background())
+		t.Fatal("a second instance acquired the same data directory")
+	} else if !strings.Contains(err.Error(), "another server runs") {
+		t.Fatal(err)
+	}
+	reply, err := base.AskServer(rt.DataDir(), base.ServerRequest{Kind: "status"}, base.AskTimeout)
+	if err != nil || reply.Kind != base.ReplyAnswered || reply.Answer.PID != os.Getpid() {
+		t.Fatalf("original instance no longer answers: %+v, %v", reply, err)
+	}
+}
+
 func TestStartRollbackReleasesServerSocketOnDurableOpenFailure(t *testing.T) {
 	dataDir := shortSocketTempDir(t, "roam-rb-")
 	if err := base.CheckSocketPaths(dataDir); err != nil {
