@@ -1,0 +1,4 @@
+### Fixed
+
+- PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information. Pairing now reports an unavailable provider instead of creating a ticket from the HTTP host. <!-- fix: b079d3e3ea --> <!-- cause: The server recorded transport metadata without managing provider lifetimes or delegating pairing. --> <!-- tests: TestTransportRealBackendLifecyclePairingAndRedemption, TestTransportPartialStartupRollbackAndServeFailureCleanup, TestTransportDefaultLoopbackOnlyAndUnconfiguredPairing -->
+- Invite links and server URLs now prefer the same configured or active origin. Explicit loopback addresses and local relative links remain distinct. <!-- fix: b079d3e3ea --> <!-- cause: Two resolvers applied different fallback rules and started LAN discovery unnecessarily. --> <!-- tests: TestResolveInviteURL, TestV2TransportStatusJSONContract -->
