@@ -2196,6 +2196,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d13855f](#bf-d13855f) | A Node extension whose file or package entry point is gone is now reported with the same error whether it… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d1785c8](#bf-d1785c8) | Ctrl+P and Shift+Ctrl+P now cycle to the only model in scope when the active model is outside it, instead of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d1848ed](#bf-d1848ed) | extensions: `/reload` left on screen what the replaced extensions had set and Pi resets when a reload begins… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-d19fd15](#bf-d19fd15) | Durable image processors now notify the host when they become idle after a failed image and a queued request | PiG's own defect | All platforms | Unreleased |
 | [BF-d1a4d01](#bf-d1a4d01) | durable/harness: a host embedding `durable/harness` could be ended by Go's `concurrent map read and map… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d1af7ae](#bf-d1af7ae) | The crash message of a deterministic code mode VM that is told a result number it cannot take now reads as… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d1af7ae-2](#bf-d1af7ae-2) | The errors that name a code mode tool or global (`Tool "x" is already registered`, `Invalid global name "x"`… | PiG's own defect | All platforms | 0.7.0 |
@@ -32881,6 +32882,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `d1848ed259` (2026-11-12)
 - **Tests:** None recorded.
 - **Release note:** extensions: `/reload` left on screen what the replaced extensions had set and Pi resets when a reload begins: keyed statuses (`ctx.ui.setStatus`), a custom footer and header, the working message and indicator, the hidden thinking label, overlays, and the terminal title; a terminal input listener (`ctx.ui.onTerminalInput`) of a replaced extension kept receiving every key, and `ctx.ui.getEditorComponent()` kept answering its editor factory. A session replacement (`/new`, `/resume`, `/fork`) kept the statuses, the footer and header, the title and the input listeners. Both now reset all of them, as Pi's `resetExtensionUI` does, and dispose the footer and header components; an extension that wants them after a reload sets them again in its `session_start` handler. Present in releases 0.2.0 to 0.7.0.
+
+### BF-d19fd15
+
+**Durable image processors now notify the host when they become idle after a failed image and a queued request**
+
+- **Source:** PiG's own defect
+- **Symptom:** Durable image processors now notify the host when they become idle after a failed image and a queued request.
+- **Root cause:** A failed preparation consumed the idle notification while a request was still waiting.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d19fd15b7f` (2026-12-31)
+- **Tests:** `durable/images/piimages/piimages_test.go::TestWaitingImageKeepsItsOwnIdleDropAfterFailure`
+- **Release note:** Durable image processors now notify the host when they become idle after a failed image and a queued request.
 
 ### BF-d1a4d01
 

@@ -59222,6 +59222,28 @@
       "tests": []
     },
     {
+      "id": "BF-d19fd15",
+      "title": "Durable image processors now notify the host when they become idle after a failed image and a queued request",
+      "symptom": "Durable image processors now notify the host when they become idle after a failed image and a queued request.",
+      "rootCause": "A failed preparation consumed the idle notification while a request was still waiting.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Durable image processors now notify the host when they become idle after a failed image and a queued request.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d19fd15b7f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "durable/images/piimages/piimages_test.go::TestWaitingImageKeepsItsOwnIdleDropAfterFailure"
+      ]
+    },
+    {
       "id": "BF-d1a4d01",
       "title": "durable/harness: a host embedding `durable/harness` could be ended by Go's `concurrent map read and map…",
       "symptom": "durable/harness: a host embedding `durable/harness` could be ended by Go's `concurrent map read and map write` when a registry change refreshed blocked reasons concurrently with commit publication, could hit a data race when a task graph or conversation view observer attached during commit publication, and could see a task graph observer show a task blocked for a definition that had just been installed until the next registry change.",
