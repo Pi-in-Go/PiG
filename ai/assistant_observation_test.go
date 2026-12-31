@@ -116,10 +116,11 @@ func TestAssistantMessageCloneOwnsNestedValues(t *testing.T) {
 
 func TestToolResultMessageCloneOwnsUsage(t *testing.T) {
 	t.Parallel()
-	message := ToolResultMessage{Usage: &Usage{CacheWrite1h: new(3), Reasoning: new(4)}}
+	message := ToolResultMessage{Usage: &Usage{CacheWrite1h: new(3), Reasoning: new(4), Cost: UsageCost{TotalFromProvider: new(true)}}}
 	copy := message.cloneMessage().(ToolResultMessage)
 	*copy.Usage.CacheWrite1h, *copy.Usage.Reasoning = 30, 40
-	if *message.Usage.CacheWrite1h != 3 || *message.Usage.Reasoning != 4 {
+	*copy.Usage.Cost.TotalFromProvider = false
+	if *message.Usage.CacheWrite1h != 3 || *message.Usage.Reasoning != 4 || !*message.Usage.Cost.TotalFromProvider {
 		t.Fatalf("cloned tool result aliases usage: %#v", message.Usage)
 	}
 }

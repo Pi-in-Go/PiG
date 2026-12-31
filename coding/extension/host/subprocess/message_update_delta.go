@@ -370,6 +370,36 @@ func (s *sparse) matchContent(blocks, want []ai.AssistantContentBlock) bool {
 	return true
 }
 
+func sameOptional[T comparable](a, b *T) bool {
+	if a == b {
+		return true
+	}
+	return a != nil && b != nil && *a == *b
+}
+
+// Observations own their optional counters. Compare their values, then the entire record, including the private JSON member order.
+func sameUsage(a, b ai.Usage) bool {
+	if a == b {
+		return true
+	}
+	if !sameOptional(a.CacheWrite1h, b.CacheWrite1h) ||
+		!sameOptional(a.Reasoning, b.Reasoning) ||
+		!sameOptional(a.ImageOutput, b.ImageOutput) ||
+		!sameOptional(a.Cost.TotalFromProvider, b.Cost.TotalFromProvider) {
+		return false
+	}
+	a.CacheWrite1h, a.Reasoning, a.ImageOutput = b.CacheWrite1h, b.Reasoning, b.ImageOutput
+	a.Cost.TotalFromProvider = b.Cost.TotalFromProvider
+	return a == b
+}
+
+func sameUsagePtr(a, b *ai.Usage) bool {
+	if a == b {
+		return true
+	}
+	return a != nil && b != nil && sameUsage(*a, *b)
+}
+
 // matchReusableShape matches event directly against base.shape without cloning
 // non-live messages, re-boxing content blocks, or using reflect.DeepEqual.
 // Slots are recorded in the exact same traversal order as sparseMessageUpdate.
@@ -414,8 +444,8 @@ func matchReusableShape(event extension.MessageUpdateEvent, validated []string, 
 		p, wp := partial, wantPartial
 		if p.Deferred != nil || p.FailureResponse != nil || len(p.Diagnostics) != 0 ||
 			p.Timestamp != wp.Timestamp || p.ErrorBeforeTimestamp != wp.ErrorBeforeTimestamp ||
-			p.EndTurn != wp.EndTurn || p.DurationMs != wp.DurationMs ||
-			p.Usage != wp.Usage ||
+			!sameOptional(p.EndTurn, wp.EndTurn) || !sameOptional(p.DurationMs, wp.DurationMs) ||
+			!sameUsage(p.Usage, wp.Usage) ||
 			!sameStr(string(p.API), string(wp.API)) || !sameStr(p.Provider, wp.Provider) || !sameStr(p.Model, wp.Model) ||
 			!sameStr(p.ResponseModel, wp.ResponseModel) || !sameStr(p.ResponseID, wp.ResponseID) ||
 			!sameStr(p.ProviderThinkingLevel, wp.ProviderThinkingLevel) || !sameStr(string(p.ThinkingLevel), string(wp.ThinkingLevel)) ||
@@ -434,8 +464,8 @@ func matchReusableShape(event extension.MessageUpdateEvent, validated []string, 
 	if m != nil {
 		if m.Deferred != nil || m.FailureResponse != nil || len(m.Diagnostics) != 0 ||
 			m.Timestamp != wm.Timestamp || m.ErrorBeforeTimestamp != wm.ErrorBeforeTimestamp ||
-			m.EndTurn != wm.EndTurn || m.DurationMs != wm.DurationMs ||
-			(m.Usage != wm.Usage && (m.Usage == nil || wm.Usage == nil || *m.Usage != *wm.Usage)) ||
+			!sameOptional(m.EndTurn, wm.EndTurn) || !sameOptional(m.DurationMs, wm.DurationMs) ||
+			!sameUsagePtr(m.Usage, wm.Usage) ||
 			!sameStr(m.Role, wm.Role) || !sameStr(string(m.API), string(wm.API)) || !sameStr(m.Provider, wm.Provider) || !sameStr(m.ModelID, wm.ModelID) ||
 			!sameStr(m.ResponseModel, wm.ResponseModel) || !sameStr(m.ResponseID, wm.ResponseID) ||
 			!sameStr(m.ProviderThinkingLevel, wm.ProviderThinkingLevel) || !sameStr(string(m.ThinkingLevel), string(wm.ThinkingLevel)) ||
@@ -484,14 +514,6 @@ func sparseMessageUpdate(event extension.MessageUpdateEvent, validated []string,
 		return nil, err
 	}
 	if reusableMessageShape(&event) {
-		// Observe owns the usage records but not the optional billing
-		// flags they reference. Detach those before retaining the shape.
-		partial, _ := comparableEventPartial(event.AssistantMessageEvent)
-		for _, usage := range [2]*ai.Usage{event.Message.Assistant.Usage, &partial.Usage} {
-			if usage != nil && usage.Cost.TotalFromProvider != nil {
-				usage.Cost.TotalFromProvider = new(*usage.Cost.TotalFromProvider)
-			}
-		}
 		root.shape = new(event)
 	}
 	return root, nil
@@ -952,7 +974,7 @@ func (m *messageUpdateStream) prepareShared(share *messageUpdateShare, conn *Con
 type messageUpdateShare struct {
 	mu      sync.Mutex
 	key     messageUpdateKey
-	payload *messageUpdatePayload
+	payload messageUpdatePayload
 	// prepared counts the payloads prepared.
 	prepared uint64
 }
@@ -1026,47 +1048,47 @@ type messageUpdateFrame struct {
 }
 
 // prepareMessageUpdatePayload freezes and encodes event. validated holds long strings already known to be valid UTF-8.
-func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (*messageUpdatePayload, error) {
+func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (messageUpdatePayload, error) {
 	next, err := sparseMessageUpdate(event, validated, base)
 	if err != nil {
 		if !errors.Is(err, errDeltaUnsupported) {
-			return nil, err
+			return messageUpdatePayload{}, err
 		}
 		// The payload cannot be a delta: send it whole, outside the stream, and keep the runtime's copy.
-		return &messageUpdatePayload{}, nil
+		return messageUpdatePayload{}, nil
 	}
-	return &messageUpdatePayload{next: next}, nil
+	return messageUpdatePayload{next: next}, nil
 }
 
 // frame returns the keyframe of event when base is nil and otherwise the patch from base. A nil share prepares the payload for this call alone. An empty frame means to send the event whole, outside the stream.
 func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (messageUpdateFrame, error) {
 	if share == nil {
-		next, err := sparseMessageUpdate(event, validated, base)
+		payload, err := prepareMessageUpdatePayload(event, validated, base)
 		if err != nil {
-			if !errors.Is(err, errDeltaUnsupported) {
-				return messageUpdateFrame{}, err
-			}
-			return messageUpdateFrame{}, nil
+			return messageUpdateFrame{}, err
 		}
-		payload := messageUpdatePayload{next: next}
 		return payload.frame(base), nil
 	}
 	share.mu.Lock()
 	defer share.mu.Unlock()
 	key, shareable := messageUpdateKeyOf(event)
-	payload := share.payload
-	if !shareable || payload == nil || share.key != key {
-		var err error
-		if payload, err = prepareMessageUpdatePayload(event, validated, base); err != nil {
-			return messageUpdateFrame{}, err
-		}
-		share.prepared++
-		share.key, share.payload = messageUpdateKey{}, nil
-		// A publication while the messages were observed leaves a snapshot of no single state: it is not shared.
-		if after, _ := messageUpdateKeyOf(event); shareable && after == key {
+	// Every shareable key has two nonzero publication cells, so it cannot match an empty cache.
+	if shareable && share.key == key {
+		return share.payload.frame(base), nil
+	}
+	payload, err := prepareMessageUpdatePayload(event, validated, base)
+	if err != nil {
+		return messageUpdateFrame{}, err
+	}
+	share.prepared++
+	// A publication while the messages were observed leaves a snapshot of no single state: it is not shared.
+	if shareable {
+		if after, _ := messageUpdateKeyOf(event); after == key {
 			share.key, share.payload = key, payload
+			return share.payload.frame(base), nil
 		}
 	}
+	share.key, share.payload = messageUpdateKey{}, messageUpdatePayload{}
 	return payload.frame(base), nil
 }
 

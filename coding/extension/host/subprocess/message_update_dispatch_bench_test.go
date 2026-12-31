@@ -104,6 +104,27 @@ func nextBenchMessageUpdate(buf *strings.Builder, chunk string) extension.Messag
 	}
 }
 
+func nextBenchMessageUpdateOptional(buf *strings.Builder, chunk string) extension.MessageUpdateEvent {
+	ev := nextBenchMessageUpdate(buf, chunk)
+	usage := func() ai.Usage {
+		u := ai.Usage{Input: 1200, Output: 85, CacheRead: 400, CacheWrite: 200, TotalTokens: 1885,
+			CacheWrite1h: new(0), Reasoning: new(32), ImageOutput: new(0), Cost: ai.UsageCost{TotalFromProvider: new(false)}}
+		u.SetSplitsAfterCost(true)
+		return u
+	}
+
+	partial := ev.AssistantMessageEvent.(ai.TextDeltaEvent).Partial
+	partial.Usage = usage()
+	partial.DurationMs = new(int64(125))
+	partial.EndTurn = new(false)
+
+	msg := ev.Message.Assistant
+	msg.Usage = new(usage())
+	msg.DurationMs = new(int64(125))
+	msg.EndTurn = new(false)
+	return ev
+}
+
 // BenchmarkMessageUpdateDispatch measures the host-side dispatch cost of a
 // streamed message_update event (state sync, delta preparation, envelope
 // encoding, and socket round-trip against a zero-allocation echo peer).
@@ -224,4 +245,131 @@ func BenchmarkMessageUpdateDispatch(b *testing.B) {
 			}
 		}
 	})
+
+	b.Run("DeltaPrepare1OptionalMetadata", func(b *testing.B) {
+		stream := &messageUpdateStream{}
+		conn := &Conn{}
+		var buf strings.Builder
+		buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+		for range 2 {
+			prepared, ok, err := stream.prepare(conn, nextBenchMessageUpdateOptional(&buf, chunk))
+			if err != nil || !ok {
+				b.Fatalf("warmup failed: ok=%v err=%v", ok, err)
+			}
+			stream.sent(conn, prepared, nil)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			prepared, ok, err := stream.prepare(conn, nextBenchMessageUpdateOptional(&buf, chunk))
+			if err != nil || !ok {
+				b.Fatalf("prepare failed: ok=%v err=%v", ok, err)
+			}
+			stream.sent(conn, prepared, nil)
+		}
+	})
+}
+
+// BenchmarkMessageUpdateShareDelivery measures a live turn or a single frozen update, excluding the socket. Payload bytes count the keyframe or patch, not the request envelope.
+func BenchmarkMessageUpdateShareDelivery(b *testing.B) {
+	step := ai.FauxStaticStep(ai.FauxResponse{Content: []ai.FauxContentBlock{
+		ai.FauxText(strings.Repeat("lorem ipsum dolor sit amet, ", 24)),
+		ai.FauxToolCall("write", map[string]any{"path": "a.txt", "content": strings.Repeat("content streamed as arguments ", 24)}, &ai.FauxToolCallOptions{ID: "bench_call_1"}),
+	}})
+
+	deliver := func(b *testing.B, share *messageUpdateShare, streams []messageUpdateStream, conns []Conn, event extension.MessageUpdateEvent) (payloadBytes, frames int) {
+		var original any = event
+		for i := range streams {
+			req := RequestPayload{Method: "event", Event: "message_update"}
+			order := sendOrder{
+				msgStream:   &streams[i],
+				msgShare:    share,
+				msgConn:     &conns[i],
+				msgUpdate:   event,
+				msgRequest:  &req,
+				msgOriginal: original,
+			}
+			if err := order.prepareMessageUpdate(); err != nil {
+				b.Fatal(err)
+			}
+			if req.Stream == nil {
+				b.Fatal("expected streamed message_update frame")
+			}
+			streams[i].sent(&conns[i], order.msgPrepared, nil)
+			payloadBytes += len(req.Args) + len(req.Stream.Ops)
+			frames++
+		}
+		return payloadBytes, frames
+	}
+
+	for _, consumers := range []int{1, 4} {
+		b.Run(fmt.Sprintf("Shareable/Consumers=%d", consumers), func(b *testing.B) {
+			provider := ai.NewFauxProvider(ai.FauxConfig{TokenSize: &ai.FauxTokenSize{Min: new(4), Max: new(4)}})
+			var share *messageUpdateShare
+			var streams []messageUpdateStream
+			var conns []Conn
+			var deltas, payloadBytes, frames int
+			opts := agent.AgentOptions{
+				Model: &ai.Model{ID: "faux-1", Provider: provider, ProviderMeta: ai.ProviderMetadata{API: "faux", ProviderID: "faux"}},
+				DefaultStreamFn: func(ctx context.Context, model *ai.Model, transcript ai.TranscriptContext, options ai.StreamOptions) (*ai.AssistantMessageEventStream, error) {
+					return model.Provider.Stream(ctx, transcript, options)
+				},
+				OnEvent: func(ev agent.AgentEvent) {
+					update, ok := ev.(agent.MessageUpdateEvent)
+					if !ok {
+						return
+					}
+					event := extension.MessageUpdateEvent{Type: "message_update", Message: update.Message, AssistantMessageEvent: update.AssistantMessageEvent}
+					wb, fr := deliver(b, share, streams, conns, event)
+					payloadBytes += wb
+					frames += fr
+					deltas++
+				},
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				share = &messageUpdateShare{}
+				streams, conns = make([]messageUpdateStream, consumers), make([]Conn, consumers)
+				provider.SetResponses([]ai.FauxResponseStep{step})
+				a, err := agent.NewAgent(opts)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if err := a.Prompt(b.Context(), "go"); err != nil {
+					b.Fatal(err)
+				}
+			}
+			if deltas == 0 || payloadBytes == 0 || frames == 0 {
+				b.Fatal("benchmark produced no deliveries")
+			}
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(deltas), "ns/delta")
+			b.ReportMetric(float64(payloadBytes)/float64(b.N), "payload-B/turn")
+			b.ReportMetric(float64(frames)/float64(b.N), "frames/turn")
+		})
+
+		b.Run(fmt.Sprintf("Unshareable/Consumers=%d", consumers), func(b *testing.B) {
+			const chunk = "dolor sit "
+			share := &messageUpdateShare{}
+			streams, conns := make([]messageUpdateStream, consumers), make([]Conn, consumers)
+			var buf strings.Builder
+			buf.WriteString(strings.Repeat("lorem ipsum dolor sit amet, ", 4))
+			for range 2 {
+				deliver(b, share, streams, conns, nextBenchMessageUpdate(&buf, chunk))
+			}
+			var deltas, payloadBytes, frames int
+			b.ReportAllocs()
+			for b.Loop() {
+				wb, fr := deliver(b, share, streams, conns, nextBenchMessageUpdate(&buf, chunk))
+				payloadBytes += wb
+				frames += fr
+				deltas++
+			}
+			if deltas == 0 || payloadBytes == 0 || frames == 0 {
+				b.Fatal("benchmark produced no deliveries")
+			}
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(deltas), "ns/delta")
+			b.ReportMetric(float64(payloadBytes)/float64(deltas), "payload-B/update")
+			b.ReportMetric(float64(frames)/float64(deltas), "frames/update")
+		})
+	}
 }
