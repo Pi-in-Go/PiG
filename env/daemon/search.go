@@ -4,7 +4,10 @@ package daemon
 
 // Ports packages/env/daemon/src/search.rs.
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const searchRoot uint32 = ^uint32(0)
 
@@ -49,8 +52,8 @@ func (c *searchCorpus) appendPath(buf []byte, index, from uint32) []byte {
 	if cap(buf) < size+len(chain)-1 {
 		buf = make([]byte, 0, size+len(chain)-1)
 	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		buf = append(buf, c.name(chain[i])...)
+	for i, entry := range slices.Backward(chain) {
+		buf = append(buf, c.name(entry)...)
 		if i != 0 {
 			buf = append(buf, '/')
 		}

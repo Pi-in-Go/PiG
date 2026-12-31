@@ -302,8 +302,8 @@ func leadingWhitespaceRunes(s []rune) int {
 }
 
 func trailingWhitespaceRunes(s []rune) int {
-	for i := len(s) - 1; i >= 0; i-- {
-		if !unicode.IsSpace(s[i]) {
+	for i, r := range slices.Backward(s) {
+		if !unicode.IsSpace(r) {
 			return len(s) - 1 - i
 		}
 	}

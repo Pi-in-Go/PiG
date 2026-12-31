@@ -152,9 +152,9 @@ func TestLocaleTablesMatchIntl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stdin.Close()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer

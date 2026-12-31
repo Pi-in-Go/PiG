@@ -30,8 +30,8 @@ func clientTests(t *testing.T, file, expected string, flags ...string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	args := append(flags, "--conditions=source", "--no-warnings", "--import", "./testdata/strip-register.mjs", "--test", "--test-reporter=spec", file)
-	command := exec.CommandContext(ctx, node, args...)
+	flags = append(flags, "--conditions=source", "--no-warnings", "--import", "./testdata/strip-register.mjs", "--test", "--test-reporter=spec", file)
+	command := exec.CommandContext(ctx, node, flags...)
 	// The vendored React is its production build alone.
 	command.Env = append(os.Environ(), "NODE_ENV=production")
 	output, err := command.CombinedOutput()

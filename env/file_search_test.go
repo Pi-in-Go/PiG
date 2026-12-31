@@ -70,7 +70,7 @@ func TestOpenFileSearchRemoteAndLocal(t *testing.T) {
 			if mode == "remote" {
 				fs = NewRemoteExecutionEnv(RemoteExecutionEnvOptions{Connection: conn, ID: "pi-env:test", Cwd: root})
 			} else {
-				fs = NewLocalExecutionEnv(LocalExecutionEnvOptions{NodeExecutionEnvOptions: node.NodeExecutionEnvOptions{Cwd: root}, Connection: conn})
+				fs = NewLocalExecutionEnv(LocalExecutionEnvOptions{Cwd: root, Connection: conn})
 			}
 			search, err := fs.OpenFileSearch(t.Context(), ".", nil)
 			if err != nil {
@@ -148,7 +148,7 @@ func TestOpenFileSearchOptionsAndSnapshotLifetime(t *testing.T) {
 	isolateGitConfiguration(t)
 	root := searchTree(t, ".git/HEAD", ".gitignore", "dist/output", "cache.app/file", "node_modules/dep", "ignored.log", "src/index.ts")
 	mustDo(os.WriteFile(filepath.Join(root, ".gitignore"), []byte("*.log\n"), 0o600))
-	var fs durableenv.ExecutionEnv = NewLocalExecutionEnv(LocalExecutionEnvOptions{NodeExecutionEnvOptions: node.NodeExecutionEnvOptions{Cwd: root}, Connection: searchConnection(t, daemonBinary(t))})
+	var fs durableenv.ExecutionEnv = NewLocalExecutionEnv(LocalExecutionEnvOptions{Cwd: root, Connection: searchConnection(t, daemonBinary(t))})
 	open := func(options *durableenv.FileSearchOptions) durableenv.FileSearch {
 		t.Helper()
 		s, err := fs.OpenFileSearch(t.Context(), ".", options)

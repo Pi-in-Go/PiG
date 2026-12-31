@@ -72,7 +72,7 @@ type countingFailingSource struct {
 
 func newCountingFailing(h *harness) *countingFailingSource {
 	s := &countingFailingSource{}
-	s.FramedSource.Init(h.batch, &framedOwner{})
+	s.Init(h.batch, &framedOwner{})
 	s.Source.Init(h.batch, s)
 	return s
 }
@@ -101,7 +101,7 @@ func TestWatchOfUnfollowedSourceERNDL1242(t *testing.T) {
 		withMutexSection(h)
 		var n float64
 		src := &readingSource{next: func() delta.JsonValue { n++; return num(n) }}
-		src.FramedSource.Init(h.batch, &framedOwner{})
+		src.Init(h.batch, &framedOwner{})
 		src.Source.Init(h.batch, src)
 		src.Arm(src)
 		h.batch.Section(func() { h.micro.run() })
@@ -262,9 +262,10 @@ func TestWatchReentrancyAndSourceEndInStateERNDL1797(t *testing.T) {
 		h := newHarness(t, nil)
 		src := newCountingFailing(h)
 		for _, kind := range []string{"none", "failed", "value"} {
-			if kind == "failed" {
+			switch kind {
+			case "failed":
 				commitIn(h, func() { src.FailWith(errors.New("failed")) })
-			} else if kind == "value" {
+			case "value":
 				commitIn(h, func() { src.Set(num(1)) })
 			}
 			before := src.starts
@@ -300,7 +301,7 @@ func TestWatchReentrancyAndSourceEndInStateERNDL1797(t *testing.T) {
 			t.Fatalf("later Watch err=%v followers=%d watched=%v", err, d.Followers(), d.Watched())
 		}
 		burst := &burstSource{}
-		burst.FramedSource.Init(h.batch, &framedOwner{})
+		burst.Init(h.batch, &framedOwner{})
 		burst.Source.Init(h.batch, burst)
 		watch, err := burst.Watch(background)
 		if err != nil || watch.Value() != float64(4) {

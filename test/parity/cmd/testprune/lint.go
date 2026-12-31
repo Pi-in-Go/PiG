@@ -261,14 +261,7 @@ func checkCoEdits(root string, rangeSpec string, from time.Time, sources *review
 		if admitted {
 			continue
 		}
-		cited := slices.ContainsFunc(e.Cited, sources.Has)
-		for _, tok := range reviewed.ExtractTrailerCites(string(msg)) {
-			if sources.ValidCite(tok) {
-				cited = true
-				break
-			}
-		}
-		if cited {
+		if slices.ContainsFunc(e.Cited, sources.Has) || slices.ContainsFunc(reviewed.ExtractTrailerCites(string(msg)), sources.ValidCite) {
 			continue
 		}
 		problems = append(problems, fmt.Sprintf("%s %s: changes %d expected value(s) in %s together with %s; cite the Pi behavior that changed (a `Pi-Behavior-Change: <pi file.ts:line>` trailer, or a `name.ts:line` comment on a changed test line, naming a Pi file of %s), or leave the expectation alone",

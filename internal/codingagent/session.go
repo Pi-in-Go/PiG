@@ -789,20 +789,17 @@ func writeSessionRecordsExclusive(path string, bufferSize int, hooks *sessionFil
 }
 
 func exclusiveCopyError(err error, path string) error {
-	var pe *os.PathError
-	if errors.As(err, &pe) && (pe.Op == "write" || pe.Op == "close") {
+	if pe, ok := errors.AsType[*os.PathError](err); ok && (pe.Op == "write" || pe.Op == "close") {
 		return sessionPersistenceError(err, pe.Op, "")
 	}
 	return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
 }
 
 func rewritePathError(err error, op, path string) error {
-	var pe *os.PathError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*os.PathError](err); ok {
 		return &os.PathError{Op: op, Path: path, Err: pe.Err}
 	}
-	var le *os.LinkError
-	if errors.As(err, &le) {
+	if le, ok := errors.AsType[*os.LinkError](err); ok {
 		return &os.PathError{Op: op, Path: path, Err: le.Err}
 	}
 	return &os.PathError{Op: op, Path: path, Err: err}
