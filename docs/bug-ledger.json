@@ -24131,6 +24131,32 @@
       "tests": []
     },
     {
+      "id": "BF-5e01848",
+      "title": "Generating a model catalog from recorded provider data now matches the pinned Pi generator",
+      "symptom": "Generating a model catalog from recorded provider data now matches the pinned Pi generator.",
+      "rootCause": "Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5e01848379",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary",
+        "cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi",
+        "cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration",
+        "cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration",
+        "internal/modelgen/family_test.go::TestApplyGoogleFamilyRules"
+      ]
+    },
+    {
       "id": "BF-5e106cc",
       "title": "Rewriting a file in a directory that has a default ACL no longer gives it an access ACL it did not have: the…",
       "symptom": "Rewriting a file in a directory that has a default ACL no longer gives it an access ACL it did not have: the replacement kept the entries it inherited from the directory, so a user named only by the directory could read a `0640` file that never granted it.",

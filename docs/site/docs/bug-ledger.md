@@ -907,6 +907,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-5da8d73](#bf-5da8d73) | fix(tui,codingagent): port Pi #12728, #12740, #12720, #12730, #12736 (printable keys, Shift+Backspace/Delete… | PiG's own defect | All platforms | Unreleased |
 | [BF-5dbfed1](#bf-5dbfed1) | A scripted faux response can carry `DurationMs` | PiG's own defect | All platforms | 0.5.0 |
 | [BF-5e00674](#bf-5e00674) | `FormatTime` returns an options error for an instant outside JavaScript's Date range (more than 8.64e15 ms… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-5e01848](#bf-5e01848) | Generating a model catalog from recorded provider data now matches the pinned Pi generator | PiG's own defect | All platforms | Unreleased |
 | [BF-5e106cc](#bf-5e106cc) | Rewriting a file in a directory that has a default ACL no longer gives it an access ACL it did not have: the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-5e36d87](#bf-5e36d87) | The assistant-message frame encoder no longer re-parses and re-serializes a whole tool call's arguments for… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-5e3e346](#bf-5e3e346) | An explicit `anthropic-beta` header, from a model's `headers` or the request, no longer makes a… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
@@ -14975,6 +14976,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `5e006747d9` (2026-11-17)
 - **Tests:** None recorded.
 - **Release note:** `FormatTime` returns an options error for an instant outside JavaScript's Date range (more than 8.64e15 ms from the epoch), where Pi's `Intl.DateTimeFormat.format` throws a RangeError; it printed a clock time for it before. The ends of the range are still formatted.
+
+### BF-5e01848
+
+**Generating a model catalog from recorded provider data now matches the pinned Pi generator**
+
+- **Source:** PiG's own defect
+- **Symptom:** Generating a model catalog from recorded provider data now matches the pinned Pi generator.
+- **Root cause:** Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `5e01848379` (2026-12-31)
+- **Tests:** `cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary`, `cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi`, `cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration`, `cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration`, `internal/modelgen/family_test.go::TestApplyGoogleFamilyRules`
+- **Release note:** Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.
 
 ### BF-5e106cc
 
