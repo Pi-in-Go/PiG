@@ -952,7 +952,7 @@ func (m *messageUpdateStream) prepareShared(share *messageUpdateShare, conn *Con
 type messageUpdateShare struct {
 	mu      sync.Mutex
 	key     messageUpdateKey
-	payload *messageUpdatePayload
+	payload messageUpdatePayload
 	// prepared counts the payloads prepared.
 	prepared uint64
 }
@@ -1026,47 +1026,47 @@ type messageUpdateFrame struct {
 }
 
 // prepareMessageUpdatePayload freezes and encodes event. validated holds long strings already known to be valid UTF-8.
-func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (*messageUpdatePayload, error) {
+func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (messageUpdatePayload, error) {
 	next, err := sparseMessageUpdate(event, validated, base)
 	if err != nil {
 		if !errors.Is(err, errDeltaUnsupported) {
-			return nil, err
+			return messageUpdatePayload{}, err
 		}
 		// The payload cannot be a delta: send it whole, outside the stream, and keep the runtime's copy.
-		return &messageUpdatePayload{}, nil
+		return messageUpdatePayload{}, nil
 	}
-	return &messageUpdatePayload{next: next}, nil
+	return messageUpdatePayload{next: next}, nil
 }
 
 // frame returns the keyframe of event when base is nil and otherwise the patch from base. A nil share prepares the payload for this call alone. An empty frame means to send the event whole, outside the stream.
 func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (messageUpdateFrame, error) {
 	if share == nil {
-		next, err := sparseMessageUpdate(event, validated, base)
+		payload, err := prepareMessageUpdatePayload(event, validated, base)
 		if err != nil {
-			if !errors.Is(err, errDeltaUnsupported) {
-				return messageUpdateFrame{}, err
-			}
-			return messageUpdateFrame{}, nil
+			return messageUpdateFrame{}, err
 		}
-		payload := messageUpdatePayload{next: next}
 		return payload.frame(base), nil
 	}
 	share.mu.Lock()
 	defer share.mu.Unlock()
 	key, shareable := messageUpdateKeyOf(event)
-	payload := share.payload
-	if !shareable || payload == nil || share.key != key {
-		var err error
-		if payload, err = prepareMessageUpdatePayload(event, validated, base); err != nil {
-			return messageUpdateFrame{}, err
-		}
-		share.prepared++
-		share.key, share.payload = messageUpdateKey{}, nil
-		// A publication while the messages were observed leaves a snapshot of no single state: it is not shared.
-		if after, _ := messageUpdateKeyOf(event); shareable && after == key {
+	// Every shareable key has two nonzero publication cells, so it cannot match an empty cache.
+	if shareable && share.key == key {
+		return share.payload.frame(base), nil
+	}
+	payload, err := prepareMessageUpdatePayload(event, validated, base)
+	if err != nil {
+		return messageUpdateFrame{}, err
+	}
+	share.prepared++
+	// A publication while the messages were observed leaves a snapshot of no single state: it is not shared.
+	if shareable {
+		if after, _ := messageUpdateKeyOf(event); after == key {
 			share.key, share.payload = key, payload
+			return share.payload.frame(base), nil
 		}
 	}
+	share.key, share.payload = messageUpdateKey{}, messageUpdatePayload{}
 	return payload.frame(base), nil
 }
 
