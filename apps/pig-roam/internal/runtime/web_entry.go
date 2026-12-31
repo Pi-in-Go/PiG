@@ -5573,7 +5573,7 @@ export function renderMePage(container: HTMLElement): () => void {
             try {
               const tok = (() => { try { return (localStorage.getItem("p4.sign-in") || "").trim(); } catch { return ""; } })();
               if (tok) {
-                const resp = await fetch("/_p4/sign-out", { method: "POST", headers: { Authorization: "Bearer " + tok } });
+                const resp = await fetch("/_pig-roam/sign-out", { method: "POST", headers: { Authorization: "Bearer " + tok } });
                 if (!resp.ok && resp.status !== 401) {
                   errHandle.set(resp.status === 403
                     ? "This sign-in can't be ended here: another sign-in provider made it."
@@ -5583,7 +5583,7 @@ export function renderMePage(container: HTMLElement): () => void {
                 }
               }
               try { localStorage.removeItem("p4.sign-in"); } catch {}
-              window.location.replace("/_p4/sign-in/owner/");
+              window.location.replace("/_pig-roam/sign-in/owner/");
             } catch (e: any) {
               errHandle.set(e?.message || "Signing out didn't work. Check the connection and try again.");
               btn.disabled = false;
@@ -12610,7 +12610,7 @@ function createPiGRoamShell(): PiGRoamShell & {
           : new WebSocket(location.origin.replace(/^http/, "ws") + "/chord", ["p4", "p4.token." + token()]),
         signedIn: async () => {
           if (state.isOwner === false) return false;
-          const probe = await fetch("/_p4/signed-in").catch(() => undefined);
+          const probe = await fetch("/_pig-roam/signed-in").catch(() => undefined);
           return Boolean(probe && probe.status !== 401 && probe.headers?.get("X-Pig-Roam-Access") !== "shared") && state.isOwner !== false;
         },
         failed: (plugin: string, message: string) => {
@@ -16793,13 +16793,17 @@ function readSignInToken(): string {
   }
 }
 
+function isSignInPath(path: string): boolean {
+  return ["/_pig-roam/", "/_pi-roam/", "/_p4/"].some(prefix => path.startsWith(prefix + "sign-in/"));
+}
+
 let signInRedirectPending = false;
 /** Someone is signing out here: where they were is no address for who signs in next. */
 let signingOut = false;
 function signInFirst() {
   try { localStorage.removeItem(SIGN_IN_STORAGE_KEY); } catch {}
   if (signInRedirectPending) return;
-  if (window.location.pathname.startsWith("/_p4/sign-in/")) return;
+  if (isSignInPath(window.location.pathname)) return;
   signInRedirectPending = true;
   try {
     const back = window.location.pathname + window.location.search + window.location.hash;
@@ -16807,7 +16811,7 @@ function signInFirst() {
       sessionStorage.setItem(SIGN_IN_RETURN_KEY, back);
     }
   } catch {}
-  window.location.replace("/_p4/sign-in/owner/");
+  window.location.replace("/_pig-roam/sign-in/owner/");
 }
 
 /**
@@ -16820,7 +16824,7 @@ function signRequests() {
     const url = input instanceof Request ? input.url : String(input);
     const token = readSignInToken();
     if (!token || !isSameOriginURL(url)) return send(input, init);
-    if (new URL(url, window.location.href).pathname === "/_p4/sign-out") {
+    if (["/_pig-roam/sign-out", "/_pi-roam/sign-out", "/_p4/sign-out"].includes(new URL(url, window.location.href).pathname)) {
       signingOut = true;
       try {
         const answer = await signed(token, input, init);
@@ -16847,10 +16851,10 @@ async function boot() {
     roamWebAPI.renderTooOldNotice(root);
     return;
   }
-  // If returning from /_p4/sign-in/owner/ after redeeming a link, restore the original same-origin path.
+  // If returning from /_pig-roam/sign-in/owner/ after redeeming a link, restore the original same-origin path.
   try {
     const ret = sessionStorage.getItem("p4.sign-in.return");
-    if (ret && ret.startsWith("/") && !ret.startsWith("//") && !ret.startsWith("/_p4/sign-in/")) {
+    if (ret && ret.startsWith("/") && !ret.startsWith("//") && !isSignInPath(ret)) {
       sessionStorage.removeItem("p4.sign-in.return");
       if (ret !== window.location.pathname + window.location.search + window.location.hash) {
         window.history.replaceState(null, "", ret);
@@ -16861,7 +16865,7 @@ async function boot() {
   // Asked before anything mounts, so a browser that is not signed in goes to the sign-in page without a failed request.
   // Any other trouble is the page's to show.
   signRequests();
-  const probe = await fetch("/_p4/signed-in").catch(() => undefined);
+  const probe = await fetch("/_pig-roam/signed-in").catch(() => undefined);
   if (probe?.status === 401) {
     signInFirst();
     return;

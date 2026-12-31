@@ -472,15 +472,15 @@ test("a browser that is not signed in goes to the sign-in page before anything a
   const gone = [];
   w.window.location.replace = (to) => gone.push(to);
   const booted = host.boot();
-  w.open("/_p4/signed-in")[0].json({}, 401);
+  w.open("/_pig-roam/signed-in")[0].json({}, 401);
   await booted;
-  assert.deepEqual(gone, ["/_p4/sign-in/owner/"]);
+  assert.deepEqual(gone, ["/_pig-roam/sign-in/owner/"]);
   assert.equal(localStorage.getItem("p4.sign-in"), null);
-  assert.deepEqual(w.requests.map((r) => r.path), ["/_p4/signed-in"]);
+  assert.deepEqual(w.requests.map((r) => r.path), ["/_pig-roam/signed-in"]);
 });
 
 test("every request to PiG Roam carries the sign-in, a plugin's plain fetch too, and no other origin gets it", async () => {
-  const w = createWorld({ mount: false, stored: { "p4.sign-in": "mine" }, routes: { "/_p4/signed-in": {} } });
+  const w = createWorld({ mount: false, stored: { "p4.sign-in": "mine" }, routes: { "/_pig-roam/signed-in": {} } });
   const real = globalThis.setInterval;
   globalThis.setInterval = () => 0;
   try { await host.boot(); } finally { globalThis.setInterval = real; }
@@ -499,7 +499,7 @@ test("every request to PiG Roam carries the sign-in, a plugin's plain fetch too,
 });
 
 test("the runtime check asks once at a time and not from a hidden tab", async () => {
-  const w = createWorld({ mount: false, routes: { "/_p4/signed-in": {}, ...Object.fromEntries(["fleet", "sessions", "models"].map((p) => ["/api/" + p, {}])) } });
+  const w = createWorld({ mount: false, routes: { "/_pig-roam/signed-in": {}, ...Object.fromEntries(["fleet", "sessions", "models"].map((p) => ["/api/" + p, {}])) } });
   const ticks = [];
   const real = globalThis.setInterval;
   globalThis.setInterval = (fn) => { ticks.push(fn); return 0; };
@@ -526,13 +526,13 @@ test("the page of somebody who is not an owner asks for nothing that only an own
   globalThis.setInterval = (fn) => { ticks.push(fn); return 0; };
   try {
     const booted = host.boot();
-    w.open("/_p4/signed-in")[0].json({}, 200, { "X-Pig-Roam-Access": "shared" });
+    w.open("/_pig-roam/signed-in")[0].json({}, 200, { "X-Pig-Roam-Access": "shared" });
     await booted;
   } finally { globalThis.setInterval = real; }
   await settle();
   ticks[0]();
   assert.deepEqual([...new Set(w.requests.map((r) => r.path))].sort(), [
-    "/_p4/signed-in", "/api/durable/conversations", "/api/preferences", "/api/session/permissions",
+    "/_pig-roam/signed-in", "/api/durable/conversations", "/api/preferences", "/api/session/permissions",
   ]);
 });
 
@@ -1178,7 +1178,7 @@ test("pluginlib tears down DOM and running instance when emptied, avoids duplica
     w.shell.setState({ isOwner: undefined });
     const signedInCheck = startOpts.signedIn();
     await settle();
-    w.open("/_p4/signed-in")[0].json({}, 200, { "X-Pig-Roam-Access": "shared" });
+    w.open("/_pig-roam/signed-in")[0].json({}, 200, { "X-Pig-Roam-Access": "shared" });
     assert.equal(await signedInCheck, false);
 
     // 3. Removing last library plugin tears down running.stop(), <link>, and <div id="pig-roam-plugins">.

@@ -6,14 +6,11 @@
 // - Desktop (1440x900) and narrow/mobile (390x844) viewports + light/dark theme toggle
 // Run via: bun internal/server/testdata/roamgui_plugins_e2e.mjs
 import { signIn } from "./sign_in.mjs";
-import { spawn, spawnSync } from "node:child_process";
+import { roamBinary } from "./roam_binary.mjs";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
-import { fileURLToPath } from "node:url";
-
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(scriptDir, "../../..");
 const chromeBin = process.env.CHROME_BIN || [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/google-chrome",
@@ -113,20 +110,7 @@ fs.mkdirSync(isolatedRoot, { recursive: true });
 fs.mkdirSync(chromeProfile, { recursive: true });
 fs.writeFileSync(path.join(workDir, "README.md"), "# P4 GUI Live E2E\n\nWorkspace sample file.\n");
 
-let roamBin = process.env.PIG_ROAM_BIN ? path.resolve(process.env.PIG_ROAM_BIN) : "";
-if (!roamBin || !fs.existsSync(roamBin)) {
-  roamBin = path.join(tmpDir, "pig-roam");
-  const build = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
-    cwd: repoRoot,
-    env: { ...process.env, CGO_ENABLED: "0", GOWORK: "off", GOFLAGS: "-p=2" },
-    stdio: "inherit",
-  });
-  if (build.status !== 0) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    process.exit(build.status ?? 1);
-  }
-}
-
+const roamBin = roamBinary(tmpDir, { pureGo: true });
 const port = await getFreePort("127.0.0.1");
 const cdpPort = await getFreePort("127.0.0.1");
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -219,8 +203,18 @@ try {
     mobile: false,
   });
 
-  // 1. Navigate to / and wait for shell + @pig-roam/gui-* stylesheets to boot.
-  await cdp.send("Page.navigate", { url: `${baseUrl}/` });
+  // Start at the mounted page, not at the bundle URLs guessed by the test.
+  await cdp.send("Page.navigate", { url: `${baseUrl}/_v2/` });
+  await waitFor(cdp, `Boolean(document.querySelector('header a[href="/"]')?.getClientRects().length &&
+    document.querySelector('link[rel="stylesheet"]')?.sheet?.cssRules.length)`, "mounted plugin page and stylesheet");
+  const sharedStore = await cdp.evaluateInPage(`(() => {
+    const host = window.__pigRoamHost;
+    const [canonical, alias, adapter] = host.namespaces.map(ns => host.resolveHostModule(ns + '/web'));
+    return canonical === alias && canonical.store === host.store && adapter.getShell() === host.store;
+  })()`);
+  if (!sharedStore) throw new Error("plugin import namespaces do not share the mounted store");
+  await cdp.evaluateInPage(`document.querySelector('header a[href="/"]').click()`);
+  // 1. Wait for shell + @pig-roam/gui-* stylesheets to boot.
   await waitFor(
     cdp,
     `Boolean(window.__pigRoamShell && document.querySelector('[data-slot="main"]'))`,

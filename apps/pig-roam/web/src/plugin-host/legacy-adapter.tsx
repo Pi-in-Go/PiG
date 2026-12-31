@@ -104,8 +104,8 @@ export class LegacyPluginStore implements LegacyShellHost {
 
   constructor(initialState?: Partial<LegacyShellState>) {
     this.state = {
-      activeHarness: "pig",
-      activeRoute: "/",
+      activeHarness: "",
+      activeRoute: globalThis.location?.pathname ?? "/",
       applyGeneration: 0,
       ...initialState,
     };
