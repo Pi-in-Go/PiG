@@ -11634,6 +11634,51 @@
       ]
     },
     {
+      "id": "BF-3091275",
+      "title": "PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects…",
+      "symptom": "PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects locally.",
+      "rootCause": "Local socket information replaced remote origin information at the bridge.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects locally. Browser requests use the verified public origin.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "30912755e5",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/admission_live_binding_test.go::TestLiveAdmissionLoopbackBridgeOriginAndWorkspaceNavigation",
+        "apps/pig-roam/internal/transport/transport_test.go::TestLoopbackBridgeMarkAndHeaderScrubbing"
+      ]
+    },
+    {
+      "id": "BF-3091275-2",
+      "title": "A worker with an empty session identifier can no longer match an empty session in the access check",
+      "symptom": "A worker with an empty session identifier can no longer match an empty session in the access check.",
+      "rootCause": "Equality alone accepted two missing identifiers.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A worker with an empty session identifier can no longer match an empty session in the access check.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "30912755e5",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/sessions/model_binding_test.go::TestMayAskMatchesExportedTLATableExhaustively"
+      ]
+    },
+    {
       "id": "BF-30a10ed",
       "title": "chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended",
       "symptom": "chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended.",

@@ -455,6 +455,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-3063e76](#bf-3063e76) | `setLabel` from an extension writes Pi's three label entries: no `label` member for a call without a label… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-308d280](#bf-308d280) | `chord/next/surfaces`: a locale tag whose `-u-` extension is only `true` or `yes` keeps it as Node's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-308d280-2](#bf-308d280-2) | `chord/nextnode/plugins`: a Go facet that reloads twice in a row no longer leaves the copy of its keyed… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-3091275](#bf-3091275) | PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects… | PiG's own defect | All platforms | Unreleased |
+| [BF-3091275-2](#bf-3091275-2) | A worker with an empty session identifier can no longer match an empty session in the access check | PiG's own defect | All platforms | Unreleased |
 | [BF-30a10ed](#bf-30a10ed) | chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended | PiG's own defect | All platforms | 0.8.0 |
 | [BF-30a6334](#bf-30a6334) | Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs… | PiG's own defect | Windows | Unreleased |
 | [BF-30bc09c](#bf-30bc09c) | A model with no api (an empty api name) and a GitHub Copilot model whose api is not one the Copilot catalog… | PiG's own defect | All platforms | 0.8.0 |
@@ -8745,6 +8747,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `308d2802ce` (2026-11-10)
 - **Tests:** `chord/nextnode/plugins/plugins_node_bridged_keyed_test.go::TestBridgedAKeyedMemberIsReadAgainWhenTheNextSlotEndsAfterTheResync`, `chord/nextnode/plugins/plugins_node_bridged_keyed_test.go::TestBridgedAKeyedMemberKeepsACommitMadeWhileTheObjectOpens`, `chord/nextnode/plugins/plugins_node_bridged_keyed_test.go::TestBridgedAMethodCalledWhileTheMirrorIsReadAgainAnswersAfterItsFrames`
 - **Release note:** `chord/nextnode/plugins`: a Go facet that reloads twice in a row no longer leaves the copy of its keyed member on the slot of the first reload (the mirror stopped resyncing after it queued the reset, so an end of the next slot in between was lost), and a method called while the copy is read again answers after the frames of its commits were sent, so the plugin reads what it wrote.
+
+### BF-3091275
+
+**PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects locally.
+- **Root cause:** Local socket information replaced remote origin information at the bridge.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `30912755e5` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/admission_live_binding_test.go::TestLiveAdmissionLoopbackBridgeOriginAndWorkspaceNavigation`, `apps/pig-roam/internal/transport/transport_test.go::TestLoopbackBridgeMarkAndHeaderScrubbing`
+- **Release note:** PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects locally. Browser requests use the verified public origin.
+
+### BF-3091275-2
+
+**A worker with an empty session identifier can no longer match an empty session in the access check**
+
+- **Source:** PiG's own defect
+- **Symptom:** A worker with an empty session identifier can no longer match an empty session in the access check.
+- **Root cause:** Equality alone accepted two missing identifiers.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `30912755e5` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/sessions/model_binding_test.go::TestMayAskMatchesExportedTLATableExhaustively`
+- **Release note:** A worker with an empty session identifier can no longer match an empty session in the access check.
 
 ### BF-30a10ed
 
