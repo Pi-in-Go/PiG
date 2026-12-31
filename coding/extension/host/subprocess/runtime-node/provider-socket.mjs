@@ -169,10 +169,13 @@ if (!isMainThread && workerData?.providerSocket) {
     });
     port.on("message", message => {
       if (message.kind === "write") {
-        const { data, id } = message;
+        const { data } = message;
         const written = () => {
-          Atomics.sub(state, 1, data.length);
-          post({ kind: "drain", id });
+          // Only threshold crossings release a waiter. The hard cap also wakes a synchronous write waiting in pump().
+          const queued = Atomics.sub(state, 1, data.length);
+          const remaining = queued - data.length;
+          if ((queued >= socket.writableHighWaterMark && remaining < socket.writableHighWaterMark) ||
+              (queued >= MAX_FRAME_SIZE && remaining < MAX_FRAME_SIZE)) post({ kind: "drain" });
         };
         if (!socket.write(data, written)) Atomics.store(state, 2, 1);
       } else if (message.kind === "detach") {
@@ -384,12 +387,11 @@ class SocketTransport {
     else if (message.kind === "close") this.finish();
     else if (message.kind === "detach") this.members.get(message.id)?.finish();
     else if (message.kind === "drain") {
-      // All streams share the write budget. Besides the writer only streams that observed backpressure need a wakeup, and they can re-arm from a drain listener.
+      // A new write may already have consumed the credit. Leave all waiters armed for the next crossing in that case.
       const waiting = this.waitingForDrain;
+      if (!waiting || Atomics.load(this.state, 1) >= this.highWaterMark || Atomics.load(this.state, 2) !== 0) return;
       this.waitingForDrain = undefined;
-      const writer = this.members.get(message.id);
-      if (writer && !writer.closing && !waiting?.has(writer)) writer.dispatch("drain");
-      if (waiting) for (const socket of waiting) {
+      for (const socket of waiting) {
         if (!socket.closing && !socket.closed) socket.dispatch("drain");
       }
     }
@@ -517,7 +519,11 @@ export class ProviderSocket extends EventEmitter {
       this.waitUntil(() => Atomics.load(this.state, 1) < MAX_FRAME_SIZE || this.closed || this.closing);
     }
     if (this.closed || this.closing) throw new Error("connection closed");
-    Atomics.add(this.state, 1, data.length);
-    this.port.postMessage({ kind: "write", id: this.cellID, data }, this.cellID === undefined ? undefined : [data.buffer]);
+    // Account before transferring the buffer: its length becomes zero on the sending side. A false result promises a drain or close.
+    const queued = Atomics.add(this.state, 1, data.length) + data.length;
+    const blocked = queued >= this.highWaterMark || Atomics.load(this.state, 2) !== 0;
+    if (blocked) (this.wire.waitingForDrain ??= new Set()).add(this);
+    this.port.postMessage({ kind: "write", data }, this.cellID === undefined ? undefined : [data.buffer]);
+    return !blocked;
   }
 }

@@ -80,7 +80,7 @@ func expectProviderCellFrame(t *testing.T, conn net.Conn, route uint32, body str
 	got := make([]byte, len(want))
 	n, err := io.ReadFull(conn, got)
 	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("read %q, %v; want %q", got[:n], err, want)
+		t.Fatalf("read %d bytes %q, %v; want %d bytes %q", n, got[:min(n, 128)], err, len(want), want[:min(len(want), 128)])
 	}
 }
 
@@ -148,6 +148,48 @@ for (const socket of [b, other, loading]) {
 	}
 	for _, route := range []uint32{0xc0000003, 0xc0000004, 0xc0000005} {
 		expectProviderCellFrame(t, conn, route, "")
+	}
+}
+
+// A provider waits for drain only if write returned false. A reply below the high-water mark must not stall the next event, and a congested member must resume without another host request.
+func TestNodeProviderCellWriteCredit(t *testing.T) {
+	conn, join := nodeProviderCell(t, `
+const writer = await ProviderSocket.connect(address(1));
+const sibling = await ProviderSocket.connect(address(2));
+const frame = (socket, type) => frameBytes(socket, [{type}]);
+let redundant = 0;
+writer.on("drain", () => redundant++);
+assert.equal(writer.write(frame(writer, "small")), true, "small reply blocked the provider");
+const [reply] = await once(writer, "envelope");
+assert.equal(reply.type, "next");
+assert.equal(redundant, 0, "uncongested write generated a drain");
+for (const socket of [writer, sibling]) {
+  const drained = once(socket, "drain");
+  const large = frame(socket, "x".repeat(256 * 1024));
+  assert.ok(large.length >= socket.highWaterMark);
+  assert.equal(socket.write(large), false, "large reply did not apply backpressure");
+  await drained;
+  assert.equal(socket.writableNeedDrain, false);
+  assert.equal(socket.write(frame(socket, "resumed")), true);
+}
+for (const socket of [writer, sibling]) {
+  const closed = once(socket, "close");
+  socket.destroy();
+  await closed;
+}
+`)
+	defer join()
+	expectProviderCellFrame(t, conn, 1, `{"type":"small"}`)
+	if _, err := conn.Write(providerCellFrame(1, `{"type":"next"}`)); err != nil {
+		t.Fatal(err)
+	}
+	large := `{"type":"` + strings.Repeat("x", 256*1024) + `"}`
+	for _, id := range []uint32{1, 2} {
+		expectProviderCellFrame(t, conn, id, large)
+		expectProviderCellFrame(t, conn, id, `{"type":"resumed"}`)
+	}
+	for _, id := range []uint32{1, 2} {
+		expectProviderCellFrame(t, conn, 0xc0000000|id, "")
 	}
 }
 
