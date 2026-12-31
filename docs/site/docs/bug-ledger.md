@@ -1357,6 +1357,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8019120](#bf-8019120) | `pig config` in the default theme no longer draws the space after a dim checkbox, or the name of a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-801cadd](#bf-801cadd) | fix(codingagent): session files decode invalid UTF-8 as Node does | PiG's own defect | All platforms | Unreleased |
 | [BF-801d08c](#bf-801d08c) | A Codex WebSocket stream whose caller cancels its context right after reading the result no longer closes the… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-801ee8d](#bf-801ee8d) | PiG Roam reports the tools allowed by the live harness registry instead of listing example tools | PiG's own defect | All platforms | Unreleased |
 | [BF-8022d7a](#bf-8022d7a) | fix(chord/nextnode): no JSON decode into an interface value in the terminal pipe or the browser driver… | PiG's own defect | All platforms | Unreleased |
 | [BF-8039044](#bf-8039044) | PiG Roam Windows desktop & OAuth subscription models: bypassed Go CRT quote escaping on Windows… | PiG's own defect | Windows | Unreleased |
 | [BF-8048c85](#bf-8048c85) | Tool-call header argument preview no longer splits a character: `truncateArg` (`tui/tool_execution.go`) cut… | PiG's own defect | All platforms | 0.5.0 |
@@ -21215,6 +21216,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `801d08c8ba` (2026-11-17)
 - **Tests:** `ai/openai_codex_cancel_after_result_test.go::TestCodexCancelAfterTheTerminalEventKeepsTheSessionsConnection`
 - **Release note:** A Codex WebSocket stream whose caller cancels its context right after reading the result no longer closes the connection the provider keeps for the session, so the session's next request reuses it (one connection for sequential requests, as Pi) instead of failing on a closed connection and dialling a new one.
+
+### BF-801ee8d
+
+**PiG Roam reports the tools allowed by the live harness registry instead of listing example tools**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam reports the tools allowed by the live harness registry instead of listing example tools.
+- **Root cause:** The endpoint constructed an example registry and the installer discarded caller restrictions for direct tools.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `801ee8dd93` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/harness/harness_test.go::TestSendersAndInstalledTool`, `apps/pig-roam/internal/roamharness/compose_names_allowlist_reply_test.go::TestToolAllowlistAndReply`, `apps/pig-roam/internal/server/slice8_api_test.go::TestP4HarnessToolsReflectsLiveDurableRegistry`
+- **Release note:** PiG Roam reports the tools allowed by the live harness registry instead of listing example tools. Direct tools keep their caller restrictions when the registry changes.
 
 ### BF-8022d7a
 

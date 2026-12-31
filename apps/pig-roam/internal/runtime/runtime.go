@@ -279,9 +279,9 @@ type Runtime struct {
 	durableSession  durableharness.Harness
 	durableRegistry durableharness.RegistryReader
 	factsMu         sync.Mutex
-	facts          map[durable.ConversationId]conversationFacts
-	durableActive  bool
-	durableError   string
+	facts           map[durable.ConversationId]conversationFacts
+	durableActive   bool
+	durableError    string
 
 	applyCount     int
 	lastApplyAt    *time.Time

@@ -35915,6 +35915,30 @@
       ]
     },
     {
+      "id": "BF-801ee8d",
+      "title": "PiG Roam reports the tools allowed by the live harness registry instead of listing example tools",
+      "symptom": "PiG Roam reports the tools allowed by the live harness registry instead of listing example tools.",
+      "rootCause": "The endpoint constructed an example registry and the installer discarded caller restrictions for direct tools.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports the tools allowed by the live harness registry instead of listing example tools. Direct tools keep their caller restrictions when the registry changes.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "801ee8dd93",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/harness/harness_test.go::TestSendersAndInstalledTool",
+        "apps/pig-roam/internal/roamharness/compose_names_allowlist_reply_test.go::TestToolAllowlistAndReply",
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestP4HarnessToolsReflectsLiveDurableRegistry"
+      ]
+    },
+    {
       "id": "BF-8022d7a",
       "title": "fix(chord/nextnode): no JSON decode into an interface value in the terminal pipe or the browser driver…",
       "symptom": "fix(chord/nextnode): no JSON decode into an interface value in the terminal pipe or the browser driver (any-trap)",
