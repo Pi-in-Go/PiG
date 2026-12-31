@@ -64907,6 +64907,30 @@
       ]
     },
     {
+      "id": "BF-de4fb32",
+      "title": "Backspace in searchable selectors now removes a whole visible character, including combining marks and joined…",
+      "symptom": "Backspace in searchable selectors now removes a whole visible character, including combining marks and joined emoji.",
+      "rootCause": "The selector matched a fixed set of keys and removed one byte from the filter.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Backspace in searchable selectors now removes a whole visible character, including combining marks and joined emoji. The filter honors the editor’s delete binding and accepts printable keys sent with extended terminal protocols.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de4fb326a6",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "tui/select_filterable_test.go::TestFilterableList_BackspaceDeletesWholeGraphemeAndReflectsNextKey",
+        "tui/select_filterable_test.go::TestFilterableList_RepeatedBackspaceInterleavedProperty",
+        "tui/select_filterable_test.go::TestFilterableList_UserOverrideRemapsDeleteCharBackward"
+      ]
+    },
+    {
       "id": "BF-de85b0e",
       "title": "An HTTP MCP client opens its server-to-client stream before it sends the next request after…",
       "symptom": "An HTTP MCP client opens its server-to-client stream before it sends the next request after `notifications/initialized`, as Pi does.",
