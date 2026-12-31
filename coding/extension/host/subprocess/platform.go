@@ -8,7 +8,7 @@ import (
 )
 
 func extensionArtifactName(goos, buildType string) string {
-	if goos == "windows" && (buildType == "go" || buildType == "rust") {
+	if goos == "windows" && (buildType == "go" || buildType == "rust" || buildType == "blood") {
 		return "bin.exe"
 	}
 	return "bin"
