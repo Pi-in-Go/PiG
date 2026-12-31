@@ -22,21 +22,42 @@ func ResizeLanczos3(src *image.NRGBA, width, height int) *image.NRGBA {
 		}
 		return dst
 	}
-	middle := verticalSample(src, srcWidth, srcHeight, height)
-	horizontalSample(middle, srcWidth, height, width, dst)
+	// A horizontal pass reads only its own vertically filtered row. Keep the horizontal windows instead of an entire float image.
+	columns := make([]sampleColumn, width)
+	// Each window spans at most twice the scaled support plus the two rounded endpoints. Clipping to the source can only shorten it.
+	pool := make([]float32, 0, 2*lanczosSupport*max(srcWidth, width)+2*width)
+	for x := range columns {
+		left, weights := filterWindow(x, srcWidth, width, pool)
+		columns[x] = sampleColumn{left: left, weights: weights}
+		pool = weights[len(weights):]
+	}
+	row := make([]float32, srcWidth*4)
+	var vertical []float32
+	for y := range height {
+		var top int
+		top, vertical = filterWindow(y, srcHeight, height, vertical[:0])
+		verticalSample(src, top, vertical, row)
+		horizontalSample(row, columns, dst.Pix[y*dst.Stride:])
+	}
 	return dst
+}
+
+const lanczosSupport = 3
+
+type sampleColumn struct {
+	left    int
+	weights []float32
 }
 
 // filterWindow is the part of one axis the output pixel at out is made of: the input pixels left..left+len(weights), with weights that sum
 // to one (image 0.24.9 sample.rs, the loop head shared by horizontal_sample and vertical_sample).
-func filterWindow(out, inSize, outSize int) (left int, weights []float32) {
-	const support = float32(3.0)
+func filterWindow(out, inSize, outSize int, scratch []float32) (left int, weights []float32) {
 	ratio := float32(inSize) / float32(outSize)
 	sratio := ratio
 	if ratio < 1 {
 		sratio = 1
 	}
-	srcSupport := float32(support * sratio)
+	srcSupport := float32(lanczosSupport * sratio)
 	// The centre of the output pixel in the input.
 	input := float32((float32(out) + 0.5) * ratio)
 	l := int64(math.Floor(float64(float32(input - srcSupport)))) //portlint:allow numbers the window is finite and within the image plus its support
@@ -45,7 +66,10 @@ func filterWindow(out, inSize, outSize int) (left int, weights []float32) {
 	r = min(max(r, l+1), int64(inSize))
 	// Back to the left edge of the pixel: the kernel treats the centre of a pixel as 0.
 	input = float32(input - 0.5)
-	weights = make([]float32, 0, r-l)
+	weights = scratch
+	if int64(cap(weights)) < r-l {
+		weights = make([]float32, 0, r-l)
+	}
 	var sum float32
 	for i := l; i < r; i++ {
 		w := lanczos3(float32(float32(float32(i)-input) / sratio))
@@ -58,43 +82,30 @@ func filterWindow(out, inSize, outSize int) (left int, weights []float32) {
 	return int(l), weights
 }
 
-// verticalSample is the columns of src scaled to newHeight, in floats (image 0.24.9 vertical_sample).
-func verticalSample(src *image.NRGBA, width, height, newHeight int) []float32 {
-	out := make([]float32, width*newHeight*4)
-	for outY := range newHeight {
-		left, weights := filterWindow(outY, height, newHeight)
-		for x := range width {
-			var t0, t1, t2, t3 float32
-			for i, w := range weights {
-				p := src.Pix[(left+i)*src.Stride+x*4:]
-				t0 = float32(t0 + float32(float32(p[0])*w))
-				t1 = float32(t1 + float32(float32(p[1])*w))
-				t2 = float32(t2 + float32(float32(p[2])*w))
-				t3 = float32(t3 + float32(float32(p[3])*w))
-			}
-			o := out[(outY*width+x)*4:]
-			o[0], o[1], o[2], o[3] = t0, t1, t2, t3
+// verticalSample computes one row of the float intermediate (image 0.24.9 vertical_sample).
+func verticalSample(src *image.NRGBA, top int, weights, row []float32) {
+	clear(row)
+	for i, w := range weights {
+		pixels := src.Pix[(top+i)*src.Stride:][:len(row)]
+		for j, pixel := range pixels {
+			row[j] = float32(row[j] + float32(float32(pixel)*w))
 		}
 	}
-	return out
 }
 
-// horizontalSample is the rows of the float image src scaled to newWidth, rounded to bytes (image 0.24.9 horizontal_sample).
-func horizontalSample(src []float32, width, height, newWidth int, dst *image.NRGBA) {
-	for outX := range newWidth {
-		left, weights := filterWindow(outX, width, newWidth)
-		for y := range height {
-			var t0, t1, t2, t3 float32
-			for i, w := range weights {
-				p := src[(y*width+left+i)*4:]
-				t0 = float32(t0 + float32(p[0]*w))
-				t1 = float32(t1 + float32(p[1]*w))
-				t2 = float32(t2 + float32(p[2]*w))
-				t3 = float32(t3 + float32(p[3]*w))
-			}
-			o := dst.Pix[y*dst.Stride+outX*4:]
-			o[0], o[1], o[2], o[3] = floatNearest(t0), floatNearest(t1), floatNearest(t2), floatNearest(t3)
+// horizontalSample rounds only after the second pass (image 0.24.9 horizontal_sample).
+func horizontalSample(row []float32, columns []sampleColumn, dst []byte) {
+	for x, column := range columns {
+		var t0, t1, t2, t3 float32
+		for i, w := range column.weights {
+			p := row[(column.left+i)*4:][:4]
+			t0 = float32(t0 + float32(p[0]*w))
+			t1 = float32(t1 + float32(p[1]*w))
+			t2 = float32(t2 + float32(p[2]*w))
+			t3 = float32(t3 + float32(p[3]*w))
 		}
+		o := dst[x*4:][:4]
+		o[0], o[1], o[2], o[3] = floatNearest(t0), floatNearest(t1), floatNearest(t2), floatNearest(t3)
 	}
 }
 
@@ -111,7 +122,7 @@ func floatNearest(v float32) uint8 {
 
 // lanczos3 is the filter's kernel, `lanczos(3.0, x)`: sinc(x) * sinc(x / 3) inside the support, 0 outside.
 func lanczos3(x float32) float32 {
-	const t = float32(3.0)
+	const t = float32(lanczosSupport)
 	if float32(abs32(x)) < t {
 		return float32(sinc(x) * sinc(float32(x/t)))
 	}
