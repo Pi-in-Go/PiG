@@ -126,9 +126,9 @@ class PrepareArms(unittest.TestCase):
             self.assertNotIn(old, text)
 
     def test_candidate_base_manifest_uses_simple_short_sha_labels(self):
-        base_text = prepare_arms.build_manifest(PIG_TIP, "pig-base", "a" * 40, "b" * 40, "1.10.0", comparison="candidate")
+        base_text = prepare_arms.build_manifest(PIG_TIP, "pig-reference", "a" * 40, "b" * 40, "1.10.0", comparison="candidate")
         cand_text = prepare_arms.build_manifest(PIG_TIP, "pig-candidate", "e" * 40, "f" * 40, "1.10.0", comparison="candidate")
-        self.assertIn('label = "PiG base (aaaaaaaaaa)"', base_text)
+        self.assertIn('label = "PiG reference (aaaaaaaaaa)"', base_text)
         self.assertIn('version = "aaaaaaaaaa+1.10.0"', base_text)
         self.assertIn("candidate comparison", base_text)
         self.assertNotIn("release", base_text.lower())
@@ -136,10 +136,10 @@ class PrepareArms(unittest.TestCase):
         self.assertIn('version = "eeeeeeeeee+1.10.0"', cand_text)
 
     def test_extensions_manifest_preserves_pinned_node_topology(self):
-        text = prepare_arms.extensions_manifest(PIG_TS_NODE, "pig-base-ts", "pig-base")
-        self.assertIn('name = "pig-base-ts"', text)
-        self.assertIn('base = "pig-base"', text)
-        self.assertIn('label = "PiG base, ten TypeScript extensions"', text)
+        text = prepare_arms.extensions_manifest(PIG_TS_NODE, "pig-reference-ts", "pig-reference")
+        self.assertIn('name = "pig-reference-ts"', text)
+        self.assertIn('base = "pig-reference"', text)
+        self.assertIn('label = "PiG reference, ten TypeScript extensions"', text)
         self.assertIn("processes = 1", text)
         self.assertIn('host = "node"', text)
 
@@ -183,7 +183,10 @@ class PrepareArms(unittest.TestCase):
     def test_select_builds_enforces_exclusive_pairs(self):
         ns = lambda **kw: argparse.Namespace(**{"main": None, "release": None, "base": None, "candidate": None, **kw})
         self.assertEqual(prepare_arms.select_builds(ns(main="HEAD", release="v0.9.5"))[0], "nightly")
-        self.assertEqual(prepare_arms.select_builds(ns(base="main", candidate="HEAD"))[0], "candidate")
+        mode, ((base, ref), (candidate, head)) = prepare_arms.select_builds(ns(base="main", candidate="HEAD"))
+        self.assertEqual((mode, ref, head), ("candidate", "main", "HEAD"))
+        self.assertNotEqual(base, candidate)
+        self.assertEqual(len(base.encode()), len(candidate.encode()), "arm-specific working paths change provider request sizes")
         for bad in (ns(), ns(main="HEAD"), ns(base="main"), ns(main="HEAD", release="v0.9.5", base="main", candidate="HEAD")):
             with self.assertRaises(SystemExit):
                 prepare_arms.select_builds(bad)
@@ -235,16 +238,16 @@ class Summary(unittest.TestCase):
 
     def test_candidate_only_mode_omits_comparator_and_reports_wall_turn_cpu_and_memory(self):
         rows = [
-            row("pig-base-ts", scenario="overhead/print-ext10", metric="wall_ms", median="420", n="12"),
+            row("pig-reference-ts", scenario="overhead/print-ext10", metric="wall_ms", median="420", n="12"),
             row("pig-candidate-ts", scenario="overhead/print-ext10", metric="wall_ms", median="400", ratio="0.952", verdict="win", n="12"),
-            row("pig-base-ts", scenario="overhead/rpc-ext10", metric="turn_wall_ms", median="15.5", n="12"),
+            row("pig-reference-ts", scenario="overhead/rpc-ext10", metric="turn_wall_ms", median="15.5", n="12"),
             row("pig-candidate-ts", scenario="overhead/rpc-ext10", metric="turn_wall_ms", median="14.0", ratio="0.903", verdict="win", n="10"),
-            row("pig-base-ts", scenario="overhead/rpc-ext10", metric="peak_mem_mib", median="95.0", n="12"),
+            row("pig-reference-ts", scenario="overhead/rpc-ext10", metric="peak_mem_mib", median="95.0", n="12"),
             row("pig-candidate-ts", scenario="overhead/rpc-ext10", metric="peak_mem_mib", median="94.5", ratio="0.995", verdict="no measurable difference", n="12"),
         ]
         text = summary.render(
             rows,
-            reference_arm="pig-base-ts",
+            reference_arm="pig-reference-ts",
             candidate_arm="pig-candidate-ts",
             comparator_arm=None,
             reference_label="PiG base (aaaaaaaaaa)",
@@ -262,7 +265,7 @@ class Summary(unittest.TestCase):
             [
                 row("pig-candidate-ts", metric="cpu_ms", median="125", ratio="", verdict="too few rounds", n="2"),
             ],
-            reference_arm="pig-base-ts",
+            reference_arm="pig-reference-ts",
             candidate_arm="pig-candidate-ts",
             comparator_arm=None,
             reference_label="PiG base (aaaaaaaaaa)",
@@ -273,7 +276,7 @@ class Summary(unittest.TestCase):
         with self.assertRaises(SystemExit):
             summary.render(
                 [row("pig-candidate-ts", metric="cpu_ms", median="125", ratio="1.25", verdict="loss")],
-                reference_arm="pig-base-ts",
+                reference_arm="pig-reference-ts",
                 candidate_arm="pig-candidate-ts",
                 comparator_arm=None,
             )
@@ -281,16 +284,16 @@ class Summary(unittest.TestCase):
     def test_noisy_and_provisional_labels_are_preserved(self):
         meta = {
             "provisional": True,
-            "reference": "pig-base-ts",
+            "reference": "pig-reference-ts",
             "reasons": ["run 1: shared CI runner"],
             "health": {"summary": "Noisy: calibration CV 9.1% exceeded gate 5.0%"},
         }
         text = summary.render(
             [
-                row("pig-base-ts", median="100", label="PROVISIONAL"),
+                row("pig-reference-ts", median="100", label="PROVISIONAL"),
                 row("pig-candidate-ts", median="105", ratio="1.05", verdict="inconclusive", label="PROVISIONAL"),
             ],
-            reference_arm="pig-base-ts",
+            reference_arm="pig-reference-ts",
             candidate_arm="pig-candidate-ts",
             comparator_arm=None,
             report_meta=meta,
@@ -301,13 +304,13 @@ class Summary(unittest.TestCase):
 
         quiet_text = summary.render(
             [
-                row("pig-base-ts", median="100", label="quiet-dedicated"),
+                row("pig-reference-ts", median="100", label="quiet-dedicated"),
                 row("pig-candidate-ts", median="100", ratio="1.0", verdict="no measurable difference", label="quiet-dedicated"),
             ],
-            reference_arm="pig-base-ts",
+            reference_arm="pig-reference-ts",
             candidate_arm="pig-candidate-ts",
             comparator_arm=None,
-            report_meta={"provisional": False, "reference": "pig-base-ts"},
+            report_meta={"provisional": False, "reference": "pig-reference-ts"},
         )
         self.assertNotIn("PROVISIONAL", quiet_text)
 

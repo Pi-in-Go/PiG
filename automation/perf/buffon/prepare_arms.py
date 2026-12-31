@@ -121,7 +121,8 @@ def select_builds(args):
     if candidate:
         if not (args.base and args.candidate):
             raise SystemExit("--base and --candidate must both be provided")
-        return "candidate", (("base", args.base), ("candidate", args.candidate))
+        # Buffon puts the arm ID in the working directory. PiG sends that path in prompts and tool results on every turn.
+        return "candidate", (("reference", args.base), ("candidate", args.candidate))
     raise SystemExit("pass either --main and --release, or --base and --candidate")
 
 

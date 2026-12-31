@@ -110,8 +110,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$MODE" = "pig-candidate" ]; then
-            arms=(pig-base-ts pig-candidate-ts)
-            reference=pig-base-ts
+            arms=(pig-reference-ts pig-candidate-ts)
+            reference=pig-reference-ts
           else
             arms=(pig-release-ts pig-main-ts pi-node)
             reference=pig-release-ts
@@ -131,7 +131,7 @@ jobs:
           (cd _buffon && python3 -m buffon report "$GITHUB_WORKSPACE/_results")
           if [ "$MODE" = "pig-candidate" ]; then
             python3 automation/perf/buffon/summary.py _results \
-              --reference-arm pig-base-ts --candidate-arm pig-candidate-ts --no-comparator \
+              --reference-arm pig-reference-ts --candidate-arm pig-candidate-ts --no-comparator \
               --reference-label "PiG base (${BASE_SHA:0:10})" \
               --candidate-label "PiG candidate (${CANDIDATE_SHA:0:10})" | tee -a "$GITHUB_STEP_SUMMARY"
           else
