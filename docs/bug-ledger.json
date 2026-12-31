@@ -45180,6 +45180,28 @@
       "tests": []
     },
     {
+      "id": "BF-9d85afb",
+      "title": "A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and…",
+      "symptom": "A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and delay its replacement.",
+      "rootCause": "always() kept the verifier alive after a new PR event cancelled a queued producer, so it reported an absent artifact and held up the replacement run.",
+      "rootCauseSource": "commit",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and delay its replacement. A failed pre-flight still reports missing verdicts.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9d85afb43a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "automation/ci/preflight/verify_test.go::TestVerifyCommand"
+      ]
+    },
+    {
       "id": "BF-9d8e761",
       "title": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches…",
       "symptom": "Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches on the interactive owner loop.",

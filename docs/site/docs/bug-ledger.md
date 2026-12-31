@@ -1708,6 +1708,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9d4fe9c](#bf-9d4fe9c) | Selecting a model or cycling models with Ctrl+P no longer freezes the interactive mode when an extension's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-9d587e8](#bf-9d587e8) | A prompt you submit again, or one restored when you switch branches (`/tree`, `/fork`, `/clone`, `/resume`)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-9d64980](#bf-9d64980) | fix(coding): provider order and availability of virtual models follow Pi | PiG's own defect | All platforms | Unreleased |
+| [BF-9d85afb](#bf-9d85afb) | A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and… | PiG's own defect | All platforms | Unreleased |
 | [BF-9d8e761](#bf-9d8e761) | Calling `GetShowHardwareCursor` from an extension host goroutine no longer data-races live renderer switches… | PiG's own defect | All platforms | Unreleased |
 | [BF-9dc3adc](#bf-9dc3adc) | fix(chord/nextnode/plugins): the proxies' requests to Go and the callbacks' calls have names of their own on… | PiG's own defect | All platforms | Unreleased |
 | [BF-9df8c5c](#bf-9df8c5c) | `--session <id>` and `--fork <id>` with an exact session ID now read only the session headers of the… | PiG's own defect | All platforms | 0.7.0 |
@@ -26096,6 +26097,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `9d64980afc` (2026-10-10)
 - **Tests:** None recorded.
+
+### BF-9d85afb
+
+**A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and delay its replacement.
+- **Root cause:** always() kept the verifier alive after a new PR event cancelled a queued producer, so it reported an absent artifact and held up the replacement run.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9d85afb43a` (2026-12-31)
+- **Tests:** `automation/ci/preflight/verify_test.go::TestVerifyCommand`
+- **Release note:** A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and delay its replacement. A failed pre-flight still reports missing verdicts.
 
 ### BF-9d8e761
 
