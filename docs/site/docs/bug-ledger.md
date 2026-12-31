@@ -1626,6 +1626,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9425774](#bf-9425774) | `TestAuthCommandsMatchPiEndToEnd` now gives each concurrent Pi subprocess its own seeded temporary agent… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-94284ac](#bf-94284ac) | `pig -e git:<repo>@<branch>` no longer stays on its first checkout | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-942bc6c](#bf-942bc6c) | fix(coding-agent): preserve pi.exec spawn errors (Pi) | PiG's own defect | All platforms | Unreleased |
+| [BF-942c9c7](#bf-942c9c7) | PiG Roam plugins can query and update records on live Things across Apply and restart | PiG's own defect | All platforms | Unreleased |
+| [BF-942c9c7-2](#bf-942c9c7-2) | Apply keeps the list of server plugins that reloaded when it publishes updated web content | PiG's own defect | All platforms | Unreleased |
 | [BF-94496e3](#bf-94496e3) | PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser… | PiG's own defect | All platforms | Unreleased |
 | [BF-9486493](#bf-9486493) | The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94a2516](#bf-94a2516) | chord: a list or live query whose value was set several times in one commit (a list's row moving from one… | PiG's own defect | All platforms | 0.8.0 |
@@ -24962,6 +24964,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `942bc6c05b` (2026-10-22)
 - **Tests:** `coding/extension/exec_test.go::TestExecCommand_SilentExitKeepsStderrEmpty`, `coding/extension/exec_test.go::TestExecCommand_SpawnFailureResolvesWithCodeOne`
+
+### BF-942c9c7
+
+**PiG Roam plugins can query and update records on live Things across Apply and restart**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam plugins can query and update records on live Things across Apply and restart.
+- **Root cause:** The Things facet served a different contract from its clients under the same name and version.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `942c9c7e9a` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/record_binding_test.go::TestRuntimeSecretRecordsBindingAcrossApply`, `apps/pig-roam/internal/things/record_binding_test.go::TestServerFacetSecretRecordsBindingAndReopen`, `apps/pig-roam/internal/things/record_binding_test.go::TestServerFacetSecretRecordsPendingRecovery`
+- **Release note:** PiG Roam plugins can query and update records on live Things across Apply and restart. A write cannot commit after its owner is removed.
+
+### BF-942c9c7-2
+
+**Apply keeps the list of server plugins that reloaded when it publishes updated web content**
+
+- **Source:** PiG's own defect
+- **Symptom:** Apply keeps the list of server plugins that reloaded when it publishes updated web content.
+- **Root cause:** The web publication pass replaced the first reload report with an empty one.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `942c9c7e9a` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/record_binding_test.go::TestRuntimeSecretRecordsBindingAcrossApply`
+- **Release note:** Apply keeps the list of server plugins that reloaded when it publishes updated web content.
 
 ### BF-94496e3
 

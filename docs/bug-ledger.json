@@ -42872,6 +42872,52 @@
       ]
     },
     {
+      "id": "BF-942c9c7",
+      "title": "PiG Roam plugins can query and update records on live Things across Apply and restart",
+      "symptom": "PiG Roam plugins can query and update records on live Things across Apply and restart.",
+      "rootCause": "The Things facet served a different contract from its clients under the same name and version.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam plugins can query and update records on live Things across Apply and restart. A write cannot commit after its owner is removed.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "942c9c7e9a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/record_binding_test.go::TestRuntimeSecretRecordsBindingAcrossApply",
+        "apps/pig-roam/internal/things/record_binding_test.go::TestServerFacetSecretRecordsBindingAndReopen",
+        "apps/pig-roam/internal/things/record_binding_test.go::TestServerFacetSecretRecordsPendingRecovery"
+      ]
+    },
+    {
+      "id": "BF-942c9c7-2",
+      "title": "Apply keeps the list of server plugins that reloaded when it publishes updated web content",
+      "symptom": "Apply keeps the list of server plugins that reloaded when it publishes updated web content.",
+      "rootCause": "The web publication pass replaced the first reload report with an empty one.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Apply keeps the list of server plugins that reloaded when it publishes updated web content.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "942c9c7e9a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/record_binding_test.go::TestRuntimeSecretRecordsBindingAcrossApply"
+      ]
+    },
+    {
       "id": "BF-94496e3",
       "title": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…",
       "symptom": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
