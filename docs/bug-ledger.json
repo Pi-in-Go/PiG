@@ -36692,6 +36692,50 @@
       ]
     },
     {
+      "id": "BF-8339e40",
+      "title": "PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a…",
+      "symptom": "PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a child keeps its pipes open.",
+      "rootCause": "The host waited for the direct process and its output pipes without owning descendant cleanup.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a child keeps its pipes open.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8339e403a0",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestRemotePluginCloseBoundedAndKillsGrandchild"
+      ]
+    },
+    {
+      "id": "BF-8339e40-2",
+      "title": "Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry",
+      "symptom": "Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry.",
+      "rootCause": "The native-only apply path replaced adoption errors with the build result.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8339e403a0",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestRuntimeApplyNativeOnlyPreservesAdoptAndNativeFailuresAndClearsOnRetry"
+      ]
+    },
+    {
       "id": "BF-83717f0",
       "title": "fix(sdk): merge Go SDK CreateProvider model catalog once per publish",
       "symptom": "fix(sdk): merge Go SDK CreateProvider model catalog once per publish",

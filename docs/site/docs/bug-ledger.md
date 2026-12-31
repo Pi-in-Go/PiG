@@ -1385,6 +1385,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8291569](#bf-8291569) | fix(security): refuse a model whose api no provider serves; no request is sent (#481) | PiG's own defect | All platforms | Unreleased |
 | [BF-82ca8da](#bf-82ca8da) | On Windows, the host reports the load error of a Node extension that exits right after it sends the error | PiG's own defect | Windows | 0.7.0 |
 | [BF-82d1808](#bf-82d1808) | Subprocess extensions no longer slow down each streamed token in long sessions: the state sent before each… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-8339e40](#bf-8339e40) | PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a… | PiG's own defect | All platforms | Unreleased |
+| [BF-8339e40-2](#bf-8339e40-2) | Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry | PiG's own defect | All platforms | Unreleased |
 | [BF-83717f0](#bf-83717f0) | fix(sdk): merge Go SDK CreateProvider model catalog once per publish | A fix Pi shipped that PiG ported | All platforms | Unreleased |
 | [BF-83928e2](#bf-83928e2) | A `context` handler that edits a message of `event.messages` in place and then throws now leaves the edit in… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-83928e2-2](#bf-83928e2-2) | A `message_end` handler that edits `event.message` in place and returns nothing now changes the message the… | PiG's own defect | All platforms | 0.8.0 |
@@ -21608,6 +21610,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `10aebd5c05` (2026-10-09), `82d1808c64` (2026-10-10)
 - **Tests:** `ai/complexity_scaling_norace_test.go::TestScalingProviderRequestPerTurn`, `ai/complexity_scaling_norace_test.go::TestScalingProviderStreamPerDelta`, `coding/cli/complexity_scaling_norace_test.go::TestScalingExtensionEventStatePush`, `coding/complexity_scaling_norace_test.go::TestScalingSessionTurn`, `coding/extension/host/subprocess/complexity_scaling_norace_test.go::TestScalingMessageUpdatePayload`, `coding/session_context_usage_reuse_test.go::TestContextUsageReusesTheEstimateUntilTheLogOrWindowChanges`, `internal/codingagent/compaction/complexity_scaling_norace_test.go::TestScalingCompactionAndContextEstimate`, `internal/codingagent/complexity_scaling_norace_test.go::TestScalingSessionLogOperations` and 7 more in docs/bug-ledger.json
 - **Release note:** Subprocess extensions no longer slow down each streamed token in long sessions: the state sent before each event reuses the context usage estimate and the session name until the session changes.
+
+### BF-8339e40
+
+**PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a child keeps its pipes open.
+- **Root cause:** The host waited for the direct process and its output pipes without owning descendant cleanup.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `8339e403a0` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestRemotePluginCloseBoundedAndKillsGrandchild`
+- **Release note:** PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a child keeps its pipes open.
+
+### BF-8339e40-2
+
+**Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry**
+
+- **Source:** PiG's own defect
+- **Symptom:** Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry.
+- **Root cause:** The native-only apply path replaced adoption errors with the build result.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `8339e403a0` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestRuntimeApplyNativeOnlyPreservesAdoptAndNativeFailuresAndClearsOnRetry`
+- **Release note:** Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry.
 
 ### BF-83717f0
 
