@@ -67,7 +67,7 @@ func ResolveExtConfigWithResolver(path, expectedName string, resolve extsource.R
 		return config, &definition, nil
 	}
 	switch definition.Language {
-	case "go", "rust":
+	case "go", "rust", "blood":
 		config.Source = definition.Root
 	default:
 		config.Path = definition.Entrypoint
@@ -110,6 +110,8 @@ func derivedSDKName(definition extsource.Definition) string {
 		return "pig-sdk-lisp"
 	case "node":
 		return "pi-node"
+	case "blood":
+		return "pig-sdk-blood"
 	default:
 		return ""
 	}

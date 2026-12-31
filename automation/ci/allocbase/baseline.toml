@@ -1596,22 +1596,22 @@ allocs = 205007
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=0"
-allocs = 956
+allocs = 873
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=16384"
-allocs = 921
+allocs = 838
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=4096"
-allocs = 921
+allocs = 838
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=64"
-allocs = 920
+allocs = 837
 
 [[benchmark]]
 package = "./coding"
@@ -1721,7 +1721,7 @@ allocs = 1207
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionStartupWithoutTranscript"
-allocs = 1148
+allocs = 1077
 
 [[benchmark]]
 package = "./coding"
@@ -1756,7 +1756,7 @@ allocs = 41
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkCollectAncestorSkillInputs/128"
-allocs = 11519
+allocs = 10774
 
 [[benchmark]]
 package = "./coding/cli"
@@ -1766,7 +1766,7 @@ allocs = 1539
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkConfiguredPackageResources"
-allocs = 7252
+allocs = 6800
 
 [[benchmark]]
 package = "./coding/cli"
@@ -1801,12 +1801,12 @@ allocs = 92
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkPackageAutoloadResolution/1"
-allocs = 1885
+allocs = 956
 
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkPackageAutoloadResolution/1000"
-allocs = 182523
+allocs = 68264
 
 [[benchmark]]
 package = "./coding/cli"
@@ -1991,7 +1991,7 @@ allocs = 12
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkRPCPromptAdmission"
-allocs = 1845
+allocs = 1720
 
 [[benchmark]]
 package = "./coding/cli"
@@ -2046,7 +2046,7 @@ allocs = 705
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkResourceLoaderExtensionDiscovery/0"
-allocs = 103
+allocs = 73
 
 [[benchmark]]
 package = "./coding/cli"
@@ -2086,12 +2086,12 @@ allocs = 18807
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSkillResourceMetadata/1"
-allocs = 350
+allocs = 325
 
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSkillResourceMetadata/1000"
-allocs = 68407
+allocs = 55390
 
 [[benchmark]]
 package = "./coding/cli"
@@ -3596,27 +3596,27 @@ allocs = 0
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSkillInvocation/0"
-allocs = 17
+allocs = 10
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSkillInvocation/1048576"
-allocs = 21
+allocs = 12
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSkillInvocation/64"
-allocs = 21
+allocs = 12
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSkillInvocation/65536"
-allocs = 21
+allocs = 12
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSkillPathDiscovery"
-allocs = 8495
+allocs = 7919
 
 [[benchmark]]
 package = "./internal/codingagent"

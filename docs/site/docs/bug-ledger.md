@@ -1401,6 +1401,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-849f5f9-2](#bf-849f5f9-2) | `registerMarkdownTransformer`'s `context` and `ui.onThemeChange`'s `theme` were `any`: `index.d.ts` named… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-84adf0c](#bf-84adf0c) | Fullscreen: copying a selection with OSC 52 (when no clipboard tool is set, as an extension screen does… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-84b2fca](#bf-84b2fca) | Code that fails to highlight takes the code-block color, as in Pi: `highlightCode` returns it in the… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-84f115e](#bf-84f115e) | Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping`… | PiG's own defect | Windows | Unreleased |
 | [BF-851696e](#bf-851696e) | fix(tui): a boundary compaction and a provider logout no longer erase the scrollback | PiG's own defect | All platforms | Unreleased |
 | [BF-852652e](#bf-852652e) | PiG no longer names documentation that does not exist | PiG's own defect | All platforms | 0.5.0 |
 | [BF-852c46b](#bf-852c46b) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -21829,6 +21830,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `test/extension-conformance/tui_theme_test.go::TestHighlightCodeThatFailsTakesTheCodeBlockColorAcrossSDKs`, `tui/highlight_failure_oracle_test.go::TestHighlightFailureMatchesPi`, `tui/highlight_test.go::TestHighlightCodeThatFailsTakesTheCodeBlockColor`
 - **Release note:** Code that fails to highlight takes the code-block color, as in Pi: `highlightCode` returns it in the `mdCodeBlock` color in the Go, Rust, Python and Lisp extension SDKs when the host's highlighter fails or cannot be reached, and in the host for a theme that lacks a syntax color, where PiG panicked. `getMarkdownTheme().highlightCode` is `highlightCode`, so the `highlight.code` host call no longer has a `markdown` member.
 
+### BF-84f115e
+
+**Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.
+- **Root cause:** Initial Bloodlang SDK loop read synchronously inside Context.call without queuing incoming requests or servicing heartbeats off the handler path, and packagecontent/platform lacked package.blood/bin.exe entries.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `84f115e860` (2026-12-30)
+- **Tests:** `coding/extension/host/subprocess/blood_extension_test.go::TestBloodExtensionSubprocessRoundTrip`, `coding/extension/host/subprocess/builder_test.go::TestBuilder_DetectBuildType`, `coding/extension/host/subprocess/platform_test.go::TestExtensionArtifactNameByPlatform`, `coding/packagecontent/extension_discovery_upstream_test.go::TestNativeBuildDirectoriesRemainExtensionEntries`
+- **Release note:** Hardened the Bloodlang extension SDK and host discovery: added concurrent reader/writer tasks for host `ping` heartbeats off the handler path, FIFO queuing of interleaved `request` envelopes during `Context.call`, `ResponsePayload.err` error returns instead of process crashes, `package.blood` auto-discovery in `coding/packagecontent`, Windows `bin.exe` artifact naming, and `package.blood`-before-Node build detection.
+
 ### BF-851696e
 
 **fix(tui): a boundary compaction and a provider logout no longer erase the scrollback**
@@ -40332,7 +40347,7 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 
 - Failure found by the integration build of unreleased work: 2
 - Fix reverted before release: 2
-- Follow-up to unreleased work: 66
+- Follow-up to unreleased work: 68
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
 - lint: 1

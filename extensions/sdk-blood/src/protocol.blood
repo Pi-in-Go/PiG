@@ -1,0 +1,344 @@
+namespace pig_sdk
+
+/// Maximum length-prefixed wire frame size (128 MiB), matching Go/Rust/Python SDKs.
+pub const MAX_FRAME_SIZE: u64 = 134217728
+
+/// Environment variable carrying the host AF_UNIX socket path.
+pub const ENV_SOCKET: str = "PIG_EXT_SOCKET"
+
+/// Environment variable carrying the host diagnostic log file path.
+pub const ENV_LOG: str = "PIG_EXT_LOG"
+
+/// Environment variable carrying the extension name.
+pub const ENV_NAME: str = "PIG_EXT_NAME"
+
+// Wire message types (Extension -> Host)
+pub const MSG_REGISTER: str = "register"
+pub const MSG_RESPONSE: str = "response"
+pub const MSG_CALL: str = "call"
+pub const MSG_WIDGET_PUSH: str = "widget_push"
+pub const MSG_PONG: str = "pong"
+pub const MSG_REQUEST_STATE: str = "request_state"
+
+// Wire message types (Host -> Extension)
+pub const MSG_READY: str = "ready"
+pub const MSG_REQUEST: str = "request"
+pub const MSG_NOTIFY: str = "notify"
+pub const MSG_CANCEL: str = "cancel"
+pub const MSG_CALL_RESULT: str = "call_result"
+pub const MSG_SHUTDOWN: str = "shutdown"
+pub const MSG_PING: str = "ping"
+
+// Request methods
+pub const METHOD_TOOL_CALL: str = "tool_call"
+pub const METHOD_EVENT: str = "event"
+pub const METHOD_COMMAND: str = "command"
+
+// Host call methods
+pub const CALL_UI_NOTIFY: str = "ui.notify"
+pub const CALL_COMPACTION_BRANCH_PAGE: str = "compaction.branchPage"
+pub const CALL_IS_IDLE: str = "isIdle"
+pub const CALL_GET_THINKING_LEVEL: str = "getThinkingLevel"
+pub const CALL_GET_SESSION_NAME: str = "getSessionName"
+pub const CALL_GET_COMMANDS: str = "getCommands"
+pub const CALL_APPEND_ENTRY: str = "appendEntry"
+
+// Notify methods
+pub const NOTIFY_STATE_UPDATE: str = "state_update"
+pub const NOTIFY_WIDTH_CHANGE: str = "width_change"
+
+/// SDK errors surfaced by transport, framing, JSON codec, or host calls.
+@derive(std.Eq, std.Show)
+pub enum SdkError {
+    MissingSocketEnv,
+    FrameTooLarge { len: u64 },
+    UnexpectedEof,
+    Io { message: str },
+    Json { message: str },
+    Protocol { message: str },
+    HostCall { code: str, message: str },
+    Shutdown,
+}
+
+/// Top-level wire message serialized as 4-byte BE length-prefixed JSON.
+@derive(std.Json)
+pub struct Envelope {
+    @std.Json(rename: "type")
+    pub kind: str,
+    @std.Json(omit_empty)
+    pub id: str = "",
+    @std.Json(omit_empty)
+    pub register: Option<RegisterPayload> = .None,
+    @std.Json(omit_empty)
+    pub ready: Option<ReadyPayload> = .None,
+    @std.Json(omit_empty)
+    pub request: Option<RequestPayload> = .None,
+    @std.Json(omit_empty)
+    pub response: Option<ResponsePayload> = .None,
+    @std.Json(omit_empty)
+    pub notify: Option<NotifyPayload> = .None,
+    @std.Json(omit_empty)
+    pub call: Option<CallPayload> = .None,
+    @std.Json(omit_empty)
+    pub call_result: Option<CallResultPayload> = .None,
+    @std.Json(omit_empty)
+    pub cancel: Option<CancelPayload> = .None,
+    @std.Json(omit_empty)
+    pub shutdown: Option<ShutdownPayload> = .None,
+    @std.Json(omit_empty)
+    pub ping: Option<PingPayload> = .None,
+    @std.Json(omit_empty)
+    pub pong: Option<PongPayload> = .None,
+}
+
+/// Initial handshake declaring extension capabilities.
+/// Must match Go RegisterPayload (which uses DisallowUnknownFields).
+@derive(std.Json)
+pub struct RegisterPayload {
+    pub name: str,
+    @std.Json(omit_empty)
+    pub version: str = "",
+    @std.Json(omit_empty)
+    pub tools: Vec<ToolDecl> = [],
+    @std.Json(omit_empty)
+    pub commands: Vec<CommandDecl> = [],
+    @std.Json(omit_empty)
+    pub handlers: Vec<HandlerDecl> = [],
+    @std.Json(omit_empty)
+    pub flags: Vec<FlagDecl> = [],
+}
+
+@derive(std.Json)
+pub struct ToolDecl {
+    pub name: str,
+    @std.Json(omit_empty)
+    pub label: str = "",
+    pub description: str,
+    @std.Json(raw)
+    pub parameters: str = "{}",
+}
+
+@derive(std.Json)
+pub struct CommandDecl {
+    pub name: str,
+    pub description: str,
+}
+
+@derive(std.Json)
+pub struct HandlerDecl {
+    pub event: str,
+    pub handler_id: u64,
+}
+
+@derive(std.Json)
+pub struct FlagDecl {
+    pub name: str,
+    @std.Json(omit_empty)
+    pub description: str = "",
+    @std.Json(rename: "type")
+    pub kind: str,
+    @std.Json(rename: "default", omit_empty, raw)
+    pub default_val: str = "",
+}
+
+@derive(std.Json)
+pub struct ReadyPayload {
+    pub cwd: str = "",
+    @std.Json(omit_empty)
+    pub mode: str = "",
+    pub width: u64 = 0,
+    pub height: u64 = 0,
+    @std.Json(omit_empty, raw)
+    pub state: str = "",
+}
+
+@derive(std.Json)
+pub struct RequestPayload {
+    pub method: str,
+    @std.Json(omit_empty)
+    pub tool: str = "",
+    @std.Json(omit_empty)
+    pub event: str = "",
+    pub handler_id: u64 = 0,
+    @std.Json(omit_empty)
+    pub tool_call_id: str = "",
+    @std.Json(omit_empty, raw)
+    pub args: str = "",
+}
+
+@derive(std.Json)
+pub struct ResponsePayload {
+    @std.Json(omit_empty, raw)
+    pub result: str = "",
+    @std.Json(omit_empty)
+    pub error: Option<ErrorInfo> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ErrorInfo {
+    @std.Json(omit_empty)
+    pub code: str = "",
+    pub message: str,
+}
+
+@derive(std.Json)
+pub struct NotifyPayload {
+    pub method: str,
+    @std.Json(omit_empty, raw)
+    pub args: str = "",
+}
+
+@derive(std.Json)
+pub struct CallPayload {
+    pub method: str,
+    @std.Json(omit_empty, raw)
+    pub args: str = "",
+    @std.Json(omit_empty)
+    pub parent_request_id: str = "",
+}
+
+@derive(std.Json)
+pub struct CallResultPayload {
+    @std.Json(omit_empty, raw)
+    pub result: str = "",
+    @std.Json(omit_empty)
+    pub error: Option<ErrorInfo> = .None,
+}
+
+@derive(std.Json)
+pub struct CancelPayload {
+    @std.Json(omit_empty)
+    pub request_id: str = "",
+    @std.Json(omit_empty)
+    pub reason: str = "",
+    pub signal_only: bool = false,
+}
+
+@derive(std.Json)
+pub struct ShutdownPayload {
+    @std.Json(omit_empty)
+    pub reason: str = "",
+}
+
+@derive(std.Json)
+pub struct PingPayload {
+    pub nonce: str,
+}
+
+@derive(std.Json)
+pub struct PongPayload {
+    pub nonce: str,
+}
+
+/// Result returned by a tool handler.
+@derive(std.Json, std.Eq, std.Show)
+pub struct ToolResult {
+    pub content: str = "",
+    @std.Json(omit_empty, raw)
+    pub details: str = "",
+    pub is_error: bool = false,
+    @std.Json(omit_empty)
+    pub preview: str = "",
+}
+
+pub fn ToolResult.text(content: str) -> ToolResult {
+    ToolResult { content: content.clone() }
+}
+
+pub fn ToolResult.error(message: str) -> ToolResult {
+    ToolResult { content: message.clone(), is_error: true }
+}
+
+pub fn ToolResult.with_details(content: str, details_json: str) -> ToolResult {
+    ToolResult { content: content.clone(), details: details_json.clone() }
+}
+
+/// Empty JSON Schema object for parameterless tools.
+pub fn empty_schema() -> str {
+    "{\"type\":\"object\",\"properties\":{}}"
+}
+
+/// Arguments for `ui.notify` host call.
+@derive(std.Json)
+pub struct UiNotifyArgs {
+    pub message: str,
+    @std.Json(omit_empty)
+    pub level: str = "",
+}
+
+/// Arguments for `compaction.branchPage` host call (#726).
+@derive(std.Json)
+pub struct CompactionBranchPageArgs {
+    pub token: str,
+    pub cursor: u64 = 0,
+    @std.Json(rename: "maxBytes")
+    pub max_bytes: u64 = 0,
+}
+
+/// Reply for `compaction.branchPage` host call (#726).
+@derive(std.Json)
+pub struct CompactionBranchPageResult {
+    pub entries: Vec<std.json.Value> = [],
+    @std.Json(rename: "nextCursor")
+    pub next_cursor: u64 = 0,
+    @std.Json(rename: "hasMore")
+    pub has_more: bool = false,
+}
+
+/// Encode an Envelope to compact JSON text.
+pub fn encode_envelope(env: Envelope) -> str {
+    std.json.encode<Envelope>(env)
+}
+
+/// Decode an Envelope from JSON text.
+pub fn decode_envelope(text: str) -> Envelope fails { SdkError } {
+    try {
+        std.json.decode<Envelope>(text)?
+    } catch {
+        e => fail .Json { message: e.format() }
+    }
+}
+
+/// Decode an Envelope from UTF-8 JSON bytes.
+pub fn decode_envelope_bytes(bytes: [u8]) -> Envelope fails { SdkError } {
+    try {
+        std.json.decode_bytes<Envelope>(bytes)?
+    } catch {
+        e => fail .Json { message: e.format() }
+    }
+}
+
+pub fn Envelope.register_msg(payload: RegisterPayload) -> Envelope {
+    Envelope { kind: MSG_REGISTER, register: .Some(payload.clone()) }
+}
+
+pub fn Envelope.response_ok(id: str, result_json: str) -> Envelope {
+    Envelope {
+        kind: MSG_RESPONSE,
+        id: id.clone(),
+        response: .Some(ResponsePayload { result: result_json.clone() }),
+    }
+}
+
+pub fn Envelope.response_err(id: str, message: str) -> Envelope {
+    Envelope {
+        kind: MSG_RESPONSE,
+        id: id.clone(),
+        response: .Some(ResponsePayload { error: .Some(ErrorInfo { message: message.clone() }) }),
+    }
+}
+
+pub fn Envelope.call_msg(id: str, payload: CallPayload) -> Envelope {
+    Envelope {
+        kind: MSG_CALL,
+        id: id.clone(),
+        call: .Some(payload.clone()),
+    }
+}
+
+pub fn Envelope.pong_msg(nonce: str) -> Envelope {
+    Envelope {
+        kind: MSG_PONG,
+        pong: .Some(PongPayload { nonce: nonce.clone() }),
+    }
+}

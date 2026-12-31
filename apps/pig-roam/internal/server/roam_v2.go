@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/platform"
 	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/webui"
@@ -48,12 +49,23 @@ type v2BackendStatusJSON struct {
 }
 
 type v2TransportStatusResponse struct {
-	Lane            transport.Lane            `json:"lane"`
-	LanePolicy      v2LanePolicyJSON          `json:"lanePolicy"`
-	Rank            []string                  `json:"rank"`
-	PublicBase      transport.PublicBase      `json:"publicBase"`
-	PublicAddresses []transport.PublicAddress `json:"publicAddresses"`
-	Backends        []v2BackendStatusJSON     `json:"backends"`
+	Lane               transport.Lane            `json:"lane"`
+	LanePolicy         v2LanePolicyJSON          `json:"lanePolicy"`
+	Rank               []string                  `json:"rank"`
+	PublicBase         transport.PublicBase      `json:"publicBase"`
+	PublicAddresses    []transport.PublicAddress `json:"publicAddresses"`
+	Backends           []v2BackendStatusJSON     `json:"backends"`
+	PlatformRegistries platform.Summary          `json:"platformRegistries"`
+}
+
+type v2PlatformRegistriesResponse struct {
+	Lane              transport.Lane             `json:"lane"`
+	PolicyLocked      bool                       `json:"policyLocked"`
+	PublicBase        transport.PublicBase       `json:"publicBase"`
+	PublicAddresses   []transport.PublicAddress  `json:"publicAddresses"`
+	Relays            []platform.Relay           `json:"relays"`
+	RolePersons       []platform.RolePerson      `json:"rolePersons"`
+	RelayedIdentities []platform.RelayedIdentity `json:"relayedIdentities"`
 }
 
 type v2PairRequest struct {
@@ -116,10 +128,32 @@ func (s *Server) initV2Transport(cfg Config) error {
 		}
 	}
 
+	relayPolicy := cfg.PlatformRelayPolicy
+	if policy.Locked {
+		relayPolicy.PolicyLocked = true
+	}
+	if relayPolicy.PolicyLocked && len(relayPolicy.AllowedKinds) == 0 && len(relayPolicy.AllowedProviders) == 0 {
+		allowedKinds := make(map[string]bool, len(policy.AllowedBackends))
+		for k, v := range policy.AllowedBackends {
+			if !v {
+				continue
+			}
+			if k == transport.BackendPortal && !policy.AllowPortal {
+				continue
+			}
+			allowedKinds[string(k)] = true
+		}
+		relayPolicy.AllowedKinds = allowedKinds
+	}
+
 	s.lane = lane
 	s.transportPolicy = policy
 	s.transportBridge = bridge
 	s.transportKernel = kState
+	s.platformRegistries = platform.NewRegistries(platform.Config{
+		RelayPolicy: relayPolicy,
+		NowMs:       func() int64 { return time.Now().UnixMilli() },
+	})
 	s.pairingManager = transport.NewPairingManager()
 	s.v2WebUI = webui.NewHandler()
 
@@ -183,6 +217,15 @@ func (s *Server) ValidateTransportBackend(kind transport.BackendKind, cfg transp
 // PairingManager returns the server's transport.PairingManager for pairing token lifecycle operations.
 func (s *Server) PairingManager() *transport.PairingManager {
 	return s.pairingManager
+}
+
+// PlatformRegistries returns the server's product-neutral platform plugin registries
+// (Relays, RolePersons, RelayedIdentities) for in-process plugins and embedded hosts.
+func (s *Server) PlatformRegistries() *platform.Registries {
+	if s == nil {
+		return nil
+	}
+	return s.platformRegistries
 }
 
 // ExternalOrigin resolves the server's advertised origin for owner-link and invite URLs.
@@ -370,12 +413,37 @@ func (s *Server) handleV2TransportStatus(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, v2TransportStatusResponse{
-		Lane:            s.lane,
-		LanePolicy:      lanePolicyToJSON(s.transportPolicy),
-		Rank:            append([]string(nil), transport.PublicAddressRank...),
-		PublicBase:      pubBase,
-		PublicAddresses: addrs,
-		Backends:        backends,
+		Lane:               s.lane,
+		LanePolicy:         lanePolicyToJSON(s.transportPolicy),
+		Rank:               append([]string(nil), transport.PublicAddressRank...),
+		PublicBase:         pubBase,
+		PublicAddresses:    addrs,
+		Backends:           backends,
+		PlatformRegistries: s.platformRegistries.Summary(),
+	})
+}
+
+func (s *Server) handleV2PlatformRegistries(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	addrs := s.collectPublicAddresses(s.currentListenPort())
+	if addrs == nil {
+		addrs = []transport.PublicAddress{}
+	}
+	pubBase := transport.ResolvePublicAddresses(addrs)
+	snap := s.platformRegistries.Snapshot()
+
+	writeJSON(w, http.StatusOK, v2PlatformRegistriesResponse{
+		Lane:              s.lane,
+		PolicyLocked:      snap.PolicyLocked,
+		PublicBase:        pubBase,
+		PublicAddresses:   addrs,
+		Relays:            snap.Relays,
+		RolePersons:       snap.RolePersons,
+		RelayedIdentities: snap.RelayedIdentities,
 	})
 }
 
