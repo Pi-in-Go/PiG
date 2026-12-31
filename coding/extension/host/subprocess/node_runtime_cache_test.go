@@ -157,3 +157,193 @@ func TestLinkInWalkOrderStopsOnACancelledContext(t *testing.T) {
 		t.Fatalf("error = %v, linked = %d; want context.Canceled and 0", err, linked.Load())
 	}
 }
+
+// A mid-flight cancellation stops remaining indices from invoking link and reports context.Canceled.
+func TestLinkInWalkOrderStopsOnMidFlightCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var linked atomic.Int64
+	err := linkInWalkOrder(ctx, 64, func(i int) error {
+		linked.Add(1)
+		if i == 0 {
+			cancel()
+			return nil
+		}
+		<-ctx.Done()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if got := linked.Load(); got > maxLinkWorkers {
+		t.Fatalf("linked = %d after mid-flight cancel, want <= %d", got, maxLinkWorkers)
+	}
+}
+
+func TestNodeRuntimeMaterializeStopsOnCancelledContext(t *testing.T) {
+	cache := t.TempDir()
+	warm := filepath.Join(t.TempDir(), "warm")
+	if err := materializeNodeRuntime(t.Context(), cache, warm); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	destination := filepath.Join(t.TempDir(), "cancelled")
+	if err := materializeNodeRuntime(ctx, cache, destination); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(filepath.Join(destination, "runtime.mjs")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled materialization created runtime.mjs: err = %v", err)
+	}
+}
+
+func TestNodeRuntimeMaterializeFailsWhenTargetDirIsAFile(t *testing.T) {
+	cache := t.TempDir()
+	destination := filepath.Join(t.TempDir(), "launcher")
+	if err := os.MkdirAll(destination, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	blocker := filepath.Join(destination, "shims")
+	if err := os.WriteFile(blocker, []byte("not a dir"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := materializeNodeRuntime(t.Context(), cache, destination); err == nil {
+		t.Fatal("expected error when a target subdirectory path is occupied by a regular file")
+	}
+}
+
+func BenchmarkNodeRuntimeStaging(b *testing.B) {
+	b.Run("cold_runtime", func(b *testing.B) {
+		b.ReportAllocs()
+		base := b.TempDir()
+		b.ResetTimer()
+		for i := range b.N {
+			b.StopTimer()
+			iterDir := filepath.Join(base, fmt.Sprintf("iter-%d", i))
+			cacheDir := filepath.Join(iterDir, "cache")
+			dest := filepath.Join(iterDir, "runtime")
+			b.StartTimer()
+
+			if err := materializeNodeRuntime(b.Context(), cacheDir, dest); err != nil {
+				b.Fatal(err)
+			}
+
+			b.StopTimer()
+			_ = os.RemoveAll(iterDir)
+			b.StartTimer()
+		}
+	})
+
+	b.Run("warm_runtime_cold_launcher", func(b *testing.B) {
+		b.ReportAllocs()
+		base := b.TempDir()
+		cacheDir := filepath.Join(base, "cache")
+		warmDest := filepath.Join(base, "warm")
+		if err := materializeNodeRuntime(b.Context(), cacheDir, warmDest); err != nil {
+			b.Fatal(err)
+		}
+		_ = os.RemoveAll(warmDest)
+		b.ResetTimer()
+		for i := range b.N {
+			b.StopTimer()
+			dest := filepath.Join(base, fmt.Sprintf("launcher-%d", i))
+			b.StartTimer()
+
+			if err := materializeNodeRuntime(b.Context(), cacheDir, dest); err != nil {
+				b.Fatal(err)
+			}
+
+			b.StopTimer()
+			_ = os.RemoveAll(dest)
+			b.StartTimer()
+		}
+	})
+
+	makeTenExts := func(b *testing.B, root string) []nodeExtension {
+		b.Helper()
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			b.Fatal(err)
+		}
+		exts := make([]nodeExtension, 10)
+		for i := range exts {
+			name := fmt.Sprintf("bench-ext-%02d", i+1)
+			entry := filepath.Join(root, name+".ts")
+			if err := os.WriteFile(entry, []byte("export default function () {}\n"), 0o644); err != nil {
+				b.Fatal(err)
+			}
+			exts[i] = nodeExtension{Name: name, Entry: entry, Hash: name}
+		}
+		return exts
+	}
+
+	b.Run("packed_cell_10_cold", func(b *testing.B) {
+		b.ReportAllocs()
+		base := b.TempDir()
+		exts := makeTenExts(b, filepath.Join(base, "src"))
+		b.ResetTimer()
+		for i := range b.N {
+			b.StopTimer()
+			cacheRoot := filepath.Join(base, fmt.Sprintf("cold-%d", i))
+			b.StartTimer()
+
+			cell, err := buildNodePackedCell(b.Context(), cacheRoot, "packed-node:bench", exts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if cell.Cached {
+				b.Fatal("expected cold packed cell build, got cached launcher")
+			}
+
+			b.StopTimer()
+			if err := os.RemoveAll(cacheRoot); err != nil {
+				b.Fatal(err)
+			}
+			b.StartTimer()
+		}
+	})
+
+	b.Run("packed_cell_10_warm_runtime", func(b *testing.B) {
+		b.ReportAllocs()
+		base := b.TempDir()
+		exts := makeTenExts(b, filepath.Join(base, "src"))
+		cacheRoot := filepath.Join(base, "cache")
+		if _, err := buildNodePackedCell(b.Context(), cacheRoot, "packed-node:bench", exts); err != nil {
+			b.Fatal(err)
+		}
+		b.ResetTimer()
+		for range b.N {
+			b.StopTimer()
+			if err := os.RemoveAll(filepath.Join(cacheRoot, "cells")); err != nil {
+				b.Fatal(err)
+			}
+			b.StartTimer()
+
+			cell, err := buildNodePackedCell(b.Context(), cacheRoot, "packed-node:bench", exts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if cell.Cached {
+				b.Fatal("expected cold packed cell launcher with warm runtime, got cached launcher")
+			}
+		}
+	})
+
+	b.Run("packed_cell_10_warm", func(b *testing.B) {
+		b.ReportAllocs()
+		base := b.TempDir()
+		exts := makeTenExts(b, filepath.Join(base, "src"))
+		cacheRoot := filepath.Join(base, "cache")
+		if _, err := buildNodePackedCell(b.Context(), cacheRoot, "packed-node:bench", exts); err != nil {
+			b.Fatal(err)
+		}
+		for b.Loop() {
+			cell, err := buildNodePackedCell(b.Context(), cacheRoot, "packed-node:bench", exts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if !cell.Cached {
+				b.Fatal("expected warm packed cell cache hit")
+			}
+		}
+	})
+}
