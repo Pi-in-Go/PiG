@@ -31895,6 +31895,29 @@
       ]
     },
     {
+      "id": "BF-701d35a",
+      "title": "PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state…",
+      "symptom": "PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state, and counts only the sign-ins the caller can see.",
+      "rootCause": "The task view used example conversations and the sign-in summary always counted an empty list.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state, and counts only the sign-ins the caller can see.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "701d35af77",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/subagent_status_test.go::TestP4SignInSummaryLiveTransitionsAndCallerVisibility",
+        "apps/pig-roam/internal/server/subagent_status_test.go::TestP4SubagentsTasksLiveTransitionsAndErrors"
+      ]
+    },
+    {
       "id": "BF-704bed4",
       "title": "fix(ai): default Anthropic message threads by endpoint, not provider id (Pi, #11987); ledger v1.5.2+",
       "symptom": "fix(ai): default Anthropic message threads by endpoint, not provider id (Pi, #11987); ledger v1.5.2+",

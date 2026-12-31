@@ -1207,6 +1207,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-6fb1307](#bf-6fb1307) | openai-codex-responses reads `instructions` from the initial system message of the resolved transcript before… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-6fdf59f](#bf-6fdf59f) | On macOS (kqueue), the watches of a base directory moved away and back are put back, and a watch that cannot… | PiG's own defect | macOS | 0.8.0 |
 | [BF-7008884](#bf-7008884) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-701d35a](#bf-701d35a) | PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state… | PiG's own defect | All platforms | Unreleased |
 | [BF-704bed4](#bf-704bed4) | fix(ai): default Anthropic message threads by endpoint, not provider id (Pi, #11987); ledger v1.5.2+ | PiG's own defect | All platforms | Unreleased |
 | [BF-7056d2d](#bf-7056d2d) | Images in steering and follow-up messages queued while the agent is busy (`steer`, `followUp`, a prompt sent… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-7087527](#bf-7087527) | fix(extensions): the handler wait quantum applies to input handlers only, not to every event whose caller… | PiG's own defect | All platforms | Unreleased |
@@ -19149,6 +19150,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `700888437c` (2026-11-08)
 - **Tests:** `chord/nextnode/app/app_web_browser_test.go::TestAPageReloadsWhenTheServerComesBackWithAnotherBaseBundle`
+
+### BF-701d35a
+
+**PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state, and counts only the sign-ins the caller can see.
+- **Root cause:** The task view used example conversations and the sign-in summary always counted an empty list.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `701d35af77` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/server/subagent_status_test.go::TestP4SignInSummaryLiveTransitionsAndCallerVisibility`, `apps/pig-roam/internal/server/subagent_status_test.go::TestP4SubagentsTasksLiveTransitionsAndErrors`
+- **Release note:** PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state, and counts only the sign-ins the caller can see.
 
 ### BF-704bed4
 
