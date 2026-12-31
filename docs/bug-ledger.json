@@ -43098,6 +43098,30 @@
       "evidence": "mechanism proven red on Linux by TestFramedPortWritesEachFrameInOneSocketWrite (a socket that completes no write synchronously); loss observed on Windows twice through example 76's old step (a report sent just before exit never arrived: runs 44880357753 and 44884991326); Windows-run tests TestFramedPortDeliversAFrameSentRightBeforeProcessExit and TestFramedPortWritesEachFrameInOneSocketWrite have not been seen red on Windows (red and green there are not the same test)"
     },
     {
+      "id": "BF-953fd0a",
+      "title": "On Windows, PiG Roam now distinguishes files with backing storage from directory links when it refreshes…",
+      "symptom": "On Windows, PiG Roam now distinguishes files with backing storage from directory links when it refreshes plugins.",
+      "rootCause": "The mirror skipped every reparse point and truncated the previous copy before it finished reading the source.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, PiG Roam now distinguishes files with backing storage from directory links when it refreshes plugins. A failed file read leaves the previous copy intact.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "953fd0a68a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_backing_windows_test.go::TestPluginMirrorReadFailureKeepsPreviousAsset",
+        "apps/pig-roam/internal/runtime/plugin_backing_windows_test.go::TestPluginMirrorRetainsWindowsCompressedData",
+        "apps/pig-roam/internal/runtime/plugin_backing_windows_test.go::TestPluginMirrorSkipsNameRedirectsAtBothDepths"
+      ]
+    },
+    {
       "id": "BF-958e80d",
       "title": "A tool call whose arguments hold a number out of float64 range (`1e999`, `-1e999`) no longer ends the session…",
       "symptom": "Pi reads such a number as an infinity, keeps it in the call's arguments, and writes `null` wherever it serializes them (events, the session file, requests); PiG now does the same, for a streamed argument text, a tool call a Go caller or the faux provider supplies, and an Anthropic `content_block_start` input, which used to end the turn with a decode error.",
