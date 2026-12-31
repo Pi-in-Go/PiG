@@ -353,13 +353,49 @@ func (s *Server) handleP4SessionsNaming(w http.ResponseWriter, r *http.Request) 
 }
 
 // handleP4ProvidersOffers serves GET /api/p4/providers/offers (AudienceOwner).
-// Wires internal/roamproviders 43 built-in providers, model list, and offers metadata.
-// Returns boolean/redacted metadata ONLY — NEVER secret keys or credentials.
+// Report counts and public catalog metadata without exposing configured model rows.
 func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+
+	var held map[string]bool
+	if s.cfg.Runtime != nil {
+		keys, err := s.cfg.Runtime.OpenVaultSecretKeys(r.Context())
+		if err != nil {
+			s.recordLog("error", "server", "provider offers vault lookup failed: "+err.Error())
+			writeJSONError(w, http.StatusServiceUnavailable, "provider offers unavailable")
+			return
+		}
+		held = keys
+	}
+
+	var rows []roamproviders.ProviderRows
+	indexByProvider := make(map[string]int)
+	if err := s.visitInProcessCatalog(held, func(cm catalogModel) {
+		idx, ok := indexByProvider[cm.Provider]
+		if !ok {
+			idx = len(rows)
+			indexByProvider[cm.Provider] = idx
+			rows = append(rows, roamproviders.ProviderRows{
+				Provider:     roamproviders.ProviderID(cm.Provider),
+				Name:         cm.DisplayName,
+				ProviderName: cm.ProviderName,
+			})
+		}
+		rows[idx].Models = append(rows[idx].Models, roamproviders.ModelInfo{
+			Model:         roamproviders.ModelID(cm.Model),
+			Name:          cm.Name,
+			Reasoning:     cm.Thinking,
+			ContextWindow: cm.ContextWindow,
+		})
+	}); err != nil {
+		s.recordLog("error", "server", "provider offers catalog lookup failed: "+err.Error())
+		writeJSONError(w, http.StatusServiceUnavailable, "provider offers unavailable")
+		return
+	}
+
 	kindNames := make([]string, 0, len(roamproviders.BuiltInModelProviders))
 	for _, kind := range roamproviders.BuiltInModelProviders {
 		if kind != nil {
@@ -368,31 +404,18 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 	}
 	sort.Strings(kindNames)
 
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	sampleRows := []roamproviders.ProviderRows{
-		{
-			Provider:     "anthropic",
-			Name:         "Anthropic",
-			ProviderName: "Anthropic",
-			Models: []roamproviders.ModelInfo{
-				{Model: "claude-sonnet-4", Name: "Claude Sonnet 4", Reasoning: true, ContextWindow: 200000},
-			},
-		},
-		{
-			Provider:     "openai",
-			Name:         "OpenAI",
-			ProviderName: "OpenAI",
-			Models: []roamproviders.ModelInfo{
-				{Model: "gpt-5", Name: "GPT-5", Reasoning: true, ContextWindow: 128000},
-			},
-		},
+	q := r.URL.Query()
+	query := strings.TrimSpace(q.Get("q"))
+	filtered := rows
+	if query != "" {
+		filtered = roamproviders.FilteredRows(rows, query)
 	}
-	filtered := roamproviders.FilteredRows(sampleRows, query)
-	offersSample := roamproviders.ListOffersRows(sampleRows, roamproviders.ModelChoice{
-		Provider: "anthropic",
-		Model:    "claude-sonnet-4",
-	})
-	levels := roamproviders.MatchingLevels(strings.TrimSpace(r.URL.Query().Get("level")))
+	levels := roamproviders.MatchingLevels(strings.TrimSpace(q.Get("level")))
+
+	filteredModelCount := 0
+	for _, row := range filtered {
+		filteredModelCount += len(row.Models)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"plugin":             roamproviders.PluginName,
@@ -400,32 +423,37 @@ func (s *Server) handleP4ProvidersOffers(w http.ResponseWriter, r *http.Request)
 		"builtInCount":       len(kindNames),
 		"builtInKinds":       kindNames,
 		"tickRungs":          roamproviders.ModelProviderTickRungs,
-		"sampleOffersMatch":  offersSample,
 		"filteredRowCount":   len(filtered),
+		"filteredModelCount": filteredModelCount,
 		"matchingLevelCount": len(levels),
 		"secretsIncluded":    false,
 	})
 }
 
 // handleP4SecretsVaultSelection serves GET /api/p4/secrets/vault-selection (AudienceOwner).
-// Wires internal/roamsecrets VaultSelection and backend kinds metadata ONLY — NEVER secret values.
+// Reports read-only open primary metadata for an already-open runtime secrets vault without
+// reading key material, inferring cryptographic validity, provisioning, or fabricating migration state.
 func (s *Server) handleP4SecretsVaultSelection(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	zeroFingerprint := strings.Repeat("0", 64)
-	sampleSelection := roamsecrets.VaultSelection{
-		PrimaryVault: &roamsecrets.RegisteredVault{
-			Vault:       "default-file-vault",
-			Fingerprint: zeroFingerprint,
-		},
-	}
-	checked, err := roamsecrets.CheckedVaultSelection(sampleSelection)
-	selectionValid := err == nil
+
+	selectionAvailable := false
+	keyPresent := false
 	primaryVaultName := ""
-	if selectionValid && checked.PrimaryVault != nil {
-		primaryVaultName = checked.PrimaryVault.Vault
+
+	if s.cfg.Runtime != nil {
+		status, err := s.cfg.Runtime.SecretsVaultStatus()
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if status.Available {
+			selectionAvailable = true
+			keyPresent = status.KeyPresent
+			primaryVaultName = status.Vault
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -436,9 +464,9 @@ func (s *Server) handleP4SecretsVaultSelection(w http.ResponseWriter, r *http.Re
 		"backendsRegistry":    roamsecrets.VaultBackends.Name,
 		"maxSecretValueBytes": roamsecrets.MaxSecretValueBytes,
 		"secretKeyBytes":      roamsecrets.SecretKeyBytes,
-		"selectionValid":      selectionValid,
+		"selectionAvailable":  selectionAvailable,
+		"keyPresent":          keyPresent,
 		"primaryVaultName":    primaryVaultName,
-		"migrationActive":     checked.ActiveMigration != nil,
 		"messagesNamespace":   roamsecrets.Messages.Namespace,
 		"secretValuesExposed": false,
 	})

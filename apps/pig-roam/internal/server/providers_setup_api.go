@@ -109,84 +109,156 @@ func (s *Server) discoverModels() []fleet.ModelOption {
 	return fleet.DiscoverModelsWith(s.agentKeys(), s.cfg.BinDirs...)
 }
 
-// discoverInProcessModels lists available models directly from PiG's built-in ai catalog
-// and configured models.json entries using only the encrypted vault and environment variables.
-func (s *Server) discoverInProcessModels() []fleet.ModelOption {
-	authProviders := make(map[string]bool)
+type catalogModel struct {
+	Provider      string
+	ProviderName  string
+	DisplayName   string
+	Model         string
+	Name          string
+	ContextWindow int
+	MaxOutTokens  int
+	Thinking      bool
+	Images        bool
+}
 
-	held := s.vaultKeys()
-	for _, p := range providers.BuiltInProviders {
-		if held[oauthCredVaultKey(p.ProviderType)] {
-			authProviders[p.ProviderType] = true
-			continue
-		}
-		for _, envKey := range loginimport.APIKeyVariables(p.ProviderType) {
-			if held[envKey] || strings.TrimSpace(os.Getenv(envKey)) != "" {
-				authProviders[p.ProviderType] = true
-				break
-			}
+// visitInProcessCatalog enumerates eligible models from PiG's built-in ai catalog
+// and configured models.json setups in a single pass using caller-supplied vault
+// key names and environment variables. It never shells out, provisions the vault,
+// or reads secret values.
+func (s *Server) visitInProcessCatalog(held map[string]bool, visit func(catalogModel)) error {
+	var setups []providers.Setup
+	var setupErr error
+	if s.cfg.Runtime != nil && strings.TrimSpace(s.agentDir()) != "" {
+		setups, setupErr = s.providerSetup().List()
+	}
+
+	setupNames := make(map[string]string, len(setups))
+	for _, setup := range setups {
+		if setup.Revision != "none" && setup.Name != "" {
+			setupNames[setup.ID] = setup.Name
 		}
 	}
 
-	models := make([]fleet.ModelOption, 0)
-	seen := make(map[string]bool)
-	addModel := func(opt fleet.ModelOption) {
-		if opt.ID == "" || seen[opt.ID] {
+	type modelKey struct {
+		provider string
+		model    string
+	}
+	seen := make(map[modelKey]bool)
+	emit := func(cm catalogModel) {
+		if cm.Provider == "" || cm.Model == "" {
 			return
 		}
-		seen[opt.ID] = true
-		models = append(models, opt)
+		key := modelKey{provider: cm.Provider, model: cm.Model}
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		if cm.ProviderName == "" {
+			cm.ProviderName = cm.Provider
+		}
+		if cm.DisplayName == "" {
+			cm.DisplayName = cm.ProviderName
+		}
+		if cm.Name == "" {
+			cm.Name = cm.Model
+		}
+		visit(cm)
 	}
 
-	for providerID := range authProviders {
-		for _, m := range ai.ListModels(providerID) {
+	builtInNames := make(map[string]string, len(providers.BuiltInProviders))
+	for _, p := range providers.BuiltInProviders {
+		builtInNames[p.ProviderType] = p.Name
+		authed := held[oauthCredVaultKey(p.ProviderType)]
+		if !authed {
+			for _, envKey := range loginimport.APIKeyVariables(p.ProviderType) {
+				if held[envKey] || strings.TrimSpace(os.Getenv(envKey)) != "" {
+					authed = true
+					break
+				}
+			}
+		}
+		if !authed {
+			continue
+		}
+		displayName := setupNames[p.ProviderType]
+		if displayName == "" {
+			displayName = p.Name
+		}
+		for _, m := range ai.ListModels(p.ProviderType) {
 			if m.ID == "" {
 				continue
 			}
-			addModel(fleet.ModelOption{
-				ID:            providerID + "/" + m.ID,
-				Provider:      providerID,
+			emit(catalogModel{
+				Provider:      p.ProviderType,
+				ProviderName:  p.Name,
+				DisplayName:   displayName,
 				Model:         m.ID,
-				Context:       formatModelTokenCount(m.ContextWindow),
+				Name:          m.DisplayName,
 				ContextWindow: m.ContextWindow,
-				MaxOut:        formatModelTokenCount(m.MaxOutputTokens),
+				MaxOutTokens:  m.MaxOutputTokens,
 				Thinking:      m.Reasoning,
 				Images:        slices.Contains(m.Capabilities, "image"),
 			})
 		}
 	}
 
-	if s.cfg.Runtime != nil && strings.TrimSpace(s.agentDir()) != "" {
-		if setups, err := s.providerSetup().List(); err == nil {
-			for _, setup := range setups {
-				if setup.Revision == "none" || len(setup.Models) == 0 {
-					continue
-				}
-				hasKey := setup.Key.Kind != "none" || held[providers.KeyVariable(setup.ID)]
-				if !hasKey {
-					continue
-				}
-				for _, m := range setup.Models {
-					if m.ID == "" {
-						continue
-					}
-					cw := int(m.ContextWindow)
-					maxOut := int(m.MaxTokens)
-					addModel(fleet.ModelOption{
-						ID:            setup.ID + "/" + m.ID,
-						Provider:      setup.ID,
-						Model:         m.ID,
-						Context:       formatModelTokenCount(cw),
-						ContextWindow: cw,
-						MaxOut:        formatModelTokenCount(maxOut),
-						Thinking:      m.Reasoning,
-						Images:        slices.Contains(m.Input, "image"),
-					})
-				}
+	if setupErr != nil {
+		return setupErr
+	}
+
+	for _, setup := range setups {
+		if setup.Revision == "none" || len(setup.Models) == 0 {
+			continue
+		}
+		hasKey := setup.Key.Kind != "none" || held[providers.KeyVariable(setup.ID)]
+		if !hasKey {
+			continue
+		}
+		providerName := builtInNames[setup.ID]
+		if providerName == "" {
+			providerName = setup.Name
+		}
+		displayName := setup.Name
+		if displayName == "" {
+			displayName = providerName
+		}
+		for _, m := range setup.Models {
+			if m.ID == "" {
+				continue
 			}
+			emit(catalogModel{
+				Provider:      setup.ID,
+				ProviderName:  providerName,
+				DisplayName:   displayName,
+				Model:         m.ID,
+				Name:          m.Name,
+				ContextWindow: int(m.ContextWindow),
+				MaxOutTokens:  int(m.MaxTokens),
+				Thinking:      m.Reasoning,
+				Images:        slices.Contains(m.Input, "image"),
+			})
 		}
 	}
 
+	return nil
+}
+
+// discoverInProcessModels lists available models directly from PiG's built-in ai catalog
+// and configured models.json entries using only the encrypted vault and environment variables.
+func (s *Server) discoverInProcessModels() []fleet.ModelOption {
+	models := make([]fleet.ModelOption, 0)
+	_ = s.visitInProcessCatalog(s.vaultKeys(), func(cm catalogModel) {
+		models = append(models, fleet.ModelOption{
+			ID:            cm.Provider + "/" + cm.Model,
+			Provider:      cm.Provider,
+			Model:         cm.Model,
+			Context:       formatModelTokenCount(cm.ContextWindow),
+			ContextWindow: cm.ContextWindow,
+			MaxOut:        formatModelTokenCount(cm.MaxOutTokens),
+			Thinking:      cm.Thinking,
+			Images:        cm.Images,
+		})
+	})
 	slices.SortFunc(models, func(a, b fleet.ModelOption) int {
 		if c := strings.Compare(a.Provider, b.Provider); c != 0 {
 			return c

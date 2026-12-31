@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/roamharness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/secrets"
 	"github.com/Pi-in-Go/PiG/durable"
 	durablecodemode "github.com/Pi-in-Go/PiG/durable/codemode"
 	durableharness "github.com/Pi-in-Go/PiG/durable/harness"
@@ -199,36 +200,78 @@ func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
 		t.Fatalf("GET /api/p4/providers/offers = %d body=%s", rec.Code, rec.Body.String())
 	}
 	checkNoSecrets(t, "/api/p4/providers/offers", rec.Body.String())
+	var provRaw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &provRaw); err != nil {
+		t.Fatalf("unmarshal providers offers raw: %v", err)
+	}
+	for _, forbiddenKey := range []string{"sampleOffersMatch", "offersMatch", "offers"} {
+		if _, exists := provRaw[forbiddenKey]; exists {
+			t.Fatalf("GET /api/p4/providers/offers must not emit %q: %s", forbiddenKey, rec.Body.String())
+		}
+	}
 	var provResp struct {
-		Plugin            string `json:"plugin"`
-		BuiltInCount      int    `json:"builtInCount"`
-		SampleOffersMatch bool   `json:"sampleOffersMatch"`
-		SecretsIncluded   bool   `json:"secretsIncluded"`
+		Plugin             string `json:"plugin"`
+		BuiltInCount       int    `json:"builtInCount"`
+		FilteredRowCount   int    `json:"filteredRowCount"`
+		FilteredModelCount int    `json:"filteredModelCount"`
+		SecretsIncluded    bool   `json:"secretsIncluded"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &provResp); err != nil {
 		t.Fatalf("unmarshal providers offers: %v", err)
 	}
-	if provResp.Plugin != "pi.providers" || provResp.BuiltInCount != 43 || !provResp.SampleOffersMatch || provResp.SecretsIncluded {
+	if provResp.Plugin != "pi.providers" || provResp.BuiltInCount != 43 || provResp.FilteredRowCount != 1 || provResp.FilteredModelCount == 0 || provResp.SecretsIncluded {
 		t.Fatalf("unexpected providers offers: %+v", provResp)
 	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/providers/offers?q=nonexistent-model-xyz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/providers/offers (miss) = %d body=%s", rec.Code, rec.Body.String())
+	}
+	provResp = struct {
+		Plugin             string `json:"plugin"`
+		BuiltInCount       int    `json:"builtInCount"`
+		FilteredRowCount   int    `json:"filteredRowCount"`
+		FilteredModelCount int    `json:"filteredModelCount"`
+		SecretsIncluded    bool   `json:"secretsIncluded"`
+	}{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &provResp); err != nil {
+		t.Fatalf("unmarshal providers offers miss: %v", err)
+	}
+	if provResp.FilteredRowCount != 0 || provResp.FilteredModelCount != 0 {
+		t.Fatalf("expected zero matches for absent query, got %+v", provResp)
+	}
 
-	// 7. GET /api/p4/secrets/vault-selection (AudienceOwner)
+	// 7. GET /api/p4/secrets/vault-selection (AudienceOwner) without attached runtime
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/secrets/vault-selection", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/p4/secrets/vault-selection = %d body=%s", rec.Code, rec.Body.String())
 	}
 	checkNoSecrets(t, "/api/p4/secrets/vault-selection", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "default-file-vault") {
+		t.Fatalf("GET /api/p4/secrets/vault-selection leaked fictitious vault name: %s", rec.Body.String())
+	}
+	var secRaw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &secRaw); err != nil {
+		t.Fatalf("unmarshal secrets vault-selection raw: %v", err)
+	}
+	for _, forbiddenKey := range []string{"migrationActive", "selectionValid"} {
+		if _, exists := secRaw[forbiddenKey]; exists {
+			t.Fatalf("GET /api/p4/secrets/vault-selection must not emit %q: %s", forbiddenKey, rec.Body.String())
+		}
+	}
 	var secResp struct {
 		Plugin              string `json:"plugin"`
-		SelectionValid      bool   `json:"selectionValid"`
+		SelectionAvailable  bool   `json:"selectionAvailable"`
+		KeyPresent          bool   `json:"keyPresent"`
+		PrimaryVaultName    string `json:"primaryVaultName"`
 		SecretValuesExposed bool   `json:"secretValuesExposed"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &secResp); err != nil {
 		t.Fatalf("unmarshal secrets vault-selection: %v", err)
 	}
-	if secResp.Plugin != "pi.secrets" || !secResp.SelectionValid || secResp.SecretValuesExposed {
-		t.Fatalf("unexpected secrets vault-selection: %+v", secResp)
+	if secResp.Plugin != "pi.secrets" || secResp.SelectionAvailable || secResp.KeyPresent || secResp.PrimaryVaultName != "" || secResp.SecretValuesExposed {
+		t.Fatalf("unexpected secrets vault-selection without runtime: %+v", secResp)
 	}
 
 	// 8. GET /api/p4/host-bridge/spec (AudienceSignedIn)
@@ -537,4 +580,160 @@ func TestP4HarnessToolsReflectsLiveDurableRegistry(t *testing.T) {
 	reg.Uninstall(replyExt)
 	assertQuery(t, "/api/p4/harness/tools", true, false, false, []string{"read", "write", "p4__notes__notes__add", "handoff"})
 	assertQuery(t, "/api/p4/harness/tools?allow=read,grep", false, false, false, []string{"read"})
+}
+
+func TestP4SecretsVaultSelectionRealVaultStatus(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := runtime.Start(ctx, runtime.Options{
+		Name:         "vault-selection-real-status",
+		IsolatedRoot: root,
+		CWD:          work,
+		DisableChord: true,
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	t.Cleanup(func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer closeCancel()
+		_ = rt.Close(closeCtx)
+	})
+
+	srv, err := New(Config{
+		Host:         "127.0.0.1",
+		Port:         0,
+		AllowRemote:  true,
+		CWD:          work,
+		HomeDir:      t.TempDir(),
+		IsolatedRoot: root,
+		Runtime:      rt,
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h := srv.Handler()
+
+	type vaultSelectionResp struct {
+		Plugin              string `json:"plugin"`
+		SelectionAvailable  bool   `json:"selectionAvailable"`
+		KeyPresent          bool   `json:"keyPresent"`
+		PrimaryVaultName    string `json:"primaryVaultName"`
+		SecretValuesExposed bool   `json:"secretValuesExposed"`
+	}
+
+	keyPath := secrets.FileVaultKeyPath(rt.DataDir(), secrets.DefaultVaultThingID)
+	sqlitePath := filepath.Join(rt.DataDir(), "secrets.sqlite")
+
+	// 1. Before the vault is opened: unavailable, read-only, zero opportunistic provisioning.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/secrets/vault-selection", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/secrets/vault-selection (unopened) = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("unmarshal raw: %v", err)
+	}
+	for _, forbiddenKey := range []string{"migrationActive", "selectionValid"} {
+		if _, exists := raw[forbiddenKey]; exists {
+			t.Fatalf("must not emit %q: %s", forbiddenKey, rec.Body.String())
+		}
+	}
+	var got vaultSelectionResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal unopened: %v", err)
+	}
+	if got.Plugin != "pi.secrets" || got.SelectionAvailable || got.KeyPresent || got.PrimaryVaultName != "" || got.SecretValuesExposed {
+		t.Fatalf("unexpected unopened vault-selection: %+v", got)
+	}
+	if _, err := os.Stat(keyPath); !os.IsNotExist(err) {
+		t.Fatalf("vault-selection opportunistically provisioned key file %s (stat err=%v)", keyPath, err)
+	}
+	if _, err := os.Stat(sqlitePath); !os.IsNotExist(err) {
+		t.Fatalf("vault-selection opportunistically created %s (stat err=%v)", sqlitePath, err)
+	}
+
+	// 2. Open vault with a synthetic canary secret -> open primary ID and key presence reported, no secret leaked.
+	const (
+		canaryKey   = "SYNTHETIC_VAULT_CANARY_KEY"
+		canaryValue = "sk-synthetic-vault-canary-77231"
+	)
+	if _, err := rt.SetSecret(canaryKey, canaryValue); err != nil {
+		t.Fatalf("SetSecret: %v", err)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/secrets/vault-selection", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/secrets/vault-selection (open) = %d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, forbidden := range []string{canaryKey, canaryValue, "77231", "default-file-vault", "migrationActive", "selectionValid"} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("vault-selection response leaked forbidden token %q: %s", forbidden, body)
+		}
+	}
+	got = vaultSelectionResp{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal open: %v", err)
+	}
+	if got.Plugin != "pi.secrets" || !got.SelectionAvailable || !got.KeyPresent || got.PrimaryVaultName != string(secrets.DefaultVaultThingID) || got.SecretValuesExposed {
+		t.Fatalf("unexpected open vault-selection: %+v", got)
+	}
+
+	// 3. Missing key file while vault is open -> metadata-only keyPresent=false, no opportunistic re-provisioning.
+	if err := os.Remove(keyPath); err != nil {
+		t.Fatalf("remove key file: %v", err)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/secrets/vault-selection", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/secrets/vault-selection (missing key) = %d body=%s, want 200", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), keyPath) || strings.Contains(rec.Body.String(), canaryValue) {
+		t.Fatalf("response leaked path or secret: %s", rec.Body.String())
+	}
+	got = vaultSelectionResp{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal missing key: %v", err)
+	}
+	if !got.SelectionAvailable || got.KeyPresent || got.PrimaryVaultName != string(secrets.DefaultVaultThingID) || got.SecretValuesExposed {
+		t.Fatalf("unexpected missing-key vault-selection: %+v", got)
+	}
+	if _, err := os.Stat(keyPath); !os.IsNotExist(err) {
+		t.Fatalf("vault-selection re-provisioned removed key file %s", keyPath)
+	}
+
+	// 4. Closing the vault returns to unavailable.
+	if err := rt.CloseSecretsVault(ctx); err != nil {
+		t.Fatalf("CloseSecretsVault: %v", err)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/secrets/vault-selection", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/secrets/vault-selection (closed) = %d body=%s", rec.Code, rec.Body.String())
+	}
+	got = vaultSelectionResp{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal closed: %v", err)
+	}
+	if got.SelectionAvailable || got.KeyPresent || got.PrimaryVaultName != "" {
+		t.Fatalf("expected unavailable after CloseSecretsVault, got %+v", got)
+	}
+
+	// 5. Owner-only protection preserved for remote unauthenticated requests.
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/p4/secrets/vault-selection", nil)
+	req.RemoteAddr = "198.51.100.10:50000"
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("remote unauth GET /api/p4/secrets/vault-selection = %d, want 401", rec.Code)
+	}
 }

@@ -944,7 +944,13 @@ describe("Vault & Secrets sub-panel, recovery key, and SSH/Backup policy polish"
           return { ok: true, key: k };
         }
         if (path === "/api/p4/secrets/vault-selection") {
-          return { primaryVaultName: "default-file-vault", selectionValid: true, migrationActive: false };
+          return {
+            selectionAvailable: true,
+            keyPresent: true,
+            primaryVaultName: "file",
+            fileVaultKind: "pi.secrets.file-vault",
+            secretValuesExposed: false,
+          };
         }
         return {};
       },
@@ -953,8 +959,11 @@ describe("Vault & Secrets sub-panel, recovery key, and SSH/Backup policy polish"
     const host = doc.createElement("div");
     mountVaultPanel(host, shell);
     await flush();
+    expect(calls.slice(0, 2).map((c) => c.path)).toEqual(["/api/secrets", "/api/p4/secrets/vault-selection"]);
     expect(host.querySelector("[data-secrets-backend]").textContent).toBe("aes-256-gcm");
-    expect(host.querySelector("[data-secrets-primary-vault]").textContent).toBe("default-file-vault");
+    expect(host.querySelector("[data-secrets-primary-vault]").textContent).toBe("file");
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Open · key present");
+    expect(host.textContent).not.toContain("default-file-vault");
     expect(host.querySelector('[data-secrets-row="OPENAI_KEY"]')).toBeTruthy();
 
     // Save a secret and confirm input cleared + no plaintext retained
@@ -1012,6 +1021,119 @@ describe("Vault & Secrets sub-panel, recovery key, and SSH/Backup policy polish"
     await flush();
     expect(denied403.querySelector("[data-secrets-denied]")).toBeTruthy();
     expect(denied403.querySelector('[data-secrets-row="OPENAI_KEY"]')).toBeNull();
+  });
+
+  test("mountVaultPanel renders absent, closed, open, and missing-key metadata honestly and replaces stale primary on refresh", async () => {
+    resetDOM();
+    let runtimeVaultOpen = false;
+    let nextMeta = null;
+    const shell = createMockShell({
+      async apiFetch(path) {
+        if (path === "/api/secrets") {
+          runtimeVaultOpen = true;
+          return {
+            secrets: [{ key: "OPENAI_KEY", maskedValue: "sk-••••1234", source: "vault" }],
+            backend: "file",
+            count: 1,
+          };
+        }
+        if (path === "/api/p4/secrets/vault-selection") {
+          if (nextMeta instanceof Error) throw nextMeta;
+          if (nextMeta !== null) return nextMeta;
+          return runtimeVaultOpen
+            ? {
+                selectionAvailable: true,
+                keyPresent: true,
+                primaryVaultName: "file",
+                fileVaultKind: "pi.secrets.file-vault",
+                secretValuesExposed: false,
+              }
+            : {
+                selectionAvailable: false,
+                keyPresent: false,
+                primaryVaultName: "",
+                fileVaultKind: "pi.secrets.file-vault",
+                secretValuesExposed: false,
+              };
+        }
+        return {};
+      },
+    });
+
+    const host = doc.createElement("div");
+    const dispose = mountVaultPanel(host, shell);
+    await flush();
+    // Initial /api/secrets opened the runtime vault before vault-selection ran.
+    expect(host.querySelector("[data-secrets-primary-vault]").textContent).toBe("file");
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Open · key present");
+    expect(host.textContent).not.toContain("valid");
+
+    // Open with missing key
+    nextMeta = {
+      selectionAvailable: true,
+      keyPresent: false,
+      primaryVaultName: "file",
+      fileVaultKind: "pi.secrets.file-vault",
+      secretValuesExposed: false,
+    };
+    host.querySelector("[data-secrets-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-secrets-primary-vault]").textContent).toBe("file");
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Open · key missing");
+
+    // Open with blank primaryVaultName never fabricates a vault name
+    nextMeta = {
+      selectionAvailable: true,
+      keyPresent: true,
+      primaryVaultName: "",
+      fileVaultKind: "pi.secrets.file-vault",
+      secretValuesExposed: false,
+    };
+    host.querySelector("[data-secrets-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-secrets-primary-vault]")).toBeNull();
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Open · key present");
+
+    // Closed vault hides primary name even if a stray value is present
+    nextMeta = {
+      selectionAvailable: false,
+      keyPresent: false,
+      primaryVaultName: "should-not-display",
+      fileVaultKind: "pi.secrets.file-vault",
+      secretValuesExposed: false,
+    };
+    host.querySelector("[data-secrets-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-secrets-primary-vault]")).toBeNull();
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Not open");
+    expect(host.textContent).not.toContain("should-not-display");
+
+    // Open again, then refresh when metadata endpoint errors: stale primary is replaced, list stays usable
+    nextMeta = {
+      selectionAvailable: true,
+      keyPresent: true,
+      primaryVaultName: "file",
+      fileVaultKind: "pi.secrets.file-vault",
+      secretValuesExposed: false,
+    };
+    host.querySelector("[data-secrets-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-secrets-primary-vault]").textContent).toBe("file");
+
+    nextMeta = new Error("metadata service down");
+    host.querySelector("[data-secrets-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-secrets-primary-vault]")).toBeNull();
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Metadata unavailable");
+    expect(host.querySelector('[data-secrets-row="OPENAI_KEY"]')).toBeTruthy();
+
+    // Absent selectionAvailable field also reports unavailable without inventing a name
+    nextMeta = {};
+    host.querySelector("[data-secrets-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-secrets-primary-vault]")).toBeNull();
+    expect(host.querySelector("[data-secrets-vault-status]").textContent).toBe("Metadata unavailable");
+    dispose();
   });
 
   test("SSH and Backup panels display policy and placed-path notes", async () => {
