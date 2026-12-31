@@ -28,19 +28,6 @@ func cleanDirPrefix(cleanPath string) string {
 	return cleanPath + string(filepath.Separator)
 }
 
-func mkdirExistingOK(path string) error {
-	err := os.Mkdir(path, 0o755)
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, os.ErrExist) {
-		if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
-			return nil
-		}
-	}
-	return err
-}
-
 // materializeNodeRuntime publishes one immutable tree per runtime content and version. Each launcher keeps a self-contained hard-linked tree, so cache pruning and Piglet artifact copies never depend on a shared path surviving. Filesystems without hard links receive ordinary copies.
 //
 // Ports packages/coding-agent/src/core/extensions/virtual-modules.ts (the shim tree that serves VIRTUAL_MODULES reaches each launcher through it).
@@ -98,7 +85,12 @@ func materializeNodeRuntime(ctx context.Context, cacheDir, destination string) (
 			return nil
 		}
 		if d.IsDir() {
-			return mkdirExistingOK(destPrefix + strings.TrimPrefix(path, sourcePrefix))
+			// WalkDir visits parents first. Only an existing path needs the directory check in MkdirAll.
+			target := destPrefix + strings.TrimPrefix(path, sourcePrefix)
+			if err := os.Mkdir(target, 0o755); !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+			return os.MkdirAll(target, 0o755)
 		}
 		files = append(files, path)
 		return nil
