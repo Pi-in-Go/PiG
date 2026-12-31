@@ -4,7 +4,6 @@ package history
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 )
 
@@ -423,12 +422,9 @@ func (st *Store) build(conv, tail int64, hasHead bool, headRef eref, refs []eref
 // settle moves the messages of contrib[d.openFrom:] before the last assistant message into settled, ordered.
 func (st *Store) settle(d *derived) {
 	open := d.contrib[d.openFrom:]
-	last := -1
-	for i, v := range slices.Backward(open) {
-		if st.role(v) == roleAssistant {
-			last = i
-			break
-		}
+	last := len(open) - 1
+	for last >= 0 && st.role(open[last]) != roleAssistant {
+		last--
 	}
 	if last > 0 {
 		if need := st.orderedLen(open[:last]); need > 0 {

@@ -68,6 +68,41 @@ func TestColdOpenForkIsolationAndCompaction(t *testing.T) {
 	}
 }
 
+// A warm parent can contain entries past the child's cutoff. Each successive fork must inherit only its visible prefix, even across a long chain of sparse ids.
+func TestDeepForkKeepsVisiblePrefixesInOrder(t *testing.T) {
+	tr := newTranscript(t, 2)
+	warm := NewStore()
+	var want []int64
+	for depth := range 17 {
+		tr.nextID += int64(depth * 101)
+		at := tr.add("pi.user", `{"role":"user","content":"visible","timestamp":1}`, "")
+		want = append(want, at)
+		tr.add("pi.user", `{"role":"user","content":"after cutoff","timestamp":2}`, "")
+		if _, err := tr.db.context(t, warm, tr.conv, 0); err != nil {
+			t.Fatal(err)
+		}
+		child := tr.nextID
+		tr.nextID++
+		tr.db.convs[child] = AppendConversation(nil, ConvRecord{ID: child, HasParent: true, ParentConv: tr.conv, ParentAt: at})
+		tr.conv = child
+	}
+	want = append(want, tr.add("pi.user", `{"role":"user","content":"tip","timestamp":3}`, ""))
+	for _, st := range []*Store{warm, NewStore()} {
+		v, err := tr.db.context(t, st, tr.conv, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.NumEntries() != len(want) || v.NumMessages() != len(want) {
+			t.Fatalf("got %d entries and %d messages, want %d of each", v.NumEntries(), v.NumMessages(), len(want))
+		}
+		for i, id := range want {
+			if v.EntryID(i) != id || bytes.Contains(v.Message(i), []byte("after cutoff")) {
+				t.Fatalf("entry %d: got id %d, message %s, want visible id %d", i, v.EntryID(i), v.Message(i), id)
+			}
+		}
+	}
+}
+
 // TestWarmAppendAndBoundedExtensionPreserveViews verifies that removing the redundant open-slice copy, pre-sizing
 // synthesized missing tool results, lazy edit maps, and bounded extension preserve exact context derivation
 // and earlier view isolation across appends.
