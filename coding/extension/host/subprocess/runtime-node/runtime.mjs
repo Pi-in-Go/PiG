@@ -8,7 +8,7 @@ import { mountedOverlayHandle, overlayFocusTarget } from "./overlay-handle.mjs";
 import { disposeIndependentSessions } from "./independent-session-owner.mjs";
 import { dispatchNativeProvider, nativeDeclaration } from "./native-provider.mjs";
 import { dispatchProviderObjectSync, dispatchProviderObjectCallback, refreshModelsContext, remoteProvider } from "./provider-object.mjs";
-import { frameBytes, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
+import { frameBytes, framesDelivered, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
 import { diagnose } from "./diagnostic.mjs";
 import { constants as bufferConstants } from "node:buffer";
 import { MessageChannel } from "node:worker_threads";
@@ -372,6 +372,12 @@ function advanceInput(reply, args, result) {
 }
 
 // A handler may leave work scheduled in its async-local scope. Never reuse that scope for the next handler. The lead alone owns the segment until a member actually needs a host-visible lifetime.
+// hostEffects counts the calls and notifications this process sent for its packed members. Any of them may have changed what the host's state says, whichever member made it: a listener or a timer of one runs while another's handler does.
+let hostEffects = 0;
+
+// loopTurns changes whenever the event loop turned or a frame of the host was read. Pi's handlers read the session live, and only that lets a user, the run or another process change it between two of them. A runtime without the loop's count reports a turn each time.
+const loopTurns = () => (performance.nodeTiming?.uvMetricsInfo?.loopCount ?? NaN) + framesDelivered();
+
 class SegmentMember {
   constructor(runtime, controller, index, event, nested) {
     this.connection = runtime.conn;
@@ -504,6 +510,7 @@ function callSegmentHandler(member, handlerID, payload, streamError, setupCtx) {
   if (ctx && setupCtx) setupCtx(ctx);
   const value = Reflect.apply(handler, selected, [payload, ctx]);
   if (!mayAwait(value)) return value;
+  member.turns ??= loopTurns();
   member.promote();
   return Promise.resolve(value);
 }
@@ -519,6 +526,7 @@ function invokeSegmentHandler(member, handlerID, payload, streamError, before, s
     if (connection.handedOff || connection.queue.length) runtime.applyUnreadPrefix(connection);
   } else before?.();
   if (runtime.loadedPromise && !runtime.loadedHandlersDone && !member.nested) {
+    member.turns ??= loopTurns();
     member.promote();
     return runtime.loadedPromise.then(() => callSegmentHandler(member, handlerID, payload, streamError, setupCtx));
   }
@@ -2044,10 +2052,10 @@ export class Connection {
   send(...envs) {
     if (envs[0]?.type === "register") this.socket.registered = true;
     if (this.socket.cellID !== undefined && (envs[0].type === "notify" || envs[0].type === "call")) {
+      hostEffects++;
       const member = this.owner?.requestContext.getStore();
       if (member instanceof SegmentMember && !member.settled) {
         member.promote();
-        member.effect = true;
       }
     }
     return this.socket.write(frameBytes(this.socket, envs));
@@ -4051,12 +4059,16 @@ export class Runtime {
     controller.lead = this.conn;
     this.activeRequests.set(env.id, controller);
     const reply = { taken: 0 };
+    const effects = hostEffects;
     const input = event === "input";
     const turnEnd = event === "turn_end";
     const toolCall = event === "tool_call";
     const beforeAgentStart = event === "before_agent_start";
     let failure, span;
+    if (env.request.signal_aborted) abortSignalOnly(controller, "context canceled");
     const cancelMember = () => {
+      // Pi awaits every tool_call handler through the run's abort, which fires the handler's signal and cancels none of its host calls.
+      if (!cancelsHostCalls(controller)) return;
       const member = controller.segmentMember;
       if (member) member.connection.cancelParent(member.id);
     };
@@ -4085,7 +4097,7 @@ export class Runtime {
         basRendered = { key: basBefore, prompt: args.systemPrompt };
       }
       for (let i = 0; i <= segment.length; i++) {
-        if (controller.signal.aborted) break;
+        if (cancelsHostCalls(controller)) break;
         const step = i === 0 ? undefined : segment[i - 1];
         const runtime = step ? cellRuntimes.get(step[0]) : this;
         if (step && (!runtime?.readyStateApplied || runtime.group !== this.group || runtime.conn.closed || runtime.conn.socket.cellGroup !== socket.cellGroup)) break;
@@ -4188,7 +4200,7 @@ export class Runtime {
         } else if (turnEnd) {
           const edits = eventMessageEdits(turnEndMessages, turnEndMessagesBefore);
           const entriesChanged = payload.entries !== turnEndEntries || JSON.stringify(turnEndEntries) !== turnEndEntriesBefore;
-          if (failure || result != null || edits || entriesChanged || member.effect || contextAccessed) {
+          if (failure || result != null || edits || entriesChanged || hostEffects !== effects || contextAccessed) {
             if (failure || result != null || edits || entriesChanged) {
               reply.result = { _pigBoundaryEntries: payload.entries, _pigBoundaryResult: result, ...(edits ? { _pigEventEdits: edits } : {}) };
             }
@@ -4197,7 +4209,7 @@ export class Runtime {
         } else if (toolCall) {
           const edited = JSON.stringify(toolCallInput) !== toolCallBefore;
           const assigned = payload.input !== toolCallInput;
-          if (failure || result != null || edited || assigned || member.effect) {
+          if (failure || result != null || edited || assigned || hostEffects !== effects) {
             if (failure || result != null || edited || assigned) {
               reply.result = { ...(edited ? { _pigToolCallInput: toolCallInput } : {}), ...(assigned ? { _pigToolCallEventInput: payload.input } : {}), _pigToolCallResult: result };
             }
@@ -4205,7 +4217,7 @@ export class Runtime {
           }
         } else if (beforeAgentStart) {
           const edited = JSON.stringify(basOptions) !== basBefore;
-          if (failure || result != null || edited || member.effect) {
+          if (failure || result != null || edited || hostEffects !== effects) {
             if (failure || result != null || edited) {
               reply.result = { _pigPromptSections: basOptions.sections, _pigPromptSelectedTools: basOptions.selectedTools, _pigPromptOptions: basOptions, _pigPromptResult: result };
             }
@@ -4215,7 +4227,8 @@ export class Runtime {
           reply.result = result;
           break;
         }
-        if (failure || member.effect) break;
+        // The next handler reads the state the host has after this one's wait, or after a call any member made meanwhile, so it needs a request of its own.
+        if (failure || hostEffects !== effects || (member.turns !== undefined && loopTurns() !== member.turns)) break;
       }
       this.conn.respond(env.id, reply, failure, controller.orderedMember?.index === 0);
     } catch (error) {
@@ -4365,6 +4378,9 @@ export class Runtime {
             if (controller) controller.signalOnly = false;
             controller?.abort(env.cancel?.reason || "cancelled");
             this.conn.cancelParent(requestId);
+            // The abort event does not fire again for a controller a signal-only cancel aborted.
+            const member = controller?.segmentMember;
+            if (member) member.connection.cancelParent(member.id);
           }
           refreshQuitDrain(drainFor(this.group));
           continue;

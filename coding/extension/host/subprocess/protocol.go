@@ -1770,7 +1770,7 @@ type PongPayload struct {
 type RequestStatePayload struct {
 	RequestID string `json:"request_id"`
 	State     string `json:"state"`            // started | progress | blocked | completed | suspended
-	Reason    string `json:"reason,omitempty"` // user | host_call | external_io
+	Reason    string `json:"reason,omitempty"` // user | host_call | external_io | segment
 
 	// effects joins a cell handler's completed report to its host-call lane, off the reader.
 	effects *orderedCompletion
