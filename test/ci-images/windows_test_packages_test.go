@@ -284,7 +284,7 @@ func TestWindowsShardsTestEverySelectedPackage(t *testing.T) {
 	}
 }
 
-// The three native jobs must together test exactly the packages that windows-test-packages.sh prints, less the packages the extension and cli jobs test, each package once.
+// The native jobs must together test exactly the packages that windows-test-packages.sh prints, less the packages the extension and cli jobs test, each package once.
 func TestWindowsNativeShardsPartitionTheSelectedPackages(t *testing.T) {
 	root := repoRoot(t)
 	output, err := runWindowsTestPackages(t)
@@ -343,7 +343,7 @@ func TestWindowsNativeShardChecksALongPackageListWithoutSIGPIPE(t *testing.T) {
 		t.Fatal(err)
 	}
 	var list strings.Builder
-	for _, pkg := range []string{"ai", "coding", "internal/codingagent", "tui"} {
+	for _, pkg := range []string{"ai", "chord/nextnode/workers", "coding", "internal/codingagent", "tui"} {
 		list.WriteString(modulePath + "/" + pkg + "\n")
 	}
 	var padding []string
