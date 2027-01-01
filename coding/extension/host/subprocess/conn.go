@@ -206,6 +206,7 @@ type Conn struct {
 	writeProgress atomic.Uint64
 	// writeMu serializes socket writes between the writer goroutine and a caller that writes its own frame (writeInline). queued counts the frames enqueued and not yet written or abandoned: a caller writes inline only when it is zero, so no frame overtakes one queued before it. writerStarted is set once Start launched the writer that owns the queue.
 	writeMu       sync.Mutex
+	writeBatchBuf [8][]byte
 	writeBatch    net.Buffers // guarded by writeMu
 	queued        atomic.Int64
 	writerStarted atomic.Bool
@@ -378,7 +379,7 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 	}
 	//portlint:allow ctxbackground the connection owns its lifetime: it exists before Start ties it to the host's context, and ends with the connection
 	lifetime, endLifetime := context.WithCancel(context.Background())
-	return &Conn{
+	conn := &Conn{
 		lifetime:           lifetime,
 		endLifetime:        endLifetime,
 		fileMutations:      fileMutationTurns{live: 1},
@@ -401,6 +402,8 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 		heartbeatReady:     make(chan struct{}),
 		heartbeatIdle:      make(chan struct{}, 1),
 	}
+	conn.writeBatch = conn.writeBatchBuf[:0]
+	return conn
 }
 
 // Start launches the reader and writer goroutines. The provided context
