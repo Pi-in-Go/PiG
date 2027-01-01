@@ -98,7 +98,7 @@ func loadExtensionPathsInWithDepth(ctx context.Context, paths []string, cwd stri
 	}
 	host := subprocess.NewHostWithConfigRoot(cwd, icodingagent.ConfigRoot())
 	if cells != nil {
-		// pig additive (D671): child sessions join the process's cell registry so same-cwd loads share one process per cell.
+		// pig additive (D671): child sessions join the process's cell registry so loads in that registry share one process per cell, even across working directories.
 		host.ShareCells(cells)
 	}
 	host.UseRuntime(runtime)

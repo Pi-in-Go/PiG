@@ -120,12 +120,12 @@ func (h *Host) Group() string {
 	return h.group
 }
 
-// cellRegistryKey names a process in the registry: the retention key of the cell qualified by the cwd and config root. It is "" when the cell has no retention key.
+// cellRegistryKey names a process in the registry: the retention key of the cell qualified by the config root, independent of the Host's cwd. It is "" when the cell has no retention key.
 func (h *Host) cellRegistryKey(base string) string {
 	if base == "" {
 		return ""
 	}
-	return base + "\x00" + h.cwd + "\x00" + h.builder.configRoot
+	return base + "\x00" + h.builder.configRoot
 }
 
 // MemberProcessID returns the OS process id of the process serving the named member of this Host, or 0 when it has none (a fused or in-process member). Two members that report one id share a process. pig additive (D232).

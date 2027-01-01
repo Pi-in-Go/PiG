@@ -78,6 +78,25 @@ func sharedFixtures(t *testing.T) (nodePacked, nodeIsolated, goPacked ExtConfig)
 	return nodePacked, nodeIsolated, sharedGoFactory(t, "shared-go")
 }
 
+func TestCellRegistryKeyIgnoresHostCWD(t *testing.T) {
+	configRoot := t.TempDir()
+	a := NewHostWithConfigRoot(t.TempDir(), configRoot)
+	b := NewHostWithConfigRoot(t.TempDir(), configRoot)
+	if a.cellRegistryKey("") != "" {
+		t.Fatal("a cell without a retention key has a registry key")
+	}
+	if got, want := a.cellRegistryKey("artifact:cell"), b.cellRegistryKey("artifact:cell"); got != want {
+		t.Fatalf("same cell in different cwds has keys %q and %q, want one", got, want)
+	}
+	if a.cellRegistryKey("artifact:cell") == a.cellRegistryKey("artifact:other") {
+		t.Fatal("two cells share one registry key")
+	}
+	otherConfigRoot := NewHostWithConfigRoot(a.cwd, t.TempDir())
+	if a.cellRegistryKey("artifact:cell") == otherConfigRoot.cellRegistryKey("artifact:cell") {
+		t.Fatal("one cell in two config roots shares one registry key")
+	}
+}
+
 func TestSharedCellsAdmitASecondHostIntoTheRunningProcess(t *testing.T) {
 	skipWithoutNodeExtensions(t)
 	nodeCellRequireNode(t)

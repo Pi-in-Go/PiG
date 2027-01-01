@@ -3,6 +3,7 @@ package listencounter
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -18,6 +19,14 @@ var moduleCalls atomic.Int64
 // moduleLoads is package-level state: one per Go process, so the load number an instance sees counts every generation loaded in that process. pig additive (D232, D671).
 var moduleLoads atomic.Int64
 
+// childCellLog is one child extension instance's startup record for the --listen child-cell tests. pig additive (D232, D671).
+type childCellLog struct {
+	PID      int    `json:"pid"`
+	Load     int64  `json:"load"`
+	Instance string `json:"instance"`
+	CWD      string `json:"cwd"`
+}
+
 // Extension is the Go twin of listen-counter.mjs: every tool answers what the Node one answers. Tool names carry the extension name so both register in one session. pig additive (D232).
 func Extension() *sdk.Extension {
 	const name = "go"
@@ -31,7 +40,7 @@ func Extension() *sdk.Extension {
 	text := func(value string) map[string]any { return map[string]any{"content": value} }
 
 	ext := sdk.New("listen-counter-" + name)
-	// A child session's extension process records its pid and the process's load number when its session starts, for the --listen child-cell tests. pig additive (D232, D671).
+	// A child session's extension instance records its pid, process load number, instance id and logical cwd when its session starts, for the --listen child-cell tests. pig additive (D232, D671).
 	ext.OnEvent(sdk.EventSessionStart, func(ctx sdk.Context, _ map[string]any) (any, error) {
 		if depth, _ := ctx.ChildSessionDepth(); depth <= 0 {
 			return nil, nil
@@ -48,7 +57,12 @@ func Extension() *sdk.Extension {
 			return nil, nil
 		}
 		defer f.Close()
-		if _, err := fmt.Fprintf(f, "%d:%d\n", os.Getpid(), load); err != nil {
+		line, err := json.Marshal(childCellLog{PID: os.Getpid(), Load: load, Instance: instance, CWD: ctx.Cwd()})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "listen-counter-go: encode child cell record: %v\n", err)
+			return nil, nil
+		}
+		if _, err := f.Write(append(line, '\n')); err != nil {
 			fmt.Fprintf(os.Stderr, "listen-counter-go: write %s: %v\n", path, err)
 		}
 		return nil, nil
@@ -81,8 +95,10 @@ func Extension() *sdk.Extension {
 		<-ctx.Done()
 		return text("cancelled"), nil
 	})
-	ext.Tool(name+"_child", "create a child session that loads this extension", sdk.Schema{"type": "object"}, func(ctx sdk.Context, _ map[string]any) (any, error) {
+	ext.Tool(name+"_child", "create a child session that loads this extension", sdk.Schema{"type": "object", "properties": map[string]any{"cwd": map[string]any{"type": "string"}}}, func(ctx sdk.Context, params map[string]any) (any, error) {
+		cwd, _ := params["cwd"].(string)
 		session, err := ctx.CreateAgentSession(sdk.CreateAgentSessionOptions{
+			Cwd:       cwd,
 			Model:     map[string]any{"provider": "test-faux", "id": "faux-1"},
 			InMemory:  true,
 			Settings:  map[string]any{"compaction": map[string]any{"enabled": false}},

@@ -6,11 +6,8 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
-<<<<<<< HEAD
-	"github.com/Pi-in-Go/PiG/internal/codingagent"
-=======
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
->>>>>>> 0b72e98 (Isolate default --listen child extension cells per root session)
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
 // printStartup carries the startup-only inputs of the first print-mode Session.

@@ -8,4 +8,4 @@
 # generator listed them in reading order: tokens-changed, large-insert, medium, owner-statement-after, small.
 D232 scope Reconcile default --listen wording: child cells share within one top-level connection, never across connections.
 D655 scope Expose existing custom-entry kind metadata on BranchRef for selective Go embedding reads.
-D671 scope Scope child-cell sharing to each top-level --listen connection by default; process-wide elsewhere.
+D671 scope Share child cells per top-level session tree across cwd values while keeping each session's own instance, logical cwd and state; scope sharing to each --listen connection by default.

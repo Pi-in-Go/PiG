@@ -50,8 +50,8 @@ RPC mode rejects `@file` arguments. JSON and RPC modes reserve stdout for protoc
 | `--mode rpc` | Read commands and write responses and events as JSON Lines. |
 | `pig --mode json <prompt>` | One-shot: write JSONL events to stdout, then exit. |
 | `pig --mode rpc` | Start the JSONL RPC command loop on stdin/stdout. |
-| `--listen <path>` | Serve one RPC session per connection on the Unix socket at path; requires `--mode rpc` (D232). Every session has its own extension processes, so no extension process, and none of its module-level state, is shared between sessions (extensions compiled into the host program run in the server process; see [RPC](rpc.md)). |
-| `--listen-share-extensions` | With `--listen`, let the sessions share extension processes (D232). Warning: module-level state (Node module variables, `process.env`, `globalThis`; Go, Rust, Python and Lisp package variables) is then shared between sessions. |
+| `--listen <path>` | Serve one RPC session per connection on the Unix socket at path; requires `--mode rpc` (D232). Every top-level session has its own extension processes, so no extension process, and none of its module-level state, is shared between connections; child sessions of one connection share cells within that connection's tree (D671) (extensions compiled into the host program run in the server process; see [RPC](rpc.md)). |
+| `--listen-share-extensions` | With `--listen`, let the sessions and their child sessions share extension processes (D232). Warning: module-level state (Node module variables, `process.env`, `globalThis`; Go, Rust, Python and Lisp package variables) is then shared between sessions. |
 | `--no-stdin` | Ignore piped stdin. Use it when the process that starts PiG leaves the stdin pipe open and never closes it. Without it, PiG waits for end of input, as Pi does. |
 | `--export <file> [output]` | Export a session file to HTML and exit; derive the destination when `output` is omitted. |
 | `pig --version`, `pig -v` | Print the pinned Pi version, exactly as `pi --version` does. `pig version` prints the PiG release and the Pi version in separate fields. |
