@@ -6,7 +6,7 @@ import "testing"
 
 // make alloc-baseline stops with rc 2 when baseline.toml does not load, and the unit test of loadBaseline on a scratch file never reads the committed one: this test loads the committed file, so a malformed or repeated entry fails in the package's own tests.
 func TestCommittedBaselineLoadsAndNamesEveryBenchmarkOnce(t *testing.T) {
-	baseline, err := loadBaseline("baseline.toml")
+	baseline, err := loadBaseline("baseline/baseline.toml")
 	if err != nil {
 		t.Fatal(err)
 	}

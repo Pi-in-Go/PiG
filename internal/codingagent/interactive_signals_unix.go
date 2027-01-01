@@ -87,7 +87,22 @@ func (m *InteractiveMode) continueHandler(ctx context.Context, rearm func()) fun
 // pig divergence (D661): runs unconditionally on foreground SIGCONT so shells that restore a job's saved raw termios on fg (fish, mksh) still re-arm and redraw.
 // pig divergence (D227): a process not in the foreground of its terminal does not touch it and stops its process group again until fg.
 func (m *InteractiveMode) rearmTerminal() {
-	m.rearmWithOps(m.rearmOperations())
+	ops := m.rearmOperations()
+	// pig additive (D19): an extension that holds the terminal draws it, so a continue arms the modes and leaves the renderer stopped.
+	if m.extensionTerminal.held.Load() {
+		// Stopped, or not started yet, the owner's terminal is cooked and stays so.
+		if m.extensionTerminal.resize == nil {
+			return
+		}
+		ops.stop, ops.requestRender = func() {}, func() {}
+		ops.start = func() (err error) {
+			m.onExtensionScreen(m.extensionTerminal.pushedAlt.Load(), func() { err = tui.RearmRawMode() })
+			// Re-arming asks the terminal again, so the protocol is off until it answers.
+			m.publishExtensionKeyboard()
+			return err
+		}
+	}
+	m.rearmWithOps(ops)
 }
 
 func (m *InteractiveMode) rearmWithOps(ops suspendOperations) {
@@ -120,6 +135,10 @@ var suspendKill = func(pid int) error { return syscall.Kill(pid, syscall.SIGTSTP
 
 // handleSuspend stops the terminal and returns after signal delivery. SIGCONT restores the terminal on the owner loop without cancelling Session work.
 func (m *InteractiveMode) handleSuspend() error {
+	// pig additive (D19): while an extension holds the terminal there is none of PiG's to suspend; Pi's stopped TUI reads no ctrl+z.
+	if m.extensionTerminal.held.Load() {
+		return nil
+	}
 	ctx := m.runCtx
 	if ctx == nil {
 		ctx = context.Background()

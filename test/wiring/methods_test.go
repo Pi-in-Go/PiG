@@ -167,6 +167,10 @@ func init() {
 		undeliveredHostFrames["notify timer_defer by "+sdk] = "sent only to a Node runtime, which holds its timer and immediate callbacks while an RPC stdin command runs"
 		// endRequestWindowByReport answers the request_state report "blocked external_io", which only the Node runtime sends after a tool's execute returned its Promise; a native handler's window closes at its first Promise-returning host call or its answer.
 		undeliveredHostFrames["notify tool_window_settled by "+sdk] = "answers a Node runtime's report that a tool's execute awaits something that is not a host call; native handlers send no such report"
+		// terminal_handoff.go sends these only to the connection that started its terminal with ui.terminal, which only the Node runtime's tui.terminal calls; the other SDKs construct a host-side TuiAltScreen.
+		for _, frame := range []string{"ui.terminal.input", "ui.terminal.resize"} {
+			undeliveredHostFrames["notify "+frame+" by "+sdk] = "sent only to the owner of a started tui.terminal, which only the Node runtime has"
+		}
 	}
 	for _, sdk := range []string{"go", "py", "rust"} {
 		// admitSurface reports a retired surface only when it has an id, which only the Node runtime assigns. Surface ids are Pig transport mechanics for

@@ -20,7 +20,7 @@ func TestEveryExitPathReachableWhileATUIRunsRestoresTheTerminal(t *testing.T) {
 		"coding/cli/rpc_mode.go:serveRPCMode":     "RPC mode has no TUI: stdin and stdout are the JSONL protocol",
 	}
 	// restoreHelpers: same-package functions that restore for their callers; each must itself call tui.RestoreTerminalOnExit.
-	restoreHelpers := map[string]bool{"releaseForExit": false}
+	restoreHelpers := map[string]bool{"releaseForExit": false, "restoreExitedTerminal": false}
 	fset := token.NewFileSet()
 	var seen int
 	for _, pattern := range []string{"*.go", filepath.Join("..", "..", "internal", "codingagent", "*.go")} {

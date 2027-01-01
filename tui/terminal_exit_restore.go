@@ -38,6 +38,16 @@ var exitRestoreRegistry struct {
 	terminals map[*ProcessTerminal]func()
 	// altScreens maps an active alternate-screen renderer to whether it enabled mouse tracking.
 	altScreens map[*TuiAltScreen]bool
+	// foreign returns the resets for modes a writer that is no renderer left on, nil when there is none.
+	foreign func(keyboardReset func() string) string
+}
+
+// SetExitRestoreResets registers the resets [RestoreTerminalOnExit] writes ahead of the renderers', for a writer that is no renderer: an extension that holds
+// the terminal. nil removes them. resets may place the process terminal's own keyboard protocol pop, which keyboardReset takes, on the screen it belongs to.
+func SetExitRestoreResets(resets func(keyboardReset func() string) string) {
+	exitRestoreRegistry.mu.Lock()
+	defer exitRestoreRegistry.mu.Unlock()
+	exitRestoreRegistry.foreign = resets
 }
 
 func registerExitRestoreTerminal(t *ProcessTerminal, cooked func()) {
@@ -84,7 +94,20 @@ func RestoreTerminalOnExit() {
 		altMouse = altMouse || mouse
 	}
 	exitRestoreRegistry.altScreens = nil
+	foreign := exitRestoreRegistry.foreign
+	exitRestoreRegistry.foreign = nil
 	exitRestoreRegistry.mu.Unlock()
+	if foreign != nil {
+		// That writer may run on until the process ends, and with its terminal stopped no restore below seals the terminal.
+		processTerminal.sealForeignWrites()
+		func() {
+			defer func() { _ = recover() }() // upstream: tui/src/tui.ts:exitRestoreHandler (never throw from an exit handler)
+			if processTerminal.outMu.TryLock() {
+				defer processTerminal.outMu.Unlock()
+			}
+			processTerminal.write(jsstring.StreamText(foreign(takeKeyboardProtocolReset)))
+		}()
+	}
 	for terminal, cooked := range terminals {
 		func() {
 			defer func() { _ = recover() }() // upstream: tui/src/tui.ts:exitRestoreHandler (never throw from an exit handler)
@@ -95,6 +118,9 @@ func RestoreTerminalOnExit() {
 				cooked()
 			}
 		}()
+	}
+	if foreign != nil {
+		processTerminal.exitRestored.Store(true)
 	}
 }
 
@@ -131,24 +157,41 @@ func exitRestoreSuffix(altActive bool) string {
 // on a terminal that went away.
 func (t *ProcessTerminal) RestoreOnExit(before, after string) {
 	t.sealForeignWrites()
-	sequence := before
-	if t.progressActiveForExit() {
-		sequence += terminalProgressClearSeq
-	}
-	sequence += "\x1b[?2004l"
-	pushed := keyboardProtocolPushed.Swap(false)
-	if pushed || kittyProtocolActive.Swap(false) {
-		sequence += keyboardProtocolPop
-	}
-	if modifyOtherKeysActive.Swap(false) {
-		sequence += modifyOtherKeysDisable
-	}
-	sequence += after
+	sequence := t.modeResets(before, after)
 	if t.outMu.TryLock() {
 		defer t.outMu.Unlock()
 	}
 	t.write(jsstring.StreamText(sequence)) // The terminal may already be gone.
 	t.exitRestored.Store(true)
+}
+
+// WriteTerminalModeResets writes the process terminal's own mode resets of [ProcessTerminal.RestoreOnExit] while it goes on running. A later restore of the mode
+// does not write the keyboard protocol pop again.
+func WriteTerminalModeResets() {
+	processTerminal.writeUnlogged(processTerminal.modeResets("", ""))
+}
+
+// modeResets is before, this terminal's mode resets and after. The keyboard protocol resets it returns are no longer owed.
+func (t *ProcessTerminal) modeResets(before, after string) string {
+	sequence := before
+	if t.progressActiveForExit() {
+		sequence += terminalProgressClearSeq
+	}
+	return sequence + "\x1b[?2004l" + takeKeyboardProtocolReset() + after
+}
+
+// takeKeyboardProtocolReset returns what turns off the extended-key protocols the process terminal asked for, which are then no longer owed.
+func takeKeyboardProtocolReset() string {
+	sequence := ""
+	// Both flags clear: after the pop the terminal no longer speaks the protocol.
+	pushed, active := keyboardProtocolPushed.Swap(false), kittyProtocolActive.Swap(false)
+	if pushed || active {
+		sequence += keyboardProtocolPop
+	}
+	if modifyOtherKeysActive.Swap(false) {
+		sequence += modifyOtherKeysDisable
+	}
+	return sequence
 }
 
 // progressActiveForExit reports whether the OSC 9;4 keepalive runs. When the progress lock is held the answer is unknown and

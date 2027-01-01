@@ -22,6 +22,7 @@ var terminalWriteSites = map[string]string{
 	"presentationTheme.writeThemeNotifications": "the branch that writes to the output runs without a renderer; with one the renderer writes under its lock",
 	"InteractiveMode.setTerminalTitle":          "runs through writeBetweenFrames; the terminal's SetTitle is ordered against a stop (WriteOutsideStop)",
 	"InteractiveMode.setTerminalProgress":       "called on the owner loop (agent events and the teardown); the keepalive goes through the renderer's owner dispatcher",
+	"restoreExitedTerminal":                     "written by an exit that found an extension holding the terminal, so the renderer is stopped, and the handoff begins no start once the exit began (extensionTerminalState.end); a start already in progress that outlasts waitEnded can still paint around it",
 }
 
 // terminalWriteCall reports whether call writes to the terminal other than through the renderer frame writes.

@@ -4914,6 +4914,9 @@ export class Runtime {
       showOverlay: (child, childOptions) => self.showChildOverlay(child, childOptions),
       hideOverlay: () => self.hideTopOverlay(),
       setFocus: target => self.setTuiFocus(target),
+      // pig additive (D19): the host's external editor, for Pi's ExtensionEditorComponent (shims/pi-coding-agent.mjs). The component outlives the request
+      // that made it, so the call is detached from it.
+      editExternally: (command, content) => self.call("ui.externalEditor", { action: "externalEditor", command, content }, { detached: true }),
       get width()  { return self.ready?.width || 80; },
       get height() { return self.ready?.height || 24; },
       terminal: {
@@ -5199,7 +5202,10 @@ export class Runtime {
     const valueP = new Promise((resolve) => { resolveValue = resolve; });
     let hostCallStarted = false;
     const closeHost = (args) => {
-      if (hostCallStarted) this.notify("ui.custom.close", { key, ...args });
+      if (!hostCallStarted) return;
+      // The host takes no write of the component once it is closed.
+      termBridge.endProgress();
+      this.notify("ui.custom.close", { key, ...args });
     };
     const done = (value) => {
       if (doneCalled) return;
@@ -5259,13 +5265,7 @@ export class Runtime {
       inputUnsubs.add(unsub);
       return unsub;
     };
-    tuiShim.terminal = {
-      get columns() { return tuiShim.width; },
-      get rows() { return tuiShim.height; },
-      stop: termBridge.terminal.stop,
-      start: termBridge.terminal.start,
-      write: termBridge.terminal.write,
-    };
+    tuiShim.terminal = termBridge.terminal;
 
     let component;
     overlay.dispose = () => {
@@ -5913,6 +5913,18 @@ export class Runtime {
         overlay.applyFocus(Boolean(args?.focused));
         // Pi draws the whole TUI after a focus change, so a component that shows another's focus draws it too.
         this.requestOverlayFrames();
+        return;
+      }
+      // What the host read from the terminal this process started (terminal-handoff.mjs).
+      case "ui.terminal.input":
+      case "ui.terminal.resize": {
+        let args = notify.args;
+        try {
+          if (typeof args === "string") args = JSON.parse(args);
+        } catch {
+          return;
+        }
+        this.terminalOwner?.[notify.method === "ui.terminal.input" ? "input" : "resize"](args);
         return;
       }
       case "ui.custom.input": {

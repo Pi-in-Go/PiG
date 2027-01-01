@@ -159,6 +159,11 @@ func (m *InteractiveMode) passTerminalInput(ctx context.Context, data string, ti
 		if consumed {
 			return
 		}
+		// pig additive (D19): an extension took the terminal while a listener's verdict was out. The key waits for the give-back: Pi handled it before the extension could stop the TUI.
+		if resumed && m.extensionTerminal.held.Load() {
+			m.extensionTerminal.keys = append(m.extensionTerminal.keys, func() { pass.finish(data, false) })
+			return
+		}
 		if m.remoteEditor != nil {
 			m.remoteEditor.ticket = ticket
 		} else {

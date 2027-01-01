@@ -28,7 +28,12 @@ const (
 	NotifyEditorInputDone = "ui.editor.inputDone"
 	NotifyEditorShortcut  = "ui.editor.shortcut"
 	NotifyTerminalWrite   = "ui.terminal.write"
-	NotifyHardwareCursor  = "ui.setShowHardwareCursor"
+	// Host to extension, while its tui.terminal is started: one framed input sequence, and a new terminal size.
+	NotifyTerminalInput  = "ui.terminal.input"
+	NotifyTerminalResize = "ui.terminal.resize"
+	// Extension to host: the input of a takeover up to Seq reached its terminal.
+	NotifyTerminalAck    = "ui.terminal.ack"
+	NotifyHardwareCursor = "ui.setShowHardwareCursor"
 
 	// Host → extension.
 	NotifyEditorInput        = "ui.editor.input"
@@ -62,6 +67,8 @@ type EditorPayload struct {
 	Action    string `json:"action,omitempty"`
 	Local     bool   `json:"local,omitempty"`
 	Enabled   bool   `json:"enabled,omitempty"`
+	// Lease names the takeover a terminal write was made under, 0 for a write outside one: it is dropped once the host has taken that takeover back.
+	Lease uint64 `json:"lease,omitempty"`
 }
 
 // editorProxy is the host's handle on one extension editor component. It
@@ -304,7 +311,7 @@ func (p *editorProxy) handle(method string, args json.RawMessage) {
 func (b *UIBridge) handleEditorNotify(extName string, owner *Conn, n *NotifyPayload) bool {
 	switch n.Method {
 	case NotifyEditorInstall, NotifyEditorOptions, NotifyEditorClear, NotifyEditorRender, NotifyEditorChange, NotifyEditorSubmit,
-		NotifyEditorAction, NotifyEditorInputDone, NotifyEditorShortcut, NotifyTerminalWrite, NotifyHardwareCursor:
+		NotifyEditorAction, NotifyEditorInputDone, NotifyEditorShortcut, NotifyTerminalWrite, NotifyTerminalAck, NotifyHardwareCursor:
 	default:
 		return false
 	}
@@ -342,7 +349,17 @@ func (b *UIBridge) handleEditorNotify(extName string, owner *Conn, n *NotifyPayl
 				ui.SetEditorComponent(nil)
 			}
 		}
+	case NotifyTerminalAck:
+		b.terminal.taken(owner, payload.Lease, payload.Seq)
 	default:
+		// While the terminal is handed off only the takeover that holds it writes, ahead of the next call of its connection.
+		if n.Method == NotifyTerminalWrite && (payload.Lease != 0 || b.terminal.owner.Load() != nil) {
+			b.mu.RLock()
+			ui := b.uiCtx
+			b.mu.RUnlock()
+			b.terminal.write(owner, payload.Lease, ui, payload.Data)
+			return true
+		}
 		b.mu.RLock()
 		prefix := customOverlayOwnerPrefix(extName, owner)
 		proxy := b.editorsByConn[prefix]

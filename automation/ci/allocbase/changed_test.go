@@ -221,7 +221,7 @@ func TestSelectionOfAWorkspaceMemberManifestIsEveryHotPackage(t *testing.T) {
 func TestSelectionOfABaselineRowChange(t *testing.T) {
 	base := []entry{{"./ai", "BenchmarkA", 100}, {"./agent", "BenchmarkB", 5}, {"./tui", "BenchmarkGone", 7}}
 	head := []entry{{"./ai", "BenchmarkA", 90}, {"./agent", "BenchmarkB", 5}, {"./coding/cli", "BenchmarkNew", 12}}
-	got := selection(t, []string{"automation/ci/allocbase/baseline.toml"}, nil, func(in *selectionInput) { in.BaseRows, in.Rows = base, head })
+	got := selection(t, []string{"automation/ci/allocbase/baseline/baseline.toml"}, nil, func(in *selectionInput) { in.BaseRows, in.Rows = base, head })
 	want := []string{"./ai: baseline row BenchmarkA", "./coding/cli: baseline row BenchmarkNew", "./tui: baseline row BenchmarkGone removed"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("selected %q, want %q", got, want)
@@ -287,20 +287,20 @@ func TestChangedPackagesOnARepository(t *testing.T) {
 	root := t.TempDir()
 	hot := []string{"./a", "./c"}
 	baseFiles := map[string]string{
-		"go.mod":                                "module example.test/m\n\ngo 1.24\n",
-		"go.work":                               "go 1.24\n\nuse (\n\t.\n\t./nested\n)\n",
-		"nested/go.mod":                         "module example.test/m/nested\n\ngo 1.24\n",
-		"nested/n/n.go":                         "package n\n",
-		"a/a.go":                                "package a\n\nimport (\n\t_ \"embed\"\n\t_ \"example.test/m/b\"\n\t_ \"example.test/m/nested/n\"\n)\n\n//go:embed assets/m.json\nvar models string\n",
-		"a/assets/m.json":                       "{}\n",
-		"c/data/fixture.txt":                    "one\n",
-		"a/a_test.go":                           "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
-		"b/b.go":                                "package b\n",
-		"c/c.go":                                "package c\n",
-		"c/c_test.go":                           "package c\n\nimport (\n\t_ \"embed\"\n\t\"testing\"\n)\n\n//go:embed data/fixture.txt\nvar fixture string\n\nfunc BenchmarkC(b *testing.B) {}\n",
-		"README.md":                             "docs\n",
-		"automation/ci/allocbase/main.go":       "package main\n\nvar packages = []string{\"./a\", \"./c\"}\n",
-		"automation/ci/allocbase/baseline.toml": "[[benchmark]]\npackage = \"./c\"\nbenchmark = \"BenchmarkC\"\nallocs = 3\n",
+		"go.mod":                          "module example.test/m\n\ngo 1.24\n",
+		"go.work":                         "go 1.24\n\nuse (\n\t.\n\t./nested\n)\n",
+		"nested/go.mod":                   "module example.test/m/nested\n\ngo 1.24\n",
+		"nested/n/n.go":                   "package n\n",
+		"a/a.go":                          "package a\n\nimport (\n\t_ \"embed\"\n\t_ \"example.test/m/b\"\n\t_ \"example.test/m/nested/n\"\n)\n\n//go:embed assets/m.json\nvar models string\n",
+		"a/assets/m.json":                 "{}\n",
+		"c/data/fixture.txt":              "one\n",
+		"a/a_test.go":                     "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+		"b/b.go":                          "package b\n",
+		"c/c.go":                          "package c\n",
+		"c/c_test.go":                     "package c\n\nimport (\n\t_ \"embed\"\n\t\"testing\"\n)\n\n//go:embed data/fixture.txt\nvar fixture string\n\nfunc BenchmarkC(b *testing.B) {}\n",
+		"README.md":                       "docs\n",
+		"automation/ci/allocbase/main.go": "package main\n\nvar packages = []string{\"./a\", \"./c\"}\n",
+		"automation/ci/allocbase/baseline/baseline.toml": "[[benchmark]]\npackage = \"./c\"\nbenchmark = \"BenchmarkC\"\nallocs = 3\n",
 	}
 	writeTree(t, root, baseFiles)
 	git(t, root, "init", "-q", "-b", "main")

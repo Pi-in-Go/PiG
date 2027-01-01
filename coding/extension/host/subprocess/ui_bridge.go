@@ -963,6 +963,7 @@ func NewUIBridge(invalidateTUI func()) *UIBridge {
 	}
 	b.views = uiview.New(uiview.Options{KnownKind: knownViewKind})
 	b.views.OnAbilities(b.schedulePush)
+	b.terminal.bridge = b
 	return b
 }
 
@@ -1135,6 +1136,7 @@ func (b *UIBridge) RemoveWidget(key string) {
 // UI resets what it draws itself. The connection of a footer or header factory is told that its surface is retired, as Pi disposes the
 // component, and a frame the factory renders afterwards is not installed. What an extension sets after the reset is its own.
 func (b *UIBridge) ResetExtensionUI() {
+	b.terminal.reset()
 	b.headerMu.Lock()
 	b.footerMu.Lock()
 	b.mu.Lock()
@@ -1690,8 +1692,16 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleInput(ctx, ui, call.Args)
 	case CallUIFormDialog:
 		return b.handleFormDialog(ctx, ui, call.Args)
-	case "ui.terminal":
-		return b.terminal.handle(ctx, ui, owner, call.Args)
+	// pig additive (D19): ui.externalEditor is the terminal's too, under a name of its own: it starts off its lane (startsAsync), and a program with no terminal to hand over links none of it.
+	case "ui.terminal", "ui.externalEditor":
+		// The bridge that holds a connection's takeover serves its give-backs, whichever serves this call: a tui.stop() of a withSession callback belongs to
+		// the replacement Session, and what gives it back names no request, so it arrives at the outgoing one.
+		if owner != nil && givesBackTerminal(call) {
+			if holder := owner.terminalHolder.Load(); holder != nil && holder != b {
+				return holder.handleCall(ctx, extName, owner, call)
+			}
+		}
+		return b.terminal.handle(ctx, ui, owner, call.Args, call.Method == "ui.externalEditor")
 	case CallUICustomControl:
 		return b.handleCustomControl(ctx, extName, owner, call.Args)
 	case CallTuiAlt:
@@ -2097,6 +2107,10 @@ func (b *UIBridge) clearExtension(extName string, owner *Conn, ownerOnly, retire
 	var overlays []extension.RemoteOverlayHandle
 	b.mu.Lock()
 	currentOwner := b.extConns[extName] == owner
+	terminalOwner := owner
+	if !ownerOnly {
+		terminalOwner = b.extConns[extName]
+	}
 	for key, query := range b.autocompleteQueries {
 		if key.owner == owner || (!ownerOnly && key.owner == b.extConns[extName]) {
 			query.cancel()
@@ -2159,6 +2173,11 @@ func (b *UIBridge) clearExtension(extName string, owner *Conn, ownerOnly, retire
 	}
 	b.clearEditorConn(extName, owner, ownerOnly)
 	b.clearTuiAlt(extName, owner, ownerOnly)
+	// Set before the reclaim: a tui.stop() still suspending, or a later one, has no owner here to take from yet and looks at this.
+	if retire && owner != nil {
+		owner.terminalRetired.Store(true)
+	}
+	b.terminal.reclaim(terminalOwner)
 }
 
 // SetModelCatalog installs equivalent value and JSON projections atomically. Publication uses the encoder without changing the value getter or its notification boundary. Replacing the getter through SetHostAction or SetActions clears the encoder.

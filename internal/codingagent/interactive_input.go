@@ -363,7 +363,9 @@ func (m *InteractiveMode) dispatchRoutedInput(ctx context.Context, input inputCh
 	// A chunk still waiting on a remote listener's verdict holds the
 	// router, and a modal takes the next sequence itself, so neither
 	// continues the read here.
-	if !input.more || !input.ticket.settled() || m.inputLoopErr != nil || m.requestExit.Load() {
+	// pig additive (D19): once an extension holds the terminal the reader keeps the rest of the read, and the loop, which serves the extension's calls, must not wait for it.
+	// Nor while kept keys wait for their replay: the reader routes nothing until this loop has run it (replayKeptKeys).
+	if !input.more || !input.ticket.settled() || m.inputLoopErr != nil || m.requestExit.Load() || m.extensionTerminal.held.Load() || m.extensionTerminal.replaying.Load() > 0 {
 		return nil, nil
 	}
 	if modalCh, _, changed := m.modalRouteWatch(); modalCh == nil {
@@ -565,11 +567,14 @@ func (m *InteractiveMode) newTerminalInputRouter(ctx context.Context, readCh cha
 
 // begin routes the startup type-ahead once; its terminal owner already framed and normalized it.
 func (r *terminalInputRouter) begin() {
-	if r.started {
-		return
+	if !r.started {
+		r.started = true
+		r.held = append(r.held, takeStartupInput()...)
 	}
-	r.started = true
-	r.held = append(r.held, takeStartupInput()...)
+	// pig additive (D19): what an extension's terminal received and its owner never took is read first, also when no further read follows. It is decoded already.
+	if r.settle() {
+		r.m.routeInputSequence(r.ctx, nil, false, nil, r.readCh)
+	}
 	r.finish()
 }
 
@@ -578,6 +583,7 @@ func (r *terminalInputRouter) process(data []byte) {
 	if r.settle() {
 		r.input.Process(data)
 		r.finish()
+		r.m.publishExtensionKeyboard()
 	}
 }
 
@@ -586,6 +592,7 @@ func (r *terminalInputRouter) flush() {
 	if r.settle() {
 		r.input.Flush()
 		r.finish()
+		r.m.publishExtensionKeyboard()
 	}
 }
 
@@ -807,6 +814,10 @@ func (m *InteractiveMode) dispatchKey(ctx context.Context, data string) error {
 // keystroke is handled, and handling resumes on the main loop with the verdict.
 // pig divergence (D105): the driver owns the terminal reader; extension input listeners run asynchronously around the renderer's listener chain.
 func (m *InteractiveMode) dispatchInputChunk(ctx context.Context, data string, ticket *inputTicket) error {
+	// pig additive (D19): a chunk the loop took before the owner's terminal started is the owner's (routeInputSequence).
+	if m.extensionTerminal.toOwner(data) {
+		return nil
+	}
 	// pig additive (D91): frontend protocol replies and events never reach
 	// key handling.
 	if m.frontendInput(data) {

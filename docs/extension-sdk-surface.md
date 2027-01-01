@@ -45,7 +45,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 
 | Module | Pi's own code | bridged | stand-in | missing (all with a reviewed exception) |
 |---|---|---|---|---|
-| `pi-coding-agent` | 952 | 11 | 0 | 11 |
+| `pi-coding-agent` | 951 | 12 | 0 | 11 |
 | `pi-tui` | 386 | 1 | 0 | 1 |
 | `pi-ai` | 108 | 7 | 0 | 0 |
 | `pi-ai/compat` | 165 | 15 | 0 | 0 |
@@ -1695,7 +1695,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: ExtensionEditorComponent.children` | `ExtensionEditorComponent.children` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.clear` | `ExtensionEditorComponent.clear` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.focused` | `ExtensionEditorComponent.focused` | Pi's own code |
-| `pi-coding-agent: ExtensionEditorComponent.handleInput` | `ExtensionEditorComponent.handleInput` | Pi's own code |
+| `pi-coding-agent: ExtensionEditorComponent.handleInput` | `ExtensionEditorComponent.handleInput` | bridged |
 | `pi-coding-agent: ExtensionEditorComponent.handleMouse` | `ExtensionEditorComponent.handleMouse` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.invalidate` | `ExtensionEditorComponent.invalidate` | Pi's own code |
 | `pi-coding-agent: ExtensionEditorComponent.removeChild` | `ExtensionEditorComponent.removeChild` | Pi's own code |

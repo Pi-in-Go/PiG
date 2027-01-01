@@ -174503,7 +174503,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "101 normalized-name Pig candidates are ambiguous."
+        "102 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -174550,6 +174550,7 @@
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#renderKeySeq.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#sdkDigests.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#stagedSDKVerifierFactory.Store",
+        "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalServer.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#themeLoader.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#toolRenderCardSeq.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#tuiAltEnabled.Store",

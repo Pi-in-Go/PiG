@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -32,6 +33,9 @@ func TestExternalEditorHandoffOrdering(t *testing.T) {
 	for _, tc := range []struct{ name, script string }{
 		{"success", "printf 'edited' > \"$1\"\n: > \"$" + editorHandoffMarkerEnv + "\"\n"},
 		{"failure", ": > \"$" + editorHandoffMarkerEnv + "\"\nexit 3\n"},
+		// The external editor an extension's component asks for (RunExternalEditor).
+		{"component", "printf 'edited' > \"$1\"\n: > \"$" + editorHandoffMarkerEnv + "\"\n"},
+		{"component-quit", ": > \"$" + editorHandoffMarkerEnv + "\"\nwhile [ ! -e \"$" + editorHandoffMarkerEnv + ".release\" ]; do sleep 0.01; done\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			master, slave := openTestPTY(t)
@@ -105,6 +109,11 @@ func TestExternalEditorHandoffChild(t *testing.T) {
 	m.editor.SetText("draft")
 	m.tuiInst.Render()
 
+	if strings.HasPrefix(mode, "component") {
+		runComponentEditorChild(t, m, mode)
+		return
+	}
+
 	var applied, reported []string
 	apply := func(s string) { applied = append(applied, s) }
 	report := func(s string) { reported = append(reported, s) }
@@ -149,4 +158,86 @@ func TestExternalEditorHandoffChild(t *testing.T) {
 			t.Errorf("failure: applied=%q reported=%q, want no apply and Pi's exit message", applied, reported)
 		}
 	}
+}
+
+// runComponentEditorChild drives RunExternalEditor as the host call of an extension does: off the owner loop, with a context no request cancels. The test is the owner loop.
+func runComponentEditorChild(t *testing.T, m *InteractiveMode, mode string) {
+	t.Helper()
+	ui := &ExtUIContext{m: m}
+	type answer struct {
+		content *string
+		failure string
+		err     error
+	}
+	answered := make(chan answer, 1)
+	ask := func() {
+		go func() {
+			content, failure, err := ui.RunExternalEditor(context.Background(), m.externalEditorCommand(), "draft")
+			answered <- answer{content, failure, err}
+		}()
+	}
+	ownerTurn := func() {
+		t.Helper()
+		select {
+		case task := <-m.uiTaskCh:
+			task()
+		case <-time.After(testbudget.Wait(t)):
+			t.Fatal("nothing was posted to the owner loop")
+		}
+	}
+	wait := func() answer {
+		t.Helper()
+		select {
+		case got := <-answered:
+			return got
+		case <-time.After(testbudget.Wait(t)):
+			t.Fatal("RunExternalEditor did not return")
+			return answer{}
+		}
+	}
+	marker := os.Getenv(editorHandoffMarkerEnv)
+
+	// Refused while something else has the terminal, as while an extension holds it.
+	m.externalEditorActive = true
+	ask()
+	ownerTurn()
+	if got := wait(); got.err != nil || got.content != nil || got.failure != "External editor unavailable while the terminal is in use; prompt unchanged" {
+		t.Fatalf("with the terminal in use: %+v", got)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the editor ran while the terminal was in use")
+	}
+	m.externalEditorActive = false
+
+	ask()
+	ownerTurn()
+	if mode == "component" {
+		ownerTurn()
+		got := wait()
+		if got.err != nil || got.content == nil || *got.content != "edited" || got.failure != "" {
+			t.Fatalf("edit: %+v", got)
+		}
+		if m.externalEditorActive {
+			t.Error("the handoff is still active")
+		}
+		return
+	}
+	// The owner loop leaves for the quit while the editor is open: the completion never runs.
+	for deadline := time.Now().Add(testbudget.Wait(t)); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the editor did not start")
+		}
+	}
+	m.markQuitEntered()
+	if got := wait(); got.err == nil || got.content != nil {
+		t.Fatalf("quit with the editor open: %+v", got)
+	}
+	if err := os.WriteFile(marker+".release", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ownerTurn()
+	m.backgroundTasks.Wait()
 }

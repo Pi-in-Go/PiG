@@ -1,0 +1,3 @@
+### Fixed
+
+- Let the external editor key of Pi's `ExtensionEditorComponent`, shown by a Node extension's `ctx.ui.custom`, open the editor on PiG's terminal and put the result back, instead of starting it in an extension process that has no terminal (D19) and, with Pi 1.12.0's component, ending the extension process. An editor that has started runs on until you close it, also when the extension's connection ends. <!-- fix: 820c9aa42d --> <!-- cause: the component starts the editor itself, in an extension process that has no terminal, and Pi 1.12.0's stopForExternalEditor reads tui.mode and tui.children, which a ui.custom TUI does not have --> <!-- tests: TestNodeTerminalExternalEditorOfAComponent, TestExternalEditorHandoffOrdering, TestExtensionTerminalHandoffOnPTY -->

@@ -206891,9 +206891,9 @@
         "call:internal/codingagent/interactive.go#InteractiveMode.Init"
       ],
       "evidence": [
+        "test:internal/codingagent/extension_terminal_pty_test.go#TestExtensionTerminalHandoffOnPTYChild",
         "test:internal/codingagent/interactive_init_changelog_full_test.go#TestInitShowsTheStartupChangelogOfAnUpdateChild",
-        "test:internal/codingagent/interactive_init_full_test.go#TestInitBuildsTheInteractiveModeChild",
-        "test:internal/codingagent/interactive_init_pty_test.go#TestInitFailingAfterTheTuiStartsChild"
+        "test:internal/codingagent/interactive_init_full_test.go#TestInitBuildsTheInteractiveModeChild"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -206914,9 +206914,9 @@
         "call:internal/codingagent/interactive.go#InteractiveMode.Init"
       ],
       "evidence": [
+        "test:internal/codingagent/extension_terminal_pty_test.go#TestExtensionTerminalHandoffOnPTYChild",
         "test:internal/codingagent/interactive_init_changelog_full_test.go#TestInitShowsTheStartupChangelogOfAnUpdateChild",
-        "test:internal/codingagent/interactive_init_full_test.go#TestInitBuildsTheInteractiveModeChild",
-        "test:internal/codingagent/interactive_init_pty_test.go#TestInitFailingAfterTheTuiStartsChild"
+        "test:internal/codingagent/interactive_init_full_test.go#TestInitBuildsTheInteractiveModeChild"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -207201,9 +207201,9 @@
         "call:internal/codingagent/interactive_lifecycle.go#InteractiveMode.Stop"
       ],
       "evidence": [
+        "test:internal/codingagent/extension_terminal_pty_test.go#TestExtensionTerminalHandoffOnPTYChild",
         "test:internal/codingagent/frame_timer_linux_test.go#TestFirstFrameOfARunTicksAtOnceWithoutArmingTheKernelTimer",
-        "test:internal/codingagent/frame_timer_linux_test.go#TestOwnerLoopKeepsTheFrameDeadlineOnAKernelTimerOnlyWhenAsked",
-        "test:internal/codingagent/frame_timer_linux_test.go#TestStopOfARunLeavesNoKernelTimerGoroutineAndNoDescriptor"
+        "test:internal/codingagent/frame_timer_linux_test.go#TestOwnerLoopKeepsTheFrameDeadlineOnAKernelTimerOnlyWhenAsked"
       ]
     },
     {
@@ -207223,9 +207223,9 @@
         "call:internal/codingagent/interactive_lifecycle.go#InteractiveMode.Stop"
       ],
       "evidence": [
+        "test:internal/codingagent/extension_terminal_pty_test.go#TestExtensionTerminalHandoffOnPTYChild",
         "test:internal/codingagent/frame_timer_linux_test.go#TestFirstFrameOfARunTicksAtOnceWithoutArmingTheKernelTimer",
-        "test:internal/codingagent/frame_timer_linux_test.go#TestOwnerLoopKeepsTheFrameDeadlineOnAKernelTimerOnlyWhenAsked",
-        "test:internal/codingagent/frame_timer_linux_test.go#TestStopOfARunLeavesNoKernelTimerGoroutineAndNoDescriptor"
+        "test:internal/codingagent/frame_timer_linux_test.go#TestOwnerLoopKeepsTheFrameDeadlineOnAKernelTimerOnlyWhenAsked"
       ]
     },
     {
@@ -329514,7 +329514,7 @@
       "evidence": [
         "test:tui/terminal_program_status_upstream_test.go#TestFormatProgramStatusOmitsMalformedKind",
         "test:coding/cli/project_trust_test.go#TestStartupTrustUIProgramStatusForwarding",
-        "test:internal/codingagent/interactive_frontend_program_status_test.go#TestFrontendProgramStatusChild"
+        "test:internal/codingagent/extension_terminal_pty_test.go#TestExtensionTerminalHandoffOnPTYChild"
       ]
     },
     {
