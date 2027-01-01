@@ -8080,7 +8080,7 @@
       "upstreamTestHash": "sha256:c14fec89021bb10b99ff1716109f20cdbf3cc31a29cc32415055d1e96e3cd2f1",
       "evidence": [
         "coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
-        "coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery"
+        "coding/cli/stdout_cleanliness_cached_models_node_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery"
       ],
       "rationale": "Both cases are unchanged in behavior since 0.87.1; only the harness --import argument became a file URL, which has no Go counterpart because the Go test starts the compiled binary. Updated and verified for Pi v1.12.0+8af3093b delta."
     },
