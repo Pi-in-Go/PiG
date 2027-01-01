@@ -158,8 +158,8 @@ func Extension() *sdk.Extension {
 // metadata following args, and compare with the ordinary encoding.
 func TestEventRefSplitWrite(t *testing.T) {
 	wire, peer := net.Pipe()
-	defer wire.Close()
-	defer peer.Close()
+	defer func() { _ = wire.Close() }()
+	defer func() { _ = peer.Close() }()
 	conn := NewConn("split", wire)
 	conn.cell = &cellStream{id: 3, owner: conn, mux: &cellSocket{transport: &socketCellTransport{wire: wire}}}
 	args, _ := json.Marshal(map[string]any{"text": strings.Repeat("<&>界\n", 50000), "nested": map[string]any{"args": 0}})
