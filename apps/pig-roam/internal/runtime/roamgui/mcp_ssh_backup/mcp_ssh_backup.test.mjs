@@ -728,8 +728,8 @@ describe("Backup restore preview, confirm, and panel", () => {
     await flush();
     expect(host.textContent).toContain("Demo");
     expect(host.textContent).toContain("backup.start");
-    expect(host.querySelector("[data-backup-enabled-toggle]").disabled).toBe(false);
-    expect(host.textContent).toContain("Server and plugin data only");
+    expect(host.querySelector("[data-backup-enabled-toggle]").disabled).toBe(true);
+    expect(host.textContent).toContain("Coming soon: backups can't be turned on yet.");
     expect(calls.some((c) => c.path.startsWith("/api/backup/settings"))).toBe(true);
 
     const deniedHost = doc.createElement("div");
