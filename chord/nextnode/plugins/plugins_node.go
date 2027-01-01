@@ -1,10 +1,11 @@
 package plugins
 
 import (
+	"archive/zip"
 	"bufio"
 	"context"
 	"crypto/sha256"
-	"embed"
+	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -40,8 +41,26 @@ import (
 // The vendored Pi sources (node/pi, with node/manifest.json) and the driver (node/host.mjs) are embedded and extracted once
 // per content hash.
 
-//go:embed all:node
-var nodeFiles embed.FS
+//go:generate go run ../../../automation/gen/pack-chord-node.go
+//go:embed node.zip
+var nodeArchive string
+
+// Do not parse the ZIP directory until a host actually needs the Node runtime.
+var openNodeArchive = sync.OnceValues(func() (*zip.Reader, error) {
+	return zip.NewReader(strings.NewReader(nodeArchive), int64(len(nodeArchive)))
+})
+
+type nodeArchiveFS struct{}
+
+var nodeFiles nodeArchiveFS
+
+func (nodeArchiveFS) Open(name string) (fs.File, error) {
+	archive, err := openNodeArchive()
+	if err != nil {
+		return nil, err
+	}
+	return archive.Open(name)
+}
 
 // minimumNode is the first Node that strips TypeScript types by default: Pi's `packages/chord` `engines.node`.
 const minimumNode = "v22.19.0"
@@ -382,7 +401,7 @@ func writeNodeTree(root, hash string, wanted func(relative string) bool, write f
 		if !wanted(relative) {
 			return nil
 		}
-		content, err := nodeFiles.ReadFile(path)
+		content, err := fs.ReadFile(nodeFiles, path)
 		if err != nil {
 			return err
 		}
