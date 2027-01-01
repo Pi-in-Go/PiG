@@ -591,6 +591,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-3d3f421](#bf-3d3f421) | A hung-up terminal now leaves exactly one `exit.log` line, and its exit status stays 129 | PiG's own defect | All platforms | 0.7.0 |
 | [BF-3d475c4](#bf-3d475c4) | Image resize strategy against live Pi: new `TestResizeImageDimensionStrategyMatchesPi`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3d98081](#bf-3d98081) | Validating arguments against a recursive schema whose object alternatives all reject a deeply nested value no… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-3d9e786](#bf-3d9e786) | Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque… | A Pi defect that PiG fixed first | All platforms | Unreleased |
 | [BF-3da9268](#bf-3da9268) | A `/reload` that catches an extension command awaiting `ctx.ui.custom(...)` no longer lets the command go on | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3de4b8e](#bf-3de4b8e) | A Go extension that reorders, filters, sorts, copies or edits the objects of an event in place (the content… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3def2a7](#bf-3def2a7) | MCP servers whose names are numbers (`"9"`, `"42"`) load and report their errors in the order Pi does: a JSON… | PiG's own defect | All platforms | 0.5.0 |
@@ -638,6 +639,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-41b25ac](#bf-41b25ac) | fix(chord): surfaces followers stop before their pick watch binds and call out with no lock held… | PiG's own defect | All platforms | Unreleased |
 | [BF-41b305d](#bf-41b305d) | Codemode rejects a `// @options:` line that is not the first line of the script with an error before the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-42116f8](#bf-42116f8) | Durable: the system baseline written after a compaction now leads the model context when the kept history… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-42117a2](#bf-42117a2) | CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their… | PiG's own defect | All platforms | Unreleased |
 | [BF-42167c1](#bf-42167c1) | fix(modelgen): set supportsStrictMode=false for Groq catalog provider (Pi, #12782) | PiG's own defect | All platforms | Unreleased |
 | [BF-4218936](#bf-4218936) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-4219d7a](#bf-4219d7a) | `docs/project/PROVENANCE.md` named an earlier release of Pi, not the pin, as the upstream pin | PiG's own defect | All platforms | 0.8.0 |
@@ -10691,6 +10693,22 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `agent/validate_oracle_test.go::TestToolArgumentValidationMatchesPi`, `ai/validate_cache_test.go::TestToolArgumentSchemaCacheIsBounded`, `ai/validate_cache_test.go::TestToolArgumentSchemaEvictionDoesNotChangeOutcomes`, `ai/validate_passthrough_equivalence_test.go::TestValidateToolArgumentsPassthroughMatchesReencoding`, `ai/validate_vectors_test.go::TestValidateToolArgumentsMatchesPiVectors`, `internal/codingagent/tools/argument_schema_test.go::TestBuiltinArgumentSchemaIsTheDeclaredParameters`
 - **Release note:** Validating arguments against a recursive schema whose object alternatives all reject a deeply nested value no longer takes exponential time: the call is rejected with its errors at once.
 
+### BF-3d9e786
+
+**Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque…**
+
+- **Source:** A Pi defect that PiG fixed first (divergence D666)
+- **Symptom:** Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque JPEG encoding, without scanning in-limit images that do not need resizing (D666).
+- **Root cause:** Resizing oversized transparent PNGs could fall back to opaque JPEG encoding or panic on an empty JPEG quality list, and scanning before the no-resize fast path added unnecessary work for in-limit images.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Pi issue:** none recorded
+- **Removed when Pi fixes it:** Pi avoids JPEG for transparent images with hidden RGB, or the upstream resize contract provides an equivalent alpha-preserving encoding policy.
+- **Fix commits:** `3d9e786915` (2027-01-01), `a2f56dd345` (2027-01-01)
+- **Tests:** `internal/imageprocessing/transparent_image_divergence_test.go::TestOpaqueImagesKeepPiJPEGChoice`, `internal/imageprocessing/transparent_image_divergence_test.go::TestResizeImageKeepsTransparencyWhenJPEGIsSmaller`, `internal/imageprocessing/transparent_image_divergence_test.go::TestResizeImageTransparentFastPathAndBoundaries`, `internal/imageprocessing/transparent_image_divergence_test.go::TestResizeImageTransparentShrinkLadder`
+- **Release note:** Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque JPEG encoding, without scanning in-limit images that do not need resizing (D666).
+
 ### BF-3da9268
 
 **A `/reload` that catches an extension command awaiting `ctx.ui.custom(...)` no longer lets the command go on**
@@ -11339,6 +11357,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `42116f895b` (2026-10-14)
 - **Tests:** `durable/harness/context_pi_oracle_test.go::TestContextDerivationMatchesPi`, `durable/harness/harness_compaction_test.go::TestManualCompaction`, `durable/harness/harness_compaction_test.go::TestOverflowCompaction`, `durable/harness/harness_context_test.go::TestConversationContext`
 - **Release note:** Durable: the system baseline written after a compaction now leads the model context when the kept history includes an assistant message, as does a first baseline written after earlier answers, instead of following the new input; Anthropic and OpenAI Codex requests no longer lose the initial prompt and tool set. Other system messages after an assistant message stay in place. Carried from Pi 5713c950 (earendil-works/pi#10904)
+
+### BF-42117a2
+
+**CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their…**
+
+- **Source:** PiG's own defect
+- **Symptom:** CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their pending namespace settles are not missed.
+- **Root cause:** codemode.Execute and before_agent_start snapshotted Tools() before GetPendingNamespaces(), allowing a tool that registered and settled between the two calls to vanish from both snapshots.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `42117a22c6` (2027-01-01)
+- **Tests:** `coding/extension/builtin/codemode/pending_snapshot_test.go::TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles`
+- **Release note:** CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their pending namespace settles are not missed.
 
 ### BF-42167c1
 
@@ -41344,6 +41376,7 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 | D660 | A reply whose model has no known context window starts no threshold compaction, where Pi compacts after every… | [BF-87ea4f9](#bf-87ea4f9) |
 | D661 | After an external SIGTSTP and `fg` pig arms the terminal again; the terminal is not reset before the external… | [BF-f36632c](#bf-f36632c) |
 | D662 | Microsoft Entra multi-tenant v2.0 OpenID discovery and RFC 9207 callback issuer matching | deliberate difference |
+| D666 | Resized transparent images with hidden RGB stay PNG instead of Pi's smaller JPEG | [BF-3d9e786](#bf-3d9e786) |
 
 ## Fix-titled commits that are not bugs in a release
 

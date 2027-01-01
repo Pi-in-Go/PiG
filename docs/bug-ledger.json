@@ -15297,6 +15297,37 @@
       ]
     },
     {
+      "id": "BF-3d9e786",
+      "title": "Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque…",
+      "symptom": "Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque JPEG encoding, without scanning in-limit images that do not need resizing (D666).",
+      "rootCause": "Resizing oversized transparent PNGs could fall back to opaque JPEG encoding or panic on an empty JPEG quality list, and scanning before the no-resize fast path added unnecessary work for in-limit images.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "ahead-of-pi",
+      "divergence": "D666",
+      "removeWhen": "Pi avoids JPEG for transparent images with hidden RGB, or the upstream resize contract provides an equivalent alpha-preserving encoding policy.",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Transparent PNGs resized to fit model limits now keep their alpha channel instead of falling back to opaque JPEG encoding, without scanning in-limit images that do not need resizing (D666).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3d9e786915",
+          "date": "2027-01-01"
+        },
+        {
+          "hash": "a2f56dd345",
+          "date": "2027-01-01"
+        }
+      ],
+      "tests": [
+        "internal/imageprocessing/transparent_image_divergence_test.go::TestOpaqueImagesKeepPiJPEGChoice",
+        "internal/imageprocessing/transparent_image_divergence_test.go::TestResizeImageKeepsTransparencyWhenJPEGIsSmaller",
+        "internal/imageprocessing/transparent_image_divergence_test.go::TestResizeImageTransparentFastPathAndBoundaries",
+        "internal/imageprocessing/transparent_image_divergence_test.go::TestResizeImageTransparentShrinkLadder"
+      ]
+    },
+    {
       "id": "BF-3da9268",
       "title": "A `/reload` that catches an extension command awaiting `ctx.ui.custom(...)` no longer lets the command go on",
       "symptom": "A `/reload` that catches an extension command awaiting `ctx.ui.custom(...)` no longer lets the command go on.",
@@ -16644,6 +16675,28 @@
         "durable/harness/harness_compaction_test.go::TestManualCompaction",
         "durable/harness/harness_compaction_test.go::TestOverflowCompaction",
         "durable/harness/harness_context_test.go::TestConversationContext"
+      ]
+    },
+    {
+      "id": "BF-42117a2",
+      "title": "CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their…",
+      "symptom": "CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their pending namespace settles are not missed.",
+      "rootCause": "codemode.Execute and before_agent_start snapshotted Tools() before GetPendingNamespaces(), allowing a tool that registered and settled between the two calls to vanish from both snapshots.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "CodeMode and MCP tool snapshots now read pending namespaces before tools so tools registered right as their pending namespace settles are not missed.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "42117a22c6",
+          "date": "2027-01-01"
+        }
+      ],
+      "tests": [
+        "coding/extension/builtin/codemode/pending_snapshot_test.go::TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles"
       ]
     },
     {
@@ -77341,6 +77394,11 @@
     {
       "id": "D662",
       "title": "Microsoft Entra multi-tenant v2.0 OpenID discovery and RFC 9207 callback issuer matching"
+    },
+    {
+      "id": "D666",
+      "title": "Resized transparent images with hidden RGB stay PNG instead of Pi's smaller JPEG",
+      "entry": "BF-3d9e786"
     }
   ],
   "exemptCommits": {
