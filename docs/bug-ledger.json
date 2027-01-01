@@ -43521,15 +43521,15 @@
     },
     {
       "id": "BF-94496e3",
-      "title": "PiG Roam uses the PiG Roam address for browser sign-in and sign-out",
-      "symptom": "PiG Roam uses the PiG Roam address for browser sign-in and sign-out.",
-      "rootCause": "The browser host generated retired sign-in paths.",
+      "title": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…",
+      "symptom": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
+      "rootCause": "The page requested assets from the server root and the browser host generated retired sign-in paths.",
       "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
+      "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam uses the PiG Roam address for browser sign-in and sign-out.",
+      "releaseNote": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
       "origin": "release note",
       "commits": [
         {
@@ -43538,7 +43538,8 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost"
+        "apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost",
+        "apps/pig-roam/internal/webui/handler_test.go::TestHandlerPerRequestCSPNonceAndHeaders"
       ]
     },
     {

@@ -1654,7 +1654,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-942bc6c](#bf-942bc6c) | fix(coding-agent): preserve pi.exec spawn errors (Pi) | PiG's own defect | All platforms | Unreleased |
 | [BF-942c9c7](#bf-942c9c7) | PiG Roam plugins can query and update records on live Things across Apply and restart | PiG's own defect | All platforms | Unreleased |
 | [BF-942c9c7-2](#bf-942c9c7-2) | Apply keeps the list of server plugins that reloaded when it publishes updated web content | PiG's own defect | All platforms | Unreleased |
-| [BF-94496e3](#bf-94496e3) | PiG Roam uses the PiG Roam address for browser sign-in and sign-out | PiG's own defect | All platforms | Unreleased |
+| [BF-94496e3](#bf-94496e3) | PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser… | PiG's own defect | All platforms | Unreleased |
 | [BF-9486493](#bf-9486493) | The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94a2516](#bf-94a2516) | chord: a list or live query whose value was set several times in one commit (a list's row moving from one… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94bd9a5](#bf-94bd9a5) | Python SDK: a `setup` callback of `new_session` that leaves out the `data` of `append_custom_entry` or the… | PiG's own defect | All platforms | 0.8.0 |
@@ -25414,17 +25414,17 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 
 ### BF-94496e3
 
-**PiG Roam uses the PiG Roam address for browser sign-in and sign-out**
+**PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…**
 
 - **Source:** PiG's own defect
-- **Symptom:** PiG Roam uses the PiG Roam address for browser sign-in and sign-out.
-- **Root cause:** The browser host generated retired sign-in paths.
-- **User impact:** Behavior differed from Pi
+- **Symptom:** PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.
+- **Root cause:** The page requested assets from the server root and the browser host generated retired sign-in paths.
+- **User impact:** Wrong output or ordering
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `94496e31cc` (2026-12-30)
-- **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`
-- **Release note:** PiG Roam uses the PiG Roam address for browser sign-in and sign-out.
+- **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`, `apps/pig-roam/internal/webui/handler_test.go::TestHandlerPerRequestCSPNonceAndHeaders`
+- **Release note:** PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.
 
 ### BF-9486493
 
