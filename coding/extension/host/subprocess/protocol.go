@@ -713,8 +713,6 @@ type RequestPayload struct {
 	HandlerID   int             `json:"handler_id,omitempty"`
 	ToolCallID  string          `json:"tool_call_id,omitempty"`  // For tool_call: unique ID
 	Args        json.RawMessage `json:"args,omitempty"`          // Tool args or event payload
-	ArgsRef     uint64          `json:"args_ref,omitempty"`      // Per-dispatch event body reference ID
-	ArgsRefDrop bool            `json:"args_ref_drop,omitempty"` // Evict args_ref immediately after decoding this request
 	// Batch, on tool_call, names the parallel batch the call belongs to: the same value for every call of one assistant message's batch, absent for a call of a sequential batch or one a tool makes inside its own. A runtime that runs each request on a thread of its own orders only the calls of one batch (Pi's single thread orders a batch's calls, not the calls of other sessions).
 	Batch string `json:"batch,omitempty"`
 	// ChildSession, on tool_call and tool_prepare_arguments, names the child agent session (CallChildSessionCreate) whose customTools define Tool: the tool is the one that session was created with, not one the extension registered. Absent, Tool is a registered tool.
@@ -729,6 +727,10 @@ type RequestPayload struct {
 	SignalAborted bool `json:"signal_aborted,omitempty"`
 	// OwnSignal, on tool_call, reports a nested call that runs with the signal its caller passed in options.signal: the tool's signal parameter is that signal, not the run's.
 	OwnSignal bool `json:"own_signal,omitempty"`
+	// ArgsRefDrop evicts args_ref immediately after decoding this request.
+	ArgsRefDrop bool `json:"args_ref_drop,omitempty"`
+	// ArgsRef is the per-dispatch event body reference ID.
+	ArgsRef uint32 `json:"args_ref,omitempty"`
 	// ExecuteID, with OwnSignal, names the executeTool call of the same connection that made this nested call, so its runtime can hand the tool the very signal object its caller passed.
 	ExecuteID string `json:"execute_id,omitempty"`
 	// Stream, on a message_update or tool_execution_update event, says the payload is one of a numbered sequence on this connection: a request with Args is a keyframe the runtime keeps, a request without Args applies Stream.Ops to the payload numbered Stream.Base. The runtime hands the handler the full event either way.

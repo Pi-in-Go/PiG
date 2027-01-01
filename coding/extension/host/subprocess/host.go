@@ -5211,7 +5211,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 				Event:       event,
 				HandlerID:   handlerID,
 				Args:        sendArgs,
-				ArgsRef:     argsRef,
+				ArgsRef:     uint32(argsRef),
 				ArgsRefDrop: argsRefDrop,
 				Segment:     segment.ref(),
 			}

@@ -206,6 +206,7 @@ type Conn struct {
 	writeProgress atomic.Uint64
 	// writeMu serializes socket writes between the writer goroutine and a caller that writes its own frame (writeInline). queued counts the frames enqueued and not yet written or abandoned: a caller writes inline only when it is zero, so no frame overtakes one queued before it. writerStarted is set once Start launched the writer that owns the queue.
 	writeMu       sync.Mutex
+	writeBatch    net.Buffers // guarded by writeMu
 	queued        atomic.Int64
 	writerStarted atomic.Bool
 
@@ -2720,8 +2721,7 @@ func (c *Conn) writeSplitFrame(f *encodedFrame, countProgress bool) error {
 	if countProgress {
 		progress = &c.writeProgress
 	}
-	var batch net.Buffers
-	return writeFrameParts(c.conn, &batch, nil, b[:f.argsAt], f.args, b[f.argsAt+len(argsPlaceholder):], progress)
+	return writeFrameParts(c.conn, &c.writeBatch, nil, b[:f.argsAt], f.args, b[f.argsAt+len(argsPlaceholder):], progress)
 }
 
 func (c *Conn) writeChunks(data []byte, countProgress bool) error {

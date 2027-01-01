@@ -85,7 +85,7 @@ func TestEventArgsRefMissingAndStaleFailLoudly(t *testing.T) {
 
 	// 4. Bounded retention (max 8): storing refs 10..18 evicts 10, keeping 18.
 	for r := uint64(10); r <= 18; r++ {
-		resp, err = callRaw(RequestPayload{Method: "event", Event: "tool_call", HandlerID: handlerID, Args: body, ArgsRef: r})
+		resp, err = callRaw(RequestPayload{Method: "event", Event: "tool_call", HandlerID: handlerID, Args: body, ArgsRef: uint32(r)})
 		if err != nil || resp.Response == nil || resp.Response.Error != nil {
 			t.Fatalf("store ref %d failed: err=%v resp=%+v", r, err, resp.Response)
 		}

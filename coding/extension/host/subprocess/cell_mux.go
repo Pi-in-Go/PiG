@@ -46,7 +46,10 @@ func (s *cellStream) reserveEventRef() (uint64, bool) {
 		return 0, false
 	}
 	m.eventSlots |= 1 << slot
-	m.eventGeneration += maxCellEventArgsRefs
+	m.eventGeneration = uint64(uint32(m.eventGeneration) + maxCellEventArgsRefs)
+	if m.eventGeneration == 0 {
+		m.eventGeneration = maxCellEventArgsRefs
+	}
 	return m.eventGeneration | (uint64(slot)^uint64(s.group.id))%maxCellEventArgsRefs, true
 }
 
