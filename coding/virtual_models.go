@@ -282,7 +282,11 @@ func (runtime *ModelRuntime) RuntimeModels() []icodingagent.RuntimeModel {
 		if last < 0 {
 			models = append(models, added...)
 		} else {
-			models = slices.Insert(models, last+1, added...)
+			pos := last + 1
+			next := make([]icodingagent.RuntimeModel, 0, len(models)+len(added))
+			next = append(next, models[:pos]...)
+			next = append(next, added...)
+			models = append(next, models[pos:]...)
 		}
 	}
 	return models
@@ -821,7 +825,11 @@ func (store *virtualModelStore) overlayAny(models []ai.AnyModel, all bool, confi
 		if last < 0 {
 			last = lastModelBefore(out, provider, order)
 		}
-		out = slices.Insert(out, last+1, additions...)
+		pos := last + 1
+		next := make([]ai.AnyModel, 0, len(out)+len(additions))
+		next = append(next, out[:pos]...)
+		next = append(next, additions...)
+		out = append(next, out[pos:]...)
 	}
 	return out
 }
