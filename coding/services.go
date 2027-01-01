@@ -489,11 +489,19 @@ func (runtime *ModelRuntime) GetModels(providerID ...string) []*ai.Model {
 
 // runtimeModels lists GetModels() as resolver models without building a plain bundled catalog's models: such a model's BuildSource
 // builds the bound model GetModels lists.
-func (runtime *ModelRuntime) runtimeModels() []icodingagent.RuntimeModel {
+func (runtime *ModelRuntime) runtimeModels(cliProvider string) []icodingagent.RuntimeModel {
 	if runtime == nil || runtime.services == nil {
 		return nil
 	}
-	sources := runtime.services.Registry().GetAllModelDataSources()
+	registry := runtime.services.Registry()
+	var sources []icodingagent.ModelDataSource
+	if cliProvider != "" {
+		// resolveModelReference restricts its pool to this provider, case-insensitively. List only its models, before allocating resolver models and headers; a provider that composes models still runs its callback. On a miss keep the catalog: resolveCliModel distinguishes an unknown provider from an empty catalog.
+		sources = registry.ModelDataSourcesForProvider(cliProvider)
+	}
+	if len(sources) == 0 {
+		sources = registry.GetAllModelDataSources()
+	}
 	models := make([]icodingagent.RuntimeModel, 0, len(sources))
 	// The entry is read when the model is built, so a routing variant (D199) is derived only for a model that is kept. One function builds
 	// every listed model: a model's own state is its source, which points into sources.

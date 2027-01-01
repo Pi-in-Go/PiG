@@ -701,9 +701,16 @@ jobs:
     # (windows/amd64, windows/arm64, android/arm64). Starts as soon as Pre-flight verdict and Changed paths succeed,
     # running in parallel with Bookkeeping instead of behind it so Windows, macOS and Node loader wait only for
     # Linux / preflight after Bookkeeping finishes (saving ~10-15 min of critical-path latency without dropping any gate).
+    # Each platform row is its own matrix leg so the three vet passes compile in parallel on separate runners instead
+    # of sharing one runner; the job's result fails unless every leg passes.
     needs: [changes, verdict]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.verdict.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.preflight-planned != 'false' }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # One leg per `platform` row of automation/ci/vet-tags.txt, which the step selects with VET_PLATFORM.
+        platform: [windows/amd64, windows/arm64, android/arm64]
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
@@ -732,17 +739,13 @@ jobs:
           key: gomod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             gomod-${{ runner.os }}-
-      - name: Restore the Go build cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/go-build
-          key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+      # The shared Go build cache holds the host's linux/amd64 entries only, which these GOOS=windows and
+      # GOOS=android vet passes never read; restoring it cost every leg ~50 s and 2 GB of transfer for nothing.
       - name: Cross-platform vet every shipped target
         env:
           CI: '1'
           MAKEFLAGS: -k
+          VET_PLATFORM: ${{ matrix.platform }}
         run: make ci-preflight-platforms
 
   linux:
@@ -2196,6 +2199,17 @@ jobs:
           key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('extensions/sdk-rs/Cargo.lock', 'extensions/sdk-rs/Cargo.toml', 'automation/ci/test-warm.sh') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
+      # The shared cache above is saved by the cli and extension shards, which never build the Pi env daemon. Give the
+      # native shards their own target so env-oracle warms from the cache instead of compiling for ~3 minutes per job.
+      - name: Restore the Pi env daemon Cargo target
+        id: cache-cargo-env-oracle
+        if: startsWith(matrix.shard, 'native-')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\cargo-target
+          key: cargo-env-oracle-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('.upstream/pin', 'automation/ci/test-warm.sh') }}
+          restore-keys: |
+            cargo-env-oracle-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - name: Warm the Rust SDK Cargo target
         # Builds pig-sdk and its dependencies into the job's SharedCargoTargetDir before go test starts, so no test compiles the Rust SDK cold inside its 120 s wait budget.
         if: startsWith(matrix.shard, 'native-') || startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke' || matrix.cargo != ''
@@ -2382,6 +2396,12 @@ jobs:
             ~/.cargo/git
             ${{ runner.temp }}\cargo-target
           key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('extensions/sdk-rs/Cargo.lock', 'extensions/sdk-rs/Cargo.toml', 'automation/ci/test-warm.sh') }}
+      - name: Save the Pi env daemon Cargo target
+        if: ${{ startsWith(matrix.shard, 'native-') && env.CACHE_SAVE == 'true' && steps.cache-cargo-env-oracle.outcome == 'success' && steps.cache-cargo-env-oracle.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\cargo-target
+          key: cargo-env-oracle-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('.upstream/pin', 'automation/ci/test-warm.sh') }}
 
   macos:
     name: macOS ${{ matrix.shard }}

@@ -605,8 +605,14 @@ func webTextBytes(body []byte) []byte {
 	return []byte(fetchBodyText(body))
 }
 
-// readWebText reads a response body to its end as `response.text()` decodes it.
-func readWebText(body io.Reader) ([]byte, error) {
+// readWebText reads a response body to its end as `response.text()` decodes it. A panicking body read is a read error without text, as a
+// rejected `response.text()` has none; recovering here instead of through bodyReadGuard keeps a failed request free of the guard's allocation.
+func readWebText(body io.Reader) (text []byte, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			text, err = nil, bodyReadPanicError(recovered)
+		}
+	}()
 	data, err := io.ReadAll(body)
 	return webTextBytes(data), err
 }

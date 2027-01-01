@@ -210557,9 +210557,9 @@
         "call:coding/cli/main.go#Main"
       ],
       "evidence": [
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
         "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
-        "test:coding/cli/clihook_test.go#TestClihookChildProgram"
+        "test:coding/cli/clihook_test.go#TestClihookChildProgram",
+        "test:coding/cli/deleted_cwd_unix_test.go#TestMainHandlesCwdErrors"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -210580,9 +210580,9 @@
         "call:coding/cli/main.go#Main"
       ],
       "evidence": [
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
         "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
-        "test:coding/cli/clihook_test.go#TestClihookChildProgram"
+        "test:coding/cli/clihook_test.go#TestClihookChildProgram",
+        "test:coding/cli/deleted_cwd_unix_test.go#TestMainHandlesCwdErrors"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -221999,8 +221999,8 @@
       ],
       "evidence": [
         "test:coding/model_resolver_oracle_test.go#TestResolveCliModelAndScopeMatchPi",
-        "test:coding/model_resolver_test.go#TestResolveCliModelOverModelRuntime",
-        "test:coding/model_resolver_test.go#TestResolveModelScopeReadsAvailableModelsOnly"
+        "test:coding/model_resolver_provider_scope_test.go#TestResolveCliModelProviderScopeEqualsFullCatalogForms",
+        "test:coding/model_resolver_test.go#TestResolveCliModelOverModelRuntime"
       ]
     },
     {
@@ -222548,7 +222548,7 @@
       "evidence": [
         "test:coding/model_resolver_oracle_test.go#TestResolveCliModelAndScopeMatchPi",
         "test:coding/model_resolver_async_modelsa_test.go#TestResolveModelScopeCancelledContextRejectsAsyncModelsA",
-        "test:coding/model_resolver_test.go#TestResolveModelScopeReadsAvailableModelsOnly"
+        "test:coding/model_resolver_provider_scope_test.go#TestResolveModelScopePatternsEqualCompleteAvailableList"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -222571,7 +222571,7 @@
       "evidence": [
         "test:coding/model_resolver_oracle_test.go#TestResolveCliModelAndScopeMatchPi",
         "test:coding/model_resolver_async_modelsa_test.go#TestResolveModelScopeCancelledContextRejectsAsyncModelsA",
-        "test:coding/model_resolver_test.go#TestResolveModelScopeReadsAvailableModelsOnly"
+        "test:coding/model_resolver_provider_scope_test.go#TestResolveModelScopePatternsEqualCompleteAvailableList"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -323264,7 +323264,7 @@
       "evidence": [
         "test:tui/input_oracle_test.go#TestInputHandleInputMatchesPi",
         "test:tui/input_render_upstream_test.go#TestUpstreamInputRender",
-        "test:tui/mouse_test.go#TestInputCustomPromptAndStyledPlaceholder"
+        "test:tui/input_pi_width_test.go#TestTextInputRenderedLinesMatchPinnedPiForSpacingMarkValue"
       ]
     },
     {
@@ -323286,7 +323286,7 @@
       "evidence": [
         "test:tui/input_oracle_test.go#TestInputHandleInputMatchesPi",
         "test:tui/input_render_upstream_test.go#TestUpstreamInputRender",
-        "test:tui/mouse_test.go#TestInputCustomPromptAndStyledPlaceholder"
+        "test:tui/input_pi_width_test.go#TestTextInputRenderedLinesMatchPinnedPiForSpacingMarkValue"
       ]
     },
     {
@@ -344035,8 +344035,8 @@
       "evidence": [
         "test:coding/cli/config_command_test.go#TestRunConfigCommandFlagsMatchPi",
         "test:coding/cli/config_command_test.go#TestRunConfigCommandLocalRequiresTrustedProject",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream"
+        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
+        "test:coding/cli/cli_inventory_test.go#TestCLIInventoryConfigCommandFlagsAsPi"
       ]
     },
     {
@@ -344134,8 +344134,8 @@
         "call:coding/cli/package_commands.go#parsePackageCommand"
       ],
       "evidence": [
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream"
+        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
+        "test:coding/cli/cli_inventory_test.go#TestCLIInventoryConfigCommandFlagsAsPi"
       ]
     },
     {
@@ -344303,8 +344303,8 @@
         "call:coding/cli/package_commands.go#parsePackageCommand"
       ],
       "evidence": [
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream"
+        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
+        "test:coding/cli/cli_inventory_test.go#TestCLIInventoryConfigCommandFlagsAsPi"
       ]
     },
     {
@@ -344353,8 +344353,8 @@
       "evidence": [
         "test:coding/cli/package_commands_test.go#TestAC1UpdateRoutingMatchesPi",
         "test:coding/cli/package_commands_test.go#TestAC1UpdateRoutingRejectsConflicts",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream"
+        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
+        "test:coding/cli/extension_login_preview_command_test.go#TestExtensionCommandHelpIncludesLoginPreview"
       ]
     },
     {
@@ -344457,8 +344457,8 @@
       "evidence": [
         "test:coding/cli/package_commands_test.go#TestAC1UpdateExtensionAndForceFlags",
         "test:coding/cli/package_commands_test.go#TestAC1UpdateRoutingMatchesPi",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessListsCachedModelsWithoutNetworkDiscovery",
-        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream"
+        "test:coding/cli/stdout_cleanliness_upstream_test.go#TestStdoutCleanlinessUpstream",
+        "test:coding/cli/extension_login_preview_command_test.go#TestExtensionCommandHelpIncludesLoginPreview"
       ]
     },
     {

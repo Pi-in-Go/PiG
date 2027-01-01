@@ -474,6 +474,12 @@ func drainClose(resp *http.Response) {
 	if resp == nil || resp.Body == nil {
 		return
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	// The guard and the limit share one allocation.
+	drain := &struct {
+		guard   bodyReadGuard
+		limited io.LimitedReader
+	}{guard: bodyReadGuard{body: resp.Body}}
+	drain.limited = io.LimitedReader{R: &drain.guard, N: 1 << 16}
+	_, _ = io.Copy(io.Discard, &drain.limited)
 	_ = resp.Body.Close()
 }

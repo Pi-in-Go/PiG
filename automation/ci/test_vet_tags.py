@@ -9,7 +9,7 @@ SCRIPT = Path(__file__).with_name("vet-tags.sh")
 LIST = "# rows\nvet integration\nprefix pig_strip_ make piglet-strip-build\nother tinygo make durable-contract\nnative linux\nplatform windows amd64 GOFLAGS=-v\nos-other darwin the macOS job\n"
 
 
-def run_gate(files: dict[str, str], listing: str = LIST, mode: str = "check") -> subprocess.CompletedProcess:
+def run_gate(files: dict[str, str], listing: str = LIST, mode: str = "check", extra: list[str] | None = None) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "automation/ci").mkdir(parents=True)
@@ -19,7 +19,7 @@ def run_gate(files: dict[str, str], listing: str = LIST, mode: str = "check") ->
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        return subprocess.run(["bash", str(root / "automation/ci/vet-tags.sh"), mode], capture_output=True, text=True, check=False)
+        return subprocess.run(["bash", str(root / "automation/ci/vet-tags.sh"), mode, *(extra or [])], capture_output=True, text=True, check=False)
 
 
 class VetTagsTests(unittest.TestCase):
@@ -62,6 +62,16 @@ class VetTagsTests(unittest.TestCase):
     def test_platforms_lists_the_platform_rows(self):
         result = run_gate(self.base, mode="platforms")
         self.assertEqual("GOOS=windows GOARCH=amd64 GOFLAGS=-v\n", result.stdout)
+
+    def test_platforms_selects_one_row(self):
+        result = run_gate(self.base, mode="platforms", extra=["windows/amd64"])
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("GOOS=windows GOARCH=amd64 GOFLAGS=-v\n", result.stdout)
+
+    def test_platforms_rejects_an_unknown_row(self):
+        result = run_gate(self.base, mode="platforms", extra=["plan9/amd64"])
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no platform row plan9/amd64", result.stderr)
 
 
 if __name__ == "__main__":

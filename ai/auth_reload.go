@@ -81,7 +81,7 @@ func (a *AuthStorage) readCredentialData(ctx context.Context) (*authStorageData,
 	return creds, err
 }
 
-// readLatest shares a reload without lending any one reader's cancellation to the other readers. The state owns the worker until it releases its file lock and publishes completion. Its last departing reader cancels unneeded work.
+// readLatest shares a reload without lending any one reader's cancellation to the other readers. The state owns the worker until it releases its file lock and publishes completion. Its last departing reader cancels unneeded work and waits until the worker has released the lock, so an owner that joins its reads can remove the directory.
 // Within an operation that carries a file-read snapshot (WithFileReadSnapshot), a read answers from the published credentials without a stat while they are still the version the operation last statted.
 func (a *AuthStorage) readLatest(ctx context.Context) (*authStorageData, error) {
 	if err := context.Cause(ctx); err != nil {
@@ -119,11 +119,15 @@ func (a *AuthStorage) readLatestFile(ctx context.Context) (*authStorageData, fil
 	defer func() {
 		state.mu.Lock()
 		reload.readers--
-		if reload.readers == 0 && state.reload == reload {
+		last := reload.readers == 0
+		if last && state.reload == reload {
 			state.reload = nil
 			reload.cancel()
 		}
 		state.mu.Unlock()
+		if last {
+			<-reload.done
+		}
 	}()
 
 	select {

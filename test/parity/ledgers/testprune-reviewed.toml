@@ -398,3 +398,9 @@ path = "internal/codingagent/keybindings_docs_test.go"
 class = "CITE"
 cite = "packages/coding-agent/src/core/keybindings.ts:30-90"
 reason = "The first table includes the platform exceptions inline. Check every key and its order, including Windows-only suspend, the Windows and WSL alternatives for follow-up, dequeue, cycle and paste, and the alternate tree shortcut ordering off macOS."
+
+[[entry]]
+commit = "66207aa4ce"
+path = "durable/env/node/shell_test.go"
+class = "NOBEHAVIOR"
+reason = "The test now fires the timeout itself, so the upper bound of Exited.AfterMs is the moment the timeout fired instead of the former fixed 1000 ms deadline. The rule stays the one of packages/durable/src/env/node.ts:886-900: the shell's own exit, recorded before the deadline. Exit code 3 and the 150 ms lower bound are unchanged, and the production grace keeps its length."

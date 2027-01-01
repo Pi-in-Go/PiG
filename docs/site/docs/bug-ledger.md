@@ -943,6 +943,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-604e180](#bf-604e180) | `tool_search` (and its Durable copy) now finds a tool by property names and descriptions behind a local… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-609d2bd](#bf-609d2bd) | fix(photonimage): decode DDS (DXT1, DXT3, DXT5) as Photon does | PiG's own defect | All platforms | Unreleased |
 | [BF-60c4c6f](#bf-60c4c6f) | A tool call whose finished arguments are not a valid JSON object no longer runs with the parsed prefix: its… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-60c8a57](#bf-60c8a57) | Closing a session’s model services now waits for a cancelled credential or model catalog read to release… | PiG's own defect | All platforms | Unreleased |
 | [BF-60cc9c5](#bf-60cc9c5) | chord: a worker that fails right after it started now reports its reason | PiG's own defect | Windows | 0.8.0 |
 | [BF-60e15bd](#bf-60e15bd) | A Go, Python or Rust extension that used a session graph object (a `DefaultResourceLoader`, its loaded… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-612955a](#bf-612955a) | The Rust and Go SDKs keep an unpaired surrogate through `prepareBranchEntries`… | PiG's own defect | All platforms | 0.5.0 |
@@ -1538,6 +1539,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-909a2e2](#bf-909a2e2) | MCP OAuth metadata documents with a member whose name differs from a modeled one only in case (for example… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-90c1f0f](#bf-90c1f0f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-90d6a2d](#bf-90d6a2d) | Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their… | PiG's own defect | All platforms | 0.9.5 |
+| [BF-90d7f7e](#bf-90d7f7e) | A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions… | PiG's own defect | All platforms | Unreleased |
 | [BF-90f6908](#bf-90f6908) | Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-9101bc8](#bf-9101bc8) | Bedrock model matching follows Pi: separator runs in a model id or display name become a single `-` (so "Opus… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-912dc45](#bf-912dc45) | A `write` tool call that streams a large file no longer stalls a frame while the highlighting of the whole… | PiG's own defect | All platforms | 0.8.0 |
@@ -15530,6 +15532,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/json_parse_upstream_test.go::TestParseToolCallArguments`, `ai/openai_responses_partial_json_cleanup_upstream_test.go::TestOpenAIResponsesMarksMalformedFinalArguments`, `ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAfterAdmission`, `ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAtParserReadBoundaries`, `ai/rpc33_provider_scratch_test.go::TestProviderScratchInterleavedTools`, `ai/validate_upstream_test.go::TestValidateToolArgumentsReportsArgumentsError`
 - **Release note:** A tool call whose finished arguments are not a valid JSON object no longer runs with the parsed prefix: its arguments are `{}` and `argumentsError` holds the reason and the text the model sent, which tool validation reports back to the model. Carried forward from Pi 87f9a364 (earendil-works/pi#10944, #10897), past the 1.2.0+3daa2028 pin.
 
+### BF-60c8a57
+
+**Closing a session’s model services now waits for a cancelled credential or model catalog read to release…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Removing the agent directory right after could fail with “directory not empty”.
+- **Root cause:** the last cancelled reader returned without joining the reload that still used the lock directory in the agent directory
+- **User impact:** Credential or permission exposure
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `60c8a57f77` (2026-12-31)
+- **Tests:** `ai/auth_reload_lifecycle_test.go::TestAuthStorageCancelledReadJoinsItsReload`, `ai/models_store_read_upstream_test.go::TestFileModelsStoreCancelledReadJoinsItsReload`
+- **Release note:** Closing a session’s model services now waits for a cancelled credential or model catalog read to release its file lock. Before, removing the agent directory right after could fail with “directory not empty”.
+
 ### BF-60cc9c5
 
 **chord: a worker that fails right after it started now reports its reason**
@@ -23790,6 +23806,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `90d6a2de6a` (2026-12-09), `cd6ef9ffd3` (2026-12-09)
 - **Tests:** `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestInsideAndWithinWin32PathRulesERNDL1588`, `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestBuildFacetDotDotNamedFolderIsOwnNotCopiedERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestDiscoverListsDotDotNamedFolderInsidePackageERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588`, `chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames`
 - **Release note:** Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).
+
+### BF-90d7f7e
+
+**A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests.
+- **Root cause:** these paths called Body.Read directly on a background goroutine instead of through the guard the other streams use
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `90d7f7e921` (2026-12-31)
+- **Tests:** `ai/body_read_panic_mistral_test.go::TestMistralBodyReadPanicContained`, `ai/body_read_panic_test.go::TestAnthropicRetryDrainBodyReadPanicContained`, `ai/body_read_panic_test.go::TestClassifierBodyReadPanicContained`, `ai/body_read_panic_test.go::TestStreamSimpleErrorBodyReadPanicContained`
+- **Release note:** A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests. The request fails with an ordinary error (#759).
 
 ### BF-90f6908
 

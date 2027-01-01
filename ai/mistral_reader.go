@@ -58,7 +58,7 @@ func (reader *mistralIOReader) ReadChunk() ([]byte, error) {
 		reader.buffer = make([]byte, bufio.MaxScanTokenSize)
 	}
 	for {
-		count, err := reader.body.Read(reader.buffer)
+		count, err := readBody(reader.body, reader.buffer)
 		if count > 0 {
 			return append([]byte(nil), reader.buffer[:count]...), nil
 		}

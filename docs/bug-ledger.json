@@ -25008,6 +25008,29 @@
       ]
     },
     {
+      "id": "BF-60c8a57",
+      "title": "Closing a session’s model services now waits for a cancelled credential or model catalog read to release…",
+      "symptom": "Removing the agent directory right after could fail with “directory not empty”.",
+      "rootCause": "the last cancelled reader returned without joining the reload that still used the lock directory in the agent directory",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Closing a session’s model services now waits for a cancelled credential or model catalog read to release its file lock. Before, removing the agent directory right after could fail with “directory not empty”.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "60c8a57f77",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/auth_reload_lifecycle_test.go::TestAuthStorageCancelledReadJoinsItsReload",
+        "ai/models_store_read_upstream_test.go::TestFileModelsStoreCancelledReadJoinsItsReload"
+      ]
+    },
+    {
       "id": "BF-60cc9c5",
       "title": "chord: a worker that fails right after it started now reports its reason",
       "symptom": "chord: a worker that fails right after it started now reports its reason.",
@@ -40946,6 +40969,31 @@
         "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588",
         "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588",
         "chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames"
+      ]
+    },
+    {
+      "id": "BF-90d7f7e",
+      "title": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions…",
+      "symptom": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests.",
+      "rootCause": "these paths called Body.Read directly on a background goroutine instead of through the guard the other streams use",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests. The request fails with an ordinary error (#759).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "90d7f7e921",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/body_read_panic_mistral_test.go::TestMistralBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestAnthropicRetryDrainBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestClassifierBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestStreamSimpleErrorBodyReadPanicContained"
       ]
     },
     {

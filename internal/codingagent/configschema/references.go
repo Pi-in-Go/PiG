@@ -47,7 +47,7 @@ func modelsConfigurationSections() []referenceSection {
 		{
 			heading: "Providers",
 			intro:   "Each key under `providers` is a provider ID. A built-in provider ID changes that provider. Any other ID adds a provider, which needs `baseUrl` and an `api` at provider or model level.",
-			schema:  providerConfigSchema(parts),
+			schema:  providerConfigSchema(parts, modelDefinitionSchema(parts)),
 			links:   map[string]string{"models": "#models", "modelOverrides": "#model-overrides", "imageModelOverrides": "#image-model-overrides", "classifierModelOverrides": "#classifier-model-overrides", "compat": "#compatibility"},
 		},
 		{

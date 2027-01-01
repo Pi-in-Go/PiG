@@ -187,20 +187,13 @@ func ModelsConfigErrors(content []byte) ([]string, error) {
 		return nil, err
 	}
 	parts := newModelSchemaParts()
-	if ModelsConfigSchema().check(node, nil, &[]schemaError{}) {
-		return nil, nil
-	}
 	var errs []schemaError
-	shape := Object([]Prop{
-		Optional("$schema", String()),
-		P("providers", Record(providerConfigShapeSchema(parts))),
-	})
-	shape.check(node, nil, &errs)
-	errs = errs[:min(len(errs), maxSchemaErrors)]
-	lines := make([]string, len(errs))
-	for i, e := range errs {
-		lines[i] = "  - " + e.path + ": " + e.message
+	modelsConfigSchema(parts, Unknown()).check(node, nil, &errs)
+	var lines []string
+	for _, e := range errs[:min(len(errs), maxSchemaErrors)] {
+		lines = append(lines, "  - "+e.path+": "+e.message)
 	}
+	var chat, image, classifier *Schema
 	if node.kind == jsonObject {
 		if providers, ok := node.fields["providers"]; ok && providers.kind == jsonObject {
 			for _, providerID := range providers.keys {
@@ -229,11 +222,20 @@ func ModelsConfigErrors(content []byte) ([]string, error) {
 					var def *Schema
 					switch selected {
 					case "chat":
-						def = chatModelDefinitionSchema(parts)
+						if chat == nil {
+							chat = chatModelDefinitionSchema(parts)
+						}
+						def = chat
 					case "image":
-						def = imageModelDefinitionSchema(parts)
+						if image == nil {
+							image = imageModelDefinitionSchema(parts)
+						}
+						def = image
 					case "classifier":
-						def = classifierModelDefinitionSchema(parts)
+						if classifier == nil {
+							classifier = classifierModelDefinitionSchema(parts)
+						}
+						def = classifier
 					}
 					var entryErrs []schemaError
 					def.check(entry, entryPath, &entryErrs)
@@ -246,23 +248,6 @@ func ModelsConfigErrors(content []byte) ([]string, error) {
 		}
 	}
 	return lines, nil
-}
-
-func providerConfigShapeSchema(parts modelSchemaParts) *Schema {
-	return Object([]Prop{
-		Optional("name", nonEmptyString(D("Display name."))),
-		Optional("baseUrl", nonEmptyString(D("API base URL. Also applies to the provider's built-in models."))),
-		Optional("apiKey", nonEmptyString(D(`Literal key, "$NAME" environment interpolation, or "!command" output.`))),
-		Optional("api", nonEmptyString(D(`API for the provider's chat models, such as "openai-completions", "openai-responses", "anthropic-messages", or "google-generative-ai".`))),
-		Optional("oauth", Literal("radius", D("OAuth login flow. Requires baseUrl."))),
-		Optional("headers", parts.headers),
-		Optional("compat", parts.compat),
-		Optional("authHeader", Boolean(Default(false), D("Whether to send the resolved API key as Authorization: Bearer."))),
-		Optional("models", Array(Unknown())),
-		Optional("modelOverrides", Record(modelOverrideSchema(parts))),
-		Optional("imageModelOverrides", Record(imageModelOverrideSchema(parts))),
-		Optional("classifierModelOverrides", Record(classifierModelOverrideSchema(parts))),
-	})
 }
 
 func (s *Schema) number(key string) (float64, bool) {
