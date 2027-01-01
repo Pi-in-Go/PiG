@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/platform"
 	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/webui"
 )
 
 // TransportBackendSpec pairs a transport backend kind with its configuration
@@ -168,6 +169,7 @@ func (s *Server) initV2Transport(cfg Config) error {
 		RelayPolicy: relayPolicy,
 		NowMs:       func() int64 { return time.Now().UnixMilli() },
 	})
+	s.v2WebUI = webui.NewHandler()
 
 	managed := make([]*managedTransportBackend, 0, len(cfg.TransportSpecs))
 	for _, spec := range cfg.TransportSpecs {
@@ -453,6 +455,19 @@ func lanePolicyToJSON(p transport.LanePolicy) v2LanePolicyJSON {
 		AllowedIrohRelayModes:      append([]transport.RelayMode(nil), p.AllowedIrohRelayModes...),
 		AllowedIrohDiscovery:       append([]transport.DiscoveryMode(nil), p.AllowedIrohDiscovery...),
 	}
+}
+
+func (s *Server) handleV2WebUI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if s.v2WebUI == nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.StripPrefix("/_v2", s.v2WebUI).ServeHTTP(w, r)
 }
 
 func (s *Server) handleV2TransportStatus(w http.ResponseWriter, r *http.Request) {

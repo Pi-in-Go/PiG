@@ -606,6 +606,13 @@ jobs:
       - name: Install pinned Bun runtime
         run: bash scripts/install-bun-ci.sh
 
+      - name: Check the embedded browser bundle against its sources
+        run: |
+          python3 ../../automation/ci/npm-locked.py web
+          npm --prefix web run typecheck
+          npm --prefix web run build
+          git diff --exit-code --stat -- internal/webui/dist
+
       - name: Check route and interface closure
         run: |
           set -euo pipefail
