@@ -7,6 +7,7 @@ import (
 	"net"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
 	"github.com/Pi-in-Go/PiG/extensions/sdk"
 	"github.com/Pi-in-Go/PiG/internal/boundarywire"
+	"github.com/Pi-in-Go/PiG/internal/toolchain"
 )
 
 func onceRunner(t *testing.T, isolation string, bodies ...string) *inproc.Runner {
@@ -316,6 +318,10 @@ func TestReviewOnceSecondHandler(t *testing.T) {
 				}
 				checkSecondHandler(t, inproc.NewRunner([]extension.Extension{*ext}, root))
 				return
+			}
+			sbcl := toolchain.SBCLExecutable(runtime.GOOS, exec.LookPath)
+			if _, err := exec.LookPath(sbcl); err != nil {
+				t.Skipf("%s not found: %v", sbcl, err)
 			}
 			withLispHooks(t, true)
 			cfg.Source, cfg.Package, cfg.Factory, cfg.ContentHash = root, "reader", "new-extension", "reader"
