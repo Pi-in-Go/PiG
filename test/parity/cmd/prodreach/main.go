@@ -357,5 +357,5 @@ func entryFor(fset *token.FileSet, fn *ssa.Function, wd string) string {
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return ""
 	}
-	return rel + "#" + name
+	return filepath.ToSlash(rel) + "#" + name
 }

@@ -173169,6 +173169,7 @@
         "call:coding/services.go#AgentSessionServices.ResourceLoader"
       ],
       "evidence": [
+        "test:coding/cli/child_session_shared_cells_test.go#TestChildSessionsShareExtensionCellsByCwd",
         "test:coding/services_options_test.go#TestServicesLoadResourcesWithTheirOptionsAndTheSessionUsesTheLoader",
         "test:coding/services_options_test.go#TestServicesResourceReloadFailsWhenTheTrustDecisionFails"
       ]
@@ -188394,9 +188395,9 @@
         "call:coding/resource_loader_extend.go#DefaultResourceLoader.GetExtensions"
       ],
       "evidence": [
+        "test:coding/cli/child_session_shared_cells_test.go#TestChildSessionsShareExtensionCellsByCwd",
         "test:coding/loaded_extensions_runtime_test.go#TestSessionRunnerBindsTheRuntimeTheLoadedExtensionsShare",
-        "test:coding/resource_loader_agent_dir_test.go#TestResourceLoaderWithoutAnAgentDirWritesNothingIntoTheProcessDirectory",
-        "test:coding/resource_loader_extend_gaps_test.go#TestResourceLoaderReportsTheLoadAndAppliesExtensionSourceInfo"
+        "test:coding/resource_loader_agent_dir_test.go#TestResourceLoaderWithoutAnAgentDirWritesNothingIntoTheProcessDirectory"
       ]
     },
     {
@@ -188416,9 +188417,9 @@
         "call:coding/resource_loader_extend.go#DefaultResourceLoader.GetExtensions"
       ],
       "evidence": [
+        "test:coding/cli/child_session_shared_cells_test.go#TestChildSessionsShareExtensionCellsByCwd",
         "test:coding/loaded_extensions_runtime_test.go#TestSessionRunnerBindsTheRuntimeTheLoadedExtensionsShare",
-        "test:coding/resource_loader_agent_dir_test.go#TestResourceLoaderWithoutAnAgentDirWritesNothingIntoTheProcessDirectory",
-        "test:coding/resource_loader_extend_gaps_test.go#TestResourceLoaderReportsTheLoadAndAppliesExtensionSourceInfo"
+        "test:coding/resource_loader_agent_dir_test.go#TestResourceLoaderWithoutAnAgentDirWritesNothingIntoTheProcessDirectory"
       ]
     },
     {
@@ -208934,9 +208935,9 @@
         "call:coding/cli/child_sessions.go#createChildSession"
       ],
       "evidence": [
+        "test:coding/cli/child_session_shared_cells_test.go#TestChildSessionsShareExtensionCellsByCwd",
         "test:coding/create_agent_session_extensions_result_test.go#TestCreateAgentSessionFromServicesReturnsTheLoadedExtensions",
-        "test:coding/create_agent_session_test.go#TestCreateAgentSessionReturnsTheLoadersExtensionsResult",
-        "test:coding/discover_extensions_node_test.go#TestDiscoverAndLoadExtensionsLoadsWhatItDiscoversAndReportsFailures"
+        "test:coding/create_agent_session_test.go#TestCreateAgentSessionReturnsTheLoadersExtensionsResult"
       ]
     },
     {
@@ -219433,7 +219434,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/print_mode_build.go#cliRuntimeBuilder.rebuild"
+        "call:coding/cli/print_mode_build.go#cliRuntimeBuilder.rebuildWithCells"
       ],
       "evidence": [
         "test:coding/cli/project_trust_async_wcli_test.go#TestProjectTrustContextCallerCancellationPropagates",

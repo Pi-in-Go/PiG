@@ -99459,9 +99459,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(ctx context.Context, cwd string) (*cliBuild, error)"
+        "type": "func(ctx context.Context, cwd string, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) (*cliBuild, error)"
       },
-      "shapeHash": "sha256:7ca013e401a4d3875f23d0f9527315f2f4a4e44168eb4c0615399d7613c49efb"
+      "shapeHash": "sha256:fa5e59117b3dc608386cca247769f14bf67fdb570f1e59a25547f9f1ad248e33"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliRuntimeBuilder.loadPromptResources",
@@ -99495,6 +99495,17 @@
         "type": "func(ctx context.Context, options github.com/Pi-in-Go/PiG/coding.CreateAgentSessionRuntimeOptions) (*cliBuild, error)"
       },
       "shapeHash": "sha256:4727272bea97a002e9a43c248fbcfeb91a73d0ab6f2dfbbde4508c0d466c1818"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliRuntimeBuilder.rebuildWithCells",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliRuntimeBuilder.rebuildWithCells",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, options github.com/Pi-in-Go/PiG/coding.CreateAgentSessionRuntimeOptions, cells *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) (*cliBuild, error)"
+      },
+      "shapeHash": "sha256:09993e3f8fda7c98c2120693ef48d02dfa999bd8c80781f962c574aa1c5c2db6"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliRuntimeBuilder.reloadBuildExtensions",
@@ -103455,6 +103466,39 @@
         "type": "func(wg *sync.WaitGroup, conn net.Conn, handle func())"
       },
       "shapeHash": "sha256:73d3b42aa550431985ea204531aa3cc235dde01f4e7ed7ca5902887d17ca286d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#listenCellRegistries",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "listenCellRegistries",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "listenCellRegistries"
+      },
+      "shapeHash": "sha256:42b6a792d208f4eba75eeddb670e18dbe858331c86af12462540c592bd76cf9f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#listenCellRegistries.add",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "listenCellRegistries.add",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(reg *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.CellRegistry) (remove func())"
+      },
+      "shapeHash": "sha256:334d310659b505ea0c2c1f6ea67f32c4b896044bc7e7451eb876e54229b24a01"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#listenCellRegistries.closeAll",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "listenCellRegistries.closeAll",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#listenControls",
