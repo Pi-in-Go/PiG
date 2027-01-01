@@ -17,6 +17,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
+	"github.com/Pi-in-Go/PiG/internal/testbudget"
 )
 
 // childCellProbe is one child extension instance's session_start record.
@@ -88,7 +89,7 @@ export default function (pi) {
 	}
 	waitProbes := func(want int) []childCellProbe {
 		t.Helper()
-		deadline := time.Now().Add(30 * time.Second)
+		deadline := time.Now().Add(testbudget.Wait(t))
 		for {
 			probes := readProbes()
 			if len(probes) >= want {
