@@ -61,7 +61,21 @@ func RunIO(ctx context.Context, plugin Plugin, in io.Reader, out io.WriteCloser)
 		return fmt.Errorf("chord/sdk: create host: %w", err)
 	}
 
-	facets := make([]host.HostFacet, 0, len(plugin.Facets)+2)
+	facets := make([]host.HostFacet, 0, len(plugin.Facets)+4)
+	facets = append(facets,
+		host.HostFacet{
+			Name:  "pi.things.public-addresses-bridge",
+			Facet: PublicAddressesBridgeFacet(),
+		},
+		host.HostFacet{
+			Name:  "pi.sign-in.providers-bridge",
+			Facet: SignInProvidersBridgeFacet(&h),
+		},
+		host.HostFacet{
+			Name:  "pi.hooks.plugin",
+			Facet: HooksBridgeFacet(),
+		},
+	)
 	if plugin.Facet != (Facet{}) {
 		facets = append(facets, host.HostFacet{Name: name, Facet: plugin.Facet})
 	}

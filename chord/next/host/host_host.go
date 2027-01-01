@@ -1318,6 +1318,25 @@ func (h *chordHost) Serves(name string) bool {
 	return served
 }
 
+// ServedContracts returns a sorted snapshot of every contract currently served on h.
+func ServedContracts(h Host) []*contracts.Contract {
+	ch, ok := h.(*chordHost)
+	if !ok || ch == nil {
+		return nil
+	}
+	var out []*contracts.Contract
+	ch.enter(func() {
+		out = make([]*contracts.Contract, 0, len(ch.types.names))
+		for _, name := range ch.types.names {
+			if st, ok := ch.types.get(name); ok && st.contract != nil {
+				out = append(out, st.contract)
+			}
+		}
+	})
+	slices.SortFunc(out, func(a, b *contracts.Contract) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
 // UnservedNames are the names requests here wait for unbound that no plugin here serves (types and registries:
 // `not_served`), sorted; a name served at another version (`version`) is not among them.
 func (h *chordHost) UnservedNames() []string {

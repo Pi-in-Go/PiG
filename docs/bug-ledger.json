@@ -57959,6 +57959,28 @@
       ]
     },
     {
+      "id": "BF-c82fdd6",
+      "title": "Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in…",
+      "symptom": "Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in menu item when the remote Node editor's autocomplete query is still in flight.",
+      "rootCause": "editor-component.mjs sent ui.editor.inputDone before autocompleteRequestTask settled, letting Enter apply the prior `/` list to the new prefix",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in menu item when the remote Node editor's autocomplete query is still in flight.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c82fdd60e2",
+          "date": "2027-01-01"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_editor_autocomplete_race_test.go::TestNodeEditorHoldsAKeyUntilItsSlashCommandMenuSettles"
+      ]
+    },
+    {
       "id": "BF-c8a90a6",
       "title": "Pressing the login dialog's cancel key again cancels again, and Enter after a cancelled prompt leaves the…",
       "symptom": "Pressing the login dialog's cancel key again cancels again, and Enter after a cancelled prompt leaves the field unchanged, as in Pi.",

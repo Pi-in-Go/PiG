@@ -106,6 +106,10 @@ const (
 // then `node` on PATH, then the install locations of version managers and installers (see discoverNode for the order and
 // the list), the first that is Node 22.19.0 or newer.
 type NodeOptions struct {
+	// CoreModule optionally supplies a createCoreFacet factory for the embedding app.
+	// CoreRead is its synchronous, read-only callback; it must never wait on Node.
+	CoreModule string
+	CoreRead   func(ctx context.Context, args delta.JsonValue) (delta.JsonValue, error)
 	// ExecArgv are Node's own flags for the subprocess (`--max-old-space-size=...`), after the one this component passes
 	// (`--disable-warning=ExperimentalWarning`).
 	ExecArgv []string

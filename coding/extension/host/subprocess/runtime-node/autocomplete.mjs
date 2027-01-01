@@ -101,6 +101,7 @@ export class AutocompleteRuntime {
         if (request.settled || request.announced || request.hostCalls > 0) return;
         request.announced = true;
         try { this.runtime.notify("ui.autocomplete.pending", { requestId }); } catch { /* A closed connection drops the request. */ }
+        this.runtime.editorHost?.releaseInputDone?.();
       }),
     };
     return await settling.run(request, async () => {

@@ -50,6 +50,39 @@ export class EditorComponentHost {
     this.lastSigintTime = 0;
     this.session = undefined;
     this.seq = 0;
+    this.pendingInputDone = undefined;
+  }
+
+  // Pi's native slash-command-name provider answers after the key; hold the
+  // host's next key until this request settles and its menu applies (or an
+  // extension provider chain announces I/O), so Enter cannot accept the
+  // previous prefix's list while the new one is still loading.
+  holdInputDone(session, request) {
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (this.pendingInputDone === release) this.pendingInputDone = undefined;
+      this.runtime.notify("ui.editor.inputDone", { key: session.key });
+    };
+    this.pendingInputDone = release;
+    Promise.resolve(request).then(release, release);
+  }
+
+  // releaseInputDone releases the key the editor is still acknowledging.
+  releaseInputDone() {
+    const release = this.pendingInputDone;
+    if (release) release();
+  }
+
+  holdsInputForSlashAutocomplete(session) {
+    const component = session.component;
+    if (component && typeof component.isInSlashCommandNameContext === "function" && typeof component.completionTextBeforeCursor === "function") {
+      return component.isInSlashCommandNameContext(component.completionTextBeforeCursor());
+    }
+    const text = typeof component?.getText === "function" ? String(component.getText()) : "";
+    const trimmed = text.trimStart();
+    return trimmed.startsWith("/") && !trimmed.includes(" ");
   }
 
   // Pi's getEditorTheme() over the host's active theme.
@@ -168,6 +201,7 @@ export class EditorComponentHost {
   detach() {
     const session = this.session;
     if (!session) return;
+    this.releaseInputDone();
     session.active = false;
     if (session.renderTimer !== undefined) clearTimeout(session.renderTimer);
     for (const resolve of session.submits.values()) resolve();
@@ -320,8 +354,15 @@ export class EditorComponentHost {
       case "ui.editor.input": {
         const session = this.current(args?.key);
         if (session) {
+          const component = session.component;
+          const previous = component?.autocompleteRequestTask;
           this.run(session, "handleInput", (editor) => editor.handleInput(String(args.data ?? "")));
-          this.runtime.notify("ui.editor.inputDone", { key: session.key });
+          const request = component?.autocompleteRequestTask;
+          if (request !== previous && this.holdsInputForSlashAutocomplete(session)) {
+            this.holdInputDone(session, request);
+          } else {
+            this.runtime.notify("ui.editor.inputDone", { key: session.key });
+          }
         }
         return true;
       }
