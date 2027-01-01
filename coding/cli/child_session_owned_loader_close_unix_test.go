@@ -107,7 +107,7 @@ func TestChildSessionNoResourcesCloseEndsChildExtensionHost(t *testing.T) {
 	}
 	parentPID := pidsAfterParent[0]
 
-	childHandle, err := newChildSession(context.Background(), parentServices, subprocess.ChildSessionRequest{InMemory: true})
+	childHandle, err := newChildSession(context.Background(), parentServices, subprocess.ChildSessionRequest{InMemory: true}, nil)
 	if err != nil {
 		t.Fatalf("newChildSession: %v", err)
 	}

@@ -331,6 +331,9 @@ func (s *startupExtensionSet) close() {
 
 var stopStartupExtensions = func() {}
 
+// stopSharedCells ends the cell registry's shared processes on every process exit path. pig additive (D671).
+var stopSharedCells = func() {}
+
 // flushExtensionHostRegistrations applies the registrations host's extensions queued while they loaded, as Pi's createAgentSessionServices does after it loads extensions (agent-session-services.ts:157-193): the provider registrations apply first, then the native providers and the virtual models, so --model and a restored selection can name them. Each failed registration becomes the error diagnostic `Extension "<path>" error: <message>` and the extension stays loaded. The provider and native provider actions the host already bound keep serving later registrations (they start the registration refresh); the registry's own bind where the host bound none. Later registrations apply at once and return their error to the extension (runner.ts:497-541). A nil host has nothing to bind.
 func flushExtensionHostRegistrations(host *subprocess.Host, registry *coding.ModelRegistry) []codingagent.AgentSessionRuntimeDiagnostic {
 	if host == nil || registry == nil {

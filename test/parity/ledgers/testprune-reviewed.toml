@@ -99,6 +99,20 @@ cite = "packages/coding-agent/src/cli/auth-login.ts:1"
 reason = "Pi v1.12.0+8af3093b changed the Radius MCP confirmation message wording from 'to use the' to 'using the'."
 
 [[entry]]
+path = "coding/cli/child_session_shared_cells_test.go"
+commit = "10dd9b6c9c"
+class = "CITE"
+cite = "packages/coding-agent/src/core/sdk.ts:205"
+reason = "Pi's createAgentSession builds the child DefaultResourceLoader at the child's requested cwd when no loader is passed; D671 shares one child cell process across cwd values while keeping each child's loader cwd, extension instance and state."
+
+[[entry]]
+path = "coding/cli/rpc_listen_ext_test.go"
+commit = "10dd9b6c9c"
+class = "CITE"
+cite = "packages/coding-agent/src/core/sdk.ts:205"
+reason = "Pi's createAgentSession builds the child DefaultResourceLoader at the child's requested cwd when no loader is passed; the default --listen child-cell regression verifies shared processes across cwds with independent instances and logical cwds under D232 and D671."
+
+[[entry]]
 path = "durable/harness/harness_after_run_test.go"
 commit = "ad493b3578"
 class = "CITE"

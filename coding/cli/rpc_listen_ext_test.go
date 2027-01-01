@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -166,10 +167,18 @@ func listenExtensionServerBinary(t *testing.T, binary string, extra ...string) (
 	return s, log
 }
 
-// callTool runs the tool in the session through the faux model and returns the tool result's text.
-func callTool(p *rpcProcess, tool string) string {
+// callTool runs the tool in the session through the faux model and returns the tool result's text. An optional arguments map is sent as the tool call's JSON arguments.
+func callTool(p *rpcProcess, tool string, args ...map[string]any) string {
 	p.t.Helper()
-	p.sendJSON(map[string]any{"id": "call-" + tool, "type": "prompt", "message": "Run: ext tool " + tool})
+	message := "Run: ext tool " + tool
+	if len(args) > 0 {
+		encoded, err := json.Marshal(args[0])
+		if err != nil {
+			p.t.Fatalf("encode %s arguments: %v", tool, err)
+		}
+		message += " " + string(encoded)
+	}
+	p.sendJSON(map[string]any{"id": "call-" + tool, "type": "prompt", "message": message})
 	var result string
 	p.await(tool+" result", func(r rpcRecord) bool {
 		if r["type"] != "tool_execution_end" || r["toolName"] != tool {
@@ -459,4 +468,144 @@ func TestListenIsolatesExtensionProcessesAndModuleStateByDefault(t *testing.T) {
 	requireCellCounts(t, s, 0, 0, "after the last connection closed")
 	s.signal(syscall.SIGTERM)
 	s.waitForExit()
+}
+
+// Default --listen scopes child-session cell sharing to each top-level connection: children under one root share one cell process and module state across cwd values, while each child keeps its own extension instance and logical cwd, a child of another connection gets its own process and independent module state, and each connection's child processes end with it (D232, D671).
+func TestListenIsolatesChildExtensionCellsByRootByDefault(t *testing.T) {
+	s, log := listenExtensionServer(t)
+	childLog := log + ".child-cells"
+	rootCWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherCWD := t.TempDir()
+	samePath := func(left, right string) bool {
+		t.Helper()
+		left, right = filepath.Clean(left), filepath.Clean(right)
+		if left == right || (runtime.GOOS == "windows" && strings.EqualFold(left, right)) {
+			return true
+		}
+		leftInfo, leftErr := os.Stat(left)
+		rightInfo, rightErr := os.Stat(right)
+		return leftErr == nil && rightErr == nil && os.SameFile(leftInfo, rightInfo)
+	}
+	type childCell struct {
+		PID      int    `json:"pid"`
+		Load     int64  `json:"load"`
+		Instance string `json:"instance"`
+		CWD      string `json:"cwd"`
+	}
+	readCells := func() []childCell {
+		raw, err := os.ReadFile(childLog)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cells []childCell
+		for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
+			if line == "" {
+				continue
+			}
+			var cell childCell
+			if err := json.Unmarshal([]byte(line), &cell); err != nil {
+				t.Fatalf("invalid child cell line %q: %v", line, err)
+			}
+			if cell.PID <= 0 || cell.Load <= 0 || cell.Instance == "" || cell.CWD == "" {
+				t.Fatalf("incomplete child cell line %q", line)
+			}
+			cells = append(cells, cell)
+		}
+		return cells
+	}
+	waitChildCells := func(want int) []childCell {
+		t.Helper()
+		deadline := time.Now().Add(s.budget)
+		for {
+			cells := readCells()
+			if len(cells) >= want {
+				return cells
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("child cell log has %d entries, want %d\n%s", len(cells), want, s.stderr())
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	waitProcessDead := func(pid int) {
+		t.Helper()
+		deadline := time.Now().Add(s.budget)
+		for extensionProcessAlive(pid) {
+			if time.Now().After(deadline) {
+				t.Fatalf("child cell process %d is still alive after its root connection closed\n%s", pid, s.stderr())
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	first, second := s.dial(), s.dial()
+	for i := range 2 {
+		if got := callTool(first, "go_child"); got != "created" {
+			t.Fatalf("connection 1 go_child %d = %q, want created\n%s", i+1, got, s.stderr())
+		}
+	}
+	if got := callTool(first, "go_child", map[string]any{"cwd": otherCWD}); got != "created" {
+		t.Fatalf("connection 1 go_child in another cwd = %q, want created\n%s", got, s.stderr())
+	}
+	cells := waitChildCells(3)
+	for _, cell := range cells[:3] {
+		if cell.PID != cells[0].PID {
+			t.Fatalf("children of one root = %+v, want one shared pid across cwd values: siblings in one root must share a cell process\n%s", cells, s.stderr())
+		}
+	}
+	if cells[0].Load != 1 || cells[1].Load != 2 || cells[2].Load != 3 {
+		t.Fatalf("children of one root loads = %+v, want 1, 2 and 3: siblings in one root must share module state across cwd values\n%s", cells, s.stderr())
+	}
+	if !samePath(cells[0].CWD, rootCWD) || !samePath(cells[1].CWD, rootCWD) || !samePath(cells[2].CWD, otherCWD) {
+		t.Fatalf("children of one root cwd = %q, %q, %q, want %q, %q, %q", cells[0].CWD, cells[1].CWD, cells[2].CWD, rootCWD, rootCWD, otherCWD)
+	}
+	instances := map[string]bool{}
+	for _, cell := range cells[:3] {
+		if instances[cell.Instance] {
+			t.Fatalf("children of one root share extension instance %q, want independent instances: %+v", cell.Instance, cells)
+		}
+		instances[cell.Instance] = true
+	}
+	if got := callTool(second, "go_child"); got != "created" {
+		t.Fatalf("connection 2 go_child = %q, want created\n%s", got, s.stderr())
+	}
+	cells = waitChildCells(4)
+	other := cells[3]
+	if other.PID == cells[0].PID {
+		t.Fatalf("the child of connection 2 shares pid %d with connection 1's children: default --listen must isolate child cells per root connection\n%s", other.PID, s.stderr())
+	}
+	if other.Load != 1 {
+		t.Fatalf("the child of connection 2 sees module load number %d, want 1: module state leaked between connection roots\n%s", other.Load, s.stderr())
+	}
+	if !samePath(other.CWD, rootCWD) {
+		t.Fatalf("the child of connection 2 cwd = %q, want %q", other.CWD, rootCWD)
+	}
+	if instances[other.Instance] {
+		t.Fatalf("the child of connection 2 shares extension instance %q with connection 1, want an independent instance", other.Instance)
+	}
+	if !extensionProcessAlive(cells[0].PID) || !extensionProcessAlive(other.PID) {
+		t.Fatalf("child cell processes %d and %d are not both alive before their connections close\n%s", cells[0].PID, other.PID, s.stderr())
+	}
+
+	first.closeInput()
+	first.waitForEOF()
+	waitProcessDead(cells[0].PID)
+	if !extensionProcessAlive(other.PID) {
+		t.Fatalf("connection 2's child cell process %d ended when connection 1 closed\n%s", other.PID, s.stderr())
+	}
+	second.closeInput()
+	second.waitForEOF()
+	waitProcessDead(other.PID)
+	if runtime.GOOS != "windows" {
+		s.signal(syscall.SIGTERM)
+		if code := s.waitForExit(); code != 128+int(syscall.SIGTERM) {
+			t.Fatalf("exit %d, want %d\n%s", code, 128+int(syscall.SIGTERM), s.stderr())
+		}
+	}
 }

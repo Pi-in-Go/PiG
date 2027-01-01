@@ -180895,7 +180895,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "121 normalized-name Pig candidates are ambiguous."
+        "122 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -180927,6 +180927,7 @@
         "go:github.com/Pi-in-Go/PiG/coding#lastMessageSequence.Add",
         "go:github.com/Pi-in-Go/PiG/coding#pathMetadataIndex.add",
         "go:github.com/Pi-in-Go/PiG/coding/cli#authContributionRegistry.add",
+        "go:github.com/Pi-in-Go/PiG/coding/cli#listenCellRegistries.add",
         "go:github.com/Pi-in-Go/PiG/coding/cli#listenControls.add",
         "go:github.com/Pi-in-Go/PiG/coding/cli#listenHosts.add",
         "go:github.com/Pi-in-Go/PiG/coding/cli#receivedTerminationSignal.Add",
