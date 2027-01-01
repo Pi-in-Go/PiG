@@ -229,6 +229,27 @@ async function reload(request, context) {
 	};
 }
 
+// The last plugin is being disabled. Removing a type aborts its pending calls,
+// so the supervisor asks for a drain before it closes this host. Observe the
+// calls here, in order with the incoming link messages, not via stale counts.
+async function drain(_request, context) {
+	const watch = await hosted.host.activity.watch(context);
+	try {
+		if (watch.value.calls !== 0) {
+			const { promise, resolve } = Promise.withResolvers();
+			watch.start(async (call) => {
+				if (call.kind === "value" && call.value.calls === 0) resolve();
+			});
+			await Promise.race([promise, watch.closed]);
+		}
+		// Let the provider send the replies of the calls that just settled.
+		await new Promise((resolve) => setImmediate(resolve));
+	} finally {
+		await watch.stop();
+	}
+	return {};
+}
+
 function runs() {
 	if (hosted === undefined) throw new Error("runs: no host is loaded");
 	return { runs: Object.fromEntries(hosted.runtime.runs(hosted.host)) };
@@ -284,7 +305,7 @@ const hostDataOperations = {
 const { createBridge, GO_PACKAGE } = await import("./bridge.mjs");
 const bridge = createBridge({ port, wireError, host: () => hosted?.host });
 const { testOperations } = await import("./testing.mjs");
-const operations = { load, reload, runs, revoke, ...hostDataOperations, ...bridge.operations, ...testOperations({ hosted: () => hosted, chord: chordNext }) };
+const operations = { load, reload, runs, drain, revoke, ...hostDataOperations, ...bridge.operations, ...testOperations({ hosted: () => hosted, chord: chordNext }) };
 
 port.on("message", (message) => {
 	if (message instanceof Uint8Array) return;
