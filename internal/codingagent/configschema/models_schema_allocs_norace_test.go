@@ -9,8 +9,8 @@ import "testing"
 // override schemas; the tree shares them the same way. It measured 1,108 objects; with a copy per reference, 2,832. Pi v1.4.0's SystemOneCompatSchema (imageInput, sendImageOptInHeader)
 // merges into the provider compat union and takes it to 1,166. Pi main's requiresNonNullAssistantContent, requiresToolsWithToolHistory and
 // promptCacheKeyMode (14b804d80, 7a6bd5a97, 0f4d5e960) take it to 1,223. Pi v1.7.0 adds ModelCostSchema.imageOutput and takes it to 1,251.
-// Pi v1.12.0 adds image/classifier model definitions and overrides, SystemOneCompatSchema fields, and GoogleCompatSchema fields (1,503).
-const modelsConfigSchemaObjectsCeiling = 1_510
+// Pi v1.12.0 adds image/classifier model definitions and overrides. Building the common fields again for each model type costs 1,083 objects even with preallocated schema nodes.
+const modelsConfigSchemaObjectsCeiling = 1_050
 
 func TestModelsConfigSchemaSharesPiConstants(t *testing.T) {
 	objects := testing.AllocsPerRun(10, func() { ModelsConfigSchema() })

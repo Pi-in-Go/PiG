@@ -74,6 +74,8 @@ func TestResolveCliModelBuildingOnlyTheSelectedModelEqualsResolutionOverBuiltMod
 		ResolveCliModelOptions{CliModel: "openai/proxy-only"},
 		ResolveCliModelOptions{CliProvider: "custom-gateway", CliModel: "gw-unknown"},
 		ResolveCliModelOptions{CliModel: "anthropic/virtual-fast"},
+		ResolveCliModelOptions{CliProvider: "ANTHROPIC", CliModel: "virtual-fast"},
+		ResolveCliModelOptions{CliProvider: "router", CliModel: "auto"},
 		ResolveCliModelOptions{CliModel: "virtual"},
 		ResolveCliModelOptions{CliModel: "router/auto"},
 		ResolveCliModelOptions{CliModel: "auto"},

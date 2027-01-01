@@ -60,12 +60,14 @@ func (r resolverRuntime) GetModels(providerID string) []icodingagent.RuntimeMode
 	return runtimeModelsOf(r.runtime.GetModels(providerID))
 }
 
-// cliResolverRuntime is resolverRuntime for ResolveCliModel, which matches every catalog model and keeps one: it lists the models without
-// building a bundled catalog's models, and ResolveCliModel builds only the model it selects (RuntimeModel.SourceModel).
-type cliResolverRuntime struct{ resolverRuntime }
+// cliResolverRuntime lists the candidates for ResolveCliModel without building bundled models until one is selected (RuntimeModel.SourceModel).
+type cliResolverRuntime struct {
+	resolverRuntime
+	cliProvider string
+}
 
 func (r cliResolverRuntime) GetModels(providerID string) []icodingagent.RuntimeModel {
-	models := r.runtime.runtimeModels()
+	models := r.runtime.runtimeModels(r.cliProvider)
 	if providerID != "" {
 		models = slices.DeleteFunc(models, func(model icodingagent.RuntimeModel) bool { return model.Provider != providerID })
 	}
@@ -95,7 +97,8 @@ func scopedModelsOf(scoped []icodingagent.ScopedModel) []ScopedModel {
 // ResolveCliModel resolves one model from CLI flags against every catalog model, not only those with configured auth, so `--api-key` works for first-time setup. It parses a "<pattern>:<thinking>" suffix and returns the level without applying it.
 // upstream: model-resolver.ts:406 (resolveCliModel)
 func ResolveCliModel(options ResolveCliModelOptions) ResolveCliModelResult {
-	resolved := icodingagent.ResolveCliModel(options.CliProvider, options.CliModel, string(options.CliThinking), options.InlineApiKey, cliResolverRuntime{resolverRuntime{options.ModelRuntime}})
+	runtime := cliResolverRuntime{resolverRuntime{options.ModelRuntime}, options.CliProvider}
+	resolved := icodingagent.ResolveCliModel(options.CliProvider, options.CliModel, string(options.CliThinking), options.InlineApiKey, runtime)
 	result := ResolveCliModelResult{ThinkingLevel: resolved.ThinkingLevel, Warning: resolved.Warning, Error: resolved.Error}
 	if resolved.Model != nil {
 		result.Model = resolved.Model.SourceModel()
