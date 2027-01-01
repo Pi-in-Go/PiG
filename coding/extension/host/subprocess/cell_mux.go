@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/bits"
 	"sync"
 	"sync/atomic"
 )
@@ -27,14 +28,42 @@ type cellGroup struct {
 	state    cellState
 }
 
+// A process has eight slots across all admissions. The SDK selects a slot by
+// (group XOR ref) mod 8, but matches the entire pair. The increasing generation
+// keeps a delayed store or release from touching a later occupant. In particular
+// a release queued on one member need not reach the SDK before a sibling runs.
+const maxCellEventArgsRefs = 8
+
+func (s *cellStream) reserveEventRef() (uint64, bool) {
+	m := s.mux
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	slot := bits.TrailingZeros8(^m.eventSlots)
+	if slot == maxCellEventArgsRefs {
+		return 0, false
+	}
+	m.eventSlots |= 1 << slot
+	m.eventGeneration += maxCellEventArgsRefs
+	return m.eventGeneration | (uint64(slot)^uint64(s.group.id))%maxCellEventArgsRefs, true
+}
+
+func (s *cellStream) freeEventRef(ref uint64) {
+	slot := (ref ^ uint64(s.group.id)) % maxCellEventArgsRefs
+	s.mux.mu.Lock()
+	s.mux.eventSlots &^= 1 << slot
+	s.mux.mu.Unlock()
+}
+
 type cellSocket struct {
-	address   string
-	transport cellTransport
-	writeMu   sync.Mutex // includes observation and every chunk of a large frame
-	mu        sync.Mutex
-	next      uint32
-	members   map[uint32]*cellStream
-	err       error
+	eventSlots      uint8 // under mu
+	eventGeneration uint64
+	address         string
+	transport       cellTransport
+	writeMu         sync.Mutex // includes observation and every chunk of a large frame
+	mu              sync.Mutex
+	next            uint32
+	members         map[uint32]*cellStream
+	err             error
 }
 
 type cellStream struct {

@@ -6198,7 +6198,7 @@ class Extension:
 
         self._bus.register_pending()
         with self._tool_registration_lock:
-            self._send({"type": "register", "register": {"name": self._name, "tools": self._tools, "commands": self._commands, "shortcuts": self._shortcuts, "handlers": self._handlers, "flags": self._flags, "providers": self._providers, "message_renderers": self._renderers, "entry_renderers": self._entry_renderers, **({"markdown_transformer": True, "markdown_message_types": ["user", "assistant", "assistant-thinking"] if self._markdown_message_types is None else self._markdown_message_types} if self._markdown_transformer is not None else {}), **({"owns_thinking_runs": True} if self._owns_thinking_runs else {}), **({"tool_renderers": len(self._tool_renderer_resolvers)} if self._tool_renderer_resolvers else {}), **({"mcp_servers": self._mcp_servers_pending} if self._mcp_servers_pending else {}), **({"virtual_models": self._virtual_models_pending} if self._virtual_models_pending else {}), **({"unregister_virtual_models": self._virtual_model_unregistrations} if self._virtual_model_unregistrations else {})}})
+            self._send({"type": "register", "register": {"name": self._name, "tools": self._tools, "commands": self._commands, "shortcuts": self._shortcuts, "handlers": self._handlers, "flags": self._flags, "providers": self._providers, "message_renderers": self._renderers, "entry_renderers": self._entry_renderers, **({"markdown_transformer": True, "markdown_message_types": ["user", "assistant", "assistant-thinking"] if self._markdown_message_types is None else self._markdown_message_types} if self._markdown_transformer is not None else {}), **({"owns_thinking_runs": True} if self._owns_thinking_runs else {}), **({"event_args_ref": True} if isinstance(self._sock, _cell.Member) else {}), **({"tool_renderers": len(self._tool_renderer_resolvers)} if self._tool_renderer_resolvers else {}), **({"mcp_servers": self._mcp_servers_pending} if self._mcp_servers_pending else {}), **({"virtual_models": self._virtual_models_pending} if self._virtual_models_pending else {}), **({"unregister_virtual_models": self._virtual_model_unregistrations} if self._virtual_model_unregistrations else {})}})
             if self._shutdown_noted or host_helpers.take_shutdown(self._served_socket):
                 raise _ShutdownBeforeReady()
             ready = self._read_during_load()
@@ -6584,6 +6584,11 @@ class Extension:
             return
         width_changed = False
         footer_changed = branch_changed = False
+        if method == "args_release":
+            ref = args.get("ref")
+            if isinstance(ref, int) and ref > 0:
+                self._release_event_args(ref)
+            return
         with self._state_lock:
             if method == "state_update":
                 state = args.get("state")
@@ -6628,6 +6633,22 @@ class Extension:
                 overlays = list(self._overlays.values())
             for overlay in overlays:
                 overlay.request_render()
+
+    def _resolve_event_args(self, req: dict[str, Any]) -> Any:
+        ref = req.get("args_ref")
+        if not isinstance(ref, int) or ref <= 0 or not isinstance(self._sock, _cell.Member):
+            return req.get("args") or {}
+        drop = bool(req.get("args_ref_drop"))
+        raw = req.get("args")
+        if raw is None:
+            raw = self._sock.cell.load_event_args(self._sock.group, ref, drop)
+        elif not drop:
+            self._sock.cell.store_event_args(self._sock, ref, raw)
+        return _clone_stream_value(raw)
+
+    def _release_event_args(self, ref: int) -> None:
+        if isinstance(self._sock, _cell.Member):
+            self._sock.cell.release_event_args(self._sock.group, ref)
 
     def _apply_footer_data(self, data: Any) -> tuple[bool, bool]:
         """Install the footer data of a state update; return whether it changed and whether the branch did. A state without footer data keeps the last one. The caller holds the state lock."""
@@ -7013,7 +7034,7 @@ class Extension:
                 handler = self._event_handlers.get(handler_id)
                 if handler is None:
                     raise RuntimeError(f"unknown event handler {handler_id} for {req.get('event', '')}")
-                data = req.get("args") or {}
+                data = self._resolve_event_args(req)
                 # pig additive (D19): preserve boundary mutations alongside handler errors. A turn_end handler also edits the turn's messages in place (Pi hands every handler the turn's message objects): the reply carries the ones it left different, beside the boundary members.
                 if req.get("event") in ("agent_before_settle", "turn_end"):
                     event_messages = _event_edit_messages(req["event"], data)

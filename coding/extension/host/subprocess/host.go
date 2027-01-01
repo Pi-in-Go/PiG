@@ -814,6 +814,8 @@ type registeredState struct {
 	wantsSessionLog bool
 	// wantsModelRegistry records RegisterPayload.WantsModelRegistry: only such a runtime is sent model-registry snapshots.
 	wantsModelRegistry bool
+	// eventArgsRef records RegisterPayload.EventArgsRef: only packed runtimes that announce it receive args_ref.
+	eventArgsRef bool
 }
 
 // noRegistration is the registration of an extension that has not registered.
@@ -825,7 +827,7 @@ func newRegisteredState(reg *RegisterPayload) *registeredState {
 	for _, f := range reg.Flags {
 		names = append(names, f.Name)
 	}
-	return &registeredState{flagNames: names, flagDefaults: reg.flagDefaults, wantsSessionLog: reg.WantsSessionLog, wantsModelRegistry: reg.WantsModelRegistry}
+	return &registeredState{flagNames: names, flagDefaults: reg.flagDefaults, wantsSessionLog: reg.WantsSessionLog, wantsModelRegistry: reg.WantsModelRegistry, eventArgsRef: reg.EventArgsRef}
 }
 
 // registration returns the registration the extension's process last sent. A reader loads it once and keeps that value for the whole operation; it never changes it.
@@ -5082,7 +5084,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		streamed := update != nil || toolUpdate != nil
 		// The dispatch's event, unchanged since an earlier handler encoded it, has that handler's encoding.
 		var eventWire *eventwire.Dispatch
-		if event == "before_agent_start" || event == "tool_call" || event == "context" || event == "context_with_system" {
+		if event == "before_agent_start" || event == "tool_call" || event == "turn_end" || event == "agent_before_settle" || event == "context" || event == "context_with_system" {
 			eventWire = eventwire.FromContext(parent)
 		}
 		var encoded bool
@@ -5192,13 +5194,48 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		var err error
 		// dispatched holds, for a session_start only, where the read loop leaves the marker that closes once the host dispatched the frames the handler sent before its reply (see the session_start case below). The request can end before its reply is read, so the read loop and this goroutine share it through an atomic.
 		var dispatched *atomic.Pointer[dispatchMark]
-		dispatch := func() (*Envelope, error) {
+		dispatch := func() (reply *Envelope, requestErr error) {
+			sendArgs := argsJSON
+			var argsRef uint64
+			var argsRefDrop bool
+			if eventWire != nil && !streamed && len(segment) == 0 && len(argsJSON) >= 256 && conn.cell != nil && me.registration().eventArgsRef {
+				stream := conn.cell
+				release := func(ref uint64) {
+					defer stream.freeEventRef(ref)
+					if conn.closed.Load() {
+						return
+					}
+					_ = conn.Send(&Envelope{
+						Type: MsgNotify,
+						Notify: &NotifyPayload{
+							Method: "args_release",
+							Args:   json.RawMessage(fmt.Sprintf(`{"ref":%d}`, ref)),
+						},
+					})
+				}
+				var hit bool
+				argsRef, hit, argsRefDrop = eventWire.AcquireRef(stream.group, stream.reserveEventRef, release)
+				if hit {
+					sendArgs = nil
+					if argsRefDrop {
+						defer func() {
+							if requestErr != nil {
+								release(argsRef) // cancellation may have prevented delivery of the drop
+							} else {
+								stream.freeEventRef(argsRef)
+							}
+						}()
+					}
+				}
+			}
 			payload := RequestPayload{
-				Method:    "event",
-				Event:     event,
-				HandlerID: handlerID,
-				Args:      argsJSON,
-				Segment:   segment.ref(),
+				Method:      "event",
+				Event:       event,
+				HandlerID:   handlerID,
+				Args:        sendArgs,
+				ArgsRef:     argsRef,
+				ArgsRefDrop: argsRefDrop,
+				Segment:     segment.ref(),
 			}
 			// pig divergence (D541): the numbers name messages for the objects of this process only; another process holds its own object for a number.
 			// Only a Node runtime shares message objects between its payloads; numbering a message for another SDK would cost a Session allocations it has no use for.
@@ -5273,6 +5310,10 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			if err != nil {
 				err = fmt.Errorf("cell dispatch outcome unknown: %w", err)
 			}
+		}
+		if eventWire != nil && (err != nil || resp.Response == nil || resp.Response.Error != nil) {
+			// A refused or interrupted request may not have installed the body.
+			eventWire.Changed()
 		}
 		if streamed && (err != nil || resp.Response == nil || resp.Response.Error != nil) {
 			// The runtime may not hold the payload this frame carried: the next one is a keyframe.
@@ -5382,6 +5423,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 				}
 				if event == "turn_end" {
 					if len(boundary.Edits) > 0 {
+						eventWire.Changed()
 						if err := decodeBoundaryEditsStrictly(resp.Response.Result); err != nil {
 							return nil, fmt.Errorf("decode boundary response: %w", err)
 						}

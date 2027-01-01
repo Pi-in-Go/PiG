@@ -132,6 +132,8 @@ pub struct RegisterMsg {
     /// PiG-only: the extension owns the thinking runs of assistant messages, so a hidden or zero-row run leaves no spacer rows. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owns_thinking_runs: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub event_args_ref: bool,
     /// The number of tool renderer resolvers (upstream `registerToolRenderer`); the host asks them with
     /// `resolve_tool_renderers` requests.
     #[serde(default, skip_serializing_if = "is_zero_usize")]
@@ -364,6 +366,10 @@ pub struct RequestMsg {
     pub batch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<Value>,
+    #[serde(default)]
+    pub args_ref: u64,
+    #[serde(default)]
+    pub args_ref_drop: bool,
     /// The child agent session whose customTools define `tool` (`tool_call`, `tool_prepare_arguments`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child_session: Option<String>,
@@ -432,6 +438,10 @@ struct RawRequestMsg {
     signal_aborted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     args: Option<Box<serde_json::value::RawValue>>,
+    #[serde(default)]
+    args_ref: u64,
+    #[serde(default)]
+    args_ref_drop: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     child_session: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -539,6 +549,8 @@ impl TryFrom<RawRequestMsg> for RequestMsg {
             tool_call_id: raw.tool_call_id,
             batch: raw.batch,
             args,
+            args_ref: raw.args_ref,
+            args_ref_drop: raw.args_ref_drop,
             child_session: raw.child_session,
             terminal_input,
             stream,
@@ -573,6 +585,8 @@ impl From<RequestMsg> for RawRequestMsg {
             tool_call_index: req.tool_call_index,
             signal_aborted: req.signal_aborted,
             args,
+            args_ref: req.args_ref,
+            args_ref_drop: req.args_ref_drop,
             child_session: req.child_session,
             stream: req.stream.map(|stream| RawEventStream {
                 seq: stream.seq,
@@ -923,6 +937,34 @@ pub struct Connection {
     /// The notifies a loading connection read while a call waited that its loading server does not serve, in arrival order: state the host sent the extension that will run on the connection. `run` takes them (`take_early_notifies`).
     early_notifies: Mutex<Vec<Envelope<Box<serde_json::value::RawValue>>>>,
     pub(crate) closed_signal: crate::provider::ProviderSignal,
+}
+
+impl Connection {
+    pub(crate) fn resolve_event_args(
+        &self,
+        args: Option<Value>,
+        args_ref: u64,
+        args_ref_drop: bool,
+    ) -> Result<Value, String> {
+        let Some(member) = self.member().filter(|_| args_ref != 0) else {
+            return Ok(args.unwrap_or_else(|| Value::Object(Default::default())));
+        };
+        if let Some(val) = args {
+            if !args_ref_drop {
+                member.store_event_args(args_ref, val.clone());
+            }
+            return Ok(val);
+        }
+        member
+            .load_event_args(args_ref, args_ref_drop)
+            .ok_or_else(|| format!("missing event args_ref {args_ref}"))
+    }
+
+    pub(crate) fn release_event_args(&self, ref_id: u64) {
+        if let Some(member) = self.member() {
+            member.release_event_args(ref_id);
+        }
+    }
 }
 
 /// Serves a frame the host sends a loading connection that is not the answer to a call: a listener dispatch, a release.

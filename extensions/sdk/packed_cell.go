@@ -36,14 +36,30 @@ const (
 
 var errCellBacklogOverflow = errors.New("packed cell member backlog overflow")
 
+// The host reserves slots across the entire physical socket. Keep the last
+// generation after release so delayed stores cannot resurrect an old body.
+type eventArgsSlot struct {
+	group uint32
+	ref   uint64
+	body  cachedEventArgs
+}
+
+type cachedEventArgs struct {
+	raw   json.RawMessage
+	entry eventArgsMemoEntry
+}
+
+const maxEventArgsRefs = 8
+
 type packedCell struct {
-	wire    net.Conn
-	members map[uint32]*packedMember // under packedCells.Mutex; the host never reuses an admission ID
-	through uint32
-	ahead   map[uint32]bool
-	writeMu sync.Mutex
-	header  [8]byte
-	batch   net.Buffers
+	eventArgs [maxEventArgsRefs]eventArgsSlot // under packedCells.Mutex
+	wire      net.Conn
+	members   map[uint32]*packedMember // under packedCells.Mutex; the host never reuses an admission ID
+	through   uint32
+	ahead     map[uint32]bool
+	writeMu   sync.Mutex
+	header    [8]byte
+	batch     net.Buffers
 }
 
 type backlogEnvelope struct {
@@ -169,6 +185,7 @@ func (m *packedCell) serve(address string) {
 	delete(packedCells.byAddress, address)
 	members := m.members
 	m.members = nil
+	clear(m.eventArgs[:])
 	packedCells.Unlock()
 	for _, s := range members {
 		s.finish(err, true)
@@ -356,6 +373,20 @@ func (s *packedMember) detach(err error, discard bool) bool {
 	live := s.mux.members[s.id] == s
 	if live {
 		delete(s.mux.members, s.id)
+		last := true
+		for _, other := range s.mux.members {
+			if other.group == s.group {
+				last = false
+				break
+			}
+		}
+		if last {
+			for i := range s.mux.eventArgs {
+				if slot := &s.mux.eventArgs[i]; slot.group == s.group {
+					slot.body = cachedEventArgs{}
+				}
+			}
+		}
 	}
 	packedCells.Unlock()
 	if live {
@@ -414,6 +445,53 @@ type packedState struct {
 	revision uint64
 	shared   *stateFields
 	page     json.RawMessage
+}
+
+func (c *conn) isPacked() bool {
+	member, ok := c.nc.(*packedMember)
+	return ok && member.mux != nil
+}
+
+func (s *packedMember) eventSlot(ref uint64) *eventArgsSlot {
+	return &s.mux.eventArgs[(ref^uint64(s.group))%maxEventArgsRefs]
+}
+
+func (c *conn) storeEventArgsRef(ref uint64, raw json.RawMessage, entry eventArgsMemoEntry) {
+	s := c.nc.(*packedMember)
+	packedCells.Lock()
+	defer packedCells.Unlock()
+	slot := s.eventSlot(ref)
+	if s.mux.members[s.id] == s && ref > slot.ref {
+		*slot = eventArgsSlot{s.group, ref, cachedEventArgs{raw, entry}}
+	}
+}
+
+func (c *conn) loadEventArgsRef(ref uint64, drop bool) (cachedEventArgs, bool) {
+	s := c.nc.(*packedMember)
+	packedCells.Lock()
+	defer packedCells.Unlock()
+	slot := s.eventSlot(ref)
+	if slot.group != s.group || slot.ref != ref || slot.body.raw == nil {
+		return cachedEventArgs{}, false
+	}
+	body := slot.body
+	if drop {
+		slot.body = cachedEventArgs{}
+	}
+	return body, true
+}
+
+func (c *conn) releaseEventArgsRef(ref uint64) {
+	if !c.isPacked() {
+		return
+	}
+	s := c.nc.(*packedMember)
+	packedCells.Lock()
+	defer packedCells.Unlock()
+	slot := s.eventSlot(ref)
+	if ref > slot.ref || ref == slot.ref && slot.group == s.group {
+		*slot = eventArgsSlot{group: s.group, ref: ref}
+	}
 }
 
 func (m *packedCell) publish(group uint32, data []byte) error {

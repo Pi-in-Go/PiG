@@ -162,6 +162,10 @@ class Member:
         with _registry:
             if self.cell.members.pop(self.stream, None) is None:
                 return
+            if not any(m.group == self.group for m in self.cell.members.values()):
+                for i, (group, ref, _) in enumerate(self.cell.event_args):
+                    if group == self.group:
+                        self.cell.event_args[i] = (group, ref, None)
         self.finish(failure, discard=not remote)
         if not remote:
             try:
@@ -179,6 +183,32 @@ class _Cell:
         self.members: dict[int, Member] = {}
         self.through = 0
         self.ahead: set[int] = set()
+        # Host-reserved physical slots. Keep the generation after release so
+        # that a delayed request cannot resurrect a retired session's data.
+        self.event_args: list[tuple[int, int, Any]] = [(0, 0, None)] * 8
+
+    def store_event_args(self, member: Member, ref: int, value: Any) -> None:
+        i = (member.group ^ ref) % 8
+        with _registry:
+            if self.members.get(member.stream) is member and ref > self.event_args[i][1]:
+                self.event_args[i] = (member.group, ref, value)
+
+    def load_event_args(self, group: int, ref: int, drop: bool) -> Any:
+        i = (group ^ ref) % 8
+        with _registry:
+            owner, generation, value = self.event_args[i]
+            if owner != group or generation != ref or value is None:
+                raise RuntimeError(f"missing event args_ref {ref}")
+            if drop:
+                self.event_args[i] = (group, ref, None)
+            return value
+
+    def release_event_args(self, group: int, ref: int) -> None:
+        i = (group ^ ref) % 8
+        with _registry:
+            owner, generation, _ = self.event_args[i]
+            if ref > generation or (ref == generation and owner == group):
+                self.event_args[i] = (group, ref, None)
 
     def claim(self, stream: int) -> bool:
         # Out-of-order dials and EOF before admission both consume a route.
@@ -232,6 +262,7 @@ class _Cell:
             with _registry:
                 del _cells[self.address]
                 members, self.members = self.members, {}
+                self.event_args = [(0, 0, None)] * 8
             for member in members.values():
                 member.finish(failure)
 
