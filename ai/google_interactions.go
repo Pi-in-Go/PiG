@@ -400,7 +400,7 @@ func (p *googleInteractionsProvider) runStream(
 				goto doneReading
 			}
 		}
-		if readErr == io.EOF {
+		if errors.Is(readErr, io.EOF) {
 			for _, frame := range sse.End() {
 				if err := handleGoogleInteractionsFrame(ctx, frame.Data, model, opts, converter); err != nil {
 					return err

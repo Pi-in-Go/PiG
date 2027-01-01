@@ -226,7 +226,7 @@ func (s ModelDataSource) Entry() *ai.GeneratedModel {
 func (r *ModelRegistry) GetAllModelDataSources() []ModelDataSource {
 	var sources []ModelDataSource
 	for _, id := range r.modelProviderIDs() {
-		sources = append(sources, r.modelDataSourcesFor(id)...)
+		sources = r.appendModelDataSources(sources, id)
 	}
 	return sources
 }
@@ -243,7 +243,7 @@ func (r *ModelRegistry) ModelDataSourcesForProvider(constraint string) []ModelDa
 			if !jsstring.LowerEquals(id, constraint) {
 				continue
 			}
-			for _, source := range r.modelDataSourcesFor(id) {
+			for _, source := range r.appendModelDataSources(nil, id) {
 				if source.Generated != nil && jsstring.LowerEquals(source.Generated.Provider, constraint) {
 					sources = append(sources, source)
 				}
@@ -259,8 +259,8 @@ func (r *ModelRegistry) ModelDataSourcesForProvider(constraint string) []ModelDa
 	return sources
 }
 
-func (r *ModelRegistry) modelDataSourcesFor(id string) []ModelDataSource {
-	var sources []ModelDataSource
+// appendModelDataSources appends the models of provider id to sources.
+func (r *ModelRegistry) appendModelDataSources(sources []ModelDataSource, id string) []ModelDataSource {
 	if r.isPlainGenerated(id) {
 		catalog, listing := builtinChatCatalogListing(id)
 		offered := ai.OfferedGeneratedModels(catalog)

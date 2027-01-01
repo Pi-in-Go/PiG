@@ -53,19 +53,6 @@ func resolveCliModelFullCatalog(options ResolveCliModelOptions, ref icodingagent
 	return result
 }
 
-func assertProviderScopedResolutionEqualsFullCatalog(t *testing.T, runtime *ModelRuntime, cases []ResolveCliModelOptions) {
-	t.Helper()
-	ref := newFullCatalogResolverRuntime(runtime)
-	for _, options := range cases {
-		options.ModelRuntime = runtime
-		want := resolveCliModelFullCatalog(options, ref)
-		got := ResolveCliModel(options)
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("ResolveCliModel(%+v):\n got %+v\nwant %+v", options, got, want)
-		}
-	}
-}
-
 // ResolveCliModel's provider-scoped lookup returns exactly what resolution over every built catalog
 // model returns for every model and selection form, including ambiguous results and their provider order.
 func TestResolveCliModelProviderScopeEqualsFullCatalogOverAllModels(t *testing.T) {
