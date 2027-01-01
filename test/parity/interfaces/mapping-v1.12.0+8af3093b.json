@@ -120553,14 +120553,16 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "public-api-tested",
+        "production": "complete",
         "shape": "complete"
       },
       "production": [
-        "public-api:chord/next/host/host_host.go#Host.Activity"
+        "call:chord/nextnode/workers/workers_main.go#worker.follow"
       ],
       "evidence": [
-        "test:chord/next/host/host_activity_test.go#TestHostActivityGivesASlowWatcherTheNewestCountsOnceItIsFree"
+        "test:chord/next/host/host_activity_test.go#TestHostActivityFeedsDerivesWhichRecomputeInThePublishingBatch",
+        "test:chord/next/host/host_activity_test.go#TestHostActivityGivesASlowWatcherTheNewestCountsOnceItIsFree",
+        "test:chord/next/host/host_activity_test.go#TestHostActivityPublishesOncePerMicrotaskTurnWithChanges"
       ]
     },
     {
@@ -143312,8 +143314,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/tui/tui_kit_upstream_test.go#TestTheTerminalSurfaceServesASignedInLauncherItsStartTheBaseBundleAndTheScriptsTheBaseHashToAnyone",
-        "test:chord/nextnode/plugins/plugins_apply_making_test.go#TestPluginsCloseAbortsFirstMakingWhenBuildsAlreadyDone",
-        "test:chord/nextnode/plugins/plugins_apply_only_test.go#TestSelectApplyOnlyAndAcceptInstall"
+        "test:chord/nextnode/app/lazy_node_test.go#TestLazyNodeLatePluginSeesExactSameHostContractsAsStartup",
+        "test:chord/nextnode/app/lazy_request_test.go#TestLazyServerRequestDuringFirstLoad"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -143335,8 +143337,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/tui/tui_kit_upstream_test.go#TestTheTerminalSurfaceServesASignedInLauncherItsStartTheBaseBundleAndTheScriptsTheBaseHashToAnyone",
-        "test:chord/nextnode/plugins/plugins_apply_making_test.go#TestPluginsCloseAbortsFirstMakingWhenBuildsAlreadyDone",
-        "test:chord/nextnode/plugins/plugins_apply_only_test.go#TestSelectApplyOnlyAndAcceptInstall"
+        "test:chord/nextnode/app/lazy_node_test.go#TestLazyNodeLatePluginSeesExactSameHostContractsAsStartup",
+        "test:chord/nextnode/app/lazy_request_test.go#TestLazyServerRequestDuringFirstLoad"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -143638,9 +143640,9 @@
         "call:chord/nextnode/plugins/plugins_plugins.go#Plugins.Rollout"
       ],
       "evidence": [
-        "test:chord/nextnode/plugins/plugins_examples_test.go#TestExample35PluginsLoadEditMarkBuildRollOut",
-        "test:chord/nextnode/plugins/plugins_examples_test.go#TestExample38WatchAndRollout",
-        "test:chord/nextnode/plugins/plugins_plugins_test.go#TestPluginsAPanicInAnAppCallbackPropagatesAndIsNeverAPluginFailure"
+        "test:chord/nextnode/app/lazy_node_test.go#TestLazyNodeLatePluginSeesExactSameHostContractsAsStartup",
+        "test:chord/nextnode/app/lazy_request_test.go#TestLazyServerRequestDuringFirstLoad",
+        "test:chord/nextnode/app/lazy_rollout_test.go#TestLazyServerCloseDuringFirstLoad"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -143661,9 +143663,9 @@
         "call:chord/nextnode/plugins/plugins_plugins.go#Plugins.Rollout"
       ],
       "evidence": [
-        "test:chord/nextnode/plugins/plugins_examples_test.go#TestExample35PluginsLoadEditMarkBuildRollOut",
-        "test:chord/nextnode/plugins/plugins_examples_test.go#TestExample38WatchAndRollout",
-        "test:chord/nextnode/plugins/plugins_plugins_test.go#TestPluginsAPanicInAnAppCallbackPropagatesAndIsNeverAPluginFailure"
+        "test:chord/nextnode/app/lazy_node_test.go#TestLazyNodeLatePluginSeesExactSameHostContractsAsStartup",
+        "test:chord/nextnode/app/lazy_request_test.go#TestLazyServerRequestDuringFirstLoad",
+        "test:chord/nextnode/app/lazy_rollout_test.go#TestLazyServerCloseDuringFirstLoad"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -177652,7 +177654,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/boundary_wire.go#boundaryContextWire.encodedHalves"
+        "call:coding/extension/host/inproc/runner.go#Runner.EmitBoundary"
       ],
       "evidence": [
         "test:test/extension-conformance/assigned_event_members_test.go#TestAssignedEventMembersFollowPi",
@@ -177740,7 +177742,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/boundary_wire.go#boundaryContextWire.encodedHalves"
+        "call:coding/extension/host/inproc/runner.go#Runner.EmitBoundary"
       ],
       "evidence": [
         "test:coding/session_boundaries_drafts_upstream_test.go#TestUpstreamSessionBoundariesDrafts",
@@ -227090,7 +227092,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/main.go#Main"
+        "call:coding/create_agent_session.go#resolveSDKModel"
       ],
       "evidence": [
         "test:internal/codingagent/compaction/coding_compaction_upstream_test.go#TestCodingCompactionUpstream",
