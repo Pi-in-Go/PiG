@@ -75971,6 +75971,27 @@
       ]
     },
     {
+      "id": "BF-fc39e0a",
+      "title": "fix(sortx,perfgate): revert unsafe sortx swap and scale large-heap GC test",
+      "symptom": "fix(sortx,perfgate): revert unsafe sortx swap and scale large-heap GC test",
+      "rootCause": "- Revert the unsafe uint64-pointer swap in internal/sortx/sortx.go back to main (avoids bypassing Go GC write barriers on pointer-bearing structs and restores darwin_arm64 and headless linux_arm64 binary sizes below ceilings). - Scale TestPrintModeGCTargetFallsBackOnLargeHeap synthetic session from 15M to 20M tokens so live heap crosses gcpolicy.FallbackLiveBytes (64 MiB) even after the resume-turn projection reuse halved peak RSS.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "fc39e0a70c",
+          "date": "2027-01-01"
+        }
+      ],
+      "tests": [
+        "test/perfgate/print_tools_test.go::TestPrintModeGCTargetFallsBackOnLargeHeap"
+      ]
+    },
+    {
       "id": "BF-fc5baaf",
       "title": "`pi.exec`'s `timeout` starts once the command has been spawned, as in Pi, so time spent finding and starting…",
       "symptom": "`pi.exec`'s `timeout` starts once the command has been spawned, as in Pi, so time spent finding and starting the program no longer counts against it.",

@@ -2769,6 +2769,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-fbe92b6](#bf-fbe92b6) | A login refresh that took more than fifteen seconds while another pig process opened the credential file lost… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-fc028ee](#bf-fc028ee) | The reference web client no longer erases what the user is typing when a view is updated: an `input` or… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-fc1703f](#bf-fc1703f) | Durable's `tool_search` and Code Mode `searchTools()` rank like the coding agent's tool search: a query that… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-fc39e0a](#bf-fc39e0a) | fix(sortx,perfgate): revert unsafe sortx swap and scale large-heap GC test | PiG's own defect | All platforms | Unreleased |
 | [BF-fc5baaf](#bf-fc5baaf) | `pi.exec`'s `timeout` starts once the command has been spawned, as in Pi, so time spent finding and starting… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fc749ad](#bf-fc749ad) | A task list item whose first line looks like a heading, quote, rule, bullet, fence, table row or HTML tag… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fc886e3](#bf-fc886e3) | Google and Vertex request bodies list their members in the order the `@google/genai` SDK writes them, also… | PiG's own defect | All platforms | 0.5.0 |
@@ -40902,6 +40903,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `fc1703f003` (2026-10-30, #11631)
 - **Tests:** `durable/codemode/search_limit_test.go::TestSearchToolsSearchesNamespaceInstructions`, `durable/internal/search/search_carried_test.go::TestRankDocumentsMatchesPiTheLatestCarriedRanker`, `durable/internal/search/search_pi_oracle_test.go::TestTokenizeAndRankDocumentsMatchPiOnSeededInputs`, `durable/internal/search/search_test.go::TestRankDocumentsMatchesPi`, `durable/internal/search/search_test.go::TestRankDocumentsNormalizesByDocumentLength`, `durable/internal/search/search_test.go::TestRankDocumentsRoundsEveryOperationLikeJavaScript`, `durable/toolsearch/toolsearch_carried_test.go::TestToolSearchMatchesPiTheLatestCarriedRanking`, `durable/toolsearch/toolsearch_carried_test.go::TestToolSearchRanksAToolByItsName` and 1 more in docs/bug-ledger.json
 - **Release note:** Durable's `tool_search` and Code Mode `searchTools()` rank like the coding agent's tool search: a query that is exactly a tool's name ranks it first, a tool matching more of the query's distinct terms ranks above one matching fewer, a query term in the name outweighs any number of mentions in the description, and a tool whose whole name is in the query gets a large bonus. `thread_read` with a limit of 1 no longer loads `queue_read`, and `peekaboo app` finds `mcp__peekaboo__app`. `searchTools()` also searches the namespace instructions, as a low-weight field that does not lower the scores of the namespace's tools. Carried forward from Pi c7372af4 (earendil-works/pi#11631), past the 1.4.0+b3a29f11 pin.
+
+### BF-fc39e0a
+
+**fix(sortx,perfgate): revert unsafe sortx swap and scale large-heap GC test**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(sortx,perfgate): revert unsafe sortx swap and scale large-heap GC test
+- **Root cause:** - Revert the unsafe uint64-pointer swap in internal/sortx/sortx.go back to main (avoids bypassing Go GC write barriers on pointer-bearing structs and restores darwin_arm64 and headless linux_arm64 binary sizes below ceilings). - Scale TestPrintModeGCTargetFallsBackOnLargeHeap synthetic session from 15M to 20M tokens so live heap crosses gcpolicy.FallbackLiveBytes (64 MiB) even after the resume-turn projection reuse halved peak RSS.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `fc39e0a70c` (2027-01-01)
+- **Tests:** `test/perfgate/print_tools_test.go::TestPrintModeGCTargetFallsBackOnLargeHeap`
 
 ### BF-fc5baaf
 
