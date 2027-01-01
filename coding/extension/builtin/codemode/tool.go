@@ -256,6 +256,10 @@ func CreateCodemodeExtension(options Options) extension.ExtensionFactory {
 			if promptOptions == nil {
 				return extension.BeforeAgentStartEventResult{}, nil
 			}
+			// Pending namespaces are snapshotted before tools: a server registers its tools before its pending
+			// namespace settles, so a namespace missing from the pending snapshot has its tools in the later
+			// tools snapshot.
+			pending := pi.GetPendingNamespaces()
 			active := map[string]bool{}
 			for _, name := range pi.GetActiveTools() {
 				active[name] = true
@@ -271,7 +275,7 @@ func CreateCodemodeExtension(options Options) extension.ExtensionFactory {
 			listed = nextListed
 			listedMu.Unlock()
 			if active[ToolName] {
-				section, ok := CreateCodemodeSection(tools, pi.GetPendingNamespaces(), active, o.mode(), o.effectiveInlineBudget())
+				section, ok := CreateCodemodeSection(tools, pending, active, o.mode(), o.effectiveInlineBudget())
 				setPromptSection(promptOptions, ToolName, section, ok)
 			} else {
 				setPromptSection(promptOptions, ToolName, "", false)

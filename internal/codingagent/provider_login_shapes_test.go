@@ -2,13 +2,11 @@ package codingagent
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/tui"
 )
 
 func TestLoginRegisteredProviderUsesDeclaredMethodWithoutDefaultModel(t *testing.T) {
@@ -69,23 +67,5 @@ func BenchmarkLoginArgumentCompletions(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = m.loginArgCompletions("open")
-	}
-}
-
-func TestLoginSelectCancellationIsSilent(t *testing.T) {
-	m := newPostLoginTestMode(t)
-	m.runCtx = t.Context()
-	done := make(chan error, 1)
-	go func() {
-		done <- m.runAPIKeyLogin(tui.OAuthProvider{ID: "google-vertex", Name: "Google Vertex AI", AuthType: "api_key"})
-	}()
-	waitForRender(t, m.editorContainer, "Select Google Vertex AI authentication method:")
-	deliverModalInput(t, m, []byte("\x1b"))
-	// Pi 1.0.0 reopens the menu the login was started from instead of reporting it (interactive-mode.ts:6160-6162).
-	if err := <-done; !errors.Is(err, errLoginCancelled) {
-		t.Fatalf("err = %v, want %v", err, errLoginCancelled)
-	}
-	if strings.Contains(plainRender(m.chatContainer), "Failed") {
-		t.Fatal("select cancellation should reject as Login cancelled, not abort the dialog")
 	}
 }

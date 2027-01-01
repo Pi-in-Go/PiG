@@ -1762,13 +1762,15 @@ func (e *Extension) waitForDirectServers(ctx EventContext) {
 func (e *Extension) BeforeAgentStart(ctx EventContext, options *extension.BuildSystemPromptOptions) {
 	listed := map[string]bool{}
 	if options != nil && hasPromptSection(options, "codemode") {
+		// Pending namespaces are snapshotted before tools: a server registers its tools before its pending namespace
+		// settles, so a namespace missing from the pending snapshot has its tools in the later tools snapshot.
+		for _, entry := range e.host.GetPendingNamespaces() {
+			listed[entry.Namespace.Name] = true
+		}
 		for _, tool := range e.host.GetAllTools() {
 			if (tool.Exposure == extension.ToolExposureCodemode || tool.Exposure == extension.ToolExposureDeferred) && tool.Namespace != nil {
 				listed[tool.Namespace.Name] = true
 			}
-		}
-		for _, entry := range e.host.GetPendingNamespaces() {
-			listed[entry.Namespace.Name] = true
 		}
 	}
 	e.waitForDirectServers(ctx)
