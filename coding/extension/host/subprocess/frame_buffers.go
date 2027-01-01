@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"io"
+	"math"
 	"math/bits"
+	"slices"
 	"sync"
 
 	sdkjson "github.com/Pi-in-Go/PiG/extensions/sdk/json"
@@ -73,21 +76,47 @@ func (frame *frameBuffer) release() {
 }
 
 // An encodedFrame owns its length prefix and JSON until the writer releases it. jsontext appends directly to a bytes.Buffer.
+//
+// An immutable host-encoded event (Envelope.encodedEvent) is a split frame: buf holds the envelope encoded with the 1-byte placeholder argsPlaceholder for Args, argsAt is the placeholder's offset in buf, and args is the caller's Args. The wire payload is buf[4:argsAt] + args + buf[argsAt+1:], skipping per-handler JSON re-encoding and copying of Args.
 type encodedFrame struct {
-	buf   bytes.Buffer
-	enc   jsontext.Encoder
-	fused *fusedEvent
+	buf    bytes.Buffer
+	enc    jsontext.Encoder
+	fused  *fusedEvent
+	argsAt int
+	args   []byte
 }
 
 func (f *encodedFrame) payloadSize() int64 {
-	size := int64(len(f.payload()))
+	if f.argsAt != 0 {
+		return int64(f.buf.Len() - 4 - len(argsPlaceholder) + len(f.args))
+	}
+	size := int64(f.buf.Len() - 4)
 	if f.fused != nil {
 		size += f.fused.memberSize()
 	}
 	return size
 }
 
-func (f *encodedFrame) payload() []byte { return f.buf.Bytes()[4:] }
+func (f *encodedFrame) parts() (prefix, args, suffix []byte) {
+	b := f.buf.Bytes()
+	if f.argsAt == 0 {
+		return b[4:], nil, nil
+	}
+	return b[4:f.argsAt], f.args, b[f.argsAt+len(argsPlaceholder):]
+}
+
+func (f *encodedFrame) payload() []byte {
+	prefix, args, suffix := f.parts()
+	if args == nil {
+		return prefix
+	}
+	return slices.Concat(prefix, args, suffix)
+}
+
+var (
+	argsPlaceholder = sdkjson.RawMessage("0")
+	argsMember      = []byte(`"args":0`)
+)
 
 var encodedFramePool sync.Pool
 
@@ -99,6 +128,11 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 		f.buf.Grow(pooledFrameMin)
 	}
 	f.buf.Reset()
+	f.argsAt, f.args = 0, nil
+	// Individually valid RawMessages may exceed the nesting limit when assembled into an event. Let the ordinary encoder report its exact error.
+	if req := env.Request; env.encodedEvent && req != nil && len(req.Args) > 0 && env.Register == nil && env.Ready == nil && sdkjson.Valid(req.Args) {
+		return f.encodeSplit(env)
+	}
 	// jsontext keeps 25% spare capacity on a bytes.Buffer. Growing from
 	// a nearly full size class can double it past the retention ceiling.
 	// Reserve the raw arguments, envelope and slack before the first flush.
@@ -109,6 +143,15 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 		f.buf.Grow(n)
 	}
 	f.buf.Write([]byte{0, 0, 0, 0})
+	if err := f.marshalInto(env); err != nil {
+		f.release()
+		return nil, err
+	}
+	binary.BigEndian.PutUint32(f.buf.Bytes(), uint32(f.buf.Len()-4))
+	return f, nil
+}
+
+func (f *encodedFrame) marshalInto(env *Envelope) error {
 	// Reject invalid UTF-8 while encoding, before it can turn into U+FFFD.
 	// The SDK codec preserves WTF-8 surrogate units and supplies the wire's
 	// marshal errors. A literal replacement character is ordinary text.
@@ -117,13 +160,33 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 		f.buf.Truncate(4)
 		//portlint:allow jsonescape host-runtime IPC frames retain the SDK's HTML and JS escapes
 		if err := sdkjson.NewEncoder(&f.buf).Encode(env); err != nil {
-			f.release()
-			return nil, err
+			return err
 		}
 	}
 	// Both stream encoders terminate a top-level value with a newline.
 	f.buf.Truncate(f.buf.Len() - 1)
-	binary.BigEndian.PutUint32(f.buf.Bytes(), uint32(len(f.payload())))
+	return nil
+}
+
+func (f *encodedFrame) encodeSplit(env *Envelope) (*encodedFrame, error) {
+	req := env.Request
+	args := req.Args
+	req.Args = argsPlaceholder
+	f.buf.Write([]byte{0, 0, 0, 0})
+	err := f.marshalInto(env)
+	req.Args = args
+	if err != nil {
+		f.release()
+		return nil, err
+	}
+	at := bytes.Index(f.buf.Bytes()[4:], argsMember)
+	if at < 0 {
+		f.release()
+		return nil, errors.New("marshal envelope: request args member not found")
+	}
+	f.argsAt = 4 + at + len(argsMember) - len(argsPlaceholder)
+	f.args = args
+	binary.BigEndian.PutUint32(f.buf.Bytes(), uint32(min(f.payloadSize(), math.MaxUint32)))
 	return f, nil
 }
 
@@ -135,6 +198,8 @@ const maxPooledEncodedFrame = 128 << 10
 
 func (f *encodedFrame) release() {
 	f.fused = nil
+	f.args = nil
+	f.argsAt = 0
 	if f.buf.Cap() > maxPooledEncodedFrame {
 		return
 	}

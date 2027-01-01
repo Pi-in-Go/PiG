@@ -13,7 +13,7 @@ import (
 type cellTransport interface {
 	// Select the owner before reading the body. Drain rejected frames without allocating; return nil for an accepted logical EOF. The caller releases each non-nil frame.
 	readFrame(accept func(id uint32, eof bool) (bool, error)) (*frameBuffer, error)
-	writeFrame(route uint32, data []byte, progress *atomic.Uint64) error
+	writeFrame(route uint32, prefix, args, suffix []byte, progress *atomic.Uint64) error
 	close()
 	liveness(exited, done <-chan struct{})
 }
@@ -319,17 +319,27 @@ func (c *Conn) sendCellCatalog(data encodedEnvelope) error {
 }
 
 func (s *cellStream) write(route uint32, data []byte, work bool) error {
+	return s.writeFrame(route, data, nil, work)
+}
+
+func (s *cellStream) writeFrame(route uint32, data []byte, frame *encodedFrame, work bool) error {
 	m := s.mux
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
 	c := s.owner
-	if data != nil && c.outbound != nil {
+	var args, suffix []byte
+	if frame != nil {
+		data, args, suffix = frame.parts()
+		if c.outbound != nil {
+			c.outbound(frame.payload())
+		}
+	} else if data != nil && c.outbound != nil {
 		c.outbound(data)
 	}
-	c.noteLargeFrame(len(data))
+	c.noteLargeFrame(len(data) + len(args) + len(suffix))
 	var progress *atomic.Uint64
 	if work {
 		progress = &c.writeProgress
 	}
-	return m.transport.writeFrame(route, data, progress)
+	return m.transport.writeFrame(route, data, args, suffix, progress)
 }
