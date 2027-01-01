@@ -335,7 +335,6 @@ func isSystemMessageEntry(entry SessionEntry, decode messageDecoder) bool {
 	return ok && message.Message.Role() == "system"
 }
 
-
 // projectContextEntryMessages projects one context entry into its post-edit
 // model-visible messages. first reports that entry is the newest compaction at
 // index 0 of buildContextEntries; older compactions inside the kept range
