@@ -40972,6 +40972,31 @@
       ]
     },
     {
+      "id": "BF-90d7f7e",
+      "title": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions…",
+      "symptom": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests.",
+      "rootCause": "these paths called Body.Read directly on a background goroutine instead of through the guard the other streams use",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests. The request fails with an ordinary error (#759).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "90d7f7e921",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/body_read_panic_mistral_test.go::TestMistralBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestAnthropicRetryDrainBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestClassifierBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestStreamSimpleErrorBodyReadPanicContained"
+      ]
+    },
+    {
       "id": "BF-90f6908",
       "title": "Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in…",
       "symptom": "Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in interactive mode no longer replace each other: a second dialog used to take the editor slot and leave the first one's promise pending.",
@@ -43496,15 +43521,15 @@
     },
     {
       "id": "BF-94496e3",
-      "title": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…",
-      "symptom": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
-      "rootCause": "The page requested assets from the server root and the browser host generated retired sign-in paths.",
+      "title": "PiG Roam uses the PiG Roam address for browser sign-in and sign-out",
+      "symptom": "PiG Roam uses the PiG Roam address for browser sign-in and sign-out.",
+      "rootCause": "The browser host generated retired sign-in paths.",
       "rootCauseSource": "release note",
-      "userImpact": "Wrong output or ordering",
+      "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
+      "releaseNote": "PiG Roam uses the PiG Roam address for browser sign-in and sign-out.",
       "origin": "release note",
       "commits": [
         {
@@ -43513,8 +43538,7 @@
         }
       ],
       "tests": [
-        "apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost",
-        "apps/pig-roam/internal/webui/handler_test.go::TestHandlerPerRequestCSPNonceAndHeaders"
+        "apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost"
       ]
     },
     {

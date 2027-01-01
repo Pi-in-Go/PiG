@@ -1539,6 +1539,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-909a2e2](#bf-909a2e2) | MCP OAuth metadata documents with a member whose name differs from a modeled one only in case (for example… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-90c1f0f](#bf-90c1f0f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-90d6a2d](#bf-90d6a2d) | Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their… | PiG's own defect | All platforms | 0.9.5 |
+| [BF-90d7f7e](#bf-90d7f7e) | A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions… | PiG's own defect | All platforms | Unreleased |
 | [BF-90f6908](#bf-90f6908) | Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-9101bc8](#bf-9101bc8) | Bedrock model matching follows Pi: separator runs in a model id or display name become a single `-` (so "Opus… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-912dc45](#bf-912dc45) | A `write` tool call that streams a large file no longer stalls a frame while the highlighting of the whole… | PiG's own defect | All platforms | 0.8.0 |
@@ -1653,7 +1654,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-942bc6c](#bf-942bc6c) | fix(coding-agent): preserve pi.exec spawn errors (Pi) | PiG's own defect | All platforms | Unreleased |
 | [BF-942c9c7](#bf-942c9c7) | PiG Roam plugins can query and update records on live Things across Apply and restart | PiG's own defect | All platforms | Unreleased |
 | [BF-942c9c7-2](#bf-942c9c7-2) | Apply keeps the list of server plugins that reloaded when it publishes updated web content | PiG's own defect | All platforms | Unreleased |
-| [BF-94496e3](#bf-94496e3) | PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser… | PiG's own defect | All platforms | Unreleased |
+| [BF-94496e3](#bf-94496e3) | PiG Roam uses the PiG Roam address for browser sign-in and sign-out | PiG's own defect | All platforms | Unreleased |
 | [BF-9486493](#bf-9486493) | The OpenAI Codex provider (`openai-codex-responses`) now gets prompt cache hits for the system prompt on… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94a2516](#bf-94a2516) | chord: a list or live query whose value was set several times in one commit (a list's row moving from one… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-94bd9a5](#bf-94bd9a5) | Python SDK: a `setup` callback of `new_session` that leaves out the `data` of `append_custom_entry` or the… | PiG's own defect | All platforms | 0.8.0 |
@@ -23806,6 +23807,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestInsideAndWithinWin32PathRulesERNDL1588`, `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestBuildFacetDotDotNamedFolderIsOwnNotCopiedERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestDiscoverListsDotDotNamedFolderInsidePackageERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588`, `chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames`
 - **Release note:** Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).
 
+### BF-90d7f7e
+
+**A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests.
+- **Root cause:** these paths called Body.Read directly on a background goroutine instead of through the guard the other streams use
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `90d7f7e921` (2026-12-31)
+- **Tests:** `ai/body_read_panic_mistral_test.go::TestMistralBodyReadPanicContained`, `ai/body_read_panic_test.go::TestAnthropicRetryDrainBodyReadPanicContained`, `ai/body_read_panic_test.go::TestClassifierBodyReadPanicContained`, `ai/body_read_panic_test.go::TestStreamSimpleErrorBodyReadPanicContained`
+- **Release note:** A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests. The request fails with an ordinary error (#759).
+
 ### BF-90f6908
 
 **Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in…**
@@ -25399,17 +25414,17 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 
 ### BF-94496e3
 
-**PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…**
+**PiG Roam uses the PiG Roam address for browser sign-in and sign-out**
 
 - **Source:** PiG's own defect
-- **Symptom:** PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.
-- **Root cause:** The page requested assets from the server root and the browser host generated retired sign-in paths.
-- **User impact:** Wrong output or ordering
+- **Symptom:** PiG Roam uses the PiG Roam address for browser sign-in and sign-out.
+- **Root cause:** The browser host generated retired sign-in paths.
+- **User impact:** Behavior differed from Pi
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `94496e31cc` (2026-12-30)
-- **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`, `apps/pig-roam/internal/webui/handler_test.go::TestHandlerPerRequestCSPNonceAndHeaders`
-- **Release note:** PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.
+- **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`
+- **Release note:** PiG Roam uses the PiG Roam address for browser sign-in and sign-out.
 
 ### BF-9486493
 
