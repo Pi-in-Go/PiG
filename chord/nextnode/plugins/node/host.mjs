@@ -168,6 +168,11 @@ async function load(request, context) {
 		...(request.revokedBy === true ? { revokedBy: (principal) => callbacks.callSync("revokedBy", principal) } : {}),
 		onError: (error) => port.control({ event: "error", error: hostError(error) }),
 	});
+	if (request.coreModule !== undefined) {
+		const { createCoreFacet } = await import(pathToFileURL(request.coreModule).href);
+		core.push(createCoreFacet({ host, store, address: request.address, storePath: request.store?.path,
+			read: (args) => callbacks.callSync("coreRead", args), close: closeHost }));
+	}
 	const runtime = createPluginRuntime(
 		request.codeCacheDir === undefined ? {} : { codeCache: new CodeCache(request.codeCacheDir) },
 	);
@@ -307,6 +312,15 @@ const bridge = createBridge({ port, wireError, host: () => hosted?.host });
 const { testOperations } = await import("./testing.mjs");
 const operations = { load, reload, runs, drain, revoke, ...hostDataOperations, ...bridge.operations, ...testOperations({ hosted: () => hosted, chord: chordNext }) };
 
+let closing = false;
+function closeHost() {
+	if (closing) return;
+	closing = true;
+	port.control({ event: "closing" });
+	(hosted?.host.close(BACKGROUND_CONTEXT) ?? Promise.resolve())
+		.finally(() => hosted?.store?.close(BACKGROUND_CONTEXT))
+		.finally(() => process.exit(0));
+}
 port.on("message", (message) => {
 	if (message instanceof Uint8Array) return;
 	if (message.op === "answer") {
@@ -325,10 +339,7 @@ port.on("message", (message) => {
 		// The host's close ends its links, this process's channel with them; the app's store is closed after the host, as
 		// Pi's apps do (a host that failed to close still lets the store close); the process ends once both are closed.
 		// `closing` tells the Go side the loop is alive and the close under way: it waits the host's closeTimeout for the exit.
-		port.control({ event: "closing" });
-		(hosted?.host.close(BACKGROUND_CONTEXT) ?? Promise.resolve())
-			.finally(() => hosted?.store?.close(BACKGROUND_CONTEXT))
-			.finally(() => process.exit(0));
+		closeHost();
 		return;
 	}
 	if (bridge.handle(message)) return;

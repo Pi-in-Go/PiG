@@ -378,6 +378,7 @@ func (h *NodeHost) Revoke(revocation delta.JsonValue, ctx context.Context) error
 
 // callbacksWire are the fields of the `load` request that carry the app's callbacks.
 type callbacksWire struct {
+	CoreModule string          `json:"coreModule,omitempty"`
 	GoPackages []goPackageWire `json:"goPackages"`
 	// SyncToken is what the process's worker thread authenticates its synchronous connection with; set when the host needs one.
 	SyncToken    string         `json:"syncToken,omitempty"`
@@ -396,6 +397,16 @@ type callbacksWire struct {
 func (h *NodeHost) enableCallbacks(options RuntimeLoad, packages []goPackageWire) callbacksWire {
 	wire := callbacksWire{GoPackages: packages, PrincipalKey: options.PrincipalKey != nil, RevokedBy: options.RevokedBy != nil, PrincipalAttributes: options.PrincipalAttributes != nil}
 	h.handleGoPackages(options.GoPackages)
+	wire.CoreModule = h.options.CoreModule
+	if read := h.options.CoreRead; read != nil {
+		h.handleSync("coreRead", func(ctx context.Context, raw json.RawMessage) (any, error) {
+			args, err := delta.DecodeJson(raw)
+			if err != nil {
+				return nil, err
+			}
+			return read(ctx, args)
+		})
+	}
 	if options.Telemetry != nil {
 		replay, telemetry := newNodeTelemetry(options.Telemetry)
 		h.cb.mu.Lock()
@@ -456,7 +467,7 @@ func (h *NodeHost) enableCallbacks(options RuntimeLoad, packages []goPackageWire
 			return serves(name), nil
 		})
 	}
-	if wire.PrincipalKey || wire.RevokedBy || wire.PrincipalAttributes || wire.ParentServes {
+	if wire.PrincipalKey || wire.RevokedBy || wire.PrincipalAttributes || wire.ParentServes || h.options.CoreRead != nil {
 		wire.SyncToken = h.listenSync()
 	} else {
 		h.releaseListener()
