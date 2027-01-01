@@ -7,3 +7,4 @@
 # its pull request. Sorted by class: behaviour, scope, remove-when, owner-field, editorial, new. Within a class the
 # generator listed them in reading order: tokens-changed, large-insert, medium, owner-statement-after, small.
 D655 scope Expose existing custom-entry kind metadata on BranchRef for selective Go embedding reads.
+D663 new PiG preserves hidden transparent RGB during image resize for issue #655.

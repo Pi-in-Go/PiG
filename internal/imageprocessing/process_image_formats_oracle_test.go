@@ -256,6 +256,10 @@ emit(out);`
 			decoded++
 		}
 		if !reflect.DeepEqual(got, want[i]) {
+			raw, _ := base64.StdEncoding.DecodeString(c.Data)
+			if allowsTransparentJPEGProtectionDivergence(c, raw, got, want[i]) {
+				continue
+			}
 			failures++
 			if failures <= 20 {
 				t.Errorf("case %d (%s, declared %q, resize %v, limit %d)\n Go %+v\n Pi %+v", i, names[i], c.MimeType, c.AutoResize, c.MaxWidth, got, want[i])
