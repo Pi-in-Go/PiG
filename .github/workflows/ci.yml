@@ -162,7 +162,7 @@ jobs:
       - name: Set up Go for impact planner
         if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.product == 'true' && steps.classify.outputs.go-changed != 'false' }}
 
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
           cache: false
@@ -285,7 +285,7 @@ jobs:
           fetch-depth: 0
           submodules: true
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -393,7 +393,7 @@ jobs:
           persist-credentials: false
       # Bookkeeping stays unconditional (no job-level if:), and reuses needs.changes.outputs.skip-unchanged
       # so Changes and Bookkeeping always agree on one unchanged-main decision.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -442,7 +442,7 @@ jobs:
         run: python3 -B -m unittest automation/ci/test_bookkeeping_shards.py
       # port-map-drift, coverage-drift and divergence-guard read Pi's source mirror, and a commit pin's mirror takes its generated
       # provider data from the oracle build, so this prepares the oracle as the Linux shards do (the build is cached by pin).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -564,7 +564,7 @@ jobs:
           # The bug ledger, module-pins, known-gaps-drift, DCO and testprune checks read git history.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -658,7 +658,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -679,7 +679,7 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -726,7 +726,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -784,7 +784,7 @@ jobs:
         with:
           fetch-depth: ${{ (matrix.shard == 'build' || matrix.shard == 'test-fast' || matrix.shard == 'alloc-ratchet' || matrix.shard == 'contracts') && '0' || '1' }}
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -859,7 +859,7 @@ jobs:
         with:
           path: build/portmap-coverage
           key: portmap-coverage-${{ matrix.shard }}-${{ github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -1190,7 +1190,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -1213,7 +1213,7 @@ jobs:
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       # Install the oracle with the qualified npm runtime before selecting the
       # test runtime: pinned npm itself requires a newer Node than Pi's floor.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -1241,7 +1241,7 @@ jobs:
           make upstream-mirror
       # One job runs the suite under each Node version in turn: Pi's engine floor, the qualified build runtime, and current
       # Node. Each version's run starts even when an earlier one failed, so every version reports.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.oracle.outcome == 'success' }}
         with:
           node-version-file: automation/ci/node-minimum.version
@@ -1253,7 +1253,7 @@ jobs:
           set -euo pipefail
           node --version
           automation/ci/with-isolated-pig-home.sh make ci-node-runtime
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ (!cancelled() && steps.oracle.outcome == 'success') && needs.changes.outputs.prebaked-image == '' }}
         with:
           node-version-file: .node-version
@@ -1265,7 +1265,7 @@ jobs:
           set -euo pipefail
           node --version
           automation/ci/with-isolated-pig-home.sh make ci-node-runtime
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.oracle.outcome == 'success' }}
         with:
           node-version-file: automation/ci/node-current.version
@@ -1310,7 +1310,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
           cache: false
@@ -1330,7 +1330,7 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: automation/ci/node-current.version
       - name: Test the terminal surface on current Node (its sandbox needs 26.5.1 or later)
@@ -1364,7 +1364,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: go
         with:
           go-version-file: .go-version
@@ -1387,13 +1387,13 @@ jobs:
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       # Exercise PiG's minimum and the current Node major, independently of the qualified default toolchain used by the full
       # suites. One job runs both in turn; the second starts even when the first failed.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: automation/ci/node-loader-minimum.version
       - name: Load TypeScript packages and check runtime preflight on PiG's minimum Node
         shell: bash
         run: automation/ci/node-loader-check.sh
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.go.outcome == 'success' }}
         with:
           node-version-file: automation/ci/node-current.version
@@ -1429,7 +1429,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -1450,7 +1450,7 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -1540,7 +1540,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -1553,7 +1553,7 @@ jobs:
           key: gomod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             gomod-${{ runner.os }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -1642,7 +1642,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -1663,7 +1663,7 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
@@ -1767,7 +1767,7 @@ jobs:
           # test/docs-drift resolves the commits changelog fragments name against the history of HEAD.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -1813,7 +1813,7 @@ jobs:
           # shellcheck disable=SC2086 # PACKAGES is a space-separated list of Go package paths
           python3 automation/ci/impact-toolchains.py --github-output $PACKAGES | tee -a "$GITHUB_OUTPUT"
       # Only the Chord sandbox uses current Node. Restore the repository pin on PATH for every other test in the row.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.toolchains.outputs.need-tui-node != 'false'
         with:
           node-version-file: automation/ci/node-current.version
@@ -1825,7 +1825,7 @@ jobs:
           sandbox_node=$(command -v node)
           echo "CHORD_TUI_NODE=$sandbox_node" >> "$GITHUB_ENV"
           echo "CHORD_REQUIRE_TUI_NODE=1" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.toolchains.outputs.need-tui-node != 'false' || (steps.toolchains.outputs.need-oracle != 'false' && needs.changes.outputs.prebaked-image == '')
         with:
           node-version-file: .node-version
@@ -1971,7 +1971,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
@@ -2055,7 +2055,7 @@ jobs:
           "PIG_TEST_CARGO_CACHE=$(Join-Path $env:RUNNER_TEMP 'cargo-target')" >> $env:GITHUB_ENV
           Write-Output "RUNNER_TEMP=$env:RUNNER_TEMP"
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
           # The job restores its own Go build cache below; setup-go's copy would download a second, older one.
@@ -2081,7 +2081,7 @@ jobs:
         if: matrix.shard == 'native-1'
         shell: bash
         run: automation/ci/gocache-trim.sh age
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Restore the npm cache
@@ -2442,7 +2442,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ startsWith(matrix.shard, 'impact-') && '0' || '1' }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
           cache: false
@@ -2466,7 +2466,7 @@ jobs:
         if: matrix.shard == 'native'
         shell: bash
         run: automation/ci/gocache-trim.sh age
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Restore the npm cache
@@ -2746,7 +2746,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
           cache: false
