@@ -210,6 +210,9 @@ func (p *cssMapParser) parseUnicodeEscape() ([]uint16, error) {
 		if err != nil {
 			return nil, err
 		}
+		if v > utf8.MaxRune {
+			return nil, errors.New("\\u{...} escape is above U+10FFFF")
+		}
 		p.pos += end + 1
 		if v <= 0xFFFF {
 			return []uint16{uint16(v)}, nil

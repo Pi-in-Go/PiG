@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"math/bits"
+	"slices"
 	"sync"
 
 	sdkjson "github.com/Pi-in-Go/PiG/extensions/sdk/json"
@@ -109,10 +110,7 @@ func (f *encodedFrame) payload() []byte {
 	if args == nil {
 		return prefix
 	}
-	out := make([]byte, 0, len(prefix)+len(args)+len(suffix))
-	out = append(out, prefix...)
-	out = append(out, args...)
-	return append(out, suffix...)
+	return slices.Concat(prefix, args, suffix)
 }
 
 var (

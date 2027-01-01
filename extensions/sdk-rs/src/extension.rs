@@ -3681,25 +3681,23 @@ impl Extension {
                 }
                 let handler_id = req.handler_id;
                 // The handler owns its payload (`&mut Value`); the request's copy is moved to it, as nothing reads it after this.
-                let mut data = match conn.resolve_event_args(
-                    req.args.take(),
-                    req.args_ref,
-                    req.args_ref_drop,
-                ) {
-                    Ok(v) => v,
-                    Err(message) => {
-                        let _ = conn.respond(
-                            id,
-                            None,
-                            Some(ErrorInfo {
-                                code: None,
-                                message,
-                                shell_exit: None,
-                            }),
-                        );
-                        return;
-                    }
-                };
+                let mut data =
+                    match conn.resolve_event_args(req.args.take(), req.args_ref, req.args_ref_drop)
+                    {
+                        Ok(v) => v,
+                        Err(message) => {
+                            let _ = conn.respond(
+                                id,
+                                None,
+                                Some(ErrorInfo {
+                                    code: None,
+                                    message,
+                                    shell_exit: None,
+                                }),
+                            );
+                            return;
+                        }
+                    };
                 if req.event.as_deref() == Some("before_agent_start") {
                     // Pi's normalized options always carry every collection; the host omits an empty one.
                     if let Some(options) = data

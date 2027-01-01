@@ -139,7 +139,11 @@ impl Member {
         if slot.group != self.group || slot.generation != id {
             return None;
         }
-        if drop { slot.args.take() } else { slot.args.clone() }
+        if drop {
+            slot.args.take()
+        } else {
+            slot.args.clone()
+        }
     }
 
     pub(crate) fn release_event_args(&self, id: u64) {
