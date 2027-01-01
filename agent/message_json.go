@@ -676,7 +676,7 @@ func equalUpToGoEscapes(encoded, canonical []byte) bool {
 // decode decodes data into m and reports whether its content member is null or missing.
 func (m *AgentMessage) decode(data []byte) (bool, error) {
 	var wire agentMessageWire
-	if err := json.Unmarshal(data, &wire); err != nil && !numberOutsideIntegerField(err) {
+	if err := json.UnmarshalFrame(data, &wire); err != nil && !numberOutsideIntegerField(err) {
 		return false, fmt.Errorf("AgentMessage: %w", err)
 	}
 	// data is valid JSON from here on (a type error comes after the syntax check), and so is every member cut from it: the decoders below take their
@@ -718,9 +718,13 @@ func (m *AgentMessage) decode(data []byte) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		var details any
+		if len(wire.Details) > 0 {
+			details = orderedjson.Value(bytes.Clone(wire.Details))
+		}
 		m.ToolResult = &ToolResultMessage{
 			Role: wire.Role, ToolCallID: wire.ToolCallID, ToolName: wire.ToolName, Content: content,
-			Details: orderedjson.Value(wire.Details), Usage: usageFromWire(wire.Usage), NestedCalls: wire.NestedCalls,
+			Details: details, Usage: usageFromWire(wire.Usage), NestedCalls: wire.NestedCalls,
 			IsError: wire.IsError, DurationMs: wire.DurationMs.ptr(), Timestamp: int64(wire.Timestamp),
 		}
 		m.ToolResult.DetailsNull = wire.Details != nil && m.ToolResult.Details == nil
@@ -731,10 +735,10 @@ func (m *AgentMessage) decode(data []byte) (bool, error) {
 		}
 		// `details` and the blocks of `content` are the opaque values an extension wrote; keep their member order.
 		if _, present := custom["details"]; present {
-			custom["details"] = orderedjson.Value(wire.Details)
+			custom["details"] = orderedjson.Value(bytes.Clone(wire.Details))
 		}
 		if _, present := custom["content"]; present {
-			if content := orderedjson.Value(wire.Content); content != nil {
+			if content := orderedjson.Value(bytes.Clone(wire.Content)); content != nil {
 				custom["content"] = content
 			}
 		}
@@ -957,7 +961,7 @@ func unmarshalAgentContent(data []byte) ([]ai.ContentBlock, error) {
 		return []ai.ContentBlock{ai.TextContent{Text: text}}, nil
 	}
 	var raws []json.RawMessage
-	if err := json.UnmarshalTrusted(data, &raws); err != nil {
+	if err := json.UnmarshalFrame(data, &raws); err != nil {
 		return nil, fmt.Errorf("AgentMessage content: %w", err)
 	}
 	content := make([]ai.ContentBlock, 0, len(raws))
@@ -1021,7 +1025,7 @@ func unmarshalAgentContent(data []byte) ([]ai.ContentBlock, error) {
 			}
 			block = ai.TextContent{Text: value.Content}
 		default:
-			value, err := ai.UnmarshalContentBlock(raw)
+			value, err := ai.UnmarshalContentBlock(bytes.Clone(raw))
 			if err != nil {
 				return nil, fmt.Errorf("AgentMessage content[%d]: %w", i, err)
 			}

@@ -118,7 +118,11 @@ func (r *Runtime) takeBack() bool {
 // bindPlugins points the plugin app's folder at the user's plugins, or, with some left out, at a folder of links to the
 // others. The caller holds mu.
 func (r *Runtime) bindPlugins() error {
-	return bindRunningPlugins(filepath.Join(r.chordDir, "plugins"), r.chordDir, r.userPluginsDir, r.leftOut)
+	root, err := r.selectedRoot(r.userPluginsDir, "user")
+	if err != nil {
+		return err
+	}
+	return bindRunningPlugins(filepath.Join(r.chordDir, "plugins"), r.chordDir, root, r.leftOut)
 }
 
 // endedBy finds the user's plugin that ended the plugins' process, and says how it did.

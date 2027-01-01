@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/nodespawn"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
@@ -720,8 +721,7 @@ func (p *CombinedProvider) readdirFileSuggestionsWithPrefix(rawQuery string, isA
 	// Directories first, then alphabetical. Mirrors upstream sort
 	// (autocomplete.ts:607-614).
 	autocompleteCollator := localecompare.NewCollator()
-	//perf:ok interactive directory listing sort on user autocomplete trigger
-	slices.SortFunc(items, func(a, b AutocompleteItem) int {
+	sortx.Func(items, func(a, b AutocompleteItem) int {
 		aDir := strings.HasSuffix(a.Label, "/")
 		bDir := strings.HasSuffix(b.Label, "/")
 		if aDir && !bDir {

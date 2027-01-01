@@ -550,9 +550,39 @@ func TestShellTimeoutReportsExitedCodeAndAfterMsWhenShellExitedBeforeBackgroundT
 		t.Fatalf("normal timeout Exited = %+v, want nil", execErr.Exited)
 	}
 
-	// Shell exits with code 3 after ~200ms while a background process keeps stdout open and writing every 20ms until 1s timeout.
+	// Shell exits with code 3 after ~200ms while a background process keeps stdout open and writing ticks until the timeout.
+	// The timeout fires once the background process can no longer signal the shell, which holds only after the env reaped it, and has kept writing since. A wall-clock deadline would
+	// race the shell's exit and the post-exit stdio grace on a loaded machine.
+	original := afterTimeout
+	originalGrace := afterGrace
+	t.Cleanup(func() {
+		afterTimeout = original
+		afterGrace = originalGrace
+	})
+	// A starved background writer can be silent past the grace while still holding stdout;
+	// hold the grace open so only the timeout the test fires can end the command.
+	afterGrace = func(time.Duration, func()) func() bool { return func() bool { return true } }
+	var fire func()
+	var fired atomic.Bool
+	afterTimeout = func(_ time.Duration, f func()) func() bool {
+		fire = f
+		return func() bool { return !fired.Load() }
+	}
+	command := `perl -e '$|=1; my $shell = shift; while (kill 0, $shell) { print "tick\n"; select(undef,undef,undef,0.02) } for (1..25) { print "tick\n"; select(undef,undef,undef,0.02) } print "orphan\n"; while (1) { print "tick\n"; select(undef,undef,undef,0.02) }' $$ & sleep 0.2; exit 3`
+	var seen strings.Builder
 	timeout := 1.0
-	_, err = env.Exec(background, `perl -e '$|=1; while(1){print "tick\n"; select(undef,undef,undef,0.02)}' & sleep 0.2; exit 3`, &durableenv.ShellExecOptions{Timeout: &timeout})
+	started := time.Now()
+	var firedAfter atomic.Int64
+	_, err = env.Exec(background, command, &durableenv.ShellExecOptions{
+		Timeout: &timeout,
+		OnOutput: func(_ context.Context, text string, _ durableenv.ShellOutputInfo) {
+			seen.WriteString(text)
+			if strings.Contains(seen.String(), "orphan\n") && fired.CompareAndSwap(false, true) {
+				firedAfter.Store(int64(time.Since(started)))
+				fire()
+			}
+		},
+	})
 	execErr = nil
 	if !errors.As(err, &execErr) || execErr.Code != durableenv.ExecutionErrorTimeout {
 		t.Fatalf("background timeout err = %v, want timeout ExecutionError", err)
@@ -560,7 +590,7 @@ func TestShellTimeoutReportsExitedCodeAndAfterMsWhenShellExitedBeforeBackgroundT
 	if execErr.Exited == nil || execErr.Exited.ExitCode != 3 {
 		t.Fatalf("Exited = %+v, want ExitCode=3", execErr.Exited)
 	}
-	if execErr.Exited.AfterMs < 150 || execErr.Exited.AfterMs >= 1000 {
-		t.Fatalf("Exited.AfterMs = %v, want in [150, 1000)", execErr.Exited.AfterMs)
+	if limit := float64(firedAfter.Load()) / float64(time.Millisecond); execErr.Exited.AfterMs < 150 || execErr.Exited.AfterMs >= limit {
+		t.Fatalf("Exited.AfterMs = %v, want the shell's own exit: after its 200 ms sleep and before the timeout at %v ms", execErr.Exited.AfterMs, limit)
 	}
 }

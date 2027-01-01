@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
 // GetProviderModelData composes metadata without resolving keys, headers, or backend clients. Like the catalog and the native collection it composes from, it omits the models of a stripped API, including models.json and extension definitions on one (ai.OfferedModels).
@@ -225,34 +226,68 @@ func (s ModelDataSource) Entry() *ai.GeneratedModel {
 func (r *ModelRegistry) GetAllModelDataSources() []ModelDataSource {
 	var sources []ModelDataSource
 	for _, id := range r.modelProviderIDs() {
+		sources = r.appendModelDataSources(sources, id)
+	}
+	return sources
+}
+
+// ModelDataSourcesForProvider is GetAllModelDataSources filtered to the models of constraint's provider,
+// ignoring case. A plain bundled catalog whose provider ID does not match is skipped without listing its
+// rows; a provider that composes its models still runs its callback, and its models are filtered by their
+// provider. An empty result means no listed model has that provider.
+func (r *ModelRegistry) ModelDataSourcesForProvider(constraint string) []ModelDataSource {
+	constraint = jsstring.ToLower(constraint)
+	var sources []ModelDataSource
+	for _, id := range r.modelProviderIDs() {
 		if r.isPlainGenerated(id) {
-			catalog, listing := builtinChatCatalogListing(id)
-			offered := ai.OfferedGeneratedModels(catalog)
-			switch {
-			case listing == nil:
-				for _, generated := range offered {
-					sources = append(sources, ModelDataSource{Generated: generated})
-				}
-			case len(offered) == len(catalog):
-				// pig divergence (D199): a routing variant is offered when its model is (it repeats the model's API), so the listing names the offered models and no variant is built to list it.
-				for i := range listing {
-					listed := &listing[i]
-					source := ModelDataSource{Generated: &catalog[listed.Base]}
-					if listed.Variant != 0 {
-						source.Listed = listed
-					}
+			if !jsstring.LowerEquals(id, constraint) {
+				continue
+			}
+			for _, source := range r.appendModelDataSources(nil, id) {
+				if source.Generated != nil && jsstring.LowerEquals(source.Generated.Provider, constraint) {
 					sources = append(sources, source)
-				}
-			default:
-				for _, generated := range ai.OfferedGeneratedModels(builtinChatCatalogListed(id)) {
-					sources = append(sources, ModelDataSource{Generated: generated})
 				}
 			}
 			continue
 		}
 		for _, model := range r.GetProviderModelData(id) {
-			sources = append(sources, ModelDataSource{Model: model})
+			if jsstring.LowerEquals(model.ProviderMeta.ProviderID, constraint) {
+				sources = append(sources, ModelDataSource{Model: model})
+			}
 		}
+	}
+	return sources
+}
+
+// appendModelDataSources appends the models of provider id to sources.
+func (r *ModelRegistry) appendModelDataSources(sources []ModelDataSource, id string) []ModelDataSource {
+	if r.isPlainGenerated(id) {
+		catalog, listing := builtinChatCatalogListing(id)
+		offered := ai.OfferedGeneratedModels(catalog)
+		switch {
+		case listing == nil:
+			for _, generated := range offered {
+				sources = append(sources, ModelDataSource{Generated: generated})
+			}
+		case len(offered) == len(catalog):
+			// pig divergence (D199): a routing variant is offered when its model is (it repeats the model's API), so the listing names the offered models and no variant is built to list it.
+			for i := range listing {
+				listed := &listing[i]
+				source := ModelDataSource{Generated: &catalog[listed.Base]}
+				if listed.Variant != 0 {
+					source.Listed = listed
+				}
+				sources = append(sources, source)
+			}
+		default:
+			for _, generated := range ai.OfferedGeneratedModels(builtinChatCatalogListed(id)) {
+				sources = append(sources, ModelDataSource{Generated: generated})
+			}
+		}
+		return sources
+	}
+	for _, model := range r.GetProviderModelData(id) {
+		sources = append(sources, ModelDataSource{Model: model})
 	}
 	return sources
 }

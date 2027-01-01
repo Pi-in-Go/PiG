@@ -493,6 +493,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-32e86a8](#bf-32e86a8) | Go, Python and Rust SDK: `theme.bold`, `italic`, `underline`, `inverse` and `strikethrough` now draw as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-32fe8c4](#bf-32fe8c4) | The Durable core's Session opens a document watch, a conversation view and the task graph as a job on the… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-3300e6d](#bf-3300e6d) | A provider or model whose `api` is not the name of a registered API is refused when its first request starts… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-3311fc6](#bf-3311fc6) | A turn with several extensions takes less time and CPU again | PiG's own defect | All platforms | Unreleased |
 | [BF-331ab59](#bf-331ab59) | `pig status` reports the agent and project directories by the same resolved path before and after a run… | PiG's own defect | macOS | 0.7.0 |
 | [BF-332139a](#bf-332139a) | CI only: a pull request's secret scan now stops, with one error line, when it cannot compute the range of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-332139a-2](#bf-332139a-2) | CI only: a pull request's secret scan now covers what the pull request adds over its base (the merge base to… | PiG's own defect | All platforms | 0.8.0 |
@@ -945,6 +946,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-604e180](#bf-604e180) | `tool_search` (and its Durable copy) now finds a tool by property names and descriptions behind a local… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-609d2bd](#bf-609d2bd) | fix(photonimage): decode DDS (DXT1, DXT3, DXT5) as Photon does | PiG's own defect | All platforms | Unreleased |
 | [BF-60c4c6f](#bf-60c4c6f) | A tool call whose finished arguments are not a valid JSON object no longer runs with the parsed prefix: its… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-60c8a57](#bf-60c8a57) | Closing a session’s model services now waits for a cancelled credential or model catalog read to release… | PiG's own defect | All platforms | Unreleased |
 | [BF-60cc9c5](#bf-60cc9c5) | chord: a worker that fails right after it started now reports its reason | PiG's own defect | Windows | 0.8.0 |
 | [BF-60e15bd](#bf-60e15bd) | A Go, Python or Rust extension that used a session graph object (a `DefaultResourceLoader`, its loaded… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-612955a](#bf-612955a) | The Rust and Go SDKs keep an unpaired surrogate through `prepareBranchEntries`… | PiG's own defect | All platforms | 0.5.0 |
@@ -1541,6 +1543,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-909a2e2](#bf-909a2e2) | MCP OAuth metadata documents with a member whose name differs from a modeled one only in case (for example… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-90c1f0f](#bf-90c1f0f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-90d6a2d](#bf-90d6a2d) | Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their… | PiG's own defect | All platforms | 0.9.5 |
+| [BF-90d7f7e](#bf-90d7f7e) | A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions… | PiG's own defect | All platforms | Unreleased |
 | [BF-90f6908](#bf-90f6908) | Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-9101bc8](#bf-9101bc8) | Bedrock model matching follows Pi: separator runs in a model id or display name become a single `-` (so "Opus… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-912dc45](#bf-912dc45) | A `write` tool call that streams a large file no longer stalls a frame while the highlighting of the whole… | PiG's own defect | All platforms | 0.8.0 |
@@ -2336,6 +2339,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d986ba3](#bf-d986ba3) | Release workflow: a run from a private repository now fails in its first step, with the reason, instead of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d986ba3-2](#bf-d986ba3-2) | Release workflow: the draft GitHub Release takes its body from… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d986ba3-3](#bf-d986ba3-3) | Release workflow: the packaged smoke steps compare the `pig:` line of `pig version` with the release version… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-d98812d](#bf-d98812d) | PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run | PiG's own defect | All platforms | Unreleased |
 | [BF-d9886fe](#bf-d9886fe) | fix(hljs): no magic-literal hits for the resume and dispatch bounds | PiG's own defect | All platforms | Unreleased |
 | [BF-d991498](#bf-d991498) | Display math (`$$...$$`, `\[...\]`) wider than the Markdown content width renders as its raw LaTeX source… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d9a9c51](#bf-d9a9c51) | `pig status --json` now gives a skill without a `description` and a theme that fails the theme schema… | PiG's own defect | All platforms | 0.7.0 |
@@ -2354,6 +2358,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-dae37be](#bf-dae37be) | fix: the input loop never waits for the Session lock; the abort-fix leak and two stale tests | PiG's own defect | All platforms | Unreleased |
 | [BF-dafd5f5](#bf-dafd5f5) | Aborting a run while an extension tool awaits a host call, such as a dialog, a notification, a session read… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-db12780](#bf-db12780) | fix(agent): end the tool flow at custom user messages and hold system messages mid-flow | PiG's own defect | All platforms | Unreleased |
+| [BF-db3528b](#bf-db3528b) | PiG Roam: an exported backup contains the data of JavaScript plugins | PiG's own defect | All platforms | Unreleased |
+| [BF-db3528b-2](#bf-db3528b-2) | PiG Roam: switching on scheduled backup answers that it is not available yet | PiG's own defect | All platforms | Unreleased |
 | [BF-db38fad](#bf-db38fad) | In interactive mode the frame that draws a reply could leave the Working indicator on screen for a second… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-db5d71f](#bf-db5d71f) | fix(chord/nextnode/workers): a lock holder reads its waiters' connections and forgets one that closed | PiG's own defect | All platforms | Unreleased |
 | [BF-db7007d](#bf-db7007d) | A Radius gateway model's `samplingParamsByThinkingLevel` now reaches the `pi-messages` model and the composed… | PiG's own defect | All platforms | 0.5.0 |
@@ -9333,6 +9339,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/direct_simple_unknown_api_test.go::TestStreamSimpleRefusesAnUnknownAPINameWithPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameJSONModeSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINamePrintSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameRPCSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameResumedSessionSendsNothing`, `coding/cli/unknown_api_refused_pty_linux_test.go::TestUnknownAPINameInteractiveShowsPiTextAndSendsNothing`, `coding/unknown_api_refused_test.go::TestRegisteredAPINameRunsItsImplementationUntilUnregistered`, `coding/unknown_api_refused_test.go::TestUnknownAPINameIsRefusedBeforeAnyRequest` and 2 more in docs/bug-ledger.json
 - **Release note:** A provider or model whose `api` is not the name of a registered API is refused when its first request starts, with the message of Pi, `No API provider registered for api: <name>`, and nothing is sent. Before, PiG sent the conversation, the system prompt and the credential of the entry to its `baseUrl` as an OpenAI chat-completions request. Affects 0.3.0 through 0.7.0.
 
+### BF-3311fc6
+
+**A turn with several extensions takes less time and CPU again**
+
+- **Source:** PiG's own defect
+- **Symptom:** A turn with several extensions takes less time and CPU again.
+- **Root cause:** the change to encoding/json/v2 dropped split framing for subprocess transports
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `3311fc6143` (2026-12-31)
+- **Tests:** `coding/extension/host/subprocess/frame_parts_test.go::TestEncodedEventFrameDoesNotCopyLargeArgs`, `coding/extension/host/subprocess/frame_parts_test.go::TestEventDispatchRejectsExcessiveArgumentDepth`, `coding/extension/host/subprocess/frame_parts_test.go::TestShortEventWriteClosesTransport`
+- **Release note:** A turn with several extensions takes less time and CPU again. Since 0.9.6, PiG encoded the same large event context once more for every extension.
+
 ### BF-331ab59
 
 **`pig status` reports the agent and project directories by the same resolved path before and after a run…**
@@ -15559,6 +15579,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `60c4c6f887` (2026-10-14, #10944)
 - **Tests:** `ai/json_parse_upstream_test.go::TestParseToolCallArguments`, `ai/openai_responses_partial_json_cleanup_upstream_test.go::TestOpenAIResponsesMarksMalformedFinalArguments`, `ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAfterAdmission`, `ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAtParserReadBoundaries`, `ai/rpc33_provider_scratch_test.go::TestProviderScratchInterleavedTools`, `ai/validate_upstream_test.go::TestValidateToolArgumentsReportsArgumentsError`
 - **Release note:** A tool call whose finished arguments are not a valid JSON object no longer runs with the parsed prefix: its arguments are `{}` and `argumentsError` holds the reason and the text the model sent, which tool validation reports back to the model. Carried forward from Pi 87f9a364 (earendil-works/pi#10944, #10897), past the 1.2.0+3daa2028 pin.
+
+### BF-60c8a57
+
+**Closing a session’s model services now waits for a cancelled credential or model catalog read to release…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Removing the agent directory right after could fail with “directory not empty”.
+- **Root cause:** the last cancelled reader returned without joining the reload that still used the lock directory in the agent directory
+- **User impact:** Credential or permission exposure
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `60c8a57f77` (2026-12-31)
+- **Tests:** `ai/auth_reload_lifecycle_test.go::TestAuthStorageCancelledReadJoinsItsReload`, `ai/models_store_read_upstream_test.go::TestFileModelsStoreCancelledReadJoinsItsReload`
+- **Release note:** Closing a session’s model services now waits for a cancelled credential or model catalog read to release its file lock. Before, removing the agent directory right after could fail with “directory not empty”.
 
 ### BF-60cc9c5
 
@@ -23834,6 +23868,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `90d6a2de6a` (2026-12-09), `cd6ef9ffd3` (2026-12-09)
 - **Tests:** `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestInsideAndWithinWin32PathRulesERNDL1588`, `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestBuildFacetDotDotNamedFolderIsOwnNotCopiedERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestDiscoverListsDotDotNamedFolderInsidePackageERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588`, `chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames`
 - **Release note:** Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).
+
+### BF-90d7f7e
+
+**A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests.
+- **Root cause:** these paths called Body.Read directly on a background goroutine instead of through the guard the other streams use
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `90d7f7e921` (2026-12-31)
+- **Tests:** `ai/body_read_panic_mistral_test.go::TestMistralBodyReadPanicContained`, `ai/body_read_panic_test.go::TestAnthropicRetryDrainBodyReadPanicContained`, `ai/body_read_panic_test.go::TestClassifierBodyReadPanicContained`, `ai/body_read_panic_test.go::TestStreamSimpleErrorBodyReadPanicContained`
+- **Release note:** A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests. The request fails with an ordinary error (#759).
 
 ### BF-90f6908
 
@@ -34881,6 +34929,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** Release workflow: the packaged smoke steps compare the `pig:` line of `pig version` with the release version, for the `pig` archives and for the `pig` inside each `pig-acp` archive. They checked only exit codes before.
 
+### BF-d98812d
+
+**PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run.
+- **Root cause:** the switch filtered the status list and never reached the plugin hosts
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d98812d31f` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/plugin_switches_test.go::TestPluginFileSwitches`
+- **Release note:** PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run. Its server, worker and web parts ran although the plugin was switched off.
+
 ### BF-d9886fe
 
 **fix(hljs): no magic-literal hits for the resume and dispatch bounds**
@@ -35127,6 +35189,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `db12780931` (2026-10-09)
 - **Tests:** `agent/convert_custom_upstream_test.go::TestConvertToLLMCustomMessagesMatchUpstreamConvertToLlm`, `agent/convert_custom_upstream_test.go::TestConvertToLLMToolFlowMatchesUpstreamTransformOrder`, `agent/convert_custom_upstream_test.go::TestCustomMessagesReachProvidersAsUpstreamContentBlocks`, `agent/transform_custom_user_boundary_test.go::TestAnthropicRequestAfterBranchSummaryHasNoOrphanToolResult`, `agent/transform_custom_user_boundary_test.go::TestConvertToLLMCustomMessageWithoutWireOutputKeepsToolFlow`, `agent/transform_custom_user_boundary_test.go::TestConvertToLLMCustomUserMessageInterruptsToolFlow`, `agent/transform_custom_user_boundary_test.go::TestConvertToLLMHoldsSystemMessageUntilToolFlowCloses`, `coding/session_tree_wire_oracle_test.go::TestNavigateTreeEveryPointSendsValidToolFlow`
+
+### BF-db3528b
+
+**PiG Roam: an exported backup contains the data of JavaScript plugins**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: an exported backup contains the data of JavaScript plugins.
+- **Root cause:** the export predates the separate plugin database, server/plugins.sqlite, and was not extended when plugins moved into it
+- **User impact:** Lost or altered data
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `db3528bf95` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/backup_import_recovery_test.go::TestFailedWorkerImportKeepsPluginData`, `apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestCorruptPluginsArchiveFailsImportBackupWithoutDisruptingRuntime`, `apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestRealJSPluginConsistentCopyWhileWriting`, `apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestRealJSPluginDataSurvivesJSONBackupAndRestore`
+- **Release note:** PiG Roam: an exported backup contains the data of JavaScript plugins. Importing it on another computer lost their tables and documents without a word. An import checks the whole file before it replaces anything and keeps the previous data until the new data is in place.
+
+### BF-db3528b-2
+
+**PiG Roam: switching on scheduled backup answers that it is not available yet**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: switching on scheduled backup answers that it is not available yet.
+- **Root cause:** the setting was stored although nothing starts the schedule
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `db3528bf95` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/backup_import_recovery_test.go::TestNoPhantomScheduledBackup`
+- **Release note:** PiG Roam: switching on scheduled backup answers that it is not available yet. It answered that it was on, and no backup was made.
 
 ### BF-db38fad
 

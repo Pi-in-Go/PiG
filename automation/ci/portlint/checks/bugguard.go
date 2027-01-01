@@ -99,7 +99,7 @@ var UnboundedReadAll = newCheck("unboundedreadall",
 			if len(call.Args) != 1 || (!p.IsFunc(call, "io", "ReadAll") && !p.IsFunc(call, "io/ioutil", "ReadAll")) {
 				return true
 			}
-			sel, ok := ast.Unparen(call.Args[0]).(*ast.SelectorExpr)
+			sel, ok := wrappedReader(call.Args[0]).(*ast.SelectorExpr)
 			if !ok || sel.Sel.Name != "Body" {
 				return true
 			}
@@ -117,6 +117,20 @@ var UnboundedReadAll = newCheck("unboundedreadall",
 			return true
 		})
 	})
+
+// wrappedReader is the reader inside a struct literal with that one field: such a wrapper has no field for a size limit.
+// Any other expression is returned without its parentheses.
+func wrappedReader(arg ast.Expr) ast.Expr {
+	arg = ast.Unparen(arg)
+	lit, ok := arg.(*ast.CompositeLit)
+	if !ok || len(lit.Elts) != 1 {
+		return arg
+	}
+	if field, ok := lit.Elts[0].(*ast.KeyValueExpr); ok {
+		return ast.Unparen(field.Value)
+	}
+	return ast.Unparen(lit.Elts[0])
+}
 
 // bodyBoundedInFunc reports whether an enclosing function body reassigns x.Body using
 // http.MaxBytesReader or io.LimitReader before readPos.

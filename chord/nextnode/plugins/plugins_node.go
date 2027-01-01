@@ -136,6 +136,9 @@ type NodeOptions struct {
 	// closes them one by one, each step bounded by `closeTimeout`, and the app's store closes after it. Close then waits one
 	// closeTimeout (RuntimeLoad.CloseTimeout or 30 s) plus this grace for the exit, not one per object.
 	StopGrace *time.Duration
+	// StopOnLoadAbort bounds cancellation of an initial Load by StopGrace when
+	// a blocked JavaScript event loop cannot process the abort request.
+	StopOnLoadAbort bool
 	// KeepWarm makes the PluginRuntime start a spare process in the background each time a Load has taken its process, so
 	// the next Load finds one up (PluginRuntime.Warm). Close ends it.
 	KeepWarm bool

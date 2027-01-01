@@ -72,6 +72,16 @@ func bodyReadPanicError(recovered any) error {
 	return fmt.Errorf("body read panicked: %v", recovered)
 }
 
+// bodyReadGuard sends every Read through readBody, so an io.Reader helper over a response body contains a panicking body read as the
+// readiness bridge does.
+type bodyReadGuard struct {
+	body io.Reader
+}
+
+func (guard bodyReadGuard) Read(buffer []byte) (int, error) {
+	return readBody(guard.body, buffer)
+}
+
 // release returns the buffer to the pool once no read can use it.
 func (buffer *bodyReadBuffer) release() {
 	if buffer.buffer != nil {

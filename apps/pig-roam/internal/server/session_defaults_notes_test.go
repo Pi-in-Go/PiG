@@ -489,9 +489,12 @@ func TestSlice5DefaultsNotesBackupFollowFolderAndSignInPages(t *testing.T) {
 		t.Fatalf("relative backup folder = %d, want 400", resp.StatusCode)
 	}
 
-	// Enable and set folder target.
+	// A saved folder is not a running backup. Never acknowledge an upload that cannot happen.
+	resp, raw = doReq(http.MethodPut, "/api/backup/settings", "", map[string]any{"enabled": true})
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "not available") {
+		t.Fatalf("unavailable backup: %d %s", resp.StatusCode, raw)
+	}
 	resp, raw = doReq(http.MethodPut, "/api/backup/settings", "", map[string]any{
-		"enabled": true,
 		"machine": machineID,
 		"folder":  backupDir,
 	})
@@ -499,8 +502,8 @@ func TestSlice5DefaultsNotesBackupFollowFolderAndSignInPages(t *testing.T) {
 		t.Fatalf("PUT /api/backup/settings = %d: %s", resp.StatusCode, raw)
 	}
 	_ = json.Unmarshal(raw, &bkSnap)
-	if !bkSnap.Enabled || bkSnap.Target == nil || bkSnap.Target.Type != "folder" {
-		t.Fatalf("expected enabled folder target, got %+v", bkSnap)
+	if bkSnap.Enabled || bkSnap.Target == nil || bkSnap.Target.Type != "folder" {
+		t.Fatalf("expected saved folder target without uploads, got %+v", bkSnap)
 	}
 
 	// Report one retrying session into BackupStore and verify counts + /api/backup/sessions fold.

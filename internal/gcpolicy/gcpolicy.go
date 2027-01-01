@@ -212,41 +212,51 @@ func (p Policy) watchLiveHeap(quit <-chan struct{}, fellBack *atomic.Bool, perce
 	lastCollection := time.Now()
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
+	poll := func() (now uint64, fallback bool) {
+		if sample == nil && (collected.Load() || collectionsFinished() > 0) {
+			collected.Store(true)
+			sample = []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/gc/cycles/total:gc-cycles"}, {Name: "/gc/scan/globals:bytes"}, {Name: "/gc/scan/stack:bytes"}}
+		}
+		if sample == nil {
+			return 0, false // No collection has finished while sample is nil: the percent Apply set stands and there is no live heap to read.
+		}
+		metrics.Read(sample)
+		live := sample[0].Value.Uint64()
+		if live > p.FallbackLive && !fellBack.Load() {
+			if p.GoalFloor == 0 {
+				debug.SetGCPercent(DefaultPercent)
+				return sample[1].Value.Uint64(), true
+			}
+			fellBack.Store(true)
+		}
+		if p.GoalFloor > 0 {
+			base := p.Percent
+			if fellBack.Load() {
+				base = DefaultPercent
+			}
+			if next := p.percentFor(base, live, sample[2].Value.Uint64()+sample[3].Value.Uint64()); next != percent {
+				debug.SetGCPercent(next)
+				percent = next
+			}
+		}
+		return sample[1].Value.Uint64(), false
+	}
 	for {
 		if watcherTurn != nil {
 			watcherTurn()
 		}
 		select {
 		case <-quit:
+			// A collection that crossed FallbackLive may have finished while the backoff timer was sleeping; check once before exiting.
+			if _, fallback := poll(); fallback {
+				return endedFallback
+			}
 			return endedStopped
 		case <-timer.C:
 		}
-		if sample == nil && (collected.Load() || collectionsFinished() > 0) {
-			collected.Store(true)
-			sample = []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/gc/cycles/total:gc-cycles"}, {Name: "/gc/scan/globals:bytes"}, {Name: "/gc/scan/stack:bytes"}}
-		}
-		var now uint64 // No collection has finished while sample is nil: the percent Apply set stands and there is no live heap to read.
-		if sample != nil {
-			metrics.Read(sample)
-			live := sample[0].Value.Uint64()
-			if live > p.FallbackLive && !fellBack.Load() {
-				if p.GoalFloor == 0 {
-					debug.SetGCPercent(DefaultPercent)
-					return endedFallback
-				}
-				fellBack.Store(true)
-			}
-			if p.GoalFloor > 0 {
-				base := p.Percent
-				if fellBack.Load() {
-					base = DefaultPercent
-				}
-				if next := p.percentFor(base, live, sample[2].Value.Uint64()+sample[3].Value.Uint64()); next != percent {
-					debug.SetGCPercent(next)
-					percent = next
-				}
-			}
-			now = sample[1].Value.Uint64()
+		now, fallback := poll()
+		if fallback {
+			return endedFallback
 		}
 		if now != cycles {
 			cycles, wait, lastCollection = now, minPoll, time.Now()

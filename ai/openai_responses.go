@@ -1223,7 +1223,9 @@ func (c responsesMessageConverter) convertAnchoredWithBaseline(messages []Messag
 			}
 			if c.options.ConfigurationUpdateEffort != "" && sameModel && message.ProviderThinkingLevel != "" {
 				if shouldEmitConfigUpdate(message.ProviderThinkingLevel) {
-					items = slices.Insert(items, initialItemCount, configurationUpdateItem(message.ProviderThinkingLevel))
+					items = append(items, ResponsesInputItem{})
+					copy(items[initialItemCount+1:], items[initialItemCount:])
+					items[initialItemCount] = configurationUpdateItem(message.ProviderThinkingLevel)
 				}
 			}
 		}

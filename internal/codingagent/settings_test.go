@@ -7,9 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
 )
 
 func TestPackageSource_JSONRoundTrip_StringShape(t *testing.T) {
@@ -768,13 +772,25 @@ func TestSettingsManager_ConcurrentManagersPreserveDistinctWrites(t *testing.T) 
 	second := NewSettingsManager(cwd, agentDir)
 	start := make(chan struct{})
 	errors := make(chan error, 2)
+	// A save on Windows can fail with EPERM while the other manager's released lock directory is pending deletion. Pi's settings-manager.ts
+	// retries only ELOCKED and reports that failure, and so does PiG. A reported failure is not a lost write, so the writer saves again.
+	save := func(write func() error) error {
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			err := write()
+			if runtime.GOOS != "windows" || nodeerrno.ErrorCode(err) != "EPERM" || time.Now().After(deadline) {
+				return err
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
 	go func() {
 		<-start
-		errors <- first.SetTheme("light")
+		errors <- save(func() error { return first.SetTheme("light") })
 	}()
 	go func() {
 		<-start
-		errors <- second.SetDefaultModel("model")
+		errors <- save(func() error { return second.SetDefaultModel("model") })
 	}()
 	close(start)
 	for range 2 {

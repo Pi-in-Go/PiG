@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/bits"
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
@@ -13,7 +15,7 @@ import (
 type cellTransport interface {
 	// Select the owner before reading the body. Drain rejected frames without allocating; return nil for an accepted logical EOF. The caller releases each non-nil frame.
 	readFrame(accept func(id uint32, eof bool) (bool, error)) (*frameBuffer, error)
-	writeFrame(route uint32, data []byte, progress *atomic.Uint64) error
+	writeFrame(route uint32, prefix, args, suffix []byte, progress *atomic.Uint64) error
 	close()
 	liveness(exited, done <-chan struct{})
 }
@@ -27,14 +29,60 @@ type cellGroup struct {
 	state    cellState
 }
 
+// A process has eight slots across all admissions. The SDK selects a slot by
+// (group XOR ref) mod 8, but matches the entire pair. The increasing generation
+// keeps a delayed store or release from touching a later occupant. In particular
+// a release queued on one member need not reach the SDK before a sibling runs.
+//
+// pig additive (D20): packed cells are PiG's, so the number of shared event bodies has no upstream value.
+const maxCellEventArgsRefs = 8
+
+func (s *cellStream) reserveEventRef() (uint64, bool) {
+	m := s.mux
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	slot := bits.TrailingZeros8(^m.eventSlots)
+	if slot == maxCellEventArgsRefs {
+		return 0, false
+	}
+	m.eventSlots |= 1 << slot
+	m.eventGeneration = uint64(uint32(m.eventGeneration) + maxCellEventArgsRefs)
+	if m.eventGeneration == 0 {
+		m.eventGeneration = maxCellEventArgsRefs
+	}
+	return m.eventGeneration | (uint64(slot)^uint64(s.group.id))%maxCellEventArgsRefs, true
+}
+
+func (s *cellStream) freeEventRef(ref uint64) {
+	slot := (ref ^ uint64(s.group.id)) % maxCellEventArgsRefs
+	s.mux.mu.Lock()
+	s.mux.eventSlots &^= 1 << slot
+	s.mux.mu.Unlock()
+}
+
+func (s *cellStream) releaseEventRef(ref uint64) {
+	if !s.owner.closed.Load() {
+		_ = s.owner.Send(&Envelope{
+			Type: MsgNotify,
+			Notify: &NotifyPayload{
+				Method: "args_release",
+				Args:   append(strconv.AppendUint([]byte(`{"ref":`), ref, 10), '}'),
+			},
+		})
+	}
+	s.freeEventRef(ref)
+}
+
 type cellSocket struct {
-	address   string
-	transport cellTransport
-	writeMu   sync.Mutex // includes observation and every chunk of a large frame
-	mu        sync.Mutex
-	next      uint32
-	members   map[uint32]*cellStream
-	err       error
+	eventSlots      uint8 // under mu
+	eventGeneration uint64
+	address         string
+	transport       cellTransport
+	writeMu         sync.Mutex // includes observation and every chunk of a large frame
+	mu              sync.Mutex
+	next            uint32
+	members         map[uint32]*cellStream
+	err             error
 }
 
 type cellStream struct {
@@ -319,17 +367,27 @@ func (c *Conn) sendCellCatalog(data encodedEnvelope) error {
 }
 
 func (s *cellStream) write(route uint32, data []byte, work bool) error {
+	return s.writeFrame(route, data, nil, work)
+}
+
+func (s *cellStream) writeFrame(route uint32, data []byte, frame *encodedFrame, work bool) error {
 	m := s.mux
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
 	c := s.owner
-	if data != nil && c.outbound != nil {
+	var args, suffix []byte
+	if frame != nil {
+		data, args, suffix = frame.parts()
+		if c.outbound != nil {
+			c.outbound(frame.payload())
+		}
+	} else if data != nil && c.outbound != nil {
 		c.outbound(data)
 	}
-	c.noteLargeFrame(len(data))
+	c.noteLargeFrame(len(data) + len(args) + len(suffix))
 	var progress *atomic.Uint64
 	if work {
 		progress = &c.writeProgress
 	}
-	return m.transport.writeFrame(route, data, progress)
+	return m.transport.writeFrame(route, data, args, suffix, progress)
 }

@@ -74,6 +74,17 @@ func bindRunningPlugins(chordPluginsPath, _ string, userPluginsDir string, leftO
 	return syncPluginsDirMirror(chordPluginsPath, userPluginsDir, skip)
 }
 
+func projectPlugin(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return syncDirIncremental(dst, src)
+	}
+	return copyFileIfChanged(dst, src, info)
+}
+
 func syncPluginsDirMirror(dstDir, srcDir string, skip func(name, path string) bool) error {
 	if info, err := os.Lstat(dstDir); err == nil && isPluginsBindingLink(dstDir, info) {
 		if err := os.Remove(dstDir); err != nil {

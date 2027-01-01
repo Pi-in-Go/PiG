@@ -140,7 +140,7 @@ func classifierPost(ctx context.Context, options ClassifierOptions, label, targe
 			return fail(obsErr)
 		}
 	}
-	data, err := io.ReadAll(response.Body)
+	data, err := io.ReadAll(bodyReadGuard{body: response.Body})
 	if err != nil {
 		return fail(err)
 	}

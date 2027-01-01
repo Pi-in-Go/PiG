@@ -19,11 +19,26 @@ case "${1:-}" in
     exit 0
     ;;
   platforms)
-    awk '$1 == "platform" { line = "GOOS=" $2 " GOARCH=" $3; for (i = 4; i <= NF; i++) line = line " " $i; print line }' "$list"
+    # With an optional os/arch argument (or VET_PLATFORM in the environment), print only that platform row and fail
+    # when it is not exactly one row, so CI can run each row in its own job without losing or duplicating one.
+    awk -v want="${2:-${VET_PLATFORM:-}}" '
+      $1 == "platform" {
+        if (want != "" && $2 "/" $3 != want) next
+        line = "GOOS=" $2 " GOARCH=" $3
+        for (i = 4; i <= NF; i++) line = line " " $i
+        print line
+        found++
+      }
+      END {
+        if (want != "" && found != 1) {
+          printf "vet-tags: no platform row %s in automation/ci/vet-tags.txt\n", want > "/dev/stderr"
+          exit 1
+        }
+      }' "$list"
     exit 0
     ;;
   check) ;;
-  *) echo "usage: vet-tags.sh tags|platforms|check" >&2; exit 2 ;;
+  *) echo "usage: vet-tags.sh tags|platforms [os/arch]|check" >&2; exit 2 ;;
 esac
 
 # GOARCH values and the other tags the go command sets itself (go help buildconstraint).

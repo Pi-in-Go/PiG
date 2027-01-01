@@ -158,6 +158,44 @@ func TestFileModelsStoreKeepsSharedReadAliveUpstream(t *testing.T) {
 	})
 }
 
+// As TestAuthStorageCancelledReadJoinsItsReload, for models-store.json.
+func TestFileModelsStoreCancelledReadJoinsItsReload(t *testing.T) {
+	for _, stage := range []string{"acquiring", "releasing"} {
+		t.Run(stage, func(t *testing.T) {
+			store := NewFileModelsStore(filepath.Join(t.TempDir(), "models-store.json"))
+			synctest.Test(t, func(t *testing.T) {
+				grant := make(chan struct{})
+				store.lock = func(ctx context.Context, _ string, fn func(func() error) error) error {
+					if stage == "acquiring" {
+						<-grant
+						return ctx.Err()
+					}
+					err := fn(ctx.Err)
+					<-grant
+					return err
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				go func() { _, err := store.Read(ctx, "one"); done <- err }()
+				synctest.Wait()
+				cancel()
+				synctest.Wait()
+				select {
+				case err := <-done:
+					t.Errorf("the last reader returned %v while its reload still used the lock", err)
+					close(grant)
+				default:
+					close(grant)
+					if err := <-done; !errors.Is(err, context.Canceled) {
+						t.Errorf("read error=%v, want the cancellation", err)
+					}
+				}
+			})
+		})
+	}
+}
+
 func BenchmarkFileModelsStoreCachedCatalog(b *testing.B) {
 	for _, size := range []int{0, 8, 4096} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {

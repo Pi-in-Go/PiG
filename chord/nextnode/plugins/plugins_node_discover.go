@@ -68,6 +68,11 @@ func discoverNode(ctx context.Context, command func(context.Context, string, ...
 	return discoverNodeProbing(ctx, command, defaultNodeProbe)
 }
 
+// nodeMissingError says that no Node.js that can evaluate plugins was found, as opposed to a start that failed.
+type nodeMissingError struct{ error }
+
+func (e nodeMissingError) Unwrap() error { return e.error }
+
 // discoverNodeProbing is discoverNode with the limits of each probe.
 func discoverNodeProbing(ctx context.Context, command func(context.Context, string, ...string) *exec.Cmd, probe nodeProbe) (string, error) {
 	// pig additive (D221): Node discovery beyond PATH (PIG_NODE and the install locations of version managers); Stock PiG
@@ -79,14 +84,14 @@ func discoverNodeProbing(ctx context.Context, command func(context.Context, stri
 	if explicit := os.Getenv(nodeEnvVar); explicit != "" {
 		path, err := exec.LookPath(explicit)
 		if err != nil {
-			return "", fmt.Errorf("%s; %s=%q is not an executable: %w", requirement, nodeEnvVar, explicit, err)
+			return "", nodeMissingError{fmt.Errorf("%s; %s=%q is not an executable: %w", requirement, nodeEnvVar, explicit, err)}
 		}
 		_, problem, err := checkNodeVersion(ctx, command, path, probe)
 		if err != nil {
 			return "", err
 		}
 		if problem != "" {
-			return "", fmt.Errorf("%s; %s=%s: %s", requirement, nodeEnvVar, path, problem)
+			return "", nodeMissingError{fmt.Errorf("%s; %s=%s: %s", requirement, nodeEnvVar, path, problem)}
 		}
 		return path, nil
 	}
@@ -134,11 +139,11 @@ func discoverNodeProbing(ctx context.Context, command func(context.Context, stri
 	}
 	switch {
 	case newest != "":
-		return "", fmt.Errorf("%s; found %s at %s", requirement, newest, newestAt)
+		return "", nodeMissingError{fmt.Errorf("%s; found %s at %s", requirement, newest, newestAt)}
 	case firstProblem != "":
-		return "", fmt.Errorf("%s; %s", requirement, firstProblem)
+		return "", nodeMissingError{fmt.Errorf("%s; %s", requirement, firstProblem)}
 	}
-	return "", fmt.Errorf("%s; node was not found on PATH or in %s; set %s to the path of a Node executable to use another", requirement, strings.Join(places, ", "), nodeEnvVar)
+	return "", nodeMissingError{fmt.Errorf("%s; node was not found on PATH or in %s; set %s to the path of a Node executable to use another", requirement, strings.Join(places, ", "), nodeEnvVar)}
 }
 
 // checkNodeVersion runs `path --version`, for at most limits.timeout. problem is empty when the version satisfies minimumNode;

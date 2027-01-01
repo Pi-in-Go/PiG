@@ -12672,6 +12672,30 @@
       ]
     },
     {
+      "id": "BF-3311fc6",
+      "title": "A turn with several extensions takes less time and CPU again",
+      "symptom": "A turn with several extensions takes less time and CPU again.",
+      "rootCause": "the change to encoding/json/v2 dropped split framing for subprocess transports",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A turn with several extensions takes less time and CPU again. Since 0.9.6, PiG encoded the same large event context once more for every extension.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3311fc6143",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/frame_parts_test.go::TestEncodedEventFrameDoesNotCopyLargeArgs",
+        "coding/extension/host/subprocess/frame_parts_test.go::TestEventDispatchRejectsExcessiveArgumentDepth",
+        "coding/extension/host/subprocess/frame_parts_test.go::TestShortEventWriteClosesTransport"
+      ]
+    },
+    {
       "id": "BF-331ab59",
       "title": "`pig status` reports the agent and project directories by the same resolved path before and after a run…",
       "symptom": "`pig status` reports the agent and project directories by the same resolved path before and after a run creates them.",
@@ -25069,6 +25093,29 @@
         "ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAtParserReadBoundaries",
         "ai/rpc33_provider_scratch_test.go::TestProviderScratchInterleavedTools",
         "ai/validate_upstream_test.go::TestValidateToolArgumentsReportsArgumentsError"
+      ]
+    },
+    {
+      "id": "BF-60c8a57",
+      "title": "Closing a session’s model services now waits for a cancelled credential or model catalog read to release…",
+      "symptom": "Removing the agent directory right after could fail with “directory not empty”.",
+      "rootCause": "the last cancelled reader returned without joining the reload that still used the lock directory in the agent directory",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Closing a session’s model services now waits for a cancelled credential or model catalog read to release its file lock. Before, removing the agent directory right after could fail with “directory not empty”.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "60c8a57f77",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/auth_reload_lifecycle_test.go::TestAuthStorageCancelledReadJoinsItsReload",
+        "ai/models_store_read_upstream_test.go::TestFileModelsStoreCancelledReadJoinsItsReload"
       ]
     },
     {
@@ -41034,6 +41081,31 @@
         "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588",
         "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588",
         "chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames"
+      ]
+    },
+    {
+      "id": "BF-90d7f7e",
+      "title": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions…",
+      "symptom": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests.",
+      "rootCause": "these paths called Body.Read directly on a background goroutine instead of through the guard the other streams use",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A custom HTTP response body whose `Read` panics no longer ends the process for Mistral, Google Interactions, provider error responses, classifiers and retried requests. The request fails with an ordinary error (#759).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "90d7f7e921",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/body_read_panic_mistral_test.go::TestMistralBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestAnthropicRetryDrainBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestClassifierBodyReadPanicContained",
+        "ai/body_read_panic_test.go::TestStreamSimpleErrorBodyReadPanicContained"
       ]
     },
     {
@@ -62992,6 +63064,28 @@
       "tests": []
     },
     {
+      "id": "BF-d98812d",
+      "title": "PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run",
+      "symptom": "PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run.",
+      "rootCause": "the switch filtered the status list and never reached the plugin hosts",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run. Its server, worker and web parts ran although the plugin was switched off.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d98812d31f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_switches_test.go::TestPluginFileSwitches"
+      ]
+    },
+    {
       "id": "BF-d9886fe",
       "title": "fix(hljs): no magic-literal hits for the resume and dispatch bounds",
       "symptom": "fix(hljs): no magic-literal hits for the resume and dispatch bounds",
@@ -63644,6 +63738,53 @@
         "agent/transform_custom_user_boundary_test.go::TestConvertToLLMCustomUserMessageInterruptsToolFlow",
         "agent/transform_custom_user_boundary_test.go::TestConvertToLLMHoldsSystemMessageUntilToolFlowCloses",
         "coding/session_tree_wire_oracle_test.go::TestNavigateTreeEveryPointSendsValidToolFlow"
+      ]
+    },
+    {
+      "id": "BF-db3528b",
+      "title": "PiG Roam: an exported backup contains the data of JavaScript plugins",
+      "symptom": "PiG Roam: an exported backup contains the data of JavaScript plugins.",
+      "rootCause": "the export predates the separate plugin database, server/plugins.sqlite, and was not extended when plugins moved into it",
+      "rootCauseSource": "release note",
+      "userImpact": "Lost or altered data",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: an exported backup contains the data of JavaScript plugins. Importing it on another computer lost their tables and documents without a word. An import checks the whole file before it replaces anything and keeps the previous data until the new data is in place.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "db3528bf95",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/backup_import_recovery_test.go::TestFailedWorkerImportKeepsPluginData",
+        "apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestCorruptPluginsArchiveFailsImportBackupWithoutDisruptingRuntime",
+        "apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestRealJSPluginConsistentCopyWhileWriting",
+        "apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestRealJSPluginDataSurvivesJSONBackupAndRestore"
+      ]
+    },
+    {
+      "id": "BF-db3528b-2",
+      "title": "PiG Roam: switching on scheduled backup answers that it is not available yet",
+      "symptom": "PiG Roam: switching on scheduled backup answers that it is not available yet.",
+      "rootCause": "the setting was stored although nothing starts the schedule",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: switching on scheduled backup answers that it is not available yet. It answered that it was on, and no backup was made.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "db3528bf95",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/backup_import_recovery_test.go::TestNoPhantomScheduledBackup"
       ]
     },
     {

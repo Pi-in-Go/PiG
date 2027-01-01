@@ -275,7 +275,9 @@ func (c *Container) InsertBefore(ref, comp Component) bool {
 	defer c.mu.Unlock()
 	for i, ch := range c.children {
 		if ch == ref {
-			c.children = slices.Insert(c.children, i, comp)
+			c.children = append(c.children, nil)
+			copy(c.children[i+1:], c.children[i:])
+			c.children[i] = comp
 			c.markChildrenLocked(i, len(c.children)-1-i)
 			c.invalidateStructureLocked()
 			return true

@@ -126,6 +126,24 @@ class RaceCoverageTests(unittest.TestCase):
         self.assertEqual(0, run_gate(files, "", exclusions="ceiling 1\n./p why\n").returncode)
 
 
+    def test_listed_non_module_entries_are_go_packages(self):
+        # go test rejects a package entry whose directory holds no Go files, failing every race job
+        # that shares the list (e.g. ./bench/k8s when only ./bench/k8s/cmd/k8sbench has code).
+        repo_root = Path(__file__).resolve().parents[2]
+        list_path = repo_root / "automation" / "ci" / "race-packages.txt"
+        for raw in list_path.read_text(encoding="utf-8").splitlines():
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            if len(parts) < 2 or parts[0] == "exempt":
+                continue
+            directory = repo_root / parts[1].removeprefix("./")
+            if (directory / "go.mod").exists():
+                continue
+            if not any(directory.glob("*.go")):
+                self.fail(f"race-packages.txt lists {parts[1]}, which has no Go files")
+
     def test_nested_module_entry_covers_subpackages_and_no_subpackage_listed(self):
         # Verify real automation/ci/race-packages.txt has no entry pointing inside a nested module
         # (e.g. ./automation/ci/gocacheprog/cmd when ./automation/ci/gocacheprog/go.mod exists),

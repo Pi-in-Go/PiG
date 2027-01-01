@@ -32,6 +32,10 @@ const (
 // the shell in time overruns before the command has run at all.
 var afterTimeout = func(d time.Duration, f func()) (stop func() bool) { return time.AfterFunc(d, f).Stop }
 
+// afterGrace arms the post-exit stdio grace: f runs after d, and stop reports whether it stopped f before f started. Tests replace it to
+// hold the grace open until the timeout fires, so a starved descendant writer cannot let the grace end the command before the timeout.
+var afterGrace = func(d time.Duration, f func()) (stop func() bool) { return time.AfterFunc(d, f).Stop }
+
 // testHookGraceExpired runs each time the post-exit stdio grace expires, before drain decides whether to keep waiting, so a test can
 // order a descendant's output after the grace without sleeping. Nil outside tests.
 var testHookGraceExpired func()
@@ -336,20 +340,34 @@ func (run *shellRun) drain(pumps *sync.WaitGroup, stdout, stderr *os.File) {
 		pumps.Wait()
 		close(done)
 	}()
-	grace := time.NewTimer(exitStdioGrace)
-	defer grace.Stop()
+	var stopGrace func() bool
+	var grace <-chan struct{}
+	armGrace := func() {
+		expired := make(chan struct{})
+		stopGrace = afterGrace(exitStdioGrace, func() { close(expired) })
+		grace = expired
+	}
+	armGrace()
+	defer func() {
+		if stopGrace != nil {
+			stopGrace()
+		}
+	}()
 	for {
 		select {
 		case <-done:
 			return
 		case <-run.activity:
-			grace.Reset(exitStdioGrace)
-		case <-grace.C:
+			if stopGrace != nil {
+				stopGrace()
+			}
+			armGrace()
+		case <-grace:
 			if testHookGraceExpired != nil {
 				testHookGraceExpired()
 			}
 			if run.feeding.Load() > 0 {
-				grace.Reset(exitStdioGrace)
+				armGrace()
 				continue
 			}
 			closeAll(stdout, stderr)

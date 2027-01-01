@@ -344,7 +344,7 @@ func (p *googleInteractionsProvider) runStream(
 			}
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			rawBody, _ := io.ReadAll(resp.Body)
+			rawBody, _ := io.ReadAll(bodyReadGuard{body: resp.Body})
 			_ = resp.Body.Close()
 			cancelReq(nil)
 			classified := ClassifyGoogleInteractionsError(GoogleInteractionsErrorInput{
@@ -387,7 +387,7 @@ func (p *googleInteractionsProvider) runStream(
 	sse := NewSseDecoder()
 	buf := make([]byte, 32*1024)
 	for {
-		n, readErr := handle.resp.Body.Read(buf)
+		n, readErr := readBody(handle.resp.Body, buf)
 		var events []ServerSentEvent
 		if n > 0 {
 			events = sse.Push(buf[:n])
@@ -400,7 +400,7 @@ func (p *googleInteractionsProvider) runStream(
 				goto doneReading
 			}
 		}
-		if readErr == io.EOF {
+		if errors.Is(readErr, io.EOF) {
 			for _, frame := range sse.End() {
 				if err := handleGoogleInteractionsFrame(ctx, frame.Data, model, opts, converter); err != nil {
 					return err

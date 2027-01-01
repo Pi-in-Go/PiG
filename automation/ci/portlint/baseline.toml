@@ -6781,7 +6781,7 @@ snippet = "transportClone := httpTransport.Clone()"
 check = "unboundedreadall"
 file = "ai/classifier_http.go"
 func = "classifierPost"
-snippet = "data, err := io.ReadAll(response.Body)"
+snippet = "data, err := io.ReadAll(bodyReadGuard{body: response.Body})"
 
 [[hit]]
 check = "unboundedreadall"
@@ -6799,7 +6799,7 @@ snippet = "body, readErr := io.ReadAll(resp.Body)"
 check = "unboundedreadall"
 file = "ai/google_interactions.go"
 func = "googleInteractionsProvider.runStream"
-snippet = "rawBody, _ := io.ReadAll(resp.Body)"
+snippet = "rawBody, _ := io.ReadAll(bodyReadGuard{body: resp.Body})"
 
 [[hit]]
 check = "unboundedreadall"

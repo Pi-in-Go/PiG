@@ -652,7 +652,7 @@ func (s *Service) Overview(caller things.Caller, workspace, backupID string) (Ov
 		srvStatus = s.ServerBackup.Status()
 	}
 	return OverviewState{
-		Enabled: s.Store.Enabled(),
+		Enabled: s.ServerBackup != nil && s.Store.Enabled(),
 		Target:  s.Store.Target(),
 		Server:  srvStatus,
 		Counts:  s.Store.Counts(),
@@ -663,6 +663,9 @@ func (s *Service) Overview(caller things.Caller, workspace, backupID string) (Ov
 func (s *Service) SetEnabled(ctx context.Context, caller things.Caller, workspace, backupID string, on bool) error {
 	if err := s.CheckManage(caller, workspace, backupID); err != nil {
 		return err
+	}
+	if on && s.ServerBackup == nil {
+		return things.InvalidArgs("Scheduled backups are not available. Use Export backup JSON instead.")
 	}
 	if err := s.Store.SetEnabled(ctx, on); err != nil {
 		return err

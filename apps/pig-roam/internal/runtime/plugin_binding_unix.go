@@ -24,6 +24,16 @@ func createPluginsDirBinding(linkPath, targetDir string) error {
 	return os.Symlink(targetDir, linkPath)
 }
 
+func projectPlugin(src, dst string) error {
+	if target, err := os.Readlink(dst); err == nil && target == src {
+		return nil
+	}
+	if err := os.Remove(dst); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return os.Symlink(src, dst)
+}
+
 func ensureUserPluginsBinding(chordPluginsPath, userPluginsDir string) error {
 	info, err := os.Lstat(chordPluginsPath)
 	if err == nil {

@@ -125,6 +125,8 @@ impl Host {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,

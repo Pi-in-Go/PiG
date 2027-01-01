@@ -15,7 +15,8 @@
   wire
   ;; A timeout shuts the socket down, never interrupts a thread inside an SBCL stream operation. UNSCHEDULE-TIMER joins a racing trigger before the next write or close.
   (timeout (sb-ext:make-timer (lambda () (conn-shutdown wire)) :thread t))
-  (members (make-hash-table)) (through 0) (ahead (make-hash-table)))
+  (members (make-hash-table)) (through 0) (ahead (make-hash-table))
+  (event-args (make-array 8 :initial-element nil)))
 
 (defstruct (inbox (:constructor make-inbox ()))
   (queue (sb-thread:make-waitqueue)) (frames (make-array 32 :initial-element nil))
@@ -23,6 +24,37 @@
   (head 0) (count 0) (bytes 0) (revision 0) owner ready (busy t) (tails 0) drained)
 
 (defstruct (cell-update (:constructor make-cell-update (state page))) state page)
+
+;; (group XOR ref) mod 8 selects a host-reserved physical slot. Keep the
+;; generation after release so a delayed store cannot resurrect the body.
+(defstruct event-slot group ref value)
+
+(defun cell-store-event-args (conn ref value)
+  (let* ((group (conn-group conn)) (slots (cell-event-args (conn-cell conn))) (i (mod (logxor group ref) 8)))
+    (sb-thread:with-mutex (*cells-lock*)
+      (let ((old (aref slots i)))
+        (when (and (not (conn-closed conn)) (or (null old) (> ref (event-slot-ref old))))
+          (setf (aref slots i) (make-event-slot :group group :ref ref :value value)))))))
+
+(defun cell-load-event-args (cell group ref drop)
+  (sb-thread:with-mutex (*cells-lock*)
+    (let ((slot (aref (cell-event-args cell) (mod (logxor group ref) 8))))
+      (when (and slot (= group (event-slot-group slot)) (= ref (event-slot-ref slot)) (event-slot-value slot))
+        (multiple-value-prog1 (values (event-slot-value slot) t)
+          (when drop (setf (event-slot-value slot) nil)))))))
+
+(defun cell-release-event-args (cell group ref)
+  (sb-thread:with-mutex (*cells-lock*)
+    (let* ((slots (cell-event-args cell)) (i (mod (logxor group ref) 8)) (slot (aref slots i)))
+      (cond ((or (null slot) (> ref (event-slot-ref slot)))
+             (setf (aref slots i) (make-event-slot :group group :ref ref)))
+            ((and (= ref (event-slot-ref slot)) (= group (event-slot-group slot)))
+             (setf (event-slot-value slot) nil))))))
+
+(defun cell-clear-group-event-args-locked (cell group)
+  (unless (loop for member being the hash-values of (cell-members cell) thereis (= (conn-group member) group))
+    (loop for slot across (cell-event-args cell)
+          when (and slot (= group (event-slot-group slot))) do (setf (event-slot-value slot) nil))))
 
 (defun claim-route (cell id)
   "Admissions are consecutive but factories can dial out of order. Keep only gaps, including routes that closed before dial. The caller holds *CELLS-LOCK*."
@@ -77,6 +109,7 @@
                   (inbox-count (conn-inbox conn)) 0
                   (inbox-bytes (conn-inbox conn)) 0))
           (when (remhash (conn-route conn) (cell-members (conn-cell conn)))
+            (cell-clear-group-event-args-locked (conn-cell conn) (conn-group conn))
             (close-inbox conn)
             local))
     (let ((header (make-array 8 :element-type '(unsigned-byte 8))))
@@ -209,7 +242,8 @@
     (sb-thread:with-mutex (*cells-lock*)
       (remhash address *cells*)
       (loop for conn being the hash-values of (cell-members cell) do (close-inbox conn))
-      (clrhash (cell-members cell)))
+      (clrhash (cell-members cell))
+      (fill (cell-event-args cell) nil))
     (let ((wire (cell-wire cell)))
       (conn-shutdown wire)
       (sb-thread:with-mutex ((conn-write-lock wire)) (close-socket wire)))))

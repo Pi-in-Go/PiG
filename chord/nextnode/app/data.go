@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
@@ -130,6 +131,31 @@ func HostDataFacet(dir string, kit store.Store, token string) host.Facet {
 						}
 						// The plugins' store is the NodeHost's own file (store.sqlite), read from a snapshot taken while the kit's store (kit.sqlite) is
 						// held: PackRunning.
+						return nil, PackRunning(ctx, dir, kit, manifest, object.Value("server").(string), object.Value("path").(string))
+					},
+				},
+			}, nil
+		}, host.ServeOptions{})
+	})
+}
+
+// HostDataDirectFacet serves HostData directly on the worker's Go host without Node.js,
+// authorizing only the server principal and packing both the kit store and any plugins store.
+func HostDataDirectFacet(dir string, kit store.Store, server data.Principal) host.Facet {
+	serverKey := data.PrincipalKey(server, chordctx.Background(), nil)
+	return host.DefineFacet(func(h host.FacetHost, _ host.FacetSelf) error {
+		return h.Serve(HostData, func(_ *delta.JsonObject, principal data.Principal, _ host.Self) (contracts.MembersImplementation, error) {
+			if h.PrincipalKey(principal, chordctx.Background()) != serverKey {
+				return contracts.MembersImplementation{}, data.Forbidden("chord.app.data: the server's only")
+			}
+			return contracts.MembersImplementation{
+				Methods: map[string]contracts.MethodFunction{
+					"exportTo": func(args delta.JsonValue, ctx context.Context) (delta.JsonValue, error) {
+						object := args.(*delta.JsonObject)
+						var manifest ArchiveManifest
+						if err := json.Unmarshal([]byte(object.Value("manifest").(string)), &manifest); err != nil {
+							return nil, err
+						}
 						return nil, PackRunning(ctx, dir, kit, manifest, object.Value("server").(string), object.Value("path").(string))
 					},
 				},

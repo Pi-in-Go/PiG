@@ -210,6 +210,8 @@ type Conn struct {
 	writeProgress atomic.Uint64
 	// writeMu serializes socket writes between the writer goroutine and a caller that writes its own frame (writeInline). queued counts the frames enqueued and not yet written or abandoned: a caller writes inline only when it is zero, so no frame overtakes one queued before it. writerStarted is set once Start launched the writer that owns the queue.
 	writeMu       sync.Mutex
+	writeBatchBuf [8][]byte
+	writeBatch    net.Buffers // guarded by writeMu
 	queued        atomic.Int64
 	writerStarted atomic.Bool
 
@@ -381,7 +383,7 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 	}
 	//portlint:allow ctxbackground the connection owns its lifetime: it exists before Start ties it to the host's context, and ends with the connection
 	lifetime, endLifetime := context.WithCancel(context.Background())
-	return &Conn{
+	conn := &Conn{
 		lifetime:           lifetime,
 		endLifetime:        endLifetime,
 		fileMutations:      fileMutationTurns{live: 1},
@@ -404,6 +406,8 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 		heartbeatReady:     make(chan struct{}),
 		heartbeatIdle:      make(chan struct{}, 1),
 	}
+	conn.writeBatch = conn.writeBatchBuf[:0]
+	return conn
 }
 
 // Start launches the reader and writer goroutines. The provided context
@@ -2011,7 +2015,7 @@ const (
 
 // coalescable reports whether the writer may put frame in a coalesced write: an encoded frame no larger than a batch. Pings and frames that drain in chunks are written on their own.
 func coalescable(frame outboundFrame) bool {
-	return frame.frame != nil && frame.frame.fused == nil && frame.frame.buf.Len() <= writeBatchBytes
+	return frame.frame != nil && frame.frame.fused == nil && frame.frame.argsAt == 0 && frame.frame.buf.Len() <= writeBatchBytes
 }
 
 // writeLoop serializes outgoing messages to the socket. Encoded frames that are queued together leave in one write.
@@ -2122,18 +2126,22 @@ func (c *Conn) writeOne(frame outboundFrame) error {
 		return nil
 	}
 	if s := c.cell; s != nil {
-		data, route := frame.data, s.id
 		if frame.frame != nil {
-			data = frame.frame.payload()
-		} else if frame.ping {
+			return s.writeFrame(s.id, nil, frame.frame, frame.work)
+		}
+		route := s.id
+		if frame.ping {
 			route |= cellPing
 		}
-		return s.write(route, data, frame.work)
+		return s.write(route, frame.data, frame.work)
 	}
 	c.observeOutbound(frame)
 	if frame.frame != nil {
 		if frame.frame.fused != nil {
 			return c.writeFusedEvent(frame.frame, frame.work)
+		}
+		if frame.frame.argsAt != 0 {
+			return c.writeSplitFrame(frame.frame, frame.work)
 		}
 		return c.writeBytes(frame.frame.buf.Bytes(), frame.work)
 	}
@@ -2711,6 +2719,16 @@ func (c *Conn) noteLargeFrame(payload int) {
 func (c *Conn) writeBytes(frame []byte, countProgress bool) error {
 	c.noteLargeFrame(len(frame) - 4)
 	return c.writeChunks(frame, countProgress)
+}
+
+func (c *Conn) writeSplitFrame(f *encodedFrame, countProgress bool) error {
+	c.noteLargeFrame(int(f.payloadSize()))
+	b := f.buf.Bytes()
+	var progress *atomic.Uint64
+	if countProgress {
+		progress = &c.writeProgress
+	}
+	return writeFrameParts(c.conn, &c.writeBatch, nil, b[:f.argsAt], f.args, b[f.argsAt+len(argsPlaceholder):], progress)
 }
 
 func (c *Conn) writeChunks(data []byte, countProgress bool) error {

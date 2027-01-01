@@ -267,13 +267,18 @@ export function shareDecodedFrames(accepts) {
   shareable = accepts;
 }
 
+// decodeEnvelope parses a frame as ordinary JSON data without accessor properties or buffer retention.
+export function decodeEnvelope(bytes) {
+  return parseJSON(bytes.utf8Slice(0, bytes.length));
+}
+
 function decodeFrame(worker, { frame, id }) {
   for (const decoded of decodedFrames) {
     if (decoded.worker !== worker || decoded.id !== id) continue;
     const envelope = decoded.envelope ?? decoded.held.deref();
     if (envelope !== undefined) return envelope;
   }
-  const envelope = parseJSON(Buffer.from(frame).toString("utf8"));
+  const envelope = decodeEnvelope(Buffer.from(frame));
   if (!shareable(envelope)) return envelope;
   for (const decoded of decodedFrames) {
     if (decoded.envelope === undefined) continue;
@@ -334,7 +339,7 @@ class SocketTransport {
     if (!broadcast && (!socket || socket.closing)) return;
     let envelope, failure;
     try {
-      envelope = parseJSON(message.frame ? Buffer.from(message.frame, 4).toString("utf8") : message.json);
+      envelope = message.frame ? decodeEnvelope(Buffer.from(message.frame, 4)) : parseJSON(message.json);
       if (envelope === null) throw new Error("null cell envelope");
       if (broadcast && envelope.type === "notify" && envelope.notify?.method === "state_update") {
         const { state_revision, members, pages } = envelope.notify.args;

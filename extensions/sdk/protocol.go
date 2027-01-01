@@ -75,6 +75,7 @@ type registerMsg struct {
 	// OwnsThinkingRuns reports that the extension owns the thinking runs of assistant messages (PiG-only).
 	// pig additive (D214)
 	OwnsThinkingRuns bool `json:"owns_thinking_runs,omitempty"`
+	EventArgsRef     bool `json:"event_args_ref,omitempty"`
 	// ToolRenderers is the number of tool renderer resolvers registered while the factory ran.
 	ToolRenderers int `json:"tool_renderers,omitempty"`
 	// McpServers and VirtualModels are the registrations made while the factory ran; the host applies them when the extension loads.
@@ -212,13 +213,15 @@ type readyMsg struct {
 }
 
 type requestMsg struct {
-	Method     string          `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
-	Tool       string          `json:"tool,omitempty"`
-	Event      string          `json:"event,omitempty"`
-	HandlerID  int             `json:"handler_id,omitempty"`
-	ToolCallID string          `json:"tool_call_id,omitempty"`
-	Args       json.RawMessage `json:"args,omitempty"`
-	Stream     *eventStreamMsg `json:"stream,omitempty"`
+	Method      string          `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
+	Tool        string          `json:"tool,omitempty"`
+	Event       string          `json:"event,omitempty"`
+	HandlerID   int             `json:"handler_id,omitempty"`
+	ToolCallID  string          `json:"tool_call_id,omitempty"`
+	Args        json.RawMessage `json:"args,omitempty"`
+	ArgsRef     uint64          `json:"args_ref,omitempty"`
+	ArgsRefDrop bool            `json:"args_ref_drop,omitempty"`
+	Stream      *eventStreamMsg `json:"stream,omitempty"`
 	// Segment is the ordered tail of an event dispatch, as [cell stream, handler] pairs.
 	Segment [][2]int `json:"segment,omitempty"` //portlint:allow emptydrop no tail on an ordinary request
 	// Batch, on tool_call, names the parallel batch the call belongs to; absent for a call outside one, which takes part in no order (toolBatchOrders).

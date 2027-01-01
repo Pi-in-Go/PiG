@@ -244,7 +244,10 @@ func syncModelSection(base, built ai.OrderedSections) ai.OrderedSections {
 	out := cloneSystemSections(base)
 	entry := ai.PromptSection{Name: "model", Value: new(*want.Value)}
 	if cwdIdx >= 0 {
-		return slices.Insert(out, cwdIdx, entry)
+		out = append(out, ai.PromptSection{})
+		copy(out[cwdIdx+1:], out[cwdIdx:])
+		out[cwdIdx] = entry
+		return out
 	}
 	return append(out, entry)
 }

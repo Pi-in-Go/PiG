@@ -161,6 +161,40 @@ func (e *PluginError) Error() string {
 	return "required plugin failed at load: " + strings.Join(named, "; ")
 }
 
+// UnloadedReport describes a lazy host's plugins when no script built or Node
+// was unavailable. Other startup failures still end the operation.
+func UnloadedReport(scripts []PluginScript, problems []model.DiscoveryProblem, cause error) (host.LoadReport, error) {
+	if cause != nil {
+		if _, missing := errors.AsType[nodeMissingError](cause); !missing {
+			return host.LoadReport{}, cause
+		}
+	}
+	var report host.LoadReport
+	var required []host.PluginFailure
+	for _, script := range scripts {
+		failure := host.PluginFailure{Plugin: script.Plugin.Name}
+		if script.Built.Kind == model.BuiltFacetScript {
+			failure.Error = fmt.Errorf("plugin %q needs Node.js to run its %s part: %w", script.Plugin.Name, script.Built.Facet, cause)
+		} else {
+			failure.Error = BuildFailure(script.Built)
+		}
+		report.Failed = append(report.Failed, failure)
+		if script.Plugin.Required {
+			required = append(required, failure)
+		}
+	}
+	var fatal []model.DiscoveryProblem
+	for _, problem := range problems {
+		if problem.Required {
+			fatal = append(fatal, problem)
+		}
+	}
+	if len(required)+len(fatal) > 0 {
+		return report, NewPluginError(required, report.Failed, fatal...)
+	}
+	return report, nil
+}
+
 // BuildFailure is the error a load reports for a facet whose build failed: the plugin, its facet, then each of the
 // build's errors.
 func BuildFailure(built model.BuiltFacet) error {
@@ -422,8 +456,24 @@ func (r *PluginRuntime) Load(options RuntimeLoad, ctx context.Context) (*NodeHos
 	h.bridge.bridged = slices.Clone(options.Bridged)
 	call, err := h.send("load", request)
 	if err == nil {
+		// During Load the caller does not yet hold h to close it; if ctx cancels and a plugin
+		// blocks Node's event loop (e.g. while(true){}), the polite abort cannot be read, so
+		// kill the subprocess after a short grace window to unblock await.
+		if h.options.StopOnLoadAbort {
+			stopKill := context.AfterFunc(ctx, func() {
+				timer := time.NewTimer(h.stopGrace())
+				defer timer.Stop()
+				select {
+				case <-call.done:
+				case <-timer.C:
+					h.kill()
+				}
+			})
+			defer stopKill()
+		}
 		var reply nodeReply
-		if reply, err = h.await(call, ctx); err == nil {
+		reply, err = h.await(call, ctx)
+		if err == nil {
 			var report host.LoadReport
 			var required []host.PluginFailure
 			var runs map[string]surfaces.LoadedScript
@@ -440,7 +490,11 @@ func (r *PluginRuntime) Load(options RuntimeLoad, ctx context.Context) (*NodeHos
 			}
 		}
 	}
-	_ = h.Close(context.WithoutCancel(ctx))
+	closeCtx := context.WithoutCancel(ctx)
+	if h.options.StopOnLoadAbort && ctx.Err() != nil {
+		closeCtx = ctx
+	}
+	_ = h.Close(closeCtx)
 	return nil, host.LoadReport{}, err
 }
 
@@ -470,6 +524,34 @@ func (r *PluginRuntime) Runs(h *NodeHost) (map[string]surfaces.LoadedScript, err
 		return nil, errors.New("plugins.runs: the host was not loaded by this runtime")
 	}
 	return h.runsSnapshot(), nil
+}
+
+// DrainForStop lets calls that are already executing finish before a lazy
+// host stops. Unlike a restart, a type removal aborts them immediately. A
+// blocked event loop cannot acknowledge an abort, so Close takes over at the
+// drain bound. The caller must close the process immediately afterwards.
+func (h *NodeHost) DrainForStop(ctx context.Context, timeout *time.Duration) host.ReloadReport {
+	var report host.ReloadReport
+	for name := range h.runsSnapshot() {
+		report.Plugins.Removed = append(report.Plugins.Removed, name)
+	}
+	slices.Sort(report.Plugins.Removed)
+	bound := min(h.closeTimeout, 5*time.Second)
+	if timeout != nil {
+		bound = min(h.closeTimeout, *timeout)
+	}
+	ctx, cancel := context.WithTimeout(ctx, bound)
+	defer cancel()
+	call, err := h.send("drain", &envelope{})
+	if err == nil {
+		defer h.drop(call)
+		select {
+		case <-call.done:
+			h.link.delivered(ctx)
+		case <-ctx.Done():
+		}
+	}
+	return report
 }
 
 // reloadRequest is the `reload` control request of host.mjs.

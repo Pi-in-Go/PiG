@@ -130,6 +130,54 @@ func TestAuthStorageReadCancellationStopsReloadUpstream(t *testing.T) {
 	})
 }
 
+// The lock is a directory beside auth.json. A cancelled read that returned while its reload still held or was taking the lock let Services.Close return too, and the owner's removal of the agent directory then failed with "directory not empty".
+func TestAuthStorageCancelledReadJoinsItsReload(t *testing.T) {
+	for _, stage := range []string{"acquiring", "releasing"} {
+		t.Run(stage, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				storage, path := authReloadFile(t, `{"anthropic":{"type":"api_key","key":"old"}}`)
+				authReloadRead(t, storage, "anthropic", &Credential{Type: CredentialAPIKey, Key: "old"})
+				authReloadWrite(t, path, `{"anthropic":{"type":"api_key","key":"new-value"}}`)
+				grant := make(chan struct{})
+				acquire, release := acquireAuthFileLock, releaseAuthFileLock
+				t.Cleanup(func() { acquireAuthFileLock, releaseAuthFileLock = acquire, release })
+				if stage == "acquiring" {
+					acquireAuthFileLock = func(ctx context.Context, path string) (*pilock.Lock, error) {
+						<-grant
+						return acquire(ctx, path)
+					}
+				} else {
+					releaseAuthFileLock = func(lock *pilock.Lock) error {
+						<-grant
+						return release(lock)
+					}
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				go func() { _, err := storage.Read(ctx, "anthropic"); done <- err }()
+				synctest.Wait()
+				cancel()
+				synctest.Wait()
+				select {
+				case err := <-done:
+					t.Errorf("the last reader returned %v while its reload still used the lock", err)
+					close(grant)
+				default:
+					close(grant)
+					if err := <-done; !errors.Is(err, context.Canceled) {
+						t.Errorf("read error=%v, want the cancellation", err)
+					}
+				}
+				synctest.Wait()
+				if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("lock directory after the read: %v", err)
+				}
+			})
+		})
+	}
+}
+
 func TestAuthStorageFailedReloadRetainsSnapshotAndRetries(t *testing.T) {
 	storage, path := authReloadFile(t, `{"anthropic":{"type":"api_key","key":"old"}}`)
 	authReloadRead(t, storage, "anthropic", &Credential{Type: CredentialAPIKey, Key: "old"})

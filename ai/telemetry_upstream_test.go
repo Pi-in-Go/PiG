@@ -603,7 +603,10 @@ func TestLazyStreamObservationOrdersEventResolvedResultUpstream(t *testing.T) {
 		mu.Unlock()
 	}
 	var stream *AssistantMessageEventStream
+	// Pi's setup runs in a microtask after the assignment; the setup goroutine has to wait for it.
+	assigned := make(chan struct{})
 	stream = LazyStream(t.Context(), aiTelemetryModel(), func(context.Context) (*AssistantMessageEventStream, error) {
+		<-assigned
 		return lazyObserverSource(result), nil
 	}, LazyStreamObserver{
 		OnEvent: func(AssistantMessageEvent) {
@@ -617,6 +620,7 @@ func TestLazyStreamObservationOrdersEventResolvedResultUpstream(t *testing.T) {
 			record("result")
 		},
 	})
+	close(assigned)
 	if got := stream.Result(); got.ResponseID != "response" {
 		t.Fatalf("result = %+v", got)
 	}

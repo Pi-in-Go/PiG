@@ -83,7 +83,8 @@ func testKinds() []AppKindEntry {
 // workerOptions are the fixture worker's: StartWorker with the tests' API.
 func workerOptions() WorkerOptions {
 	return WorkerOptions{
-		API: apiModules(), Kinds: testKinds(), WorkerKinds: []*contracts.HostKind{project, team},
+		LazyNode: os.Getenv("CHORD_TEST_LAZY_WORKER") == "1",
+		API:      apiModules(), Kinds: testKinds(), WorkerKinds: []*contracts.HostKind{project, team},
 		OnError: func(err any) { fmt.Fprintln(os.Stderr, err) },
 	}
 }

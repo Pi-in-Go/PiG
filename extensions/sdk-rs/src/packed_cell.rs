@@ -23,6 +23,15 @@ static CELLS: LazyLock<Mutex<HashMap<String, Arc<Cell>>>> = LazyLock::new(Defaul
 
 type Frame = Envelope<Box<RawValue>>;
 
+// Keep the generation after release: a member can still be handling a
+// cancelled request when its physical slot is reused by another admission.
+#[derive(Default)]
+struct EventSlot {
+    group: u32,
+    generation: u64,
+    args: Option<Value>,
+}
+
 struct Cell {
     writer: Mutex<UnixStream>,
     routes: Mutex<Routes>,
@@ -31,11 +40,24 @@ struct Cell {
 #[derive(Default)]
 struct Routes {
     members: HashMap<u32, Arc<Member>>,
+    slots: [EventSlot; 8],
     through: u32,
     ahead: HashSet<u32>,
 }
 
 impl Routes {
+    fn remove(&mut self, id: u32) -> Option<Arc<Member>> {
+        let member = self.members.remove(&id)?;
+        if !self.members.values().any(|m| m.group == member.group) {
+            for slot in &mut self.slots {
+                if slot.group == member.group {
+                    slot.args = None;
+                }
+            }
+        }
+        Some(member)
+    }
+
     // Factories may connect out of order. An EOF before the factory dials also claims the route. Only gaps need storage across admissions.
     fn claim(&mut self, id: u32) -> bool {
         if id <= self.through {
@@ -89,6 +111,55 @@ fn closed() -> io::Error {
 }
 
 impl Member {
+    fn slot(&self, id: u64) -> usize {
+        (self.group as usize ^ id as usize) % 8
+    }
+
+    pub(crate) fn store_event_args(&self, id: u64, value: Value) {
+        if let Some(cell) = self.cell.upgrade() {
+            let mut routes = cell.routes.lock().unwrap();
+            if !routes.members.contains_key(&self.id) {
+                return;
+            }
+            let slot = &mut routes.slots[self.slot(id)];
+            if id > slot.generation {
+                *slot = EventSlot {
+                    group: self.group,
+                    generation: id,
+                    args: Some(value),
+                };
+            }
+        }
+    }
+
+    pub(crate) fn load_event_args(&self, id: u64, drop: bool) -> Option<Value> {
+        let cell = self.cell.upgrade()?;
+        let mut routes = cell.routes.lock().unwrap();
+        let slot = &mut routes.slots[self.slot(id)];
+        if slot.group != self.group || slot.generation != id {
+            return None;
+        }
+        if drop {
+            slot.args.take()
+        } else {
+            slot.args.clone()
+        }
+    }
+
+    pub(crate) fn release_event_args(&self, id: u64) {
+        if let Some(cell) = self.cell.upgrade() {
+            let mut routes = cell.routes.lock().unwrap();
+            let slot = &mut routes.slots[self.slot(id)];
+            if id > slot.generation || (id == slot.generation && self.group == slot.group) {
+                *slot = EventSlot {
+                    group: self.group,
+                    generation: id,
+                    args: None,
+                };
+            }
+        }
+    }
+
     pub(crate) fn connect(route: &str) -> io::Result<Arc<Self>> {
         let mut parts = route.splitn(3, ':');
         let mut number = || {
@@ -234,13 +305,7 @@ impl Member {
 
     fn detach_route(&self) {
         if let Some(cell) = self.cell.upgrade()
-            && cell
-                .routes
-                .lock()
-                .unwrap()
-                .members
-                .remove(&self.id)
-                .is_some()
+            && cell.routes.lock().unwrap().remove(self.id).is_some()
         {
             let mut eof = [0; 8];
             eof[..4].copy_from_slice(&4u32.to_be_bytes());
@@ -293,7 +358,7 @@ impl Cell {
             }
             if kind == EOF {
                 let mut routes = self.routes.lock().unwrap();
-                if let Some(member) = routes.members.remove(&id) {
+                if let Some(member) = routes.remove(id) {
                     member.end(false);
                 } else {
                     routes.claim(id);

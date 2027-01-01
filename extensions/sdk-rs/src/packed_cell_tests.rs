@@ -94,6 +94,20 @@ impl Host {
 }
 
 #[test]
+fn remote_eof_releases_the_last_members_event_body() {
+    let mut host = Host::parked();
+    let member = super::Member::connect(&format!("2:2:{}", host.path)).unwrap();
+    member.store_event_args(10, json!({"note":"private"}));
+    assert!(member.load_event_args(10, false).is_some());
+    host.socket.write_all(&4u32.to_be_bytes()).unwrap();
+    host.socket.write_all(&(EOF | 2).to_be_bytes()).unwrap();
+    assert!(member.receive().is_err());
+    assert!(member.load_event_args(10, false).is_none());
+    member.store_event_args(18, json!({"note":"late"}));
+    assert!(member.load_event_args(18, false).is_none());
+}
+
+#[test]
 fn segment_applies_group_state_and_stream_deltas_without_sharing_mutations() {
     let mut host = Host::parked();
     let mut first = Extension::new("lead");

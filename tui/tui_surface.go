@@ -1224,7 +1224,9 @@ func diffSurfaceWindow(ops []frontend.Op, region frontend.Region, prev, next []s
 				work = slices.Delete(work, at, at+1)
 			}
 			ops = append(ops, frontend.Op{Kind: frontend.Insert, Region: region, ID: entry.id, Index: offset + i, Node: entry.node})
-			work = slices.Insert(work, i, entry)
+			work = append(work, surfaceEntry{})
+			copy(work[i+1:], work[i:])
+			work[i] = entry
 		}
 	}
 	return ops, work
