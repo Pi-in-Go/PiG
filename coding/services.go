@@ -25,7 +25,6 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
-	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 )
 
@@ -494,25 +493,14 @@ func (runtime *ModelRuntime) runtimeModels(cliProvider string) []icodingagent.Ru
 	if runtime == nil || runtime.services == nil {
 		return nil
 	}
-	sources := runtime.services.Registry().GetAllModelDataSources()
+	registry := runtime.services.Registry()
+	var sources []icodingagent.ModelDataSource
 	if cliProvider != "" {
-		// resolveModelReference restricts its pool to this provider, case-insensitively. Filter after the catalog callbacks, before allocating resolver models and headers. On a miss keep the catalog: resolveCliModel distinguishes an unknown provider from an empty catalog.
-		constraint := jsstring.ToLower(cliProvider)
-		matches := sources[:0]
-		for _, source := range sources {
-			var provider string
-			if source.Generated != nil {
-				provider = source.Generated.Provider
-			} else {
-				provider = source.Model.ProviderMeta.ProviderID
-			}
-			if jsstring.LowerEquals(provider, constraint) {
-				matches = append(matches, source)
-			}
-		}
-		if len(matches) > 0 {
-			sources = matches
-		}
+		// resolveModelReference restricts its pool to this provider, case-insensitively. List only its models, before allocating resolver models and headers; a provider that composes models still runs its callback. On a miss keep the catalog: resolveCliModel distinguishes an unknown provider from an empty catalog.
+		sources = registry.ModelDataSourcesForProvider(cliProvider)
+	}
+	if len(sources) == 0 {
+		sources = registry.GetAllModelDataSources()
 	}
 	models := make([]icodingagent.RuntimeModel, 0, len(sources))
 	// The entry is read when the model is built, so a routing variant (D199) is derived only for a model that is kept. One function builds
