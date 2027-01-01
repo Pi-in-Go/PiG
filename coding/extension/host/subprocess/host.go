@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -5209,7 +5210,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 						Type: MsgNotify,
 						Notify: &NotifyPayload{
 							Method: "args_release",
-							Args:   json.RawMessage(fmt.Sprintf(`{"ref":%d}`, ref)),
+							Args:   append(strconv.AppendUint([]byte(`{"ref":`), ref, 10), '}'),
 						},
 					})
 				}

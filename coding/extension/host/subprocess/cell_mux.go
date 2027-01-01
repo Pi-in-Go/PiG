@@ -32,6 +32,8 @@ type cellGroup struct {
 // (group XOR ref) mod 8, but matches the entire pair. The increasing generation
 // keeps a delayed store or release from touching a later occupant. In particular
 // a release queued on one member need not reach the SDK before a sibling runs.
+//
+// pig additive (D20): packed cells are PiG's, so the number of shared event bodies has no upstream value.
 const maxCellEventArgsRefs = 8
 
 func (s *cellStream) reserveEventRef() (uint64, bool) {
