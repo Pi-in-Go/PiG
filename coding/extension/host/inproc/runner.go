@@ -1409,15 +1409,17 @@ type jsonEventHandlerSnapshot struct {
 }
 
 // snapshotJSONEventHandlers is snapshotEventHandlers for a dispatch that shares work among the handlers that read the event only as JSON: a boundary dispatch decodes a preview's sources only for a handler that reads Go values (boundarywire), and an event that no handler changed keeps its encoding (eventwire).
-func snapshotJSONEventHandlers(extensions []extension.Extension, event string) []jsonEventHandlerSnapshot {
+func snapshotJSONEventHandlers(extensions []extension.Extension, event string) ([]jsonEventHandlerSnapshot, int) {
 	snapshots := make([]jsonEventHandlerSnapshot, 0, len(extensions))
+	total := 0
 	for i := range extensions {
 		ext := &extensions[i]
 		if handlers, jsonOnly := ext.JSONEventHandlers(event); len(handlers) != 0 {
 			snapshots = append(snapshots, jsonEventHandlerSnapshot{ext: ext, handlers: handlers, jsonOnly: jsonOnly})
+			total += len(handlers)
 		}
 	}
-	return snapshots
+	return snapshots, total
 }
 
 // snapshotEventHandlers captures every extension before the first callback runs. Registration changes affect only a subsequent or nested dispatch.
@@ -1560,11 +1562,7 @@ func (r *Runner) EmitBoundary(
 	defer eventWire.Close()
 	wire := boundarywire.FromContext(ctx)
 	prevKey, prevKeyOK := wire.ProvenKey()
-	snapshots := snapshotJSONEventHandlers(r.extensions, eventType)
-	remaining := 0
-	for _, s := range snapshots {
-		remaining += len(s.handlers)
-	}
+	snapshots, remaining := snapshotJSONEventHandlers(r.extensions, eventType)
 	for _, snapshot := range snapshots {
 		ext := snapshot.ext
 		for i, handler := range snapshot.handlers {
@@ -1678,11 +1676,7 @@ func (r *Runner) EmitToolCall(ctx context.Context, event extension.ToolCallEvent
 	defer wire.Close()
 	var result *extension.ToolCallEventResult
 
-	snapshots := snapshotJSONEventHandlers(r.extensions, "tool_call")
-	remaining := 0
-	for _, s := range snapshots {
-		remaining += len(s.handlers)
-	}
+	snapshots, remaining := snapshotJSONEventHandlers(r.extensions, "tool_call")
 	for _, snapshot := range snapshots {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
@@ -2148,11 +2142,7 @@ func (r *Runner) emitContext(ctx context.Context, messages []extension.AgentMess
 	// current is the caller's own list until a handler that reads Go values is about to run or a reply replaces it: a subprocess handler reads the event only as JSON and cannot edit the caller's messages, so a dispatch of such handlers never copies them (upstream structuredClone protects the caller from a handler's edits).
 	current := messages
 
-	snapshots := snapshotJSONEventHandlers(r.extensions, "context")
-	remaining := 0
-	for _, s := range snapshots {
-		remaining += len(s.handlers)
-	}
+	snapshots, remaining := snapshotJSONEventHandlers(r.extensions, "context")
 	for _, snapshot := range snapshots {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
@@ -2324,11 +2314,7 @@ func (r *Runner) EmitContextWithSystem(ctx context.Context, messages []extension
 	// The transform is request-only (upstream structuredClone before both phases), so a handler that reads Go values and may edit messages in place gets a copy. A subprocess handler reads the event only as JSON and cannot edit the caller's messages: a dispatch of such handlers never copies them.
 	current := messages
 	owned := false
-	snapshots := snapshotJSONEventHandlers(r.extensions, "context_with_system")
-	remaining := 0
-	for _, s := range snapshots {
-		remaining += len(s.handlers)
-	}
+	snapshots, remaining := snapshotJSONEventHandlers(r.extensions, "context_with_system")
 	for _, snapshot := range snapshots {
 		ext := snapshot.ext
 		for i, handler := range snapshot.handlers {
@@ -2760,11 +2746,7 @@ func (r *Runner) EmitBeforeAgentStart(
 	hasRendered := false
 	var forcedByResult string
 
-	snapshots := snapshotJSONEventHandlers(r.extensions, "before_agent_start")
-	remaining := 0
-	for _, s := range snapshots {
-		remaining += len(s.handlers)
-	}
+	snapshots, remaining := snapshotJSONEventHandlers(r.extensions, "before_agent_start")
 	for _, snapshot := range snapshots {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
@@ -3175,7 +3157,8 @@ func (r *Runner) emitWithCompactionBranch(ctx, dispatchCtx context.Context, even
 	var compactEntries []extension.SessionEntry
 	var compactHydrated bool
 	var result any
-	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, eventType) {
+	snapshots, _ := snapshotJSONEventHandlers(r.extensions, eventType)
+	for _, snapshot := range snapshots {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
 			continue

@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -5195,38 +5194,16 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		var err error
 		// dispatched holds, for a session_start only, where the read loop leaves the marker that closes once the host dispatched the frames the handler sent before its reply (see the session_start case below). The request can end before its reply is read, so the read loop and this goroutine share it through an atomic.
 		var dispatched *atomic.Pointer[dispatchMark]
-		dispatch := func() (reply *Envelope, requestErr error) {
+		dispatch := func() (*Envelope, error) {
 			sendArgs := argsJSON
 			var argsRef uint64
 			var argsRefDrop bool
 			if eventWire != nil && !streamed && len(segment) == 0 && len(argsJSON) >= 256 && conn.cell != nil && me.registration().eventArgsRef {
 				stream := conn.cell
-				release := func(ref uint64) {
-					defer stream.freeEventRef(ref)
-					if conn.closed.Load() {
-						return
-					}
-					_ = conn.Send(&Envelope{
-						Type: MsgNotify,
-						Notify: &NotifyPayload{
-							Method: "args_release",
-							Args:   append(strconv.AppendUint([]byte(`{"ref":`), ref, 10), '}'),
-						},
-					})
-				}
 				var hit bool
-				argsRef, hit, argsRefDrop = eventWire.AcquireRef(stream.group, stream.reserveEventRef, release)
+				argsRef, hit, argsRefDrop = eventWire.AcquireRef(stream.group, stream.reserveEventRef, stream.releaseEventRef)
 				if hit {
 					sendArgs = nil
-					if argsRefDrop {
-						defer func() {
-							if requestErr != nil {
-								release(argsRef) // cancellation may have prevented delivery of the drop
-							} else {
-								stream.freeEventRef(argsRef)
-							}
-						}()
-					}
 				}
 			}
 			payload := RequestPayload{
@@ -5287,7 +5264,15 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 					dispatched = slot
 					requestCtx = withRequestArrived(requestCtx, func() { slot.Store(conn.dispatchBarrier(parent)) })
 				}
-				return conn.Request(requestCtx, &envelope)
+				reply, requestErr := conn.Request(requestCtx, &envelope)
+				if argsRefDrop {
+					if requestErr != nil {
+						conn.cell.releaseEventRef(argsRef) // cancellation may have prevented delivery of the drop
+					} else {
+						conn.cell.freeEventRef(argsRef)
+					}
+				}
+				return reply, requestErr
 			}
 		}
 		if observation := ai.StreamObservationFromContext(parent); observation != nil {

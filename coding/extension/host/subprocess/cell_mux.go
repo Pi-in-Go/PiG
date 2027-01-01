@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math/bits"
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
@@ -54,6 +55,19 @@ func (s *cellStream) freeEventRef(ref uint64) {
 	s.mux.mu.Lock()
 	s.mux.eventSlots &^= 1 << slot
 	s.mux.mu.Unlock()
+}
+
+func (s *cellStream) releaseEventRef(ref uint64) {
+	if !s.owner.closed.Load() {
+		_ = s.owner.Send(&Envelope{
+			Type: MsgNotify,
+			Notify: &NotifyPayload{
+				Method: "args_release",
+				Args:   append(strconv.AppendUint([]byte(`{"ref":`), ref, 10), '}'),
+			},
+		})
+	}
+	s.freeEventRef(ref)
 }
 
 type cellSocket struct {
