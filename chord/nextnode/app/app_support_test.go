@@ -84,7 +84,7 @@ func testKinds() []AppKindEntry {
 func workerOptions() WorkerOptions {
 	return WorkerOptions{
 		LazyNode: os.Getenv("CHORD_TEST_LAZY_WORKER") == "1",
-		API: apiModules(), Kinds: testKinds(), WorkerKinds: []*contracts.HostKind{project, team},
+		API:      apiModules(), Kinds: testKinds(), WorkerKinds: []*contracts.HostKind{project, team},
 		OnError: func(err any) { fmt.Fprintln(os.Stderr, err) },
 	}
 }

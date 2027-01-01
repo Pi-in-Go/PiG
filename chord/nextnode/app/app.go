@@ -1460,11 +1460,13 @@ func (a *App) closeResources(ctx context.Context) error {
 	// If a first load is in progress, its context was just cancelled. Join it before
 	// releasing the store and lock. An already published host must be closed first:
 	// its event loop may be stuck inside a reload.
-	if a.options.LazyNode && a.currentNode() == nil {
+	node := a.currentNode()
+	if a.options.LazyNode && node == nil {
 		a.nodeTransition.Lock()
+		node = a.currentNode()
 		a.nodeTransition.Unlock()
 	}
-	if node := a.currentNode(); node != nil {
+	if node != nil {
 		if err := node.Close(ctx); err != nil {
 			return err
 		}

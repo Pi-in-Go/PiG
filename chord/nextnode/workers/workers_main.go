@@ -555,11 +555,13 @@ func (w *worker) follow() error {
 		// The live counters belong to the host loop. Read only immutable watch frames here.
 		updateGoActivity := func(val delta.JsonValue) {
 			if obj, ok := val.(*delta.JsonObject); ok && obj != nil {
+				//portlint:allow numbers the Go host published these counters from ints
+				count := func(name string) int { return int(number(obj.Value(name))) }
 				counts := host.ActivityCounts{
-					References: int(number(obj.Value("references"))),
-					Calls:      int(number(obj.Value("calls"))),
-					Jobs:       int(number(obj.Value("jobs"))),
-					Lingering:  int(number(obj.Value("lingering"))),
+					References: count("references"),
+					Calls:      count("calls"),
+					Jobs:       count("jobs"),
+					Lingering:  count("lingering"),
 				}
 				w.mu.Lock()
 				w.goActivity = counts
@@ -712,11 +714,12 @@ func (w *worker) applyReloads() {
 		var report host.ReloadReport
 		err := w.safely(func() error {
 			var reloadErr error
-			if loaded == nil {
+			switch {
+			case loaded == nil:
 				report, reloadErr = w.options.Reload(scripts, w.context)
-			} else if loaded.lazy {
+			case loaded.lazy:
 				report, reloadErr = w.reloadLazy(loaded, scripts)
-			} else {
+			default:
 				report, reloadErr = loaded.runtime.Reload(loaded.node, scripts, w.context)
 			}
 			return reloadErr

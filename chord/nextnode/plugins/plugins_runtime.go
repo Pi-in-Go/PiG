@@ -164,8 +164,10 @@ func (e *PluginError) Error() string {
 // UnloadedReport describes a lazy host's plugins when no script built or Node
 // was unavailable. Other startup failures still end the operation.
 func UnloadedReport(scripts []PluginScript, problems []model.DiscoveryProblem, cause error) (host.LoadReport, error) {
-	if cause != nil && !strings.Contains(cause.Error(), "evaluating plugins needs Node.js") {
-		return host.LoadReport{}, cause
+	if cause != nil {
+		if _, missing := errors.AsType[nodeMissingError](cause); !missing {
+			return host.LoadReport{}, cause
+		}
 	}
 	var report host.LoadReport
 	var required []host.PluginFailure

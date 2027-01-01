@@ -44,10 +44,12 @@ func TestLazyNodeStartsWithoutNodeAndSupportsBackupDataOps(t *testing.T) {
 			Worker: func(a contracts.Address) data.Principal { return delta.JsonObjectOf("kind", "worker", "key", a.Key) },
 		},
 		Workers: []AppWorkerKind{{
-			Kind:      workerKind,
-			Entry:     os.Args[0],
-			Facet:     "worker",
-			Start:     func(a contracts.Address, _ context.Context) (delta.JsonValue, error) { return delta.JsonObjectOf("key", a.Key), nil },
+			Kind:  workerKind,
+			Entry: os.Args[0],
+			Facet: "worker",
+			Start: func(a contracts.Address, _ context.Context) (delta.JsonValue, error) {
+				return delta.JsonObjectOf("key", a.Key), nil
+			},
 			Authorize: func(data.Principal, contracts.Address) bool { return true },
 		}},
 	}, context.Background())

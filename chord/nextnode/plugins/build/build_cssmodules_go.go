@@ -409,19 +409,13 @@ func writeJSJSONString(b *strings.Builder, u []uint16) {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if c < 0x20 {
+			switch {
+			case c >= 0xD800 && c <= 0xDBFF && i+1 < len(u) && u[i+1] >= 0xDC00 && u[i+1] <= 0xDFFF:
+				b.WriteRune(utf16.DecodeRune(rune(c), rune(u[i+1])))
+				i++
+			case c < 0x20 || c >= 0xD800 && c <= 0xDFFF:
 				fmt.Fprintf(b, `\u%04x`, c)
-			} else if c >= 0xD800 && c <= 0xDBFF {
-				if i+1 < len(u) && u[i+1] >= 0xDC00 && u[i+1] <= 0xDFFF {
-					r := utf16.DecodeRune(rune(c), rune(u[i+1]))
-					b.WriteRune(r)
-					i++
-				} else {
-					fmt.Fprintf(b, `\u%04x`, c)
-				}
-			} else if c >= 0xDC00 && c <= 0xDFFF {
-				fmt.Fprintf(b, `\u%04x`, c)
-			} else {
+			default:
 				b.WriteRune(rune(c))
 			}
 		}
