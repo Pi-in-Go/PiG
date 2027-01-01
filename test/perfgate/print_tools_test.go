@@ -321,13 +321,13 @@ func TestPrintModeGCTargetFallsBackOnLargeHeap(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	const window = 32_000_000 // Above the session's context, so the run does not compact.
+	const window = 64_000_000 // Above the session's context, so the run does not compact.
 	agent := strings.TrimPrefix(envValue(home.env, "PIG_CODING_AGENT_DIR"), "PIG_CODING_AGENT_DIR=")
 	if err := longsession.WriteAgentDir(agent, window, server.URL+"/v1"); err != nil {
 		t.Fatal(err)
 	}
 	var session bytes.Buffer
-	meta, err := longsession.Generate(&session, longsession.Options{Tokens: 15_000_000, Window: window, Seed: 1, Cwd: home.cwd})
+	meta, err := longsession.Generate(&session, longsession.Options{Tokens: 20_000_000, Window: window, Seed: 1, Cwd: home.cwd})
 	if err != nil {
 		t.Fatal(err)
 	}
