@@ -125,7 +125,7 @@ func (r ResizedImage) Bytes() []byte {
 // ResizeImageForLLM applies the upstream CLI image policy and returns the
 // processed bytes plus the resulting MIME type.
 func ResizeImageForLLM(in []byte) ([]byte, string, error) {
-	result, data, err := fitImage(in, mimeForFormat(detectFormat(in)), nil)
+	result, data, err := fitImage(in, mimeForFormat(detectFormat(in)), nil, in)
 	if err != nil {
 		return nil, "", err
 	}
@@ -152,7 +152,7 @@ func ProcessImage(in []byte, inputMIME string, autoResize bool, options *ai.Mode
 	if !autoResize {
 		return normalized, mime, conversionHint, nil
 	}
-	result, data, err := fitImage(normalized, mime, options)
+	result, data, err := fitImage(normalized, mime, options, in)
 	if err != nil {
 		return nil, "", "", errors.New("[Image omitted: could not be resized below the inline image size limit.]")
 	}
@@ -316,7 +316,7 @@ func DetectSupportedImageMimeTypeFromFile(filePath string) (string, error) {
 // (image-resize.ts:85) does. It reports an error where upstream returns null. An image already within every limit
 // returns the input bytes under the declared mimeType, or image/png when none is declared (image-resize-core.ts:80).
 func ResizeImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (ResizedImage, error) {
-	result, data, err := fitImage(in, mimeType, options)
+	result, data, err := fitImage(in, mimeType, options, in)
 	if err != nil {
 		return ResizedImage{}, err
 	}
@@ -326,7 +326,7 @@ func ResizeImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions
 
 // fitImage is ResizeImage without the base64 encoding: it returns the image bytes beside a ResizedImage whose Data is
 // empty, so the byte-level callers do not encode and decode the whole image once more.
-func fitImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (ResizedImage, []byte, error) {
+func fitImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions, source []byte) (ResizedImage, []byte, error) {
 	limits := ai.ModelImageResizeOptions{MaxWidth: MaxLongestSide, MaxHeight: MaxLongestSide, MaxBytes: MaxEncodedBytes, JPEGQuality: JPEGQuality}
 	if options != nil {
 		if options.MaxWidth != 0 {
@@ -373,11 +373,33 @@ func fitImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (
 	if currentWidth < 1 || currentHeight < 1 {
 		return ResizedImage{}, nil, ErrImageTooLarge
 	}
+	// The fast path above returns before this scan: an image already within
+	// every limit pays no cost for the transparency policy. source is the
+	// original input bytes before ProcessImage normalization, so an unsupported
+	// format re-encoded to PNG does not select the transparent-source policy.
+	preserveTransparentPixels := false
+	switch DetectSupportedImageMimeType(source) {
+	case "image/png", "image/webp", "image/gif":
+		// Decoded images are non-premultiplied NRGBA, as Photon decodes them.
+		if m, ok := src.(*image.NRGBA); ok {
+			for i := 0; i+3 < len(m.Pix); i += 4 {
+				if m.Pix[i+3] == 0 && (m.Pix[i]|m.Pix[i+1]|m.Pix[i+2]) != 0 {
+					preserveTransparentPixels = true
+					break
+				}
+			}
+		}
+	}
 	qualitySteps := []int{limits.JPEGQuality}
 	for _, quality := range []int{85, 70, 55, 40} {
 		if quality != limits.JPEGQuality {
 			qualitySteps = append(qualitySteps, quality)
 		}
+	}
+	if preserveTransparentPixels {
+		// pig divergence (D666): JPEG cannot represent transparency; keep a
+		// protected transparent source as PNG by trying no JPEG qualities.
+		qualitySteps = nil
 	}
 
 	for {
@@ -670,8 +692,8 @@ func firstFittingCandidate(img image.Image, jpegQualities []int, maxBytes int) (
 			return candidate, true, nil
 		}
 	}
-	for _, quality := range jpegQualities[min(1, len(jpegQualities)):] {
-		jpegBytes, err := encodeJPEG(img, quality)
+	for i := min(1, len(jpegQualities)); i < len(jpegQualities); i++ {
+		jpegBytes, err := encodeJPEG(img, jpegQualities[i])
 		if err != nil {
 			continue
 		}
