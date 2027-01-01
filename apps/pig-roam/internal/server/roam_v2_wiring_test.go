@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -17,7 +16,6 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/webui"
 )
 
 type stubTransportBackend struct {
@@ -35,124 +33,6 @@ func (b *stubTransportBackend) Pair(context.Context, transport.PairOptions) (tra
 	return transport.PairArtifact{}, nil
 }
 func (b *stubTransportBackend) Revoke(context.Context, string) error { return nil }
-
-const (
-	v2ForbiddenInlineStyle  = "style" + "="
-	v2ForbiddenUnsafeInline = "'unsafe-" + "inline'"
-)
-
-var v2CSPNonceRe = regexp.MustCompile(`'nonce-([A-Za-z0-9_-]+)'`)
-
-func TestRoamV2WebUIServesWithStrictCSPAndNoInlineStyles(t *testing.T) {
-	srv, err := New(Config{
-		Host: "127.0.0.1",
-		CWD:  t.TempDir(),
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	h := srv.Handler()
-
-	seenNonces := make(map[string]struct{}, 4)
-	for i := range 4 {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/", nil)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("request %d: GET /_v2/ status = %d, want 200 (body=%s)", i, rec.Code, rec.Body.String())
-		}
-		if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
-			t.Fatalf("request %d: Content-Type = %q, want text/html; charset=utf-8", i, ct)
-		}
-		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
-			t.Fatalf("request %d: Cache-Control = %q, want no-store", i, cc)
-		}
-		if xfo := rec.Header().Get("X-Frame-Options"); xfo != "DENY" {
-			t.Fatalf("request %d: X-Frame-Options = %q, want DENY", i, xfo)
-		}
-		if xcto := rec.Header().Get("X-Content-Type-Options"); xcto != "nosniff" {
-			t.Fatalf("request %d: X-Content-Type-Options = %q, want nosniff", i, xcto)
-		}
-
-		csp := rec.Header().Get("Content-Security-Policy")
-		if err := webui.ValidateCSP(csp); err != nil {
-			t.Fatalf("request %d: ValidateCSP(%q): %v", i, csp, err)
-		}
-		m := v2CSPNonceRe.FindStringSubmatch(csp)
-		if len(m) != 2 {
-			t.Fatalf("request %d: could not extract nonce from CSP %q", i, csp)
-		}
-		nonce := m[1]
-		if _, dup := seenNonces[nonce]; dup {
-			t.Fatalf("request %d: duplicate CSP nonce %q", i, nonce)
-		}
-		seenNonces[nonce] = struct{}{}
-
-		body := rec.Body.String()
-		if strings.Contains(body, "{{CSP_NONCE}}") {
-			t.Fatalf("request %d: unreplaced CSP nonce placeholder in HTML", i)
-		}
-		if !strings.Contains(body, `nonce="`+nonce+`"`) {
-			t.Fatalf("request %d: HTML missing script nonce %q", i, nonce)
-		}
-		if strings.Contains(body, v2ForbiddenInlineStyle) {
-			t.Fatalf("request %d: HTML contains forbidden inline style attribute", i)
-		}
-	}
-
-	// Verify embedded JS and CSS bundles are served under /_v2/.
-	for _, tc := range []struct {
-		path string
-		ct   string
-	}{
-		{"/_v2/app.js", "application/javascript; charset=utf-8"},
-		{"/_v2/app.css", "text/css; charset=utf-8"},
-	} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799"+tc.path, nil)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
-		}
-		if got := rec.Header().Get("Content-Type"); got != tc.ct {
-			t.Fatalf("GET %s Content-Type = %q, want %q", tc.path, got, tc.ct)
-		}
-		if rec.Header().Get("ETag") == "" {
-			t.Fatalf("GET %s missing ETag header", tc.path)
-		}
-		if strings.Contains(rec.Body.String(), v2ForbiddenInlineStyle) {
-			t.Fatalf("GET %s contains forbidden inline style attribute", tc.path)
-		}
-	}
-}
-
-func TestNoInlineStyleInRoamV2WebUI(t *testing.T) {
-	srv, err := New(Config{
-		Host: "127.0.0.1",
-		CWD:  t.TempDir(),
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	h := srv.Handler()
-
-	for _, p := range []string{"/_v2/", "/_v2/app.js", "/_v2/app.css"} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799"+p, nil)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s = %d, want 200", p, rec.Code)
-		}
-		body := rec.Body.String()
-		if strings.Contains(body, v2ForbiddenInlineStyle) {
-			t.Fatalf("GET %s contains forbidden inline style attribute", p)
-		}
-		if strings.Contains(strings.ToLower(rec.Header().Get("Content-Security-Policy")), v2ForbiddenUnsafeInline) {
-			t.Fatalf("GET %s CSP contains forbidden unsafe-inline directive", p)
-		}
-	}
-}
 
 func startTestTransportRuntime(t *testing.T, disableChord bool) (*runtime.Runtime, string, string) {
 	t.Helper()
@@ -337,7 +217,7 @@ func TestRoamV2TransportStatusAndPairing(t *testing.T) {
 	}
 
 	// Spoofed X-PiG-Transport-* header without valid RemoteMark fails closed with 403.
-	spoofReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/", nil)
+	spoofReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/", nil)
 	spoofReq.Header.Set(transport.HeaderProvider, "iroh")
 	spoofReq.Header.Set(transport.HeaderSubject, "forged-owner")
 	spoofRec := httptest.NewRecorder()
@@ -346,17 +226,17 @@ func TestRoamV2TransportStatusAndPairing(t *testing.T) {
 		t.Fatalf("spoofed transport header status = %d, want 403", spoofRec.Code)
 	}
 
-	// Concurrent -race safety check across status, pair, and /_v2/.
+	// Concurrent -race safety check across status, pair, and the primary page.
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
-			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/", nil)
+			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/", nil)
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
 			if w.Code != http.StatusOK {
-				t.Errorf("concurrent GET /_v2/ = %d", w.Code)
+				t.Errorf("concurrent GET / = %d", w.Code)
 			}
 		}()
 		go func() {

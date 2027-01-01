@@ -203,17 +203,7 @@ try {
     mobile: false,
   });
 
-  // Start at the mounted page, not at the bundle URLs guessed by the test.
-  await cdp.send("Page.navigate", { url: `${baseUrl}/_v2/` });
-  await waitFor(cdp, `Boolean(document.querySelector('header a[href="/"]')?.getClientRects().length &&
-    document.querySelector('link[rel="stylesheet"]')?.sheet?.cssRules.length)`, "mounted plugin page and stylesheet");
-  const sharedStore = await cdp.evaluateInPage(`(() => {
-    const host = window.__pigRoamHost;
-    const [canonical, alias, adapter] = host.namespaces.map(ns => host.resolveHostModule(ns + '/web'));
-    return canonical === alias && canonical.store === host.store && adapter.getShell() === host.store;
-  })()`);
-  if (!sharedStore) throw new Error("plugin import namespaces do not share the mounted store");
-  await cdp.evaluateInPage(`document.querySelector('header a[href="/"]').click()`);
+  await cdp.send("Page.navigate", { url: `${baseUrl}/` });
   // 1. Wait for shell + @pig-roam/gui-* stylesheets to boot.
   await waitFor(
     cdp,

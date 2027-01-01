@@ -118,7 +118,6 @@ type Server struct {
 	transportKernelMu  sync.Mutex
 	transportKernel    kerneltransport.State
 	platformRegistries *platform.Registries
-	v2WebUI            http.Handler
 	listenPort         atomic.Int64
 }
 
@@ -519,7 +518,6 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/_p4/sign-in/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_p4/sign-out", AudiencePublic, s.handleP4SignOut)
 	s.registerRoute("/_p4/invite/", AudiencePublic, s.handleP4SignIn)
-	s.registerRoute("/_v2/", AudiencePublic, s.handleV2WebUI)
 
 	// Signed-in person routes (each handler enforces its own per-principal World checks).
 	s.registerRoute("/api/me/sign-ins", AudienceSignedIn, s.guardMutation(s.handleMeSignIns))
