@@ -82,11 +82,16 @@ func (s *FileModelsStore) readLatestFile(ctx context.Context) ([]storedModels, f
 	state.mu.Unlock()
 	defer func() {
 		state.mu.Lock()
-		defer state.mu.Unlock()
 		reload.readers--
-		if reload.readers == 0 && state.reload == reload {
+		last := reload.readers == 0
+		if last && state.reload == reload {
 			state.reload = nil
 			reload.cancel()
+		}
+		state.mu.Unlock()
+		// As AuthStorage.readLatest: the last reader leaves only after the worker has released the lock. The worker clears state.reload before that release.
+		if last {
+			<-reload.done
 		}
 	}()
 	select {
