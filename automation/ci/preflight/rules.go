@@ -175,11 +175,11 @@ func needList(p params, key string) error {
 }
 
 func templateField(body, name string) (string, bool) {
-	m := pattern(`(?mi)^[ \t]*` + regexp.QuoteMeta(name) + `:[ \t]*(\S.*?)[ \t]*$`).FindStringSubmatch(body)
+	m := pattern(`(?mi)^[ \t]*` + regexp.QuoteMeta(name) + `:[ \t]*(\S.*?)[ \t\r]*$`).FindStringSubmatch(body)
 	if m == nil {
 		return "", false
 	}
-	return m[1], true
+	return strings.TrimRight(m[1], " \t\r"), true
 }
 
 func yesNo(body, name string) (yes, ok bool) {
