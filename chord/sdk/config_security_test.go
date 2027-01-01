@@ -3,8 +3,9 @@
 package sdk
 
 import (
-	"github.com/Pi-in-Go/PiG/chord/delta"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/chord/delta"
 )
 
 func TestBatchDMalformedPolicyCannotAuthorizeChanges(t *testing.T) {

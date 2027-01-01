@@ -67,8 +67,8 @@ type WorkerState struct {
 type WorkerAppliedHost struct {
 	Kind   string           `json:"kind"`
 	Host   string           `json:"host"`
-	Failed []map[string]any `json:"failed,omitempty"`
-	Lines  []string         `json:"lines,omitempty"`
+	Failed []map[string]any `json:"failed,omitzero"`
+	Lines  []string         `json:"lines,omitzero"`
 }
 
 // WorkerReloadResult is what WorkerRunner.Reload returns.
@@ -109,7 +109,7 @@ type WorkerRunnerWrap func(inner WorkerRunner) WorkerRunner
 type SessionDeliveryResult struct {
 	Kind         string   `json:"kind"`
 	Entry        string   `json:"entry,omitempty"`
-	Ancestors    []string `json:"ancestors,omitempty"`
+	Ancestors    []string `json:"ancestors,omitzero"`
 	Conversation string   `json:"conversation,omitempty"`
 }
 
@@ -164,7 +164,7 @@ func sdkWorkerEncode(v any) (delta.JsonValue, error) {
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := delta.DecodeJson(raw)
+	decoded, err := delta.DecodeJson(raw) //perf:ok cold worker lifecycle bridge encoding Go struct to delta.JsonValue
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,8 @@ func sdkWorkerDecode(raw delta.JsonValue, dst any) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(rawJSON, dst)
+	//portlint:allow jsonclone decodes dynamic delta.JsonValue bridge payload into typed Go struct
+	return json.Unmarshal(rawJSON, dst) //perf:ok cold worker lifecycle bridge decoding delta.JsonValue to Go struct
 }
 
 func sdkWorkerObjectArg(raw delta.JsonValue) (*delta.JsonObject, error) {
@@ -214,7 +215,7 @@ func sdkWorkerDecodeAddress(args *delta.JsonObject) (contracts.Address, error) {
 
 func sdkWorkerRunnerCall(ctx context.Context, r WorkerRunner, method string, args *delta.JsonObject) (delta.JsonValue, error) {
 	if ctx == nil {
-		ctx = context.Background()
+		ctx = context.Background() //portlint:allow ctxmapping nil-context fallback for direct callers without a host context
 	}
 	if args == nil {
 		args = delta.JsonObjectOf()
@@ -324,9 +325,6 @@ type sdkInnerWorkerRunner struct {
 func (r *sdkInnerWorkerRunner) call(ctx context.Context, method string, args *delta.JsonObject) (delta.JsonValue, error) {
 	if ctx == nil {
 		ctx = r.ctx
-	}
-	if ctx == nil {
-		ctx = context.Background()
 	}
 	hostCtx, ok := ctx.(host.Ctx)
 	if !ok {

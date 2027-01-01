@@ -3,13 +3,15 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/registries"
+	"github.com/Pi-in-Go/PiG/internal/jsonopts"
 )
 
 // Upstream registry and hook names (apps/roam/src/config/config-file.ts,
@@ -270,9 +272,8 @@ func JSONValueToAny(v delta.JsonValue) any {
 	}
 }
 
-func marshalJSON(v any) (string, error) {
-	b, err := json.Marshal(v)
-	return string(b), err
+func marshalJSON(v any) ([]byte, error) {
+	return jsonv2.Marshal(v, jsonopts.Stringify)
 }
 
 // LockChange is one field change a commit checks.
@@ -301,7 +302,7 @@ func (p *PolicyNow) CheckLocks(kind, thing string, changes []LockChange) error {
 	same := func(a, b any) bool {
 		ja, ea := marshalJSON(a)
 		jb, eb := marshalJSON(b)
-		return ea == nil && eb == nil && ja == jb
+		return ea == nil && eb == nil && bytes.Equal(ja, jb)
 	}
 	for _, change := range changes {
 		locked, ok := entry.Fields[change.Field]

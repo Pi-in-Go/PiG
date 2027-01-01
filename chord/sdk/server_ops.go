@@ -84,7 +84,7 @@ type AuthenticatorContribution struct {
 type PiLookUp struct {
 	Kind  string            `json:"kind"`
 	Relay string            `json:"relay,omitempty"`
-	Pi    map[string]string `json:"pi,omitempty"`
+	Pi    map[string]string `json:"pi,omitzero"`
 }
 
 // PiLookUp kinds.
@@ -233,7 +233,6 @@ func serveServerOpsRegistries(h host.FacetHost, mu *sync.RWMutex, liveSlots sdkL
 	}
 	out := make([]registries.Registry[any, any], 0, len(specs))
 	for _, s := range specs {
-		s := s
 		if err := h.Serve(s.tok, registries.RegistryProvider[any, any]{
 			Compose: func(table registries.RegistryTable[any], _ registries.ComposeContext) (any, error) {
 				entries := make([]any, 0, len(table))

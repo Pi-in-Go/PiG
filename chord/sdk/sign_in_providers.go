@@ -78,7 +78,7 @@ type SignInCompleteRequest struct {
 	Subject  string   `json:"subject"`
 	Name     string   `json:"name"`
 	Makes    string   `json:"makes"` // "person" | "none"
-	Groups   []string `json:"groups,omitempty"`
+	Groups   []string `json:"groups,omitzero"`
 	Label    string   `json:"label"`
 	Kind     string   `json:"kind"` // "browser" | "device"
 }
@@ -477,7 +477,7 @@ func normalizeJSONValue(v any) delta.JsonValue {
 	if err != nil {
 		return fmt.Sprint(v)
 	}
-	decoded, err := delta.DecodeJson(raw)
+	decoded, err := delta.DecodeJson(raw) //perf:ok cold sign-in bridge helper converting Go struct to delta.JsonValue
 	if err != nil {
 		return fmt.Sprint(v)
 	}
