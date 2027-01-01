@@ -78,7 +78,7 @@ runtime.callSync = (method, args) => {
   lines[args.cursorLine] = before.slice(0, before.length - args.prefix.length) + args.item.value + line.slice(args.cursorCol);
   return { lines, cursorLine: args.cursorLine, cursorCol: before.length - args.prefix.length + args.item.value.length };
 };
-runtime.applyState({ thinkingLevel: "off", keybindings: { definitions, userBindings: {} } });
+runtime.applyState({ thinkingLevel: "off", keybindings: { definitions, userBindings: { "app.message.followUp": ["alt+enter"] } } });
 runtime.ui.setEditorComponent((tui, theme, keybindings) => new pigAgent.CustomEditor(tui, theme, keybindings));
 const key = sent.find((m) => m.method === "ui.editor.install").args.key;
 runtime.handleNotify({ method: "ui.editor.configure", args: { key, paddingX: 0, autocompleteMaxVisible: 5, focused: true, thinkingLevel: "off", shortcuts: [] } });

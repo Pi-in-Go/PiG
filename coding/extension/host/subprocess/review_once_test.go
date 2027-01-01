@@ -232,11 +232,16 @@ func TestReviewOnceContextProperty(t *testing.T) {
 
 // A standalone implementation of the previous contract reads request.args.
 func TestReviewOnceStandalone(t *testing.T) {
+	sdkPy, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "extensions", "sdk-py"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
 	path := filepath.Join(root, "reader.py")
-	write(t, path, `import json, os, socket, struct
-s = socket.socket(socket.AF_UNIX)
-s.connect(os.environ['PIG_EXT_SOCKET'])
+	write(t, path, fmt.Sprintf(`import json, os, struct, sys
+sys.path.insert(0, %q)
+from pig_sdk import _connect_socket
+s = _connect_socket(os.environ['PIG_EXT_SOCKET'])
 f = s.makefile('rb')
 def send(frame):
     b = json.dumps(frame).encode()
@@ -252,7 +257,7 @@ while prefix := f.read(4):
     if req.get('handler_id')==2:
         result = {'_pigToolCallResult':{'block':True,'reason':req.get('args',{}).get('toolCallId','lost')}}
     send({'type':'response','id':msg['id'],'response':{'result':result}})
-`)
+`, sdkPy))
 	h := NewHostWithConfigRoot(root, t.TempDir())
 	t.Cleanup(func() { h.Shutdown("done") })
 	ext, err := h.Load(t.Context(), ExtConfig{Name: "reader", Enabled: true, Path: path, RuntimeLanguage: "python", EntrypointKind: "standalone"})
