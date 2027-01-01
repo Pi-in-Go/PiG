@@ -607,6 +607,6 @@ func webTextBytes(body []byte) []byte {
 
 // readWebText reads a response body to its end as `response.text()` decodes it.
 func readWebText(body io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(body)
+	data, err := io.ReadAll(bodyReadGuard{body: body})
 	return webTextBytes(data), err
 }

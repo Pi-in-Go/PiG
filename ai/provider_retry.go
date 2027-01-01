@@ -474,6 +474,6 @@ func drainClose(resp *http.Response) {
 	if resp == nil || resp.Body == nil {
 		return
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	_, _ = io.Copy(io.Discard, io.LimitReader(bodyReadGuard{body: resp.Body}, 1<<16))
 	_ = resp.Body.Close()
 }
