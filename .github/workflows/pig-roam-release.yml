@@ -127,7 +127,7 @@ jobs:
               tar.extractall(filter='data')
           os.rename(path.removesuffix('.tar.gz'), 'src')
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
           cache: false
@@ -241,7 +241,7 @@ jobs:
 
       - run: python apps/pig-roam/automation/release/candidate.py extract "$VERSION" "$TARGET"
 
-      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: scan
           format: spdx-json
@@ -249,7 +249,7 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
-      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: scan
           format: cyclonedx-json
@@ -261,7 +261,7 @@ jobs:
           python apps/pig-roam/automation/release/validate-sbom.py --root scan --spdx "$PREFIX.spdx.json" \
             --cyclonedx "$PREFIX.cyclonedx.json" --licenses "$PREFIX.licenses.csv" --out "$PREFIX.inventory.json"
 
-      - uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: ${{ env.PREFIX }}.spdx.json
           output-format: sarif
@@ -346,7 +346,7 @@ jobs:
           pattern: pig-roam-candidate-*
           path: inputs
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
