@@ -134582,9 +134582,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(extensions []github.com/Pi-in-Go/PiG/coding/extension.Extension, event string) []jsonEventHandlerSnapshot"
+        "type": "func(extensions []github.com/Pi-in-Go/PiG/coding/extension.Extension, event string) ([]jsonEventHandlerSnapshot, int)"
       },
-      "shapeHash": "sha256:f7e1b043c7daab5f9a33326506339f10d8c8c16df877ad32b36bbe8ee65e71ca"
+      "shapeHash": "sha256:023718faa13d276a61ef9f6231337fd7fa24e1af871d19b73d54abec2b81a463"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/inproc#stringResult",
@@ -159368,6 +159368,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#cellStream.releaseEventRef",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "cellStream.releaseEventRef",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ref uint64)"
+      },
+      "shapeHash": "sha256:74be92dca25474c36ec58030e4a719b004f95caed57bd1bcdd456d94e16ad0a9"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#cellStream.reserveEventRef",
@@ -257644,6 +257655,17 @@
       "shapeHash": "sha256:2f214ec4433b9e5d9ac16492a4b49211774fa1fd9395b46bbd855a2a52bbbd01"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/json#siftDownReflectWithString",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/json",
+      "name": "siftDownReflectWithString",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(sv []reflectWithString, root int, hi int, cmp func(a string, b string) int)"
+      },
+      "shapeHash": "sha256:26b811727b019446d2308489ae0674a1577f8c8eb1c071c66403e6ff3bc3f0f6"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/json#skipSpace",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk/json",
       "name": "skipSpace",
@@ -257719,6 +257741,17 @@
         "type": "func(s []orderEntry)"
       },
       "shapeHash": "sha256:f4d853b173640e359ee09e7802c4f2794fce98102f169f5aa7ae859cdcbf760d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/json#sortReflectWithString",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/json",
+      "name": "sortReflectWithString",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(sv []reflectWithString, cmp func(a string, b string) int)"
+      },
+      "shapeHash": "sha256:a6e1fffef97659c500f4c253f175522db9cb42ee893ed7c0639c6a605132d560"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/json#startDetectingCyclesAfter",
@@ -421929,6 +421962,28 @@
       "shapeHash": "sha256:cdb7eba80f091f90f12e25d58a724db47a535867f995bb010cc389b7402702be"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#lookupSystemFamily",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "lookupSystemFamily",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(name string) systemFamily"
+      },
+      "shapeHash": "sha256:603b32420c9f6f350aa9643ca7ca00ead4c0e9d33d194217b91bde39b1fbd0ef"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#lookupSystemLevel",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "lookupSystemLevel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(name string) systemLevel"
+      },
+      "shapeHash": "sha256:5ae7a2a28878a8862b99bcb9cb3ccc6b5da1de2d0889a744c77d99e9cc10a279"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#makeRawTerminal",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "makeRawTerminal",
@@ -431686,6 +431741,17 @@
       "shapeHash": "sha256:610e696450cc7c62dfcf6c53c8f195e4c5d4caf05fa8dc210886d01cd400d0d7"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#spliceRange",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "spliceRange",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func[S ~[]E, E any](dst S, i int, j int, src S) S"
+      },
+      "shapeHash": "sha256:e8698ee96de1d01aebd7bcc2fc6c029eb686c1cee25de7b72899798db88e9867"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#splitJSWhitespace",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "splitJSWhitespace",
@@ -432566,17 +432632,6 @@
       "shapeHash": "sha256:f59bf7a10ce574b515704057ffd8bc7406de0698e253d165402a7cf4149221a9"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#systemFamilies",
-      "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "systemFamilies",
-      "kind": "variable",
-      "exported": false,
-      "shape": {
-        "type": "map[string]systemFamily"
-      },
-      "shapeHash": "sha256:38c96b8ff2160114d131c4b57ebcf86d4881f9245deff3f003db014e71840126"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/tui#systemFamily",
       "package": "github.com/Pi-in-Go/PiG/tui",
       "name": "systemFamily",
@@ -432586,6 +432641,17 @@
         "type": "systemFamily"
       },
       "shapeHash": "sha256:62591301851cccb5b1e27568fd6bce97ca0779845385df9e04120288b883b5dd"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#systemFamilyTable",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "systemFamilyTable",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "[14]struct{name string; family systemFamily}"
+      },
+      "shapeHash": "sha256:dac6475fc3a8d2b0cea8560a24aee6d470eeebe0a692800df9d31ef264244fb8"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#systemForegroundLevel",
@@ -432643,15 +432709,15 @@
       "shapeHash": "sha256:30e729f75fe5a46077d56008a10a77a4a23ab6f316d810c85de525c160a3899b"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#systemLevels",
+      "id": "go:github.com/Pi-in-Go/PiG/tui#systemLevelTable",
       "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "systemLevels",
+      "name": "systemLevelTable",
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "map[string]systemLevel"
+        "type": "[15]struct{name string; level systemLevel}"
       },
-      "shapeHash": "sha256:152667d7be5f0af2e28372b6fbf55254beab609af752bff822755520fc8b2d3f"
+      "shapeHash": "sha256:e05b9937c8aebd4cbe92ae8b2fb457163d2344910ddda22ca7503513aac537e9"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#systemOnBackground",
