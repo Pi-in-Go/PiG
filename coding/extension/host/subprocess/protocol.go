@@ -707,12 +707,12 @@ type SessionStatePayload struct {
 
 // RequestPayload carries a host request that expects a response.
 type RequestPayload struct {
-	Method      string          `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
-	Tool        string          `json:"tool,omitempty"`
-	Event       string          `json:"event,omitempty"`
-	HandlerID   int             `json:"handler_id,omitempty"`
-	ToolCallID  string          `json:"tool_call_id,omitempty"`  // For tool_call: unique ID
-	Args        json.RawMessage `json:"args,omitempty"`          // Tool args or event payload
+	Method     string          `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
+	Tool       string          `json:"tool,omitempty"`
+	Event      string          `json:"event,omitempty"`
+	HandlerID  int             `json:"handler_id,omitempty"`
+	ToolCallID string          `json:"tool_call_id,omitempty"` // For tool_call: unique ID
+	Args       json.RawMessage `json:"args,omitempty"`         // Tool args or event payload
 	// Batch, on tool_call, names the parallel batch the call belongs to: the same value for every call of one assistant message's batch, absent for a call of a sequential batch or one a tool makes inside its own. A runtime that runs each request on a thread of its own orders only the calls of one batch (Pi's single thread orders a batch's calls, not the calls of other sessions).
 	Batch string `json:"batch,omitempty"`
 	// ChildSession, on tool_call and tool_prepare_arguments, names the child agent session (CallChildSessionCreate) whose customTools define Tool: the tool is the one that session was created with, not one the extension registered. Absent, Tool is a registered tool.
