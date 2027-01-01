@@ -2159,6 +2159,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c807fb7](#bf-c807fb7) | `pig mcp list` sends the token of the provider named by a server's `auth.provider` (Radius, for example)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c80895b](#bf-c80895b) | An entry read from a long session's file no longer keeps the whole shared read (up to 8 MiB) alive: each… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-c80895b-2](#bf-c80895b-2) | Switching to a long session with `/resume`, `/fork` or `/tree` no longer leaves memory the replaced session… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-c82fdd6](#bf-c82fdd6) | Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in… | PiG's own defect | All platforms | Unreleased |
 | [BF-c8a90a6](#bf-c8a90a6) | Pressing the login dialog's cancel key again cancels again, and Enter after a cancelled prompt leaves the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c8e3d86](#bf-c8e3d86) | Settings submenus: the type-to-filter box no longer shows a hardware cursor marker (Pi never focuses it), and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c910f98](#bf-c910f98) | fix(photonimage): decode Radiance HDR as Photon does | PiG's own defect | All platforms | Unreleased |
@@ -32436,6 +32437,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `7fae0d4832` (2026-11-02), `c80895bd4f` (2026-11-02)
 - **Tests:** `coding/session_replay_reads_test.go::TestReplayedTranscriptAllocatesAFractionOfTheSessionFile`, `internal/codingagent/session_run_buffer_retention_test.go::TestEntriesDecodedFromAJoinedReadDoNotPinTheRead`, `internal/codingagent/switch_heap_release_test.go::TestSessionSwitchesRequestAHeapRelease`
 - **Release note:** Switching to a long session with `/resume`, `/fork` or `/tree` no longer leaves memory the replaced session used: the heap is returned to the OS once the new transcript is painted, as it is at start. A 375 MB session resumed from inside PiG held 2.2 GB until exit; it now holds about 100 MB.
+
+### BF-c82fdd6
+
+**Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in menu item when the remote Node editor's autocomplete query is still in flight.
+- **Root cause:** editor-component.mjs sent ui.editor.inputDone before autocompleteRequestTask settled, letting Enter apply the prior `/` list to the new prefix
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c82fdd60e2` (2027-01-01)
+- **Tests:** `coding/extension/host/subprocess/runtime_node_editor_autocomplete_race_test.go::TestNodeEditorHoldsAKeyUntilItsSlashCommandMenuSettles`
+- **Release note:** Interactive TUI: typing an extension slash command right after opening `/` no longer submits a stale built-in menu item when the remote Node editor's autocomplete query is still in flight.
 
 ### BF-c8a90a6
 
