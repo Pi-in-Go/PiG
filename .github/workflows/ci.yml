@@ -818,9 +818,8 @@ jobs:
         with:
           path: ~/.cache/pig-zstd
           key: zstd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('automation/dev/toolchains.lock', 'automation/ci/install-zstd.sh') }}
-      # The checks shard builds export data for both default and tagged test packages. Leave room for those builds instead of restoring test-fast's multi-gigabyte cache alongside them.
+      # This restores the newest cache a previous run saved, so a job recompiles only what changed.
       - name: Restore the Go build cache
-        if: matrix.shard != 'checks'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/go-build

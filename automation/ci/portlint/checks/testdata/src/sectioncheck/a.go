@@ -178,6 +178,20 @@ func (r *read) notState(n int) {
 	r.batch.Section(func() { r.sink.adopt(n) })
 }
 
+// A guard built by self-assignments still depends on both objects, and names its first read even when the section touches only the second object.
+func (r *read) accumulated(other *read) {
+	stale := r.closed
+	stale = stale || r.closed
+	stale = stale || other.closed
+	stale = stale || r.generation != other.generation
+	if stale {
+		return
+	}
+	other.batch.Section(func() { // want `acts on r.closed`
+		other.sink.adopt(1)
+	})
+}
+
 // allowed: a classified site.
 func (r *read) allowed() {
 	if r.closed {

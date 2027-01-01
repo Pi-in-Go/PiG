@@ -50,6 +50,9 @@ var SectionCheck = newCheck("sectioncheck",
 				}
 			}
 		})
+		if len(sections) == 0 {
+			return
+		}
 		p.Funcs(func(_ string, _ *ast.FuncType, body *ast.BlockStmt) {
 			if p.IsTest(body.Pos()) {
 				return
@@ -114,9 +117,6 @@ func (u *sectionUnit) run() {
 	if u.inSection {
 		return
 	}
-	u.taint = map[types.Object][]string{}
-	u.taintRoots = map[types.Object][]types.Object{}
-	u.collectTaint()
 	var stack []ast.Node
 	ast.Inspect(u.body, func(n ast.Node) bool {
 		if n == nil {
@@ -130,6 +130,9 @@ func (u *sectionUnit) run() {
 		stack = append(stack, n)
 		if call, ok := n.(*ast.CallExpr); ok && u.isSectionCall(call) && !u.isCheckAct(call) {
 			if lit := sectionClosure(call); lit != nil {
+				if u.taint == nil {
+					u.collectTaint()
+				}
 				u.guardBefore(call, lit, stack)
 				u.verdictAfter(call, lit, stack)
 				u.resultAfterBlock(call, lit)
@@ -147,6 +150,8 @@ func (u *sectionUnit) isCheckAct(call *ast.CallExpr) bool {
 
 // collectTaint records, for each local assigned from state reads, the reads and the variables they started at.
 func (u *sectionUnit) collectTaint() {
+	u.taint = map[types.Object][]string{}
+	u.taintRoots = map[types.Object][]types.Object{}
 	ast.Inspect(u.body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {
 			return false
@@ -173,13 +178,23 @@ func (u *sectionUnit) collectTaint() {
 		for _, lhs := range assign.Lhs {
 			if id, ok := lhs.(*ast.Ident); ok {
 				if obj := u.TypesInfo.ObjectOf(id); obj != nil && !isErrorType(obj.Type()) {
-					u.taint[obj] = append(u.taint[obj], reads...)
-					u.taintRoots[obj] = append(u.taintRoots[obj], roots...)
+					u.taint[obj] = mergeDependencies(u.taint[obj], reads)
+					u.taintRoots[obj] = mergeDependencies(u.taintRoots[obj], roots)
 				}
 			}
 		}
 		return true
 	})
+}
+
+// A self-assignment such as x = append(x, v) already carries x's reads. Keep each dependency once, in first-read order for diagnostics.
+func mergeDependencies[T comparable](dst, src []T) []T {
+	for _, value := range src {
+		if !slices.Contains(dst, value) {
+			dst = append(dst, value)
+		}
+	}
+	return dst
 }
 
 // stateReads lists the state reads in expr: the text of each field selection rooted at a variable and of each method call with
