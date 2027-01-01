@@ -121,7 +121,7 @@ func TestModelCatalogTypes(t *testing.T) {
 	// .upstream/v0.87.1/packages/ai/test/model-catalog-types.test.ts:5
 	// Go does not have string literal types. Assert the generated field values instead.
 	t.Run("derives model API ID and provider literals from grouped model data", func(t *testing.T) {
-		for _, id := range []string{"grok-4.5", "grok-4.6", "grok-4.7", "grok-5-beta", "grok-4.3"} {
+		for _, id := range []string{"grok-4.5", "grok-4.6", "grok-4.7", "grok-4.3"} {
 			m := mustGeneratedModel(t, "xai", id)
 			if m.API != APIOpenAIResponses || m.ID != id || m.Provider != "xai" {
 				t.Fatalf("model = %+v", m)
