@@ -695,6 +695,7 @@ describe("Backup restore preview, confirm, and panel", () => {
     host.querySelector("[data-backup-preview-btn]").click();
     expect(host.querySelector("[data-backup-preview]")).toBeTruthy();
     expect(host.textContent).toContain("my-roam");
+    expect(host.textContent).toContain("No JavaScript plugin store");
     expect(imported).toBeNull();
 
     host.querySelector("[data-backup-confirm-btn]").click();
@@ -727,6 +728,8 @@ describe("Backup restore preview, confirm, and panel", () => {
     await flush();
     expect(host.textContent).toContain("Demo");
     expect(host.textContent).toContain("backup.start");
+    expect(host.querySelector("[data-backup-enabled-toggle]").disabled).toBe(false);
+    expect(host.textContent).toContain("Server and plugin data only");
     expect(calls.some((c) => c.path.startsWith("/api/backup/settings"))).toBe(true);
 
     const deniedHost = doc.createElement("div");

@@ -661,8 +661,7 @@ function renderBackupSettings(
 			sw.type = "checkbox";
 			sw.checked = Boolean(snap.enabled);
 			sw.dataset.backupEnabled = "";
-			// Nothing uploads yet, so it can only be turned off, as upstream has it.
-			sw.disabled = Boolean(ctx.readOnly) || !snap.enabled;
+			sw.disabled = Boolean(ctx.readOnly);
 			sw.onchange = async () => {
 				sw.disabled = true;
 				errBox.clear();
@@ -681,12 +680,10 @@ function renderBackupSettings(
 			};
 			switchRow.append(swLbl, sw);
 			root.append(switchRow);
-			if (!snap.enabled) {
-				const soon = document.createElement("div");
-				soon.className = "pg-ops-meta";
-				soon.textContent = "Coming soon: backups can't be turned on yet.";
-				root.append(soon);
-			}
+			const scope = document.createElement("div");
+			scope.className = "pg-ops-meta";
+			scope.textContent = "Server and plugin data only. Use JSON export for conversations and session workers. Choose an existing private folder.";
+			root.append(scope);
 
 			// 2. TargetForm (Machine dropdown + folder path + Save/Clear)
 			const targetForm = document.createElement("form");
@@ -1093,7 +1090,11 @@ export default defineFacet(() => {
 				importMsg.style.color = "var(--warn)";
 				try {
 					const raw = await file.text();
-					JSON.parse(raw);
+					const bundle = JSON.parse(raw);
+					if (bundle?.pluginsArchiveBase64 && !window.confirm("Replace all JavaScript plugin data on this device?")) {
+						importMsg.textContent = "Import canceled.";
+						return;
+					}
 					const data = await (sh && typeof sh.apiFetch === "function"
 						? sh.apiFetch("/api/backup/import", { method: "POST", body: raw })
 						: fetch("/api/backup/import", {
@@ -1111,7 +1112,8 @@ export default defineFacet(() => {
 						: Number(data?.importedKeys ?? 0);
 					const missing = Number(data?.missing ?? 0);
 					importMsg.textContent = "Import complete: " + Number(data?.conversations ?? 0) + " conversations restored, " + Number(data?.kept ?? 0) + " already here, " + importedKeys + " items in all." +
-						(missing ? " " + missing + " are not in this backup: it was made before backups held conversations." : "");
+						(missing ? " " + missing + " are not in this backup: it was made before backups held conversations." : "") +
+						(data?.pluginsMissing ? " No JavaScript plugin store in this backup. It cannot restore all plugin data." : "");
 					importMsg.style.color = "var(--ok)";
 					fileInput.value = "";
 					void fetchRuntime();
