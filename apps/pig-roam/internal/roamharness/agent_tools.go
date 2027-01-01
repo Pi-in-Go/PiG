@@ -436,39 +436,20 @@ func ShownText(shown map[string]string, key string) (string, bool) {
 	return text[len(prefix) : len(text)-len(suffix)], true
 }
 
-// InstalledTool wraps a HarnessTool into a Durable ToolRegistration with direct/codemode
-// visibility and optional Scope="main" enforcement.
+// InstalledTool wraps a HarnessTool into a Durable ToolRegistration via harness.InstalledTool
+// (apps/roam/plugins/harness/installed-tool.ts:30-38).
 func InstalledTool(tool HarnessTool) *durable.ToolRegistration {
-	if tool.ToolRegistration == nil {
-		return nil
-	}
-	cp := *tool.ToolRegistration
-	if tool.Scope == "main" {
-		origExec := cp.Execute
-		toolName := cp.ToolSchema.Name
-		cp.Execute = func(ctx context.Context, args any, api durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
-			recVal, err := api.Commit(ctx, func(tx durable.Tx) (any, error) {
-				return tx.Conversation(api.ConversationId())
-			})
-			if err != nil {
-				return durable.ToolExecutionResult{}, err
-			}
-			if rec, ok := recVal.(*durable.ConversationRecord); ok && rec != nil && rec.Owner != nil {
-				return durable.ToolExecutionResult{}, data.Forbidden(
-					fmt.Sprintf("harness: %s is for the session's top-level conversations, not a subagent's", toolName),
-				)
-			}
-			return origExec(ctx, args, api)
-		}
-	}
-	if tool.Direct {
-		cp.Deferred = false
-		cp.Callers = nil
-	} else {
-		cp.Deferred = true
-		cp.Callers = []durable.ToolCaller{durable.CallerTools}
-	}
-	return &cp
+	return harness.InstalledTool(harness.HarnessTool{
+		ToolRegistration: tool.ToolRegistration,
+		Direct:           tool.Direct,
+		Scope:            tool.Scope,
+	})
+}
+
+// MainOnlyTool reports whether tool was installed with Scope="main"
+// (apps/roam/plugins/harness/installed-tool.ts:24).
+func MainOnlyTool(tool *durable.ToolRegistration) bool {
+	return harness.IsMainOnlyTool(tool)
 }
 
 // ThingsTool builds the `things` tool behind code mode (apps/p4/plugins/harness/agent-tools.ts:220).

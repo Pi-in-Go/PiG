@@ -1,6 +1,6 @@
 # PiG Native Go Desktop Workbench Blueprint (`Chord v2` + `apps/p3 v1.7.0` + `mygo v0.10.0`)
 
-> **Status Update (`cmd/pig-roam-desktop`, `apps/p4`):** `cmd/pig-roam-desktop` now builds and tests directly against official upstream `github.com/egoist/mygo v1.0.0-beta.13` (bringing `golang.org/x/net v0.64.0` via root/module resolution while keeping auto-updates disabled/omitted). `Pi-in-Go/mygo-pig` has `0` commits ahead of upstream (`1,588` behind) and is unused (`#31`).
+> **Archived:** This blueprint records an earlier `apps/p3` / `mygo v0.10.0` desktop workbench exploration; its audits, file counts, and gap notes are preserved as unverified historical context. For current scope, entrypoints, and working rules, see [`../AGENTS.md`](../AGENTS.md) and [`../README.md`](../README.md).
 
 ## Summary
 
@@ -23,7 +23,7 @@
 
 *Note on `go.mod` changes `v0.8.3 → v0.10.0`*: Go directive remains `go 1.27.3`; `purego v0.11.1`, `typesetting v0.3.5`, `x/image v0.46.0`, `x/text v0.43.0` are unchanged. New direct deps in `mygo` (`mewkiz/flac`, `tphakala/go-aac`, `go.digitalxero.dev/rpm`) are only linked if imported (audio/CLI).
 
-### 1.2 Breaking API Changes vs `apps/p2desktop/shell/mygoshell` (`refs/claude/p2-int`)
+### 1.2 Breaking API Changes vs `apps/p2desktop/shell/mygoshell` (historical `p2` branch)
 
 Audited release notes `v0.8.3 → v0.9.0 → v0.9.1 → v0.9.2 → v0.10.0` against `apps/p2desktop/shell/mygoshell/{mygoshell.go,native_window.go}` and `shell/mygoshell/native/*.go`:
 - **Breaking Go API changes:** Only `sqlite.LibraryPath` and `MYGO_SQLITE_LIBRARY` removal (`v0.9.0`). **Zero impact** on `mygoshell` or `native`.

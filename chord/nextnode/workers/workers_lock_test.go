@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
@@ -241,7 +242,9 @@ func TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt(t *te
 	if err := first.Release(); err != nil {
 		t.Fatal(err)
 	}
+	firstReleased := time.Now()
 	second := <-secondResult
+	secondTaken := time.Now()
 	if err := second.Release(); err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +252,7 @@ func TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt(t *te
 		t.Fatal("the second taker never took the lock")
 	}
 	if elapsed := time.Since(released); elapsed >= 100*time.Millisecond {
-		t.Fatalf("the waiter took the lock %v after the release, want under 100ms (told by close, not polling)", elapsed)
+		t.Fatalf("lock handoff and release took %v, want under 100ms (first release %v, wait for second %v, second release %v)", elapsed, firstReleased.Sub(released), secondTaken.Sub(firstReleased), elapsed-secondTaken.Sub(released))
 	}
 }
 
@@ -305,8 +308,7 @@ func TestProcessLockReleasesOnceHoweverOftenItIsAsked(t *testing.T) {
 	}
 }
 
-// A holder's Release returns after a waiter's abort, every time: a Windows pipe listener's Close waited forever for the
-// accepting goroutine in one of a few thousand of these (internal/chord/winpipe).
+// A holder's Release returns after a waiter's abort, even when a pending pipe connection ends during Close.
 func TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime(t *testing.T) {
 	for round := range 2000 {
 		name := fmt.Sprintf("chord-test-lock-rounds-%d-%d-%d", os.Getpid(), time.Now().UnixNano(), round)
@@ -542,4 +544,88 @@ func leaveSocketFile(t *testing.T, path string) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type blockingCloseListener struct {
+	closeCalls   atomic.Int32
+	closeEntered chan struct{}
+	allowClose   chan struct{}
+	closed       chan struct{}
+	closeErr     error
+}
+
+func (l *blockingCloseListener) Accept() (net.Conn, error) {
+	<-l.closed
+	return nil, net.ErrClosed
+}
+
+func (l *blockingCloseListener) Close() error {
+	if l.closeCalls.Add(1) == 1 {
+		close(l.closeEntered)
+		<-l.allowClose
+		close(l.closed)
+	}
+	return l.closeErr
+}
+
+func (l *blockingCloseListener) Addr() net.Addr {
+	return nil
+}
+
+func TestProcessLockConcurrentReleaseWaitsForFirstCloseAndSharesItsError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wantErr := errors.New("listener close failed")
+		listener := &blockingCloseListener{
+			closeEntered: make(chan struct{}),
+			allowClose:   make(chan struct{}),
+			closed:       make(chan struct{}),
+			closeErr:     wantErr,
+		}
+		lock := newLockHandle(listener, lockLocation{kind: lockAbstract}, -1)
+
+		firstErr := make(chan error, 1)
+		go func() {
+			firstErr <- lock.Release()
+		}()
+		<-listener.closeEntered
+
+		secondErr := make(chan error, 1)
+		go func() {
+			secondErr <- lock.Release()
+		}()
+		synctest.Wait()
+
+		var gotSecond error
+		var secondReturnedEarly bool
+		select {
+		case gotSecond = <-secondErr:
+			secondReturnedEarly = true
+		default:
+		}
+
+		close(listener.allowClose)
+		gotFirst := <-firstErr
+		if !secondReturnedEarly {
+			gotSecond = <-secondErr
+		}
+
+		if secondReturnedEarly {
+			t.Fatalf("second Release returned %v before first Close finished", gotSecond)
+		}
+		if !errors.Is(gotFirst, wantErr) {
+			t.Fatalf("first Release = %v, want %v", gotFirst, wantErr)
+		}
+		if !errors.Is(gotSecond, wantErr) {
+			t.Fatalf("second Release = %v, want %v", gotSecond, wantErr)
+		}
+		if got := listener.closeCalls.Load(); got != 1 {
+			t.Fatalf("listener Close calls = %d, want 1", got)
+		}
+		if err := lock.Release(); !errors.Is(err, wantErr) {
+			t.Fatalf("subsequent Release = %v, want %v", err, wantErr)
+		}
+		if got := listener.closeCalls.Load(); got != 1 {
+			t.Fatalf("listener Close calls after subsequent Release = %d, want 1", got)
+		}
+	})
 }

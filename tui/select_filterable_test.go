@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
@@ -48,6 +49,7 @@ func TestFilterableListBackspaceShrinksFilter(t *testing.T) {
 }
 
 func TestFilterableListKittyAndModifyOtherKeysBackspace(t *testing.T) {
+	t.Setenv("WT_SESSION", "")
 	for _, seq := range []string{
 		"\x7f",
 		"\b",
@@ -488,4 +490,185 @@ func TestFilterableListShowsNoLabelWhenNoCellRemains(t *testing.T) {
 	if got := f.Render(5); !strings.Contains(got[0], "a") {
 		t.Errorf("width 5 first row = %q, want one label cell", got[0])
 	}
+}
+
+func TestFilterableList_BackspaceDeletesWholeGraphemeAndReflectsNextKey(t *testing.T) {
+	t.Setenv("WT_SESSION", "")
+
+	t.Run("combining mark single chunk", func(t *testing.T) {
+		f := NewFilterableList("", []string{"café", "cafe\u0301", "cafe", "other"})
+		for _, in := range []string{"c", "a", "f", "e\u0301"} {
+			f.HandleInput(in)
+		}
+		if f.FilterText() != "cafe\u0301" || len(f.filtered) != 1 {
+			t.Fatalf("setup: filter=%q filtered=%v", f.FilterText(), f.filtered)
+		}
+		f.HandleInput("\x7f")
+		if f.FilterText() != "caf" || len(f.filtered) != 3 {
+			t.Fatalf("after backspace: filter=%q filtered=%v, want %q with 3 matches", f.FilterText(), f.filtered, "caf")
+		}
+		f.HandleInput("e")
+		if f.FilterText() != "cafe" || len(f.filtered) != 2 {
+			t.Fatalf("after next key: filter=%q filtered=%v, want %q with 2 matches", f.FilterText(), f.filtered, "cafe")
+		}
+	})
+
+	t.Run("combining mark split chunks and raw ctrl+h", func(t *testing.T) {
+		f := NewFilterableList("", []string{"e\u0301", "Alpha"})
+		f.HandleInput("e")
+		f.HandleInput("\u0301")
+		if f.FilterText() != "e\u0301" || len(f.filtered) != 1 {
+			t.Fatalf("setup: filter=%q filtered=%v", f.FilterText(), f.filtered)
+		}
+		f.HandleInput("\b")
+		if f.FilterText() != "" || len(f.filtered) != 2 {
+			t.Fatalf("after raw ctrl+h: filter=%q filtered=%v, want empty with 2 matches", f.FilterText(), f.filtered)
+		}
+		f.HandleInput("\x1b[97:65;2u")
+		if f.FilterText() != "A" || len(f.filtered) != 1 {
+			t.Fatalf("after next key: filter=%q filtered=%v, want %q with 1 match", f.FilterText(), f.filtered, "A")
+		}
+	})
+
+	t.Run("zwj emoji and release filtering", func(t *testing.T) {
+		f := NewFilterableList("", []string{"a👨‍👩‍👧‍👦", "ab", "other"})
+		f.HandleInput("a")
+		f.HandleInput("👨‍👩‍👧‍👦")
+		if f.FilterText() != "a👨‍👩‍👧‍👦" || len(f.filtered) != 1 {
+			t.Fatalf("setup: filter=%q filtered=%v", f.FilterText(), f.filtered)
+		}
+		if ShouldDeliverKey(f, "\x1b[127;1:3u") {
+			t.Fatal("ShouldDeliverKey delivered CSI-u backspace release")
+		}
+		f.HandleInput("\x1b[127u")
+		if f.FilterText() != "a" || len(f.filtered) != 2 {
+			t.Fatalf("after CSI-u backspace: filter=%q filtered=%v, want %q with 2 matches", f.FilterText(), f.filtered, "a")
+		}
+		f.HandleInput("b")
+		if f.FilterText() != "ab" || len(f.filtered) != 1 {
+			t.Fatalf("after next key: filter=%q filtered=%v, want %q with 1 match", f.FilterText(), f.filtered, "ab")
+		}
+		f.HandleInput("\x1b[127;2u")
+		if f.FilterText() != "a" || len(f.filtered) != 2 {
+			t.Fatalf("after shift+backspace: filter=%q filtered=%v, want %q with 2 matches", f.FilterText(), f.filtered, "a")
+		}
+		f.HandleInput("\x1b[27;1;127~")
+		if f.FilterText() != "" || len(f.filtered) != 3 {
+			t.Fatalf("after modifyOtherKeys backspace: filter=%q filtered=%v, want empty with 3 matches", f.FilterText(), f.filtered)
+		}
+	})
+}
+
+func TestFilterableList_UserOverrideRemapsDeleteCharBackward(t *testing.T) {
+	t.Setenv("WT_SESSION", "")
+	prev := GetTUIKeybindings()
+	t.Cleanup(func() { SetTUIKeybindings(prev) })
+
+	t.Run("rebound to ctrl+d", func(t *testing.T) {
+		SetTUIKeybindings(NewTUIKeybindingsManager(map[string][]string{
+			string(KBEditorDeleteCharBack): {"ctrl+d"},
+		}))
+		f := NewFilterableList("", []string{"ab", "ae\u0301👨‍👩‍👧‍👦", "other"})
+		for _, in := range []string{"a", "e\u0301", "👨‍👩‍👧‍👦"} {
+			f.HandleInput(in)
+		}
+		for _, seq := range []string{"\x7f", "\b", "\x1b[127u", "\x1b[127;2u", "\x1b[27;1;127~"} {
+			f.HandleInput(seq)
+		}
+		if f.FilterText() != "ae\u0301👨‍👩‍👧‍👦" {
+			t.Fatalf("unbound backspace sequences modified filter: got %q", f.FilterText())
+		}
+		f.HandleInput("\x04")
+		if f.FilterText() != "ae\u0301" {
+			t.Fatalf("first ctrl+d: filter=%q, want %q", f.FilterText(), "ae\u0301")
+		}
+		f.HandleInput("\x04")
+		if f.FilterText() != "a" || len(f.filtered) != 2 {
+			t.Fatalf("second ctrl+d: filter=%q filtered=%v, want %q with 2 matches", f.FilterText(), f.filtered, "a")
+		}
+		f.HandleInput("b")
+		if f.FilterText() != "ab" || len(f.filtered) != 1 {
+			t.Fatalf("next key after override delete: filter=%q filtered=%v, want %q with 1 match", f.FilterText(), f.filtered, "ab")
+		}
+	})
+
+	t.Run("rebound to ctrl+h", func(t *testing.T) {
+		SetTUIKeybindings(NewTUIKeybindingsManager(map[string][]string{
+			string(KBEditorDeleteCharBack): {"ctrl+h"},
+		}))
+		f := NewFilterableList("", []string{"ab", "ac"})
+		f.HandleInput("a")
+		f.HandleInput("b")
+		for _, seq := range []string{"\x7f", "\x1b[127u"} {
+			f.HandleInput(seq)
+		}
+		if f.FilterText() != "ab" {
+			t.Fatalf("unbound DEL/CSI-u modified filter: got %q", f.FilterText())
+		}
+		f.HandleInput("\b")
+		if f.FilterText() != "a" || len(f.filtered) != 2 {
+			t.Fatalf("raw ctrl+h delete: filter=%q filtered=%v, want %q with 2 matches", f.FilterText(), f.filtered, "a")
+		}
+		f.HandleInput("c")
+		if f.FilterText() != "ac" || len(f.filtered) != 1 {
+			t.Fatalf("next key after ctrl+h delete: filter=%q filtered=%v, want %q with 1 match", f.FilterText(), f.filtered, "ac")
+		}
+	})
+}
+
+func TestFilterableList_RepeatedBackspaceInterleavedProperty(t *testing.T) {
+	labels := []string{
+		"alpha one",
+		"Alpha Two",
+		"beta one",
+		"gamma 42",
+		"delta_x",
+		"Zeta Nine",
+		"café",
+		"cafe\u0301",
+		"a👨‍👩‍👧‍👦",
+	}
+	expectedFiltered := func(filter string) []int {
+		tokens := strings.Fields(strings.ToLower(filter))
+		var out []int
+		for i, lbl := range labels {
+			ll := strings.ToLower(lbl)
+			match := true
+			for _, tok := range tokens {
+				if !strings.Contains(ll, tok) {
+					match = false
+					break
+				}
+			}
+			if match {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+
+	runRepeatedBackspaceInterleavedProperty(t, 66202, func() (Component, func(string), func(*testing.T, string, string)) {
+		f := NewFilterableList("Pick", labels)
+		return f, f.HandleInput, func(t *testing.T, ctx, wantFilter string) {
+			t.Helper()
+			if f.FilterText() != wantFilter {
+				t.Fatalf("%s: filter = %q, want %q", ctx, f.FilterText(), wantFilter)
+			}
+			if !utf8.ValidString(f.FilterText()) {
+				t.Fatalf("%s: filter %q is not valid UTF-8", ctx, f.FilterText())
+			}
+			wantIdx := expectedFiltered(wantFilter)
+			if len(f.filtered) != len(wantIdx) {
+				t.Fatalf("%s: filtered = %v, want %v (filter=%q)", ctx, f.filtered, wantIdx, wantFilter)
+			}
+			for i := range wantIdx {
+				if f.filtered[i] != wantIdx[i] {
+					t.Fatalf("%s: filtered[%d] = %d, want %d (filter=%q)", ctx, i, f.filtered[i], wantIdx[i], wantFilter)
+				}
+			}
+			if len(wantIdx) > 0 && (f.cursor < 0 || f.cursor >= len(wantIdx)) {
+				t.Fatalf("%s: cursor = %d out of range [0,%d)", ctx, f.cursor, len(wantIdx))
+			}
+		}
+	})
 }

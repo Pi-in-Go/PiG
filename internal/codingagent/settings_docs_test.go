@@ -18,7 +18,8 @@ import (
 
 const settingsDocPath = "../pigdocs/content/settings.md"
 
-var settingsRowRE = regexp.MustCompile("(?m)^\\| `([a-zA-Z]+)` \\|")
+// A row such as retry.provider.timeoutMs documents a field of the top-level retry setting.
+var settingsRowRE = regexp.MustCompile("(?m)^\\| `([a-zA-Z]+)(?:\\.[a-zA-Z0-9]+)*` \\|")
 
 func declaredSettingKeys() []string {
 	var keys []string

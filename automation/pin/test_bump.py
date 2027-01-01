@@ -51,7 +51,7 @@ class StepTests(unittest.TestCase):
         b = make_bump(self.root, runner)
         self.assertEqual(b.run(), 0)
         joined = "\n".join(runner.calls)
-        order = [joined.index(marker) for marker in ("upstream-mirror", "interface-proposals", "pin-ledgers PIN_FROM=v1.1.0", "vendor-pi-packs", "regenerate-observation-oracles.sh", "pin.py gaps --updates 2", "sdksurface", "make --no-print-directory port-map-p4", "make --no-print-directory generate")]
+        order = [joined.index(marker) for marker in ("upstream-mirror", "interface-proposals", "pin-ledgers PIN_FROM=v1.1.0", "vendor-pi-packs", "regenerate-observation-oracles.sh", "pin.py gaps --updates 2", "sdksurface", "make --no-print-directory port-map-roam", "make --no-print-directory generate")]
         self.assertEqual(order, sorted(order))
         state = json.loads((self.root / "tmp/pin-bump" / ("b" * 8 + ".json")).read_text())
         self.assertEqual([s["name"] for s in state["steps"]], bump.Bump.ORDER)

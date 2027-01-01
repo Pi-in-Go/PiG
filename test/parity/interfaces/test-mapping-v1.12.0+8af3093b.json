@@ -558,8 +558,12 @@
     },
     {
       "path": "packages/ai/test/catalog-import-boundary.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:bf7e50af36b7c56cf56c9339bdfb5cde349c7c8f1df418fa648436be34fe17e1"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:bf7e50af36b7c56cf56c9339bdfb5cde349c7c8f1df418fa648436be34fe17e1",
+      "evidence": [
+        "cmd/gen-models/catalog_import_boundary_test.go#TestCatalogImportBoundary"
+      ],
+      "rationale": "The production Go dependency graph is the analogue of the esbuild input graph. It must include the generator itself and no other workspace product package, even transitively. Test-only imports do not enter that graph."
     },
     {
       "path": "packages/ai/test/clamp-max-tokens.test.ts",
@@ -782,8 +786,12 @@
     },
     {
       "path": "packages/ai/test/fireworks-model-generation.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:c04eb61f45055fb8dc127e9047e9788dc033c19721e4c2e8c0a6fc5dc3d72476"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:c04eb61f45055fb8dc127e9047e9788dc033c19721e4c2e8c0a6fc5dc3d72476",
+      "evidence": [
+        "cmd/gen-models/fireworks_model_generation_test.go#TestFireworksModelGeneration"
+      ],
+      "rationale": "All four cases run the generator over the specified efforts, toggles, budgets and missing metadata. The generated Messages model reaches a request whose captured payload checks adaptive thinking and max effort. Changed effort lists take precedence over provider fallbacks."
     },
     {
       "path": "packages/ai/test/fireworks-models.test.ts",
@@ -865,8 +873,13 @@
     },
     {
       "path": "packages/ai/test/google-model-generation.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:7ed4bc37934ac69082d04b44a5b460e650974c322932eb4c71e2bf83cf8a4196"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:7ed4bc37934ac69082d04b44a5b460e650974c322932eb4c71e2bf83cf8a4196",
+      "evidence": [
+        "cmd/gen-models/google_model_generation_test.go#TestGoogleModelGeneration",
+        "internal/modelgen/family_test.go#TestApplyGoogleFamilyRules"
+      ],
+      "rationale": "Generate Google and Vertex catalogs from both effort tables, including a rolling alias with distinct levels, unversioned Gemini, Gemini 2.5 and Gemma 4. The family cases check a versioned ID without effort metadata and an explicit false provider flag overriding the default."
     },
     {
       "path": "packages/ai/test/google-raw-stop-reason.test.ts",
@@ -2392,8 +2405,12 @@
     },
     {
       "path": "packages/ai/test/zai-coding-plan-models.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:873425031fbcc0d38359c58662fb5a908d4ae6a001ab6c3afd9212662aec29ca"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:873425031fbcc0d38359c58662fb5a908d4ae6a001ab6c3afd9212662aec29ca",
+      "evidence": [
+        "ai/port_wave_12_zai_coding_plan_models_test.go#TestPortWave12ZAICodingPlanModels"
+      ],
+      "rationale": "Both cases check the exact China Coding Plan Flash identity, endpoint, input, limits, compatibility and prices, and the 5.3 and 5.4 reference rates on both providers. Removing the cache-read price from CostRates fails both cases."
     },
     {
       "path": "packages/ai/test/zen.test.ts",
@@ -2572,13 +2589,26 @@
     },
     {
       "path": "packages/chord/test/data/errors.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:6a32cdbf78c88a5a550acf6295c556c40a697b6110ca786eafe696fa258a7ee9"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:6a32cdbf78c88a5a550acf6295c556c40a697b6110ca786eafe696fa258a7ee9",
+      "evidence": [
+        "chord/next/data/errors_test.go",
+        "chord/next/data/typelevel_test.go#TestChordErrorConstructorKeepsAWrongPairing",
+        "chord/next/data/kept_test.go#TestKeptErrorAndKeptCause",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go#TestNodeHostStacklessFailuresAndThrownValues",
+        "test/parity/interface-extractor/test/chord-errors.test.mjs"
+      ],
+      "rationale": "Go checks the protocol table, envelopes, details, causes, helpers and all invalid pairs at decode. The shipped Node host exercises V8 stack restoration, thrown getters and JavaScript values. The TypeScript compiler checks the constructor, negative pairings and exact narrowed types against that host's declarations, not a hand-written union."
     },
     {
       "path": "packages/chord/test/data/failure.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:9fdebcc271f3fafcc46091667df066dbc1ac0dbffae386e6f5972f267539c9ae"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:9fdebcc271f3fafcc46091667df066dbc1ac0dbffae386e6f5972f267539c9ae",
+      "evidence": [
+        "chord/next/data/failure_test.go",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go#TestNodeHostStacklessFailuresAndThrownValues"
+      ],
+      "rationale": "Go exercises failure stages, cause identity, nearest blocker, ring convergence, 2,000 links, the 500-unit clipping boundaries and comparison. The extracted Node host also checks the exact stackless waiting text and cause."
     },
     {
       "path": "packages/chord/test/data/kept.test.ts",
@@ -2610,8 +2640,14 @@
     },
     {
       "path": "packages/chord/test/data/principal.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:cbd14fbe1e0d7f1449822084256ab207d7eda4e55041710bab05e5d457689b2e"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:cbd14fbe1e0d7f1449822084256ab207d7eda4e55041710bab05e5d457689b2e",
+      "evidence": [
+        "chord/next/data/principal_test.go",
+        "chord/next/host/host_named_query_test.go#TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go#TestNodeHostCanonicalQueryArguments"
+      ],
+      "rationale": "Go checks canonical keys, strict argument rejection, shared subtrees and cycles, ordered principal wire text, walks, custom keys and collection. The shipped TypeScript exercises undefined, null prototypes, sparse arrays, RegExp matches, property descriptors and symbols. A live named query checks the shared-read boundary."
     },
     {
       "path": "packages/chord/test/data/validator.test.ts",
@@ -4380,13 +4416,36 @@
     },
     {
       "path": "packages/chord/test/state/native-source.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:ac41d831e4c2a3d4a33d38544bc6f8f930acbdfac16c7ed239a356dde64ec21b"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:ac41d831e4c2a3d4a33d38544bc6f8f930acbdfac16c7ed239a356dde64ec21b",
+      "evidence": [
+        "chord/next/host/host_state_sources_test.go#TestNativeSourcesAsDeriveSourcesMixedJSONAndNative",
+        "chord/next/host/host_state_sources_test.go#TestNativeSourcesAsDeriveSourcesRefStateIsADeriveSourceAStateMemberCanShowADependencysReachability",
+        "chord/next/state/derive_sources_own_test.go#TestDeriveRefusesUnresolvedSource",
+        "chord/next/host/host_state_sources_test.go#TestNativeSourceRejectedAsJSONState",
+        "chord/next/host/host_state_sources_test.go#TestWatchingANativeSourceThatFails",
+        "chord/next/host/host_state_sources_test.go#TestNativeSourceLosingItsValue",
+        "chord/next/state/erndl1797_test.go#TestNotifyChangesReleasesAbortedFollowersBeforeDelivery"
+      ],
+      "rationale": "A real host loses and restores registry providers, folds calls across batches, and releases the host, listener and callback. Hold the external cancellation callback until the end microtask drains. The derive resolver rejects non-watchable handles at attachment in Go rather than at TypeScript compilation."
     },
     {
       "path": "packages/chord/test/state/watchable.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:0105ea57a2490e8afd7b1dcdb364444f3a624c826e91a113c24af529d0894720"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:0105ea57a2490e8afd7b1dcdb364444f3a624c826e91a113c24af529d0894720",
+      "evidence": [
+        "chord/next/state/watchable_own_test.go#TestSourceWatches",
+        "chord/next/state/watchable_own_test.go#TestSourceSubscribers",
+        "chord/next/state/watchable_own_test.go#TestSourceFailedStart",
+        "chord/next/state/watchable_test.go#TestConstant",
+        "chord/next/state/watchable_test.go#TestWatchOfUnfollowedSourceERNDL1242",
+        "chord/next/state/watchable_test.go#TestWatchOfFailedBeforeFirstValueERNDL1797",
+        "chord/next/state/watchable_test.go#TestWatchOfFailedSourceInitiallyWaitsThenOpensOrEnds",
+        "chord/next/state/watchable_test.go#TestWatchReentrancyAndSourceEndInStateERNDL1797",
+        "chord/next/host/host_watchable_lifetime_test.go#TestWatchReentrancyDirectDeriveWatchFromAnotherDeriveCompute",
+        "chord/next/host/host_watchable_lifetime_test.go#TestWatchSourceEndHostSourcesERNDL1797"
+      ],
+      "rationale": "The document source tests observe synchronous frames, busy listeners and abort. Virtual time checks both one-hour waits without polling. The state and host tests cover recovery, bursts during subscription, reentrant opens, pending and late watches, and release of every follower."
     },
     {
       "path": "packages/chord/test/state/writable.test.ts",
@@ -4915,13 +4974,31 @@
     },
     {
       "path": "packages/chord/test/surfaces/format.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:121e1022e53f84ccfa3969b959d78681aa234bb3b4a09340ddb8b5702fa71350"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:121e1022e53f84ccfa3969b959d78681aa234bb3b4a09340ddb8b5702fa71350",
+      "evidence": [
+        "chord/nextnode/surfaces/surfaces_events_test.go#TestClientLanguageFormattersAndNamespaceVisits",
+        "chord/next/surfaces/surfaces_format_test.go#TestFormatsNumbersInTheRendersLocale",
+        "chord/next/surfaces/surfaces_format_test.go#TestFormatsTimesInTheRendersLocale",
+        "chord/next/surfaces/surfaces_format_test.go#TestFormatsNumbersInThePlatformsDefaultLocaleOutsideARender"
+      ],
+      "rationale": "Exercise all formatter cache and collection cases against the shipped TypeScript client using real Intl constructors, object identity, WeakRef and full GC. The native Go formatter uses table lookups rather than cached Intl objects (D464, D466)."
     },
     {
       "path": "packages/chord/test/surfaces/language.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:2a110984f928e31e402b16fb3566075087fe911e192d3fda0add7748bbf981b9"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:2a110984f928e31e402b16fb3566075087fe911e192d3fda0add7748bbf981b9",
+      "evidence": [
+        "chord/next/surfaces/surfaces_language_test.go#TestLanguageHasItsLocalesDirectionAndChainOfBases",
+        "chord/next/surfaces/surfaces_language_test.go#TestMatchLocaleTakesTheFirstPreferenceOffered",
+        "chord/next/surfaces/surfaces_language_test.go#TestMatchLocaleMatchesSameScriptOnly",
+        "chord/next/surfaces/surfaces_language_test.go#TestResolveLocalePicksTheUsersFirstThenTheDevicesThenEnglishThenTheFirstOffered",
+        "chord/next/surfaces/surfaces_language_test.go#TestFormatLocalePicksDevicesTagOfSameLanguageAndScript",
+        "chord/next/surfaces/surfaces_language_test.go#TestCreateLanguageFormatsWithFormatsLocale",
+        "chord/next/surfaces/surfaces_language_test.go#TestTheRenderScopeIsCurrentOnlyWhileARenderRunsAndANestedRenderRestoresTheOuter",
+        "chord/next/surfaces/surfaces_language_test.go#TestInLanguageKeepsOuterScopeAcrossNestedPanicAndNilScope"
+      ],
+      "rationale": "Match the device script, formatting region, fallback order, direction and nested scope. A failed nested render restores its caller's language."
     },
     {
       "path": "packages/chord/test/surfaces/live.test.ts",
@@ -4934,8 +5011,13 @@
     },
     {
       "path": "packages/chord/test/surfaces/locale-choice.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:a857cc938682ee698431118b5b4725c9de90ac2f537f68579e51812c393d0a90"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:a857cc938682ee698431118b5b4725c9de90ac2f537f68579e51812c393d0a90",
+      "evidence": [
+        "chord/next/surfaces/surfaces_preference_test.go#TestLocaleChoiceKeepsALanguageTagOrNullPerPrincipalAndRefusesAnythingElse",
+        "chord/next/surfaces/surfaces_preference_test.go#TestLocaleChoiceIsolatesPicksPerPrincipalAndResetsToNull"
+      ],
+      "rationale": "Observe the choice over the memory link, including null, pt-BR, invalid arguments, isolated principals and reset."
     },
     {
       "path": "packages/chord/test/surfaces/messages.test.ts",
@@ -4980,8 +5062,22 @@
     },
     {
       "path": "packages/chord/test/surfaces/translations.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:72bd9020ae910ee0aad1cf410d32e949a23b4eb766ac80f03480c19c97de4d9a"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:72bd9020ae910ee0aad1cf410d32e949a23b4eb766ac80f03480c19c97de4d9a",
+      "evidence": [
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeKeepsTheFirstByPluginNameReportingTheOther",
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeLetsOverrideWinOverACatalogWithoutIt",
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeReportsTwoOverridesTheFirstByPluginNameWinning",
+        "chord/next/surfaces/surfaces_translations_test.go#TestComposeKeysCatalogsByCanonicalLocaleLeavesInvalidOnesOutAndListsTheLocalesOffered",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationRidesOnFirstEntryAndIsKeptWhateverPluginSortsFirst",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationIsMarkedOnceWhenOneCatalogServesTwoLocales",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationStaysThePluginsUnderAnOverrideIncludingInItsOwnContribution",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationTakesFirstByPluginNameAndReportsDuplicate",
+        "chord/next/surfaces/surfaces_translations_test.go#TestDeclarationIsAbsentWithoutDefineMessagesAndKeptAcrossManyNamespaces",
+        "chord/next/surfaces/surfaces_translations_test.go#TestTranslationsFacetServesTheRegistryComposingItsPluginsContributions",
+        "chord/nextnode/surfaces/surfaces_events_test.go#TestClientLanguageFormattersAndNamespaceVisits"
+      ],
+      "rationale": "Check catalog and declaration identity, plugin order, override conflicts and the registry facet in Go. Count array accesses with a Proxy over the 64-namespace contribution in the shipped client."
     },
     {
       "path": "packages/chord/test/sync/lines.test.ts",
@@ -6377,8 +6473,12 @@
     },
     {
       "path": "packages/coding-agent/test/grep-abort-before-spawn.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:fda98f1b0b56b2a565150783323e66b04317edb72454bf1dd1565dcd545dda3a"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:fda98f1b0b56b2a565150783323e66b04317edb72454bf1dd1565dcd545dda3a",
+      "evidence": [
+        "internal/codingagent/tools/grep_abort_before_spawn_test.go#TestGrepAbortBeforeRipgrepStarts"
+      ],
+      "rationale": "The custom directory probe cancels and reports a missing path on the ideographic-space spelling. Execute throws Operation aborted without probing another spelling or starting a child. The same search without cancellation proves the child marker observes a real process start."
     },
     {
       "path": "packages/coding-agent/test/grep-operations.test.ts",
@@ -7101,13 +7201,28 @@
     },
     {
       "path": "packages/coding-agent/test/path-utils.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:19308c47a0d3d531babf0eb0ae9fd73844b83f2a1d89c4aa6e79b6b4cb888945"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:19308c47a0d3d531babf0eb0ae9fd73844b83f2a1d89c4aa6e79b6b4cb888945",
+      "evidence": [
+        "internal/codingagent/tools/port_wave_11_path_utils_test.go#TestPortWave11PathUtils",
+        "internal/codingagent/tools/read_candidates_upstream_test.go#TestReadCandidatesAndFindExisting",
+        "internal/codingagent/tools/read_path_oracle_test.go#TestResolveReadPathMatchesPi"
+      ],
+      "rationale": "Resolve literal tilde and @ names, preserve Unicode spaces, and try screenshot, decomposed and curly spellings in order. Exercise every hit and miss, progressive deletion for every Unicode space, a normalization-insensitive store, custom probes, file URLs and dangling links. Check first absence, terminal errors and cancellation before and between probes."
     },
     {
       "path": "packages/coding-agent/test/paths.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:bcede5472ca73e8cb224d22769261d561af356c72e049e48c61c98a501ba4855"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:bcede5472ca73e8cb224d22769261d561af356c72e049e48c61c98a501ba4855",
+      "evidence": [
+        "internal/resolvepath/path_compare_test.go#TestPathComparisonTreatsDriveLettersAndComponentsCaseInsensitivelyOnWindows",
+        "internal/resolvepath/path_compare_test.go#TestPathComparisonKeepsCasingOnCaseSensitivePlatforms",
+        "internal/resolvepath/path_compare_test.go#TestIsPathWithinMatchesWholePathSegments",
+        "internal/resolvepath/shorten_home_test.go#TestShortenHomePathReplacesOnlyALeadingHomeDirectory",
+        "internal/resolvepath/shorten_home_test.go#TestShortenHomePathIgnoresCaseOnWindows",
+        "internal/codingagent/port_wave_09_paths_test.go#TestPortWave09Paths"
+      ],
+      "rationale": "Platform overrides exercise drive, UNC, casing, directory boundaries and home shortening. Filesystem cases check canonical paths, dangling links, relative paths, tilde, literal percent sequences, file URLs, shell drive paths, local package sources and exact terminal link URLs with and without line suffixes."
     },
     {
       "path": "packages/coding-agent/test/pi-user-agent.test.ts",
@@ -7220,8 +7335,15 @@
     },
     {
       "path": "packages/coding-agent/test/provider-composer-routing.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:1ad6cf4750406951ad0ec64219a6e8051e2b731d6d59bb867fd81664cdf5a376"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:1ad6cf4750406951ad0ec64219a6e8051e2b731d6d59bb867fd81664cdf5a376",
+      "evidence": [
+        "internal/codingagent/provider_composer_routing_test.go#TestProviderComposerKeepsBaseRecommendationWhenExtensionGetterThrows",
+        "coding/provider_composer_routing_test.go#TestProviderComposerChatRouting",
+        "coding/provider_composer_routing_test.go#TestConfiguredChatAPIRoutesThroughTheLiveBaseCatalog",
+        "coding/provider_composer_routing_test.go#TestProviderComposerResolvesEachStreamModeAtRequestTime"
+      ],
+      "rationale": "A throwing extension getter leaves the base recommendation intact. A models.json chat model reaches an empty base that declares its API and falls through to the API implementation when the base declares neither the API nor a model using it. The original runtime called the unlisted base and returned stop instead of error. Both stream modes also switch routes when a base model appears or disappears."
     },
     {
       "path": "packages/coding-agent/test/provider-matching.test.ts",
@@ -7694,8 +7816,14 @@
     },
     {
       "path": "packages/coding-agent/test/session-manager/session-name.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:41b72cd1aa114832ec1dccc61dc8f1ec22c50c33e16b1347e724f053ab11b039"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:41b72cd1aa114832ec1dccc61dc8f1ec22c50c33e16b1347e724f053ab11b039",
+      "evidence": [
+        "internal/codingagent/session_name_scan_test.go#TestSessionNameFollowsAppendsAfterLookup",
+        "internal/codingagent/session_name_scan_test.go#TestSessionNameStartsOverOnReplacement",
+        "internal/codingagent/session_name_scan_test.go#TestGetSessionNameEqualsTheBackwardScan"
+      ],
+      "rationale": "Both in-memory cases cover a cached absence, intervening model changes, whitespace clearing, a second name, replacement by an equal-length named file, and a fresh session. Compiled mutations ignoring an empty name or retaining the previous name on replacement fail the respective cases."
     },
     {
       "path": "packages/coding-agent/test/session-manager/tree-traversal.test.ts",
@@ -9829,6 +9957,8 @@
       "disposition": "ported",
       "upstreamTestHash": "sha256:b678a04633b195b0d265e867994a963ea8e61ad191001cffeda4104b45392fdb",
       "evidence": [
+        "durable/env/node/flush_dir_test.go#TestFilesystemFlushDirHandleAndCancellation",
+        "durable/env/node/flush_dir_unix_test.go#TestFilesystemFlushDirRefusesFIFOWithoutBlocking",
         "durable/env/node/filesystem_test.go",
         "durable/env/node/shell_test.go",
         "durable/env/line_scan_test.go",
@@ -10291,7 +10421,10 @@
       "disposition": "ported",
       "upstreamTestHash": "sha256:90e2fbb5672d2c56b069fc6f5ccd0033a56fd91d0050ec5d6448b13debb8bb7d",
       "evidence": [
-        "durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn"
+        "durable/harness/run_ends_and_abort_test.go#TestOnRunEndHookAndAbortWithdrawn",
+        "durable/harness/run_ends_and_abort_test.go#TestRunEndApiCompleteSurface",
+        "durable/harness/run_end_reads_test.go#TestRunEndApiCommittedVisibilityAndPaging",
+        "durable/harness/run_end_reads_test.go#TestRunEndApiModelsAndNowReadPerAccess"
       ],
       "rationale": "Durable onRunEnd hook contract; ported in durable/harness/run_ends_and_abort_test.go."
     },
@@ -10828,8 +10961,12 @@
     },
     {
       "path": "packages/durable/test/sqlite-commit-reference.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:846f018bf29671c19fe7c6b8383332b4591ae0ce8fb6e36040ef5280b4460faf"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:846f018bf29671c19fe7c6b8383332b4591ae0ce8fb6e36040ef5280b4460faf",
+      "evidence": [
+        "durable/storage/sqlite/sqlite_commit_test.go#TestSqliteStorageBatchCommitsAgainstMemoryReference"
+      ],
+      "rationale": "The even seeds 2, 4 and 6 use the same 120-round generator as the odd seeds in sqlite-commit.test.ts. Compare outcomes, ordered receipts, current and historical reads, all table rows against individual commits, and stale revisions. Reopen after a refused prefix and an accepted group and compare again, including the next allocated ID."
     },
     {
       "path": "packages/durable/test/sqlite-commit.test.ts",
@@ -10935,8 +11072,13 @@
     },
     {
       "path": "packages/durable/test/tools-images-processors.test.ts",
-      "disposition": "pending",
-      "upstreamTestHash": "sha256:0d3a6eac6b93c67dd004a96fa0d8e2c01c0703ca38e55880a8cee3196c69fed5"
+      "disposition": "ported",
+      "upstreamTestHash": "sha256:0d3a6eac6b93c67dd004a96fa0d8e2c01c0703ca38e55880a8cee3196c69fed5",
+      "evidence": [
+        "durable/images/node/tools_images_test.go#TestReadOfImagesWithThePhotonImageProcessor",
+        "durable/images/node/pi_images_processors_test.go#TestReadOfImagesWithThePiImagesProcessor"
+      ],
+      "rationale": "Both Node entry points run all ten cases through their default workers. Assert unchanged bytes, dimensions, base64 limits, format and orientation conversions, mismatched declarations, malformed input, exact read diagnostics and the read tool created by CreateCodingTools. The Go processors share native codecs, not separate WebAssembly implementations."
     },
     {
       "path": "packages/durable/test/tools-images.test.ts",
@@ -11039,10 +11181,12 @@
       "upstreamTestHash": "sha256:6325752848ad36eb75e4596799dbf102a42db1d59106d263186806b2021c5722",
       "evidence": [
         "env/file_search_test.go#TestOpenFileSearchRemoteAndLocal",
+        "env/file_search_test.go#TestOpenFileSearchOptionsAndSnapshotLifetime",
+        "env/file_search_test.go#TestOpenFileSearchMatchesPinnedDaemon",
         "env/file_search_test.go#TestOpenFileSearchValidationAndErrors",
         "env/file_search_test.go#TestOpenFileSearchNotSupported"
       ],
-      "rationale": "Ported in env/file_search_test.go for Pi v1.9.1 fuzzy file search client API and match marks."
+      "rationale": "Both clients search the upstream fixture through the Go daemon. Generated names and query patterns compare rank order, marks and scan state against the pinned Rust daemon. The old-daemon fixture verifies capability refusal."
     },
     {
       "path": "packages/env/test/http.test.ts",

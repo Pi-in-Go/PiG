@@ -15,6 +15,7 @@ VARIABLES
     convEntries,     \* Set of committed entry IDs in 1..MaxEntries
     entryParent,     \* Function [convEntries -> convEntries \cup {NONE}]
     entryKind,       \* Function [convEntries -> EntryKinds]
+    entryAuthority,  \* Function [convEntries -> {"USER_AUTH", "NON_USER_AUTH"}]
     turnState,       \* "IDLE" | "RUNNING" | "STOPPING"
     activeTurnHead,  \* Entry ID in convEntries or NONE
     queue,           \* Sequence of pending user entry IDs
@@ -22,10 +23,11 @@ VARIABLES
     compactCutoff,   \* Entry ID in convEntries or NONE
     deleted          \* BOOLEAN
 
-vars == <<convEntries, entryParent, entryKind, turnState, activeTurnHead,
-          queue, compacting, compactCutoff, deleted>>
+vars == <<convEntries, entryParent, entryKind, entryAuthority, turnState,
+          activeTurnHead, queue, compacting, compactCutoff, deleted>>
 
 TurnStates == {"IDLE", "RUNNING", "STOPPING"}
+EntryAuthorities == {"USER_AUTH", "NON_USER_AUTH"}
 EntryIDs == 1..MaxEntries
 
 \* Direct parent check and bounded ancestor closure over the entry DAG.
@@ -44,8 +46,10 @@ TypeOK ==
     /\ \A e \in convEntries : entryParent[e] \in convEntries \cup {NONE}
     /\ DOMAIN entryKind = convEntries
     /\ \A e \in convEntries : entryKind[e] \in EntryKinds
+    /\ DOMAIN entryAuthority = convEntries
+    /\ \A e \in convEntries : entryAuthority[e] \in EntryAuthorities
     /\ turnState \in TurnStates
-    /\ activeTurnHead \in convEntries \cup {NONE}
+    /\ activeTurnHead \in EntryIDs \cup {NONE}
     /\ queue \in Seq(EntryIDs)
     /\ Len(queue) <= MaxQueue
     /\ compacting \in BOOLEAN
@@ -56,6 +60,7 @@ Init ==
     /\ convEntries = {}
     /\ entryParent = [e \in {} |-> NONE]
     /\ entryKind = [e \in {} |-> "USER"]
+    /\ entryAuthority = [e \in {} |-> "NON_USER_AUTH"]
     /\ turnState = "IDLE"
     /\ activeTurnHead = NONE
     /\ queue = <<>>
@@ -63,7 +68,7 @@ Init ==
     /\ compactCutoff = NONE
     /\ deleted = FALSE
 
-\* Commit a new USER turn entry and either start running immediately or queue it.
+\* Commit a new USER turn entry with USER_AUTH and either start running immediately or queue it.
 BeginTurn(eid, parent) ==
     /\ ~deleted
     /\ eid \in EntryIDs \ convEntries
@@ -71,6 +76,7 @@ BeginTurn(eid, parent) ==
     /\ convEntries' = convEntries \cup {eid}
     /\ entryParent' = [e \in convEntries' |-> IF e = eid THEN parent ELSE entryParent[e]]
     /\ entryKind' = [e \in convEntries' |-> IF e = eid THEN "USER" ELSE entryKind[e]]
+    /\ entryAuthority' = [e \in convEntries' |-> IF e = eid THEN "USER_AUTH" ELSE entryAuthority[e]]
     /\ IF turnState = "IDLE" /\ ~compacting
        THEN /\ turnState' = "RUNNING"
             /\ activeTurnHead' = eid
@@ -81,7 +87,7 @@ BeginTurn(eid, parent) ==
             /\ queue' = Append(queue, eid)
     /\ UNCHANGED <<compacting, compactCutoff, deleted>>
 
-\* Append a SHELL output entry (never USER authority).
+\* Append a SHELL output entry (must carry NON_USER_AUTH, never USER_AUTH).
 AppendShellEntry(eid, parent) ==
     /\ ~deleted
     /\ eid \in EntryIDs \ convEntries
@@ -89,6 +95,7 @@ AppendShellEntry(eid, parent) ==
     /\ convEntries' = convEntries \cup {eid}
     /\ entryParent' = [e \in convEntries' |-> IF e = eid THEN parent ELSE entryParent[e]]
     /\ entryKind' = [e \in convEntries' |-> IF e = eid THEN "SHELL" ELSE entryKind[e]]
+    /\ entryAuthority' = [e \in convEntries' |-> IF e = eid THEN "NON_USER_AUTH" ELSE entryAuthority[e]]
     /\ UNCHANGED <<turnState, activeTurnHead, queue, compacting, compactCutoff, deleted>>
 
 \* Complete the active turn and dequeue the next pending turn if idle.
@@ -99,6 +106,7 @@ CompleteTurn(replyID) ==
     /\ convEntries' = convEntries \cup {replyID}
     /\ entryParent' = [e \in convEntries' |-> IF e = replyID THEN activeTurnHead ELSE entryParent[e]]
     /\ entryKind' = [e \in convEntries' |-> IF e = replyID THEN "ASSISTANT" ELSE entryKind[e]]
+    /\ entryAuthority' = [e \in convEntries' |-> IF e = replyID THEN "NON_USER_AUTH" ELSE entryAuthority[e]]
     /\ IF Len(queue) > 0 /\ ~compacting /\ ~deleted
        THEN /\ turnState' = "RUNNING"
             /\ activeTurnHead' = Head(queue)
@@ -113,8 +121,8 @@ StopRun ==
     /\ turnState = "RUNNING"
     /\ turnState' = "STOPPING"
     /\ queue' = <<>>
-    /\ UNCHANGED <<convEntries, entryParent, entryKind, activeTurnHead,
-                   compacting, compactCutoff, deleted>>
+    /\ UNCHANGED <<convEntries, entryParent, entryKind, entryAuthority,
+                   activeTurnHead, compacting, compactCutoff, deleted>>
 
 \* Begin compaction only when idle or cutoff is not a descendant of activeTurnHead.
 StartCompact(cutoff) ==
@@ -124,8 +132,8 @@ StartCompact(cutoff) ==
     /\ (turnState = "IDLE" \/ cutoff \notin Descendants(activeTurnHead))
     /\ compacting' = TRUE
     /\ compactCutoff' = cutoff
-    /\ UNCHANGED <<convEntries, entryParent, entryKind, turnState,
-                   activeTurnHead, queue, deleted>>
+    /\ UNCHANGED <<convEntries, entryParent, entryKind, entryAuthority,
+                   turnState, activeTurnHead, queue, deleted>>
 
 \* Finish compaction by appending a SUMMARY entry rooted at compactCutoff.
 FinishCompact(summaryID) ==
@@ -135,6 +143,7 @@ FinishCompact(summaryID) ==
     /\ convEntries' = convEntries \cup {summaryID}
     /\ entryParent' = [e \in convEntries' |-> IF e = summaryID THEN compactCutoff ELSE entryParent[e]]
     /\ entryKind' = [e \in convEntries' |-> IF e = summaryID THEN "SUMMARY" ELSE entryKind[e]]
+    /\ entryAuthority' = [e \in convEntries' |-> IF e = summaryID THEN "NON_USER_AUTH" ELSE entryAuthority[e]]
     /\ compacting' = FALSE
     /\ compactCutoff' = NONE
     /\ UNCHANGED <<turnState, activeTurnHead, queue, deleted>>
@@ -161,7 +170,7 @@ MonotonicAncestry ==
 
 ShellNeverUserAuthority ==
     \A e \in convEntries :
-        entryKind[e] = "SHELL" => entryKind[e] # "USER"
+        entryKind[e] = "SHELL" => entryAuthority[e] # "USER_AUTH"
 
 ActiveTurnCommitted ==
     activeTurnHead # NONE => activeTurnHead \in convEntries

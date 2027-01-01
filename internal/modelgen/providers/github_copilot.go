@@ -23,7 +23,6 @@ func githubCopilotStaticHeaders() *Obj {
 // GitHub's "Models with extended capabilities" table lists these Copilot models as supporting
 // the extended 1 million token context window.
 var githubCopilotExtendedContextModelIDs = map[string]bool{
-	"claude-fable-5":    true,
 	"claude-opus-4.8":   true,
 	"claude-opus-5.5":   true,
 	"claude-sonnet-4.6": true,
@@ -35,9 +34,7 @@ var githubCopilotExtendedContextModelIDs = map[string]bool{
 }
 
 var githubCopilotEagerToolInputStreamingUnsupportedModelIDs = map[string]bool{
-	"claude-haiku-4.5":  true,
-	"claude-sonnet-4":   true,
-	"claude-sonnet-4.5": true,
+	"claude-haiku-4.5": true,
 }
 
 // Copilot-served Responses models outside OpenAI's verified list that follow a developer message sent
@@ -202,10 +199,6 @@ func githubCopilot() ProviderDefinition {
 				if githubCopilotEagerToolInputStreamingUnsupportedModelIDs[id] {
 					MergeCompat(model, O("supportsEagerToolInputStreaming", false))
 				}
-			}
-			// Copilot forwards Kimi K3's system text but silently drops its tool-bearing message.
-			if model.Str("api") == "openai-completions" && id == "kimi-k3" {
-				MergeCompat(model, O("supportsMidConvoSystemMessages", true))
 			}
 			// Copilot passes mid-conversation developer messages and `additional_tools`
 			// through to OpenAI unchanged; tool search is not verified through it.

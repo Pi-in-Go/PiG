@@ -177,9 +177,18 @@ func clonePublishedAssistantMessage(message AssistantMessage) AssistantMessage {
 }
 
 func cloneAssistantMessageWith(message AssistantMessage, cloneArguments func(any) any) AssistantMessage {
+	return cloneAssistantMessageInto(message, cloneArguments, nil)
+}
+
+// A snapshot with inline counter storage owns the optional usage values without allocating each pointee separately.
+func cloneAssistantMessageInto(message AssistantMessage, cloneArguments func(any) any, counters *usageCounters) AssistantMessage {
 	message.observation = nil
 	message.Content = cloneAssistantContentWith(message.Content, cloneArguments)
-	message.Usage = cloneUsage(message.Usage)
+	if counters != nil {
+		message.Usage = counters.copyOf(message.Usage)
+	} else {
+		message.Usage = cloneUsage(message.Usage)
+	}
 	message.Diagnostics = cloneDiagnostics(message.Diagnostics)
 	message.Deferred = cloneDeferredHandle(message.Deferred)
 	if message.EndTurn != nil {
@@ -582,7 +591,7 @@ func cloneDeferredHandle(handle *DeferredHandle) *DeferredHandle {
 	return &out
 }
 
-// cloneUsage copies usage so the optional counters are not shared.
+// cloneUsage copies usage so the optional counters and flags are not shared.
 func cloneUsage(usage Usage) Usage {
 	if usage.CacheWrite1h != nil {
 		usage.CacheWrite1h = new(*usage.CacheWrite1h)
@@ -592,6 +601,9 @@ func cloneUsage(usage Usage) Usage {
 	}
 	if usage.ImageOutput != nil {
 		usage.ImageOutput = new(*usage.ImageOutput)
+	}
+	if usage.Cost.TotalFromProvider != nil {
+		usage.Cost.TotalFromProvider = new(*usage.Cost.TotalFromProvider)
 	}
 	return usage
 }

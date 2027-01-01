@@ -211,7 +211,7 @@ func TestProvBMoonshotai(t *testing.T) {
 func TestProvBNvidia(t *testing.T) {
 	// Pi source: providers/nvidia.ts
 	live := map[string]string{}
-	for _, id := range []string{"acme/Model.One", "acme/embedder", "acme/plain", "google/gemma-4-31b-it", "acme/named"} {
+	for _, id := range []string{"acme/Model.One", "acme/embedder", "acme/plain", "google/gemma-4-31b-it", "mistralai/mistral-nemotron", "sarvamai/sarvam-m", "acme/named"} {
 		live[id] = id
 		live[NormalizeNvidiaModelID(id)] = id
 	}
@@ -224,8 +224,10 @@ func TestProvBNvidia(t *testing.T) {
 			{ID: "acme/plain", Name: "acme/plain"},
 			// Text in, but not text out.
 			{ID: "acme/embedder", Output: `["embedding"]`},
-			// Listed by NIM but unusable through pi.
 			{ID: "google/gemma-4-31b-it"},
+			// Listed by NIM but excluded by Pi.
+			{ID: "mistralai/mistral-nemotron"},
+			{ID: "sarvamai/sarvam-m"},
 			// Not served by NIM.
 			{ID: "acme/gone"},
 		}}),
@@ -234,7 +236,7 @@ func TestProvBNvidia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provBIDsEqual(t, provBIDs(catalog), "acme/Model.One", "acme/named", "acme/plain")
+	provBIDsEqual(t, provBIDs(catalog), "acme/Model.One", "acme/named", "acme/plain", "google/gemma-4-31b-it")
 	models := provBModelsOf(catalog)
 	compat := `{"supportsStore":false,"supportsReasoningEffort":false,"maxTokensField":"max_tokens","supportsLongCacheRetention":false,"supportsStrictMode":false}`
 	provBCheck(t, models, []provBWant{
@@ -298,7 +300,6 @@ func TestProvBOpenAI(t *testing.T) {
 		{ID: "gpt-5.6", API: both},
 		// Audio models are only served on Chat Completions.
 		{ID: "gpt-audio", API: chatOnly},
-		// models.dev reports 272000 output for gpt-5-pro; the real limit is 128000.
 		{ID: "gpt-5-pro", API: both, Max: 272000, Context: 400000},
 		// Short-context capped models.
 		{ID: "gpt-5.5", API: both, Context: 1050000, Max: 128000, Cost: longCost, Reasoning: `"supported":true,"effort":["none","minimal","low","medium","high","xhigh"]`},
@@ -318,8 +319,7 @@ func TestProvBOpenAI(t *testing.T) {
 		t.Errorf("gpt-audio is not served on Responses: %v", provBIDs(catalog))
 	}
 	provBCheck(t, models, []provBWant{
-		// authored model: not listed by models.dev
-		{"gpt-5-pro", "maxTokens", "128000"},
+		{"gpt-5-pro", "maxTokens", "272000"},
 		{"gpt-5.5", "contextWindow", "272000"},
 		{"gpt-5.5", "maxTokens", "128000"},
 		{"gpt-6-sol", "contextWindow", "272000"},

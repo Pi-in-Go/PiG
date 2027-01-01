@@ -2,8 +2,6 @@
 
 package history
 
-import "slices"
-
 // NotVisibleError reports a context request cut at an entry the conversation cannot see
 // (`Entry ${at} is not visible from conversation ${conversationId}`, src/harness/context.ts).
 type NotVisibleError struct{ Entry, Conv int64 }
@@ -17,7 +15,12 @@ func itoa(v int64) string { return string(appendInt(nil, v)) }
 // collect gathers the entries of the segments with ids in [lo, hi] (lo 0 means from the start), oldest first, and
 // asks for any segment whose chain does not cover the range.
 func (st *Store) collect(conv, lo, hi int64, tip bool) ([]eref, *Need) {
-	var segs [8]segment
+	type span struct {
+		conv, upper int64
+		start, end  int
+		no          int32
+	}
+	var segs [8]span
 	list := segs[:0]
 	cur, upper := conv, hi
 	for {
@@ -25,7 +28,7 @@ func (st *Store) collect(conv, lo, hi int64, tip bool) ([]eref, *Need) {
 		if cs == nil || !cs.known {
 			return nil, &Need{Kind: NeedConversation, Conv: cur}
 		}
-		list = append(list, segment{cur, upper})
+		list = append(list, span{conv: cur, upper: upper})
 		if !cs.rec.HasParent {
 			break
 		}
@@ -37,7 +40,9 @@ func (st *Store) collect(conv, lo, hi int64, tip bool) ([]eref, *Need) {
 		}
 		cur = cs.rec.ParentConv
 	}
-	for k, sg := range list {
+	total := 0
+	for k := range list {
+		sg := &list[k]
 		ch := st.chainOf(sg.conv, true)
 		if ch.From == unloadedFrom || (ch.From != 0 && ch.From > lo) || ch.To < sg.upper {
 			max := sg.upper
@@ -51,18 +56,28 @@ func (st *Store) collect(conv, lo, hi int64, tip bool) ([]eref, *Need) {
 			}
 			return nil, &Need{Kind: NeedEntries, Conv: sg.conv, Min: min, Max: max}
 		}
-	}
-	var out []eref
-	for _, sg := range slices.Backward(list) {
-
-		ch := st.chainOf(sg.conv, true)
-		no := st.chainNo[sg.conv]
-		i := 0
+		start := 0
 		if lo > 0 {
-			i = ch.search(lo)
+			start = ch.search(lo)
 		}
-		for ; i < len(ch.ents) && ch.ents[i].id <= sg.upper; i++ {
-			out = append(out, eref{no, int32(i)})
+		end := len(ch.ents)
+		if end > start && sg.upper < unbounded && ch.ents[end-1].id > sg.upper {
+			end = ch.search(sg.upper + 1)
+		}
+		if end > start {
+			sg.no, sg.start, sg.end = st.chainNo[sg.conv], start, end
+			total += end - start
+		}
+	}
+	if total == 0 {
+		return nil, nil
+	}
+	out := make([]eref, 0, total)
+	// Walk oldest first by index. TinyGo places the captured range and iterator state on the heap for a reverse iterator.
+	for k := len(list) - 1; k >= 0; k-- {
+		r := &list[k]
+		for i := r.start; i < r.end; i++ {
+			out = append(out, eref{r.no, int32(i)})
 		}
 	}
 	return out, nil
@@ -164,7 +179,7 @@ func (st *Store) Context(conv, at int64) (*View, *Need, error) {
 		// same conversation), so the extension is a new derivation sharing the earlier one's prefix: only the messages
 		// the new entries can reorder are rebuilt into fresh slices.
 		next := *d
-		next.openOut, next.open, next.openSynth = nil, nil, nil
+		next.openOut, next.openSynth = nil, nil
 		if st.extend(&next, b.tail, added) {
 			st.extended++
 			cs.ctx = &next

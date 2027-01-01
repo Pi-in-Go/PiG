@@ -12,12 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
+	"github.com/Pi-in-Go/PiG/internal/nodeurl"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -79,9 +79,13 @@ func ReadCandidates(filePath, cwd string) ([]PathCandidate, error) {
 }
 
 func readCandidates(filePath, cwd string) ([]PathCandidate, error) {
-	seen := make(map[string]struct{})
 	var candidates []PathCandidate
-	for i, spelling := range spellings(filePath) {
+	names := spellings(filePath)
+	for i, spelling := range names {
+		// Most of the ten forms coincide. Resolve each spelling only once, then deduplicate aliases by place.
+		if slices.Contains(names[:i], spelling) {
+			continue
+		}
 		absPath, err := resolveToCwd(spelling, cwd)
 		if err != nil {
 			if i == 0 {
@@ -89,8 +93,7 @@ func readCandidates(filePath, cwd string) ([]PathCandidate, error) {
 			}
 			continue
 		}
-		if _, dup := seen[absPath]; !dup {
-			seen[absPath] = struct{}{}
+		if !slices.ContainsFunc(candidates, func(c PathCandidate) bool { return c.AbsolutePath == absPath }) {
 			candidates = append(candidates, PathCandidate{Spelling: spelling, AbsolutePath: absPath})
 		}
 	}
@@ -103,29 +106,34 @@ func spellings(filePath string) []string {
 	if strings.HasPrefix(filePath, "file://") {
 		return slices.Concat([]string{filePath}, urlForms(filePath))
 	}
-	return forms(filePath)
+	// ASCII without an apostrophe or space is already in every variant's final form.
+	for i := range len(filePath) {
+		if c := filePath[i]; c >= 0x80 || c == '\'' || c == ' ' {
+			if plain := normalizeUnicodeSpaces(filePath); plain != filePath {
+				return slices.Concat(variants(filePath), variants(plain))
+			}
+			return variants(filePath)
+		}
+	}
+	return []string{filePath}
 }
 
 // urlForms returns the changed spellings of file URL href: the forms of its decoded path,
 // name by name, each name written back percent-encoded (preserving ':' for drive letters).
 // None for a malformed URL, which placing reports as before.
 func urlForms(href string) []string {
-	u, err := url.Parse(href)
-	if err != nil || u.Scheme != "file" {
+	u, err := nodeurl.ParseURL(href)
+	if err != nil {
 		return nil
 	}
-	rawPath := u.EscapedPath()
-	segments := strings.Split(rawPath, "/")
+	segments := strings.Split(u.Pathname, "/")
 	names := make([][]string, len(segments))
 	for i, seg := range segments {
-		decoded, err := url.PathUnescape(seg)
+		decoded, err := nodeurl.DecodeURIComponent(seg)
 		if err != nil {
 			return nil
 		}
 		names[i] = forms(decoded)
-	}
-	if len(names) == 0 || len(names[0]) == 0 {
-		return nil
 	}
 	seen := make(map[string]struct{})
 	var changed []string
@@ -145,10 +153,7 @@ func urlForms(href string) []string {
 		for i, name := range names {
 			encodedSegs[i] = encodeURIComponentPreserveColon(name[form])
 		}
-		varied := *u
-		varied.RawPath = strings.Join(encodedSegs, "/")
-		varied.Path, _ = url.PathUnescape(varied.RawPath)
-		variedHref := varied.String()
+		variedHref := u.WithPathname(strings.Join(encodedSegs, "/"))
 		if _, dup := seen[variedHref]; !dup {
 			seen[variedHref] = struct{}{}
 			changed = append(changed, variedHref)

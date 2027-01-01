@@ -9,6 +9,7 @@ package perfgate
 import (
 	"bytes"
 	"encoding/binary"
+	"math/bits"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -130,29 +131,46 @@ func TestHeadlessEmbedLinksNoWordDictionaries(t *testing.T) {
 // dictionarySlice is the length of the dictionary slices searched for.
 const dictionarySlice = 64
 
-// dictionarySliceIn finds the first offset of binary where a dictionarySlice-byte slice of dictionary starts, as the
-// offset in binary and the offset in dictionary; at is -1 when none appears. Every offset of dictionary is a start,
-// except a slice of one repeated byte: the slices are indexed by their first eight bytes.
-func dictionarySliceIn(binary, dictionary []byte) (offset, at int) {
-	index := make(map[uint64][]int, len(dictionary))
-	for i := 0; i+dictionarySlice <= len(dictionary); i++ {
-		if bytes.Count(dictionary[i:i+dictionarySlice], dictionary[i:i+1]) == dictionarySlice {
+// dictionarySliceIn returns the earliest matching binary offset, then the earliest dictionary offset. Every nonconstant window is indexed. A hash only selects candidates; bytes.Equal decides the match.
+func dictionarySliceIn(image, dictionary []byte) (offset, at int) {
+	n := len(dictionary) - dictionarySlice + 1
+	if n <= 0 || len(image) < dictionarySlice {
+		return -1, -1
+	}
+	// One-based offsets leave zero as the end of a chain. Reverse insertion preserves dictionary order without a slice allocation per distinct window.
+	width := bits.Len(uint(n - 1))
+	heads := make([]int, 1<<width)
+	next := make([]int, n)
+	// Most binary offsets have no matching prefix. Six extra bits per prefix select a bit to check before touching a chain.
+	present := make([]uint64, len(heads))
+	bucket := func(window []byte) (uint64, uint64) {
+		key := bits.RotateLeft64(binary.LittleEndian.Uint64(window)*0x9e3779b97f4a7c15, width)
+		return key & uint64(len(heads)-1), 1 << (key >> 58)
+	}
+	for i := n - 1; i >= 0; i-- {
+		window := dictionary[i : i+dictionarySlice]
+		if bytes.Equal(window[1:], window[:dictionarySlice-1]) {
 			continue
 		}
-		key := binaryLE(dictionary[i:])
-		index[key] = append(index[key], i)
+		key, bit := bucket(window)
+		present[key] |= bit
+		next[i], heads[key] = heads[key], i+1
 	}
-	for i := 0; i+dictionarySlice <= len(binary); i++ {
-		for _, candidate := range index[binaryLE(binary[i:])] {
-			if bytes.Equal(binary[i:i+dictionarySlice], dictionary[candidate:candidate+dictionarySlice]) {
-				return i, candidate
+	for i := 0; i+dictionarySlice <= len(image); i++ {
+		window := image[i : i+dictionarySlice]
+		key, bit := bucket(window)
+		if present[key]&bit == 0 {
+			continue
+		}
+		for link := heads[key]; link != 0; link = next[link-1] {
+			start := link - 1
+			if bytes.Equal(window, dictionary[start:start+dictionarySlice]) {
+				return i, start
 			}
 		}
 	}
 	return -1, -1
 }
-
-func binaryLE(b []byte) uint64 { return binary.LittleEndian.Uint64(b) }
 
 // The image of a plugin mount (D614) is drawn by the terminal view client: subprocess.NewMountSurface gives the surface
 // the builder of the image's component, and behind that builder are the half-block cells and the Kitty placeholder rows;

@@ -108,6 +108,7 @@ func deepNestedPlainJSON(depth int, bottom any) *delta.JsonObject {
 	return delta.JsonObjectOf("granted", []any{"a"}, "value", value)
 }
 
+// pi: packages/chord/src/data/plain-json.ts
 func TestSameJson(t *testing.T) {
 	ctx := chordctx.Background()
 	text := func(value any) string { return data.CanonicalJson(value, ctx) }

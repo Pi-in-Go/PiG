@@ -8,10 +8,14 @@ export GOWORK=off
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 parts=3
 
-go list ./... | grep -v '/internal/server$' | xargs go test -count=1 -race
-
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+
+# The CLI starts a full server in a child process and fleet times process-group cancellation. Keep their real deadlines independent of the other packages' race builds and plugin startups.
+probes=(./internal/cli ./internal/fleet)
+go list "${probes[@]}" ./internal/server >"$out/separate"
+go test -count=1 -race "${probes[@]}"
+go list ./... | grep -Fvx -f "$out/separate" | xargs go test -count=1 -race
 go test -c -race -o "$out/server.test" ./internal/server
 cd internal/server
 "$out/server.test" -test.list '.*' | grep -E '^(Test|Fuzz|Example)' >"$out/all"

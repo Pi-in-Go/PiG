@@ -3,13 +3,12 @@ package modelgen
 // JavaScript number parsing the sources use.
 
 import (
+	"encoding/json/jsontext"
 	"math"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf16"
-
-	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 )
 
 // parseFloat reads the longest decimal prefix and ignores the rest.
@@ -39,7 +38,11 @@ func stringify(value any) string {
 	case string:
 		return v
 	case float64:
-		return jsnumber.String(v)
+		// jsontext.Float formats ECMAScript numbers, except that it keeps the sign of zero.
+		if v == 0 {
+			return "0"
+		}
+		return jsontext.Float(v).String()
 	case bool:
 		return strconv.FormatBool(v)
 	case nil:

@@ -1,0 +1,4 @@
+### Fixed
+
+- PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness. <!-- fix: 326edd7523 --> <!-- cause: The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail. --> <!-- tests: TestRunServerStartServingReadyAndPortJSON, TestResolveDesktopStartup -->
+- PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority. <!-- fix: 326edd7523 --> <!-- cause: The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown. --> <!-- tests: TestListStoppedPriorityAndNeverStarted, TestRunServerStartServingReadyAndPortJSON, TestResolveServerStartup -->

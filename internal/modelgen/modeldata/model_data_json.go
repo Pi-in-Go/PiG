@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/Pi-in-Go/PiG/internal/jsnumber"
 	"github.com/Pi-in-Go/PiG/internal/jsonopts"
+	"github.com/Pi-in-Go/PiG/internal/modelgen"
 )
 
 type modelDataObject struct {
@@ -107,42 +107,12 @@ func orderModelIntegerKeys(keys []string) {
 	})
 }
 
-func modelDataQuote(value string) string {
-	var out strings.Builder
-	out.WriteByte('"')
-	for _, r := range value {
-		switch r {
-		case '"', '\\':
-			out.WriteByte('\\')
-			out.WriteRune(r)
-		case '\b':
-			out.WriteString(`\b`)
-		case '\f':
-			out.WriteString(`\f`)
-		case '\n':
-			out.WriteString(`\n`)
-		case '\r':
-			out.WriteString(`\r`)
-		case '\t':
-			out.WriteString(`\t`)
-		default:
-			if r < 0x20 {
-				fmt.Fprintf(&out, `\u%04x`, r)
-			} else {
-				out.WriteRune(r)
-			}
-		}
-	}
-	out.WriteByte('"')
-	return out.String()
-}
-
 func modelDataValue(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return "undefined"
 	}
 	if value, ok := modelDataString(raw); ok {
-		return modelDataQuote(value)
+		return modelgen.Quote(value)
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, raw); err != nil {
@@ -215,7 +185,11 @@ func modelDataJSString(raw json.RawMessage) string {
 	case 't', 'f', 'n':
 		return string(raw)
 	}
-	return jsnumber.String(jsnumber.FromJSON(raw))
+	v := modelgen.ParseFloat(string(raw))
+	if v == 0 {
+		return "0"
+	}
+	return jsontext.Float(v).String()
 }
 
 func modelDataModalityList(raw json.RawMessage) ([]string, bool) {
@@ -248,7 +222,7 @@ func validateModelValue(raw json.RawMessage, provider, id, api string, errs *[]s
 	}
 	for _, field := range []struct{ key, want string }{{"id", id}, {"provider", provider}, {"api", api}} {
 		if value, ok := modelDataString(model.get(field.key)); !ok || value != field.want {
-			*errs = append(*errs, label+" has "+field.key+" "+modelDataValue(model.get(field.key))+", expected "+modelDataQuote(field.want))
+			*errs = append(*errs, label+" has "+field.key+" "+modelDataValue(model.get(field.key))+", expected "+modelgen.Quote(field.want))
 		}
 	}
 	if name, ok := modelDataString(model.get("name")); !ok || name == "" {

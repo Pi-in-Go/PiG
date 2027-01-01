@@ -47,9 +47,11 @@ func TestEveryRendererWriteHoldsTheWriterLock(t *testing.T) {
 // writerLockHeldElsewhere names, as "file.go:function", the functions that write to a writer and take no outMu themselves, with the reason the lock is held.
 var writerLockHeldElsewhere = map[string]string{
 	"terminal.go:WriteToTerminal":                         "the primitive every write reaches; each caller is audited for the lock",
+	"terminal.go:writeBytesToTerminal":                    "the byte-slice primitive every buffered frame write reaches; each caller is audited for the lock",
 	"terminal.go:writeTerminalText":                       "the primitive under WriteToTerminal; each caller is audited for the lock",
 	"terminal.go:writeString":                             "the primitive under writeTerminalText and utf8Writer; each caller is audited for the lock",
 	"terminal.go:write":                                   "a ProcessTerminal's own write: Write, writeUnlogged and the keyboard-protocol writes hold the ProcessTerminal's outMu around it",
+	"terminal.go:writeBytes":                              "a ProcessTerminal's own byte write: holds the ProcessTerminal's outMu around it",
 	"terminal_screen_writer.go:buildTerminalScreenWriter": "the screen writer gets the ProcessTerminal's outMu.Lock and Unlock as its Lock and Unlock and takes them around each write",
 	"terminal_write_log.go:Write":                         "loggingWriter, the PI_TUI_WRITE_LOG wrapper of a terminal writer: the write it wraps holds the lock when it calls it",
 	"tui.go:Write":                                        "utf8Writer, the writer of NewWithOutput: WriteToTerminal calls it under the renderer outMu",
@@ -132,7 +134,7 @@ func isOutMu(expr ast.Expr) bool {
 func writesToRendererWriter(call *ast.CallExpr, outParam bool) bool {
 	switch fun := call.Fun.(type) {
 	case *ast.Ident:
-		return fun.Name == "WriteToTerminal" || fun.Name == "writeTerminalText" || fun.Name == "writeString" || fun.Name == "writeColorSchemeNotifications"
+		return fun.Name == "WriteToTerminal" || fun.Name == "writeBytesToTerminal" || fun.Name == "writeTerminalText" || fun.Name == "writeString" || fun.Name == "writeColorSchemeNotifications"
 	case *ast.SelectorExpr:
 		if (fun.Sel.Name == "Write" || fun.Sel.Name == "WriteString") && isWriterTarget(fun.X, outParam) {
 			return true

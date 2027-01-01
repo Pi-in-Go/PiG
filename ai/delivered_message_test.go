@@ -72,3 +72,33 @@ func TestSharedCounterKeepsUnchangedCopy(t *testing.T) {
 		t.Errorf("a first counter was not copied: %v", got)
 	}
 }
+
+func TestDeliveredMessageOwnsTotalFromProvider(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		message := AssistantMessage{Usage: Usage{Cost: UsageCost{TotalFromProvider: new(initial)}}}
+		cell := newAssistantMessageCell(&message)
+		published := cell.current.Usage.Cost.TotalFromProvider
+		full := cell.view()
+		shallow := full.ShallowCopy()
+		message.Usage.Cost.TotalFromProvider = new(initial)
+		cell.publish(&message, assistantMessageReplacements{})
+		if cell.current.Usage.Cost.TotalFromProvider != published {
+			t.Fatal("republishing an unchanged flag allocated another immutable copy")
+		}
+		for _, view := range []*AssistantMessage{full, shallow} {
+			flag := view.delivered().Usage.Cost.TotalFromProvider
+			if flag == nil || *flag != initial {
+				t.Fatalf("delivered flag did not preserve %t", initial)
+			}
+			*flag = !initial
+			if *published != initial || *message.Usage.Cost.TotalFromProvider != initial {
+				t.Fatal("writing a delivered flag reached the cell or producer")
+			}
+		}
+		message.Usage.Cost.TotalFromProvider = nil
+		cell.publish(&message, assistantMessageReplacements{})
+		if full.delivered().Usage.Cost.TotalFromProvider != nil || *published != initial {
+			t.Fatal("clearing the flag lost its absence or changed an earlier snapshot")
+		}
+	}
+}

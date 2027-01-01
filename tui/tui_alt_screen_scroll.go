@@ -222,21 +222,24 @@ func (moved movedRows) shownAfter(previous []string, row int) (shown string, kno
 	return altScreenRow(previous, from), true
 }
 
-// writeRowsMove scrolls rows moved.top..moved.bottom inside a scroll region: line feeds at its bottom move them up,
+// appendRowsMove scrolls rows moved.top..moved.bottom inside a scroll region: line feeds at its bottom move them up,
 // reverse index at its top moves them down. The region is then reset to the whole screen, which homes the cursor.
-func writeRowsMove(buf *strings.Builder, moved movedRows) {
-	var digits [20]byte
-	buf.WriteString("\x1b[")
-	buf.Write(strconv.AppendInt(digits[:0], int64(moved.top+1), 10))
-	buf.WriteByte(';')
-	buf.Write(strconv.AppendInt(digits[:0], int64(moved.bottom+1), 10))
-	buf.WriteByte('r')
+func appendRowsMove(buf []byte, moved movedRows) []byte {
+	buf = append(buf, '\x1b', '[')
+	buf = strconv.AppendInt(buf, int64(moved.top+1), 10)
+	buf = append(buf, ';')
+	buf = strconv.AppendInt(buf, int64(moved.bottom+1), 10)
+	buf = append(buf, 'r')
 	if moved.up > 0 {
-		writeCursorTo(buf, moved.bottom+1, 1)
-		buf.WriteString(strings.Repeat("\n", moved.up))
+		buf = appendCursorTo(buf, moved.bottom+1, 1)
+		for range moved.up {
+			buf = append(buf, '\n')
+		}
 	} else {
-		writeCursorTo(buf, moved.top+1, 1)
-		buf.WriteString(strings.Repeat("\x1bM", -moved.up))
+		buf = appendCursorTo(buf, moved.top+1, 1)
+		for range -moved.up {
+			buf = append(buf, '\x1b', 'M')
+		}
 	}
-	buf.WriteString("\x1b[r")
+	return append(buf, "\x1b[r"...)
 }

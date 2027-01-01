@@ -351,7 +351,7 @@ func (s *Server) requireStrictDeleteHeaders(w http.ResponseWriter, r *http.Reque
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	secFetch := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
 	if origin != "" {
-		if !sameOriginHost(origin, r.Host) {
+		if !sameRequestOrigin(r, origin) {
 			writeJSONError(w, http.StatusForbidden, "cross-origin mutation refused")
 			return false
 		}

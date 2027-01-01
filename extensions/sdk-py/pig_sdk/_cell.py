@@ -281,15 +281,16 @@ class _Cell:
             else:
                 if not member.enqueue(env, len(body)):
                     member.close(failure="packed cell member backlog overflow")
-        except (ValueError, TypeError, KeyError):
-            # A bad body does not destroy framing for unrelated members.
+        except (ValueError, TypeError, KeyError) as exc:
+            # Keep the rejection cause for a member still registering or awaiting a host call. Framing remains intact for other groups.
+            failure = str(exc)
             if kind == _BROADCAST:
                 with _registry:
                     rejected = [m for m in self.members.values() if m.group == stream]
                 for target in rejected:
-                    target.close()
+                    target.close(failure=failure)
             else:
-                member.close()
+                member.close(failure=failure)
 
     def publish(self, group: int, env: dict[str, Any], wire_size: int = 0) -> None:
         notify = env["notify"]
@@ -302,9 +303,10 @@ class _Cell:
         uses = [0] * len(pages)
         for recipient in recipients:
             page = recipient.get("page", 0) if isinstance(recipient, dict) else None
-            if (type(page) is not int or not 0 <= page <= len(pages) or type(recipient["stream"]) is not int
-                    or (page and not isinstance(pages[page - 1], dict))):
+            if type(page) is not int or type(recipient["stream"]) is not int:
                 raise ValueError("invalid cell state recipient")
+            if not 0 <= page <= len(pages) or (page and not isinstance(pages[page - 1], dict)):
+                raise ValueError("invalid cell state page")
             if page:
                 uses[page - 1] += 1
         per_member = wire_size // max(1, len(recipients))

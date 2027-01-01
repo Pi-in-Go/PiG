@@ -109,19 +109,27 @@ func TestAdapterPathsAndMethods(t *testing.T) {
 }
 
 func TestExtractAndRequireNamedEvidence(t *testing.T) {
-	root := t.TempDir()
-	write := func(path, src string) {
+	const (
+		pinnedSHA = "1111111111111111111111111111111111111111"
+		staleSHA  = "2222222222222222222222222222222222222222"
+	)
+	repo := t.TempDir()
+	roamRoot := filepath.Join(repo, "apps", "pig-roam")
+	upstream := filepath.Join(repo, "upstream")
+	write := func(base, path, src string) {
 		t.Helper()
-		path = filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		full := filepath.Join(base, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
+		if err := os.WriteFile(full, []byte(src), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("apps/p4/plugins/sample/plugin.json", `{"name":"pi.sample"}`)
-	write("apps/p4/plugins/sample/web.ts", `
+	write(repo, ".upstream/pin", "ref="+pinnedSHA+"\ncommit="+pinnedSHA+"\npackage_version=1.12.0\nversion=1.12.0+11111111\n")
+	write(upstream, ".pig-upstream-source.json", `{"version":"1.12.0+11111111","tag":"`+pinnedSHA+`","commit":"`+pinnedSHA+`"}`)
+	write(upstream, "apps/roam/plugins/sample/plugin.json", `{"name":"pi.sample"}`)
+	write(upstream, "apps/roam/plugins/sample/web.ts", `
  const samplePlugin = plugin("pi.sample");
  export const Page=samplePlugin.view<Row>("page");
  export const Menu=samplePlugin.registry("menu");
@@ -130,8 +138,16 @@ func TestExtractAndRequireNamedEvidence(t *testing.T) {
  export const Task=samplePlugin.remote("task", {start:method({})});
  export const List=defineTool({name:"list"});
  export const Routes={"GET /items": list};`)
-	write("apps/p4/plugins/sample/test/test.ts", `samplePlugin.view("only-in-tests")`)
-	s, err := extract(root)
+	write(upstream, "apps/roam/plugins/sample/test/test.ts", `samplePlugin.view("only-in-tests")`)
+
+	// Obsolete apps/p4 layout must not be accepted as a compatibility alias.
+	p4Only := t.TempDir()
+	write(p4Only, "apps/p4/plugins/sample/plugin.json", `{"name":"pi.sample"}`)
+	if _, err := extract(p4Only); err == nil {
+		t.Fatal("extract unexpectedly accepted obsolete apps/p4 layout")
+	}
+
+	s, err := extract(upstream)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,29 +164,84 @@ sample/view view:page
 	if s.lines() != expected {
 		t.Fatalf("extracted:\n%s", s.lines())
 	}
-	write("docs/parity/plugin-interfaces.txt", "# earendil-works/pi "+upstreamRevision+"\n"+expected)
-	write("internal/page.ts", `export function showPage() { return document.createElement("section"); }`)
+	write(roamRoot, "docs/parity/plugin-interfaces.txt", "# earendil-works/pi "+pinnedSHA+"\n"+expected)
+	write(roamRoot, "internal/page.ts", `export function showPage() { return document.createElement("section"); }`)
 	var ledger strings.Builder
-	ledger.WriteString("\n- **native** — Native shell only.\n```plugin-closure\n")
+	ledger.WriteString("\n- **!native** — Native shell only (see section 1).\n")
+	ledger.WriteString("- **!unapproved** — Missing section reference.\n")
+	ledger.WriteString("- **?unassessed** — Not yet assessed.\n")
+	ledger.WriteString("```plugin-closure\n")
 	for line := range strings.Lines(expected) {
 		group, id, _ := strings.Cut(line, " ")
-		if group != "sample/view" {
+		switch group {
+		case "sample/view":
+			continue
+		case "sample/http":
 			ledger.WriteString(group + " !native " + id)
+		default:
+			ledger.WriteString(group + " ?unassessed " + id)
 		}
 	}
 	prefix := ledger.String()
 	const row = "sample/view internal/page.ts#showPage view:page\n"
-	for _, tc := range []struct{ row, problem string }{{row, ""}, {"", "unaccounted"}, {row + row, "duplicate"}, {"sample/view !none view:page\n", "undocumented"}} {
-		write("docs/parity/DIVERGENCES.md", prefix+tc.row+"```\n")
-		err := checkInterfaces(root, root)
+	for _, tc := range []struct{ row, problem string }{
+		{row, ""},
+		{"", "unaccounted"},
+		{row + row, "duplicate"},
+		{"sample/view !none view:page\n", "undocumented or unapproved divergence"},
+		{"sample/view !unapproved view:page\n", "undocumented or unapproved divergence"},
+		{"sample/view ?none view:page\n", "undocumented unassessed category"},
+		{"sample/view internal/page.ts view:page\n", "expected a declaration for one interface"},
+		{"sample/view internal/page.ts#showPage view:page view:other\n", "expected a declaration for one interface"},
+	} {
+		write(roamRoot, "docs/parity/DIVERGENCES.md", prefix+tc.row+"```\n")
+		err := checkInterfaces(roamRoot, upstream)
 		if tc.problem == "" && err != nil || tc.problem != "" && (err == nil || !strings.Contains(err.Error(), tc.problem)) {
-			t.Errorf("expected %q, got %v", tc.problem, err)
+			t.Errorf("case %q: expected %q, got %v", tc.row, tc.problem, err)
 		}
 	}
-	write("docs/parity/DIVERGENCES.md", prefix+row+"```\n")
-	write("internal/page.ts", `// function showPage() {}
+
+	// Standalone/offline mode passes without an upstream checkout.
+	write(roamRoot, "docs/parity/DIVERGENCES.md", prefix+row+"```\n")
+	if err := checkInterfaces(roamRoot, ""); err != nil {
+		t.Fatalf("offline checkInterfaces: %v", err)
+	}
+
+	// Stale inventory revision fails both offline and with upstream.
+	write(roamRoot, "docs/parity/plugin-interfaces.txt", "# earendil-works/pi "+staleSHA+"\n"+expected)
+	if err := checkInterfaces(roamRoot, ""); err == nil || !strings.Contains(err.Error(), "stale plugin inventory revision") {
+		t.Fatalf("stale inventory offline: %v", err)
+	}
+	write(roamRoot, "docs/parity/plugin-interfaces.txt", "# earendil-works/pi "+pinnedSHA+"\n"+expected)
+
+	// Stale upstream mirror commit fails closed.
+	write(upstream, ".pig-upstream-source.json", `{"version":"1.12.0+22222222","tag":"`+staleSHA+`","commit":"`+staleSHA+`"}`)
+	if err := checkInterfaces(roamRoot, upstream); err == nil || !strings.Contains(err.Error(), "stale upstream mirror") {
+		t.Fatalf("stale mirror: %v", err)
+	}
+
+	// Missing upstream provenance fails closed.
+	if err := os.Remove(filepath.Join(upstream, ".pig-upstream-source.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkInterfaces(roamRoot, upstream); err == nil || !strings.Contains(err.Error(), "unverified upstream tree") {
+		t.Fatalf("unverified upstream: %v", err)
+	}
+	write(upstream, ".pig-upstream-source.json", `{"version":"1.12.0+11111111","tag":"`+pinnedSHA+`","commit":"`+pinnedSHA+`"}`)
+
+	// Upstream surface drift fails closed.
+	write(upstream, "apps/roam/plugins/sample/extra.ts", `export const Extra = samplePlugin.view("extra");`)
+	if err := checkInterfaces(roamRoot, upstream); err == nil || !strings.Contains(err.Error(), "upstream plugin surface changed") {
+		t.Fatalf("upstream drift: %v", err)
+	}
+	if err := os.Remove(filepath.Join(upstream, "apps/roam/plugins/sample/extra.ts")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stale evidence (deleted/renamed implementation) fails closed.
+	write(roamRoot, "internal/page.ts", `// function showPage() {}
  export function showPageDetails() { return 42; }`)
-	if err := checkInterfaces(root, root); err == nil || !strings.Contains(err.Error(), "missing implementation") {
+	if err := checkInterfaces(roamRoot, ""); err == nil || !strings.Contains(err.Error(), "missing implementation") {
 		t.Fatalf("deleted implementation: %v", err)
 	}
 }

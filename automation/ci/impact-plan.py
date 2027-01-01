@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 FULL_TRIGGER_FILES = {
@@ -85,11 +86,16 @@ def git_changed_files(root: Path, base: str, head: str) -> list[str]:
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
-def run_changed_packages(root: Path, base: str) -> dict:
+def run_changed_packages(root: Path, base: str, target: str = "") -> dict:
     script = root / "automation" / "ci" / "changed-packages.py"
+    env = os.environ.copy()
+    if target:
+        # go list only: match the native runner's build constraints, including its test imports and cgo files.
+        env.update(GOOS=target, GOARCH={"windows": "amd64", "darwin": "arm64"}[target], CGO_ENABLED="1")
     out = subprocess.check_output(
         [sys.executable, str(script), "--base", base, "--json", "--committed"],
         cwd=str(root),
+        env=env,
         text=True,
     )
     return json.loads(out)
@@ -128,6 +134,7 @@ def compute_plan(
     portmap_requested: bool = True,
     max_per_shard: int = 30,
     max_portmap_per_shard: int = 15,
+    native_packages: Callable[[str], list[str]] | None = None,
 ) -> dict:
     # Full fallback conditions. Draft pull requests stay on the light impact plan
     # and never launch the full matrix even when ci:full, module-wide, or global
@@ -182,8 +189,12 @@ def compute_plan(
         for f in changed_files
     )
 
-    windows_pkgs = plain_pkgs if win_triggered else []
-    macos_pkgs = plain_pkgs if mac_triggered else []
+    def native(target: str) -> list[str]:
+        selected = native_packages(target) if native_packages is not None else affected_packages
+        return sorted(set(selected).difference(SHARDED_ROWS))
+
+    windows_pkgs = native("windows") if win_triggered else []
+    macos_pkgs = native("darwin") if mac_triggered else []
 
     portmap_file_edited = any(
         f == "docs/parity/PORT_MAP.md" or f.startswith("test/parity/ledgers/portmap-")
@@ -219,21 +230,41 @@ def compute_plan(
     }
 
 
+def native_matrix(prefix: str, packages: list[str]) -> list[dict]:
+    if not packages:
+        return []
+    grouped = Path(__file__).with_name("test-grouped.sh").read_text(encoding="utf-8")
+    spec = re.search(r"^SHARDED_SPEC=\(\n(.*?)^\)$", grouped, re.M | re.S)
+    if not spec:
+        raise ValueError("missing SHARDED_SPEC in test-grouped.sh")
+    counts = {}
+    for row in spec[1].splitlines():
+        path, count = row.strip().split(":")
+        if not path.startswith("./") or int(count) < 1:
+            raise ValueError(f"invalid SHARDED_SPEC row: {row}")
+        counts["github.com/Pi-in-Go/PiG/" + path.removeprefix("./")] = int(count)
+    # Give long-running packages their own runner. Its pinned test partitions each keep go test's normal timeout.
+    rows = [{"packages": p, "shards": counts[p]} for p in packages if p in counts]
+    rows.extend({"packages": " ".join(group)} for group in shard_packages([p for p in packages if p not in counts]))
+    # CLI and extension conformance already have dedicated SHARDED_ROWS jobs.
+    cargo = {
+        "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess": "subprocess",
+        "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell": "runtimecell",
+        "github.com/Pi-in-Go/PiG/env": "env-oracle",
+    }
+    for i, row in enumerate(rows, 1):
+        row["shard"] = f"impact-{prefix}-{i}"
+        row["cargo"] = " ".join(cargo[p] for p in row["packages"].split() if p in cargo)
+    return rows
+
+
 def format_github_output(plan: dict, portmap_packages_file: str = "") -> str:
     linux_matrix = [
         {"shard": f"impact-{i+1}", "packages": " ".join(shard)}
         for i, shard in enumerate(plan["linux_shards"])
     ] + plan["sharded_rows"]
-    windows_matrix = (
-        [{"shard": "impact-win", "packages": " ".join(plan["windows_pkgs"])}]
-        if plan["windows_pkgs"]
-        else []
-    )
-    macos_matrix = (
-        [{"shard": "impact-mac", "packages": " ".join(plan["macos_pkgs"])}]
-        if plan["macos_pkgs"]
-        else []
-    )
+    windows_matrix = native_matrix("win", plan["windows_pkgs"])
+    macos_matrix = native_matrix("mac", plan["macos_pkgs"])
     lines = [
         f"full={'true' if plan['full'] else 'false'}",
         f"full-reason={plan['full_reason']}",
@@ -281,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
         branch=args.branch,
         changed_files=changed_files,
         affected_packages=affected,
+        native_packages=lambda target: run_changed_packages(root, args.base, target)["affected"],
         module_wide=module_wide,
         full_label=args.full_label or args.full_requested,
         draft=args.draft,

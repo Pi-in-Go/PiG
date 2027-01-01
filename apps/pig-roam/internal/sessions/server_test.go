@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -318,6 +319,7 @@ func TestAgentStoreAndFence(t *testing.T) {
 				"lastMessageAt", int64(200),
 				"answeredAt", int64(150),
 				"wakeAt", nil,
+				"active", false,
 			),
 		), ctx)
 		if err != nil || jsonStr(ans.(*delta.JsonObject), "kind") != "applied" {
@@ -523,6 +525,69 @@ func TestFactsStatusAndSessionAccess(t *testing.T) {
 	})
 }
 
+// apps/roam/plugins/sessions/test/start-pass.test.ts:163 and reporter.test.ts:237: a manual compaction can be the only work on an idle conversation.
+func TestActiveTaskKeepsIdleSessionPending(t *testing.T) {
+	ctx := t.Context()
+	rig := newTestServerRig(t)
+	session, _, err := CreateSession(ctx, rig.world, rig.agentStore, rig.defStore, nil, WorkspaceID(rig.world.Pi()), "Compacting", things.ServerCaller(), SessionMakeInput{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = rig.host.Root(func(rc host.Ctx) (any, error) {
+		own, err := rc.Get(OwnAgent, delta.JsonObjectOf("session", string(session)), host.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		rig.setCurrentWorker(session, rc.Incarnation())
+		var sent *delta.JsonObject
+		reporter := NewReporter(func(ctx context.Context, report *delta.JsonObject) (*delta.JsonObject, error) {
+			sent = report
+			answer, err := own.Call("report", report, ctx)
+			if err != nil {
+				return nil, err
+			}
+			return answer.(*delta.JsonObject), nil
+		})
+		wake := EpochMs(100)
+		for _, step := range []struct {
+			active     bool
+			at         EpochMs
+			sendActive bool
+		}{
+			{false, 0, true}, {true, 0, true}, {true, 100, false}, {true, 200, false},
+			{true, 0, false}, {false, 0, true},
+		} {
+			obs := ReporterObservation{Active: step.active}
+			if step.at != 0 {
+				wake = step.at
+				obs.WakeAt = &wake
+			}
+			kind, err := reporter.Report(rc, obs)
+			if err != nil || kind != "applied" {
+				return nil, fmt.Errorf("%+v: report %q: %v", step, kind, err)
+			}
+			if value, present := sent.Get("active"); present != step.sendActive || present && value != step.active {
+				return nil, fmt.Errorf("%+v: active = %v, present = %v", step, value, present)
+			}
+			var started []SessionID
+			err = RunStartPass(ctx, rig.runner, rig.agentStore, rig.world, func(_ context.Context, id SessionID) error {
+				started = append(started, id)
+				return nil
+			}, nil)
+			if err != nil {
+				return nil, err
+			}
+			if step.active && (len(started) != 1 || started[0] != session) || !step.active && len(started) != 0 {
+				return nil, fmt.Errorf("%+v: started %v for session %s", step, started, session)
+			}
+		}
+		return nil, nil
+	}, ctx, host.RootOptions{Principal: base.WorkerPrincipal(session)})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Ports apps/p4/plugins/sessions/test/sweep.test.ts, start-pass.test.ts, and references.test.ts.
 func TestSweepStartPassAndReferences(t *testing.T) {
 	ctx := context.Background()
@@ -564,6 +629,7 @@ func TestSweepStartPassAndReferences(t *testing.T) {
 				"kind", "whole", "seq", int64(1),
 				"run", RunState{Kind: "busy"}.toJSON(), "busy", int64(1),
 				"conversations", []any{}, "lastMessageAt", int64(0), "answeredAt", int64(0), "wakeAt", nil,
+				"active", false,
 			),
 		), ctx)
 		if err != nil {

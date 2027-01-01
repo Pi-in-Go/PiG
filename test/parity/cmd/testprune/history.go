@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/Pi-in-Go/PiG/automation/ci/preflight/reviewed"
 )
 
 // coEdit is one commit in which a test file's expectation line changed while a
@@ -27,7 +29,8 @@ type coEdit struct {
 	// were replaced by others, which separates a changed expectation from a
 	// renamed identifier.
 	ValueEdits int
-	// Cited lists the TypeScript file names cited with a line (name.ts:line) in lines the commit added to the test file.
+	// Cited lists the upstream TypeScript file paths (or basenames) cited with a valid line number
+	// in lines the commit added to the test file.
 	Cited []string
 	Code  []string
 }
@@ -38,19 +41,6 @@ var (
 	expectRE  = regexp.MustCompile(`(?i)(?:\bwant\w*\b|\bexpect\w*\b|\bgot\b|!=|==|Equal|\bgolden\b|Contains)`)
 	literalRE = regexp.MustCompile("(?:\"[^\"]{2,}\"|`[^`]{2,}`|\\b\\d{2,}\\b)")
 )
-
-// piLineRE matches a citation of a TypeScript source line, such as resource-loader.ts:610-612 or agent-loop.test.ts:12;
-// its group is the file name.
-var piLineRE = regexp.MustCompile(`([A-Za-z0-9_.-]+\.ts):\d+`)
-
-// citedNames returns the file names a line cites with a line number.
-func citedNames(line string) []string {
-	var names []string
-	for _, m := range piLineRE.FindAllStringSubmatch(line, -1) {
-		names = append(names, strings.TrimLeft(m[1], "."))
-	}
-	return names
-}
 
 // pathLike reports a quoted literal that names a file or package path: moving code changes these without changing behavior.
 func pathLike(literal string) bool {
@@ -143,8 +133,6 @@ func scanCoEdits(root string, logArgs []string) ([]coEdit, error) {
 					cur = nil
 				}
 			case hunkRE.MatchString(line):
-			case cur != nil && strings.HasPrefix(line, "+") && piLineRE.MatchString(line[1:]):
-				cur.cited = append(cur.cited, citedNames(line[1:])...)
 			case cur != nil && strings.HasPrefix(line, "-") && isExpectation(line[1:]):
 				cur.removed++
 				for _, l := range literalRE.FindAllString(line[1:], -1) {
@@ -152,12 +140,16 @@ func scanCoEdits(root string, logArgs []string) ([]coEdit, error) {
 						cur.gone[l]++
 					}
 				}
-			case cur != nil && strings.HasPrefix(line, "+") && isExpectation(line[1:]):
-				cur.cited = append(cur.cited, citedNames(line[1:])...)
-				cur.added++
-				for _, l := range literalRE.FindAllString(line[1:], -1) {
-					if !pathLike(l) {
-						cur.came[l]++
+			case cur != nil && strings.HasPrefix(line, "+"):
+				if cited := reviewed.ExtractCitedPaths(line[1:]); len(cited) > 0 {
+					cur.cited = append(cur.cited, cited...)
+				}
+				if isExpectation(line[1:]) {
+					cur.added++
+					for _, l := range literalRE.FindAllString(line[1:], -1) {
+						if !pathLike(l) {
+							cur.came[l]++
+						}
 					}
 				}
 			}

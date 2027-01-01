@@ -6,6 +6,51 @@ import (
 	"testing"
 )
 
+// packages/coding-agent/test/session-manager/session-name.test.ts:8-29. Empty string is Pi's undefined title.
+func TestSessionNameFollowsAppendsAfterLookup(t *testing.T) {
+	s := NewSession("memory", t.TempDir())
+	check := func(want string) {
+		t.Helper()
+		if got := s.GetSessionName(); got != want {
+			t.Fatalf("after %d entries: name %q, want %q", s.GetEntryCount(), got, want)
+		}
+	}
+	appendOK := func(_ string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("")
+	appendOK(s.AppendModelChange("anthropic", "claude"))
+	check("")
+	appendOK(s.AppendSessionInfo("first"))
+	check("first")
+	appendOK(s.AppendModelChange("anthropic", "claude-2"))
+	check("first")
+	appendOK(s.AppendSessionInfo("  "))
+	check("")
+	appendOK(s.AppendSessionInfo("second"))
+	appendOK(s.AppendModelChange("anthropic", "claude-3"))
+	check("second")
+}
+
+// packages/coding-agent/test/session-manager/session-name.test.ts:31-62. The old and replacement logs have the same length.
+func TestSessionNameStartsOverOnReplacement(t *testing.T) {
+	dir := t.TempDir()
+	path := fileOperationWrite(t, dir, "named.jsonl", fileOperationHeader(dir, "named-session")+`{"type":"session_info","id":"a1","parentId":null,"timestamp":"2025-01-01T00:00:01Z","name":"named"}`+"\n")
+	s := NewSession("memory", dir)
+	if _, err := s.AppendModelChange("anthropic", "claude"); err != nil || s.GetSessionName() != "" {
+		t.Fatalf("before replacing: name %q, err %v", s.GetSessionName(), err)
+	}
+	if err := s.SetSessionFile(path); err != nil || s.GetSessionName() != "named" {
+		t.Fatalf("after replacing: name %q, err %v", s.GetSessionName(), err)
+	}
+	if _, err := s.NewSession(nil); err != nil || s.GetSessionName() != "" {
+		t.Fatalf("after resetting: name %q, err %v", s.GetSessionName(), err)
+	}
+}
+
 // scanSessionName is getSessionName as session-manager.ts computes it: the entries walked backwards to the first session_info that parses.
 func scanSessionName(s *Session) string {
 	for _, entry := range slices.Backward(s.GetEntries()) {

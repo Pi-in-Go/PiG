@@ -142,23 +142,59 @@ If an update or another `pig` replaced or removed the `pig` executable while a s
 
 Markdown wraps long unbroken text without truncating it. Link detection scans each word once so long text does not trigger repeated searches through the same suffix. Markdown renders each paragraph with the link state at its position: a bare URL inside a raw `<a>` tag that is still open stays plain text even when an identical paragraph earlier in the message, or in the previous version of a message being edited, was linked. Pi reuses the lines of that paragraph and links it (D220).
 
-## Extension UI
+<a id="extension-ui"></a>
+## Choose an integration point
 
-Extensions can contribute:
+Start with `ctx.ui` methods from an [extension](/docs/latest/extensions). Build a custom component only when the UI needs its own rendering, keyboard or mouse input, focus, layout, or lifecycle.
 
-- notifications;
-- status entries;
-- widgets;
-- headers and typed login identity;
-- message and entry renderers;
-- focused custom components;
-- terminal input handlers;
-- mouse handlers for focused custom components;
-- theme changes.
+| Need | Use |
+|---|---|
+| Select, confirm, input, or multi-line editor | `ctx.ui.select()`, `confirm()`, `input()`, or `editor()` |
+| Non-blocking feedback | `ctx.ui.notify()` or `setStatus()` |
+| Persistent content near the editor | `ctx.ui.setWidget()` |
+| Persistent views in a Piglet with `viewClient: terminal` | [Extension views](#extension-views) |
+| Replace the header, login identity, footer, or editor | `ctx.ui.setHeader()`, `setLogin()`, `setFooter()`, or `setEditorComponent()` |
+| Temporary interactive screen or overlay | `ctx.ui.custom()` |
+| Custom rendering for a tool or session entry | An extension renderer |
+
+These APIs receive PiG's active theme and keybindings where needed. Do not create a second terminal renderer inside an extension.
+
+Source extensions send bounded serializable state through the extension host. PiG keeps socket and JSON work off the TUI render loop and renders from local cached state.
+
+## Understand the component model
+
+A component renders an array of terminal lines for an available width, optionally handles keyboard and mouse input, and invalidates cached output when its state or theme-dependent content changes.
+
+Treat lines returned by `render()` (including `super.render()` in a Node subclass) as read-only: built-in components return cached arrays while nothing changed, so mutating them in place corrupts later frames. Copy before modifying, and return a new array when output changes.
+
+Every rendered line must fit within the supplied width. Measure visible terminal columns rather than string length because ANSI escapes, wide characters, emoji, and combining characters change display width. Use `visibleWidth`, `truncateToWidth`, `sliceByColumn`, and `wrapTextWithAnsi` (from `@earendil-works/pi-tui` in Node extensions or `github.com/Pi-in-Go/PiG/extensions/sdk/tui` in Go extensions) instead of writing terminal-width logic by hand. PiG resets styling and hyperlinks after every line, so reapply styles on each line.
+
+After changing component state, invalidate the component and call `requestRender()`. PiG coalesces render requests and updates the terminal.
+
+## Compose built-in components
+
+- **Node extensions** import `@earendil-works/pi-tui`, which PiG's embedded Node runtime maps to its compatible shim: `Text`, `Markdown`, `Image`, `TruncatedText`, `Container`, `VStack`, `HStack`, `Box`, `Spacer`, `Input`, `Editor`, `SelectList`, `SettingsList`, `ScrollView`, `Loader`, `CancellableLoader`, and `MouseRegion`.
+- **Go extensions** use `extensions/sdk/tui` for terminal-width, key, fuzzy, and color helpers, and `extensions/sdk/kit` for view-tree components (`Input`, `Editor`, `ScrollView`, `MouseRegion`, `Grid`, `BorderedLoader`, `CancellableLoader`, `BranchSummary`, `CompactionSummary`, `CustomMessage`, and `SkillInvocation`) in mounted views and renderers.
+
+Prefer these helpers and components over rebuilding selection, scrolling, text editing, or width handling.
+
+## Handle keyboard input and focus
+
+Use `matchesKey` and `Key` (`@earendil-works/pi-tui` in Node, `extensions/sdk/tui` in Go) for terminal keyboard input, and use the injected `KeybindingsManager` for configurable application actions.
+
+A component that displays a text cursor should implement `Focusable`, place `CURSOR_MARKER` (`CursorMarker`) immediately before its visual cursor, and wrap the cursor cell in `renderFakeCursor` (`RenderFakeCursor`) so the TUI draws it in reverse video or positions the hardware cursor for IME candidate windows. Containers that wrap an `Input` or `Editor` must propagate their `focused` state to that child so CJK and other IME candidate windows appear at the right screen position.
+
+When replacing the main editor, extend `CustomEditor` in Node (`ctx.ui.setEditorComponent`) or use `Context.SetEditorComponent` in Go with its `CustomEditor` hook surface (`SetOnEscape`, `SetOnCtrlD`, `SetOnPasteImage`, `SetOnExtensionShortcut`, `OnAction`, `HandleInput`). Forward keys your editor does not own to the base implementation, and clear the custom editor factory to restore the default.
 
 An extension's terminal input listener runs after PiG has read the input, not as a synchronous member of the input chain as in Pi. PiG's interactive driver owns terminal input (D105).
 
-Source extensions send bounded serializable state through the extension host. PiG keeps socket and JSON work off the TUI render loop and renders from local cached state.
+## Handle mouse input
+
+Fullscreen mode routes normalized mouse events to components—clicks, presses, drags, the wheel, and hover, with coordinates local to the component. Go (`sdk.MouseHandler`), Rust and Python (`handle_mouse`), and Node (`handleMouse`) custom components and `MouseRegion` views all receive them. Select and settings lists in component-kit views respond to clicks and the wheel.
+
+Unhandled wheel events scroll the transcript (or nearest `ScrollView`), including while an overlay has focus, as in Pi 1.12.0; Pi 1.1.0 passed them to the focused overlay as raw input, so an overlay that scrolls with the wheel must handle mouse events. Unhandled primary-button drags remain available for transcript selection. OSC 8 links take precedence over enclosing click regions.
+
+Regular mode leaves mouse input to the terminal because the terminal owns scrollback. Design every interaction with a keyboard path even when fullscreen mouse input is available.
 
 ## Extension views
 
@@ -184,7 +220,17 @@ In fullscreen mode a click on a panel focuses it. A view taller than its place e
 
 A dialog's frame is on the screen only while a dialog has the keyboard, so it never covers what you type. A dialog opens with the keyboard unless you are typing in the editor: then it waits as the row above the editor and F6 opens it.
 
-## Focused custom components
+## Use custom screens and overlays
+
+`ctx.ui.custom()` temporarily gives one component control of the interactive area and resolves when that component calls the supplied completion callback (`done()`).
+
+Custom components do not report PiG as waiting for the user by default, because `ctx.ui.custom()` also hosts loaders and other non-blocking UI. When a component waits for an answer, pass `blocked: { kind: "question" | "permission" | "auth", message: "..." }` (`Blocked: &sdk.RemoteOverlayBlocked{Kind: ..., Message: ...}` in Go) so terminals that support program status (OSC 7501) show PiG as blocked. An inline component reports blocked while visible; an overlay reports blocked from when it is shown until it calls `done()`, including while hidden with `setHidden()` or covered by another overlay. When several blocking prompts are open, the most recently shown one supplies `kind` and `message`.
+
+Pass `overlay: true` to draw above existing content. Overlay options control size, anchors, offsets, margins, and responsive visibility. An overlay handle can change focus or temporarily hide and show the overlay with `setHidden()` while the interaction remains active. Focused overlays retain input ownership across ordinary renders; explicitly release or redirect focus through the handle if another component should receive input while an overlay remains visible.
+
+Treat each custom component instance as belonging to one interaction and create a new instance when starting it again. Finish the interaction through `done()`, which resolves the `ctx.ui.custom()` call and disposes the component; do not call `OverlayHandle.hide()` on an overlay created by `ctx.ui.custom()`.
+
+### Focused custom components
 
 A focused component owns keyboard input until it completes or is cancelled.
 
@@ -201,15 +247,7 @@ For subprocess extensions:
 
 PiG suppresses identical frames. The host render path reads only the latest completed local frame.
 
-In fullscreen mode, a component opened with `ctx.ui.custom` receives mouse events as in Pi: clicks, presses, drags, the wheel and hover, with coordinates local to the component. Go (`sdk.MouseHandler`), Rust and Python (`handle_mouse`) and Node (Pi's `handleMouse`) extensions all receive them. Select and settings lists in component-kit views respond to clicks and the wheel. A wheel event that no component handles scrolls the transcript, also while an overlay has focus, as in Pi 1.12.0. Pi 1.1.0 passed it to the focused overlay as raw input. An overlay that scrolls with the wheel must handle mouse events.
-
 A custom session entry renders through its registered entry renderer. Ctrl+O re-runs the renderer with the new expansion state. A renderer that fails shows a `[type] renderer failed: ...` box in place of the entry.
-
-## Timer-driven components
-
-Go, Rust, Python, and Node custom components can request a new frame after timer-owned state changes. PiG coalesces requests, limits timer frames to the 16 ms TUI interval, and preserves immediate input frames.
-
-PiG Standard uses this public contract for PiG Runner. The Runner is an ordinary fused Go extension. Stock PiG has no Runner-specific callback or launcher.
 
 ## Login and header identity
 
@@ -229,13 +267,30 @@ Preview one login extension without starting a model Session:
 pig extension preview-login ./my-login-extension
 ```
 
-## Themes
+<a id="themes"></a>
+## Apply themes correctly
 
-Use `/settings` to select the active theme. PiG can load additional theme Resources from trusted user, project, Package, and Piglet sources.
+Use `/settings` to select the active theme. PiG loads additional theme Resources from trusted user, project, Package, and Piglet sources.
+
+In extensions, use the active theme passed to the component callback (`ctx.ui.theme` in Node, `ctx.UITheme()` in Go). Use `theme.style()` (`UITheme.Style()` in Go) to combine foreground and background semantic tokens or concrete `Color` values with text attributes (`bold`, `dim`, `italic`, `underline`, `inverse`, `strikethrough`). Foreground tokens apply to `fg` and background tokens apply to `bg`; access concrete colors through `theme.colors` (`UITheme.Colors()`) and use `mixColors()` (`@earendil-works/pi-tui` / `extensions/sdk/tui`) for color math. Use `theme.appearance` (`UITheme.Appearance()`, `"dark"` or `"light"`) when adjusting contrast. PiG converts colors to truecolor or 256-color output based on terminal capabilities. `theme.fg()` and `theme.bg()` (`Fg` and `Bg`) remain available for single tokens.
+
+Do not permanently store pre-styled ANSI strings unless `invalidate()` rebuilds them: a theme change clears render caches, not ANSI escapes embedded in application state. Node extensions rendering Markdown that should match the active theme can use `getMarkdownTheme()`.
 
 See [Themes](/docs/latest/themes).
 
-## Rendering failures
+## Keep rendering responsive
+
+Rendering runs on the interactive path. Cache expensive layout and highlighting work by width and content, then clear that cache from `invalidate()`. Keep the default view compact and reveal detail through expansion or a dedicated screen.
+
+Set `PI_TUI_WRITE_LOG` to a file path (appended) or an existing directory (`tui-<date>_<time>-<pid>.log`, excluding cursor, title, progress, start, and stop sequences) to capture the raw ANSI write stream when diagnosing rendering problems. Test narrow widths, wide characters, resize events, theme changes, focus transitions, and both regular and fullscreen modes.
+
+### Timer-driven components
+
+Go, Rust, Python, and Node custom components can request a new frame after timer-owned state changes. PiG coalesces requests, limits timer frames to the 16 ms TUI interval, and preserves immediate input frames.
+
+PiG Standard uses this public contract for PiG Runner. The Runner is an ordinary fused Go extension. Stock PiG has no Runner-specific callback or launcher.
+
+### Rendering failures
 
 A renderer generation has a bounded inactivity contract. If it stalls, PiG cancels that generation and keeps the last valid frame.
 
@@ -247,9 +302,19 @@ PiG supports keyboard operation for its interactive surfaces. Theme and extensio
 
 Use a supported terminal and verify behavior at narrow and wide widths. See [Terminal setup](/docs/latest/terminal-setup).
 
-## Upstream distinction
+## Examples and source
 
-The package `@earendil-works/pi-tui` is the TypeScript TUI package for Pi. It is not PiG's Go API.
+Repository examples covering extension UI and frontends:
+
+- `examples/extensions/go-factory`, `node-factory`, `python-factory`, and `rust-factory` show minimal extension factories across PiG's SDKs.
+- `examples/extensions/plan-mode` shows an extension with interactive state and UI updates.
+- `examples/ui-view-web` shows mounted extension views served to a web client.
+
+PiG's Go extension UI helpers live in `github.com/Pi-in-Go/PiG/extensions/sdk/tui` and `github.com/Pi-in-Go/PiG/extensions/sdk/kit`.
+
+### Upstream distinction
+
+The package `@earendil-works/pi-tui` is the TypeScript TUI package for Pi. PiG's embedded Node runtime provides a compatible shim for Node extensions, but `@earendil-works/pi-tui` is not PiG's Go API, and PiG's internal TUI packages are not a stable Go application SDK.
 
 Use [Pi's TUI documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/tui.md) when you are writing an in-process TypeScript extension for Pi itself.
 

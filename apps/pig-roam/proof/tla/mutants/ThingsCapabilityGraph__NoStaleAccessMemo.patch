@@ -1,0 +1,11 @@
+--- ThingsCapabilityGraph.tla
++++ ThingsCapabilityGraph.tla
+@@ -90,7 +90,7 @@
+     /\ <<ws, c>> \notin present
+     /\ present' = present \cup {<<ws, c>>}
+     /\ graphEpoch' = graphEpoch + 1
+-    /\ memoValid' = FALSE
++    /\ memoValid' = memoValid
+     /\ UNCHANGED <<liveWS, parentOf, explicitMutate, effectiveMutate,
+                    managesGroup, seesGroup, groupAccess, memoEpoch>>
+ 

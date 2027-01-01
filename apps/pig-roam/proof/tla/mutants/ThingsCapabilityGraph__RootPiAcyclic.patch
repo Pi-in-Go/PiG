@@ -1,0 +1,11 @@
+--- ThingsCapabilityGraph.tla
++++ ThingsCapabilityGraph.tla
+@@ -76,7 +76,7 @@
+     /\ ws \in Workspaces \ liveWS
+     /\ parent \in liveWS
+     /\ liveWS' = liveWS \cup {ws}
+-    /\ parentOf' = [parentOf EXCEPT ![ws] = parent]
++    /\ parentOf' = [parentOf EXCEPT ![ws] = parent, ![RootPi] = ws]
+     /\ graphEpoch' = graphEpoch + 1
+     /\ memoValid' = FALSE
+     /\ UNCHANGED <<present, explicitMutate, effectiveMutate, managesGroup,

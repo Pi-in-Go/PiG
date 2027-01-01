@@ -1,0 +1,3 @@
+### Fixed
+
+- PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths. Startup fails if the instance cannot own its control channel, instead of starting a server that `status` and `stop` cannot reach. <!-- fix: db8f33d57e --> <!-- cause: The runtime skipped socket acquisition when a path exceeded the Unix address limit, and Windows used the same length-limited socket addresses. --> <!-- tests: TestStartOwnsLongInstanceChannel, TestStartRefusesUnreachableInstance, TestWindowsPipeLongPathStartAndAsk, TestLongSocketExactLimit, TestLongSocketBindAskAndRelease -->

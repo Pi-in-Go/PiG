@@ -9,8 +9,9 @@ driver = "interactive-tmux"
 [tmux]
 width = 160
 height = 40
-ready_pattern_pig = "(auto)"
-ready_pattern_pi = "(auto)"
+# Pi 8af3093b draws the footer before tool setup ends and rejects commands during startup. This no-credential fixture reports the model check after setup.
+ready_pattern_pig = "Warning: No models available."
+ready_pattern_pi = "Warning: No models available."
 ready_timeout_seconds = 30
 capture_start = "Error: Failed to login to GitHub Copilot"
 capture_end = "typed-after-cancel"

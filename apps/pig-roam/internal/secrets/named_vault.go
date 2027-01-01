@@ -276,6 +276,64 @@ func OpenNamedVault(ctx context.Context, dataDir string) (*NamedVault, error) {
 // put/get/replace/remove operations.
 func (v *NamedVault) Secrets() *SecretsClient { return v.secrets }
 
+// NamedVaultStatus describes the read-only metadata of an open NamedVault.
+// It never reads key material, derives fingerprints, provisions keys, or
+// accesses stored secret values.
+type NamedVaultStatus struct {
+	Vault      ThingID
+	KeyPresent bool
+}
+
+// Status reports the vault ID and key-file presence metadata for this
+// already-open NamedVault using stat metadata only, without reading key
+// material, provisioning keys, or accessing stored secret values.
+func (v *NamedVault) Status() (NamedVaultStatus, error) {
+	if v == nil {
+		return NamedVaultStatus{}, SecretError(ErrVaultFailed)
+	}
+	v.mu.Lock()
+	closed := v.closed
+	dataDir := v.dataDir
+	vaultID := v.vaultID
+	v.mu.Unlock()
+	if closed || strings.TrimSpace(dataDir) == "" || strings.TrimSpace(vaultID) == "" {
+		return NamedVaultStatus{}, SecretError(ErrVaultFailed)
+	}
+	present, err := lstatExists(FileVaultKeyPath(dataDir, vaultID))
+	if err != nil {
+		return NamedVaultStatus{}, SanitizeVaultError(err)
+	}
+	return NamedVaultStatus{
+		Vault:      vaultID,
+		KeyPresent: present,
+	}, nil
+}
+
+// ListKeys reports the names in the index without decrypting secret values.
+func (v *NamedVault) ListKeys(ctx context.Context) (map[string]bool, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return nil, SecretError(ErrVaultFailed)
+	}
+	raw, err := v.index.Call("list", delta.NewJsonObject(0), ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, _ := raw.([]delta.JsonValue)
+	out := make(map[string]bool, len(items))
+	for _, item := range items {
+		obj := item.(*delta.JsonObject)
+		if k := jsonString(obj, "key"); k != "" {
+			out[k] = true
+		}
+	}
+	return out, nil
+}
+
 // Close shuts down the Chord host and SQLite store.
 func (v *NamedVault) Close(ctx context.Context) error {
 	if ctx == nil {

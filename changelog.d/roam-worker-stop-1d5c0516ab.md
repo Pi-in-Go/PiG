@@ -1,0 +1,3 @@
+### Fixed
+
+- On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash. A worker that fails its own shutdown still reports the failure. <!-- fix: 1d5c0516ab --> <!-- cause: Windows reported the same exit code for a terminated job and a worker that failed while closing. The runner now recognizes a forced stop only when job termination succeeded and the resulting code matches. --> <!-- tests: apps/pig-roam/internal/runner/process_windows_test.go::TestWorkerProcessStopKillsParentAndStuckChildSubprocess, TestWindowsProcessTreeKillRaceWithOwnExitCode1, TestWorkerProcessStopExitClassification -->

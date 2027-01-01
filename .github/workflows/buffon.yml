@@ -9,6 +9,18 @@ on:
   schedule:
     - cron: '11 5 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Comparison mode: full (main, last release, Pi) or pig-candidate (this ref vs base_ref, PiG only)'
+        type: choice
+        default: full
+        options:
+          - full
+          - pig-candidate
+      base_ref:
+        description: 'Baseline commit SHA, branch, or tag for pig-candidate mode (defaults to main)'
+        type: string
+        default: main
   pull_request:
     paths:
       - '.github/workflows/buffon.yml'
@@ -23,7 +35,7 @@ concurrency:
 
 jobs:
   extensions:
-    name: Ten TypeScript extensions / main, last release, Pi
+    name: Ten TypeScript extensions (${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'pig-candidate' && 'candidate vs base' || 'main, last release, Pi' }})
     if: github.repository == 'Pi-in-Go/PiG'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -32,49 +44,99 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Read the Buffon pin and the last release
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Read the Buffon pin and resolve comparison refs
         id: pins
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_BASE_REF: ${{ inputs.base_ref }}
         run: |
           set -euo pipefail
           echo "buffon=$(cat automation/perf/buffon/commit.txt)" >>"$GITHUB_OUTPUT"
-          echo "release=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >>"$GITHUB_OUTPUT"
+          mode="full"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "${INPUT_MODE:-full}" = "pig-candidate" ]; then
+            mode="pig-candidate"
+          fi
+          echo "mode=$mode" >>"$GITHUB_OUTPUT"
+          if [ "$mode" = "pig-candidate" ]; then
+            base_ref="${INPUT_BASE_REF:-main}"
+            if [ "$base_ref" = "main" ]; then
+              base_ref="refs/remotes/origin/main"
+            fi
+            base_sha="$(python3 automation/perf/buffon/prepare_arms.py --repo . --resolve "$base_ref")"
+            candidate_sha="$(python3 automation/perf/buffon/prepare_arms.py --repo . --resolve HEAD)"
+            if [ "$base_sha" = "$candidate_sha" ]; then
+              echo "base and candidate resolve to the same commit ($base_sha)" >&2
+              exit 1
+            fi
+            echo "base_sha=$base_sha" >>"$GITHUB_OUTPUT"
+            echo "candidate_sha=$candidate_sha" >>"$GITHUB_OUTPUT"
+          else
+            echo "release=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >>"$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Pi-in-Go/buffon
           ref: ${{ steps.pins.outputs.buffon }}
           path: _buffon
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
       - name: Test the lane and add both PiG builds to Buffon
         env:
+          MODE: ${{ steps.pins.outputs.mode }}
           RELEASE: ${{ steps.pins.outputs.release }}
+          BASE_SHA: ${{ steps.pins.outputs.base_sha }}
+          CANDIDATE_SHA: ${{ steps.pins.outputs.candidate_sha }}
         run: |
           set -euo pipefail
           python3 -B -m unittest discover -s automation/perf/buffon
-          python3 automation/perf/buffon/prepare_arms.py --buffon _buffon --repo . --main HEAD --release "$RELEASE"
+          if [ "$MODE" = "pig-candidate" ]; then
+            python3 automation/perf/buffon/prepare_arms.py --buffon _buffon --repo . \
+              --base "$BASE_SHA" --candidate "$CANDIDATE_SHA"
+          else
+            python3 automation/perf/buffon/prepare_arms.py --buffon _buffon --repo . --main HEAD --release "$RELEASE"
+          fi
           cd _buffon && python3 -m buffon lock
       - name: Measure
         working-directory: _buffon
         env:
           BUFFON_SOURCE_REPO_PIG: ${{ github.workspace }}
+          MODE: ${{ steps.pins.outputs.mode }}
         # The user scope gives Buffon its cgroup meter, as in Buffon's own CI. A shared runner is never quiet, so the quiet-host wait is off
-        # and Buffon labels the run provisional.
+        # and Buffon labels the run provisional. Default A/A copies stay enabled in both modes.
         run: |
+          set -euo pipefail
+          if [ "$MODE" = "pig-candidate" ]; then
+            arms=(pig-reference-ts pig-candidate-ts)
+            reference=pig-reference-ts
+          else
+            arms=(pig-release-ts pig-main-ts pi-node)
+            reference=pig-release-ts
+          fi
           systemd-run --user --scope --quiet --collect -p MemoryAccounting=yes -p CPUAccounting=yes -- \
             python3 -m buffon run overhead/rpc-ext10 overhead/print-ext10 \
-            --arms pig-release-ts pig-main-ts pi-node --reference pig-release-ts \
+            --arms "${arms[@]}" --reference "$reference" \
             --apis openai-completions --no-quiet-gate --out "$GITHUB_WORKSPACE/_results"
       - name: Report
         env:
+          MODE: ${{ steps.pins.outputs.mode }}
           RELEASE: ${{ steps.pins.outputs.release }}
+          BASE_SHA: ${{ steps.pins.outputs.base_sha }}
+          CANDIDATE_SHA: ${{ steps.pins.outputs.candidate_sha }}
         run: |
           set -euo pipefail
           (cd _buffon && python3 -m buffon report "$GITHUB_WORKSPACE/_results")
-          python3 automation/perf/buffon/summary.py _results "$RELEASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$MODE" = "pig-candidate" ]; then
+            python3 automation/perf/buffon/summary.py _results \
+              --reference-arm pig-reference-ts --candidate-arm pig-candidate-ts --no-comparator \
+              --reference-label "PiG base (${BASE_SHA:0:10})" \
+              --candidate-label "PiG candidate (${CANDIDATE_SHA:0:10})" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 automation/perf/buffon/summary.py _results "$RELEASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

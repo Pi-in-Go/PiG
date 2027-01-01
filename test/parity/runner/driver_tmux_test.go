@@ -82,13 +82,29 @@ func TestPaneMatchesReadyPattern_Auto_BarePromptCountsAsReady(t *testing.T) {
 	}
 }
 
+// interactive-mode.ts:1358-1381 emits the no-model warning after startup. The first footer can appear before /login accepts input.
+func TestLoginDialogWaitsForStartupWarning(t *testing.T) {
+	sc, err := LoadScenario(filepath.Join("..", "scenarios", "selectors", "07-login-dialog.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const footer = "0.0%/0       unknown\n"
+	for label, pattern := range map[string]string{"pig": sc.Tmux.ReadyPatternPig, "pi": sc.Tmux.ReadyPatternPi} {
+		if paneMatchesReadyPattern(footer, pattern) || paneMatchesReadyPattern("", pattern) {
+			t.Errorf("%s accepts /login before startup completes", label)
+		}
+		if !paneMatchesReadyPattern("Warning: No models available. Use /login to sign in.\n"+footer, pattern) {
+			t.Errorf("%s rejects the no-model startup warning", label)
+		}
+	}
+}
+
 // The pinned interactive-mode.ts header has no Ready paragraph. These scenario patterns must recognize the idle FooterComponent.render output observed in tmux.
 func TestScenarioReadinessMatchesPinnedPiFooter(t *testing.T) {
 	for _, tc := range []struct {
 		path string
 		pane string
 	}{
-		{"selectors/07-login-dialog.toml", "0.0%/0       unknown\n"},
 		{"extensions-runtime/05-session-lifecycle.toml", "0.0%/128k (auto)       faux-1\n"},
 		{"model-resolver-selector/15-model-picker-google-and-hint.toml", "0.0%/200k (auto)       model-two • thinking off\n"},
 		{"model-resolver-selector/16-model-picker-enter-session-only.toml", "0.0%/200k (auto)       model-two • thinking off\n"},

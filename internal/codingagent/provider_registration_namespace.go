@@ -19,7 +19,7 @@ func carrierModelInput(id string, config providerConfig) ProviderConfigInput {
 	return input
 }
 
-// providerModelInput is the model-bearing part of a registered provider: its name, endpoint, api, models of every type and the implementations of its image and classifier models. Callback and credential fields are added by legacyProviderInput.
+// providerModelInput carries the models and implementations of every type, including the chat callback used by GetTypedProvider. legacyProviderInput adds credentials and request headers.
 func providerModelInput(id string, config providerConfig) ProviderConfigInput {
 	input := ProviderConfigInput{Name: config.Name, BaseURL: config.BaseURL, API: ai.API(config.API), Images: config.Images, Classifiers: config.Classifiers, GetDefaultModelID: config.GetDefaultModelID}
 	input.SetInsecureSetting(config.Insecure)
@@ -27,6 +27,11 @@ func providerModelInput(id string, config providerConfig) ProviderConfigInput {
 		input.Models = make([]ai.AnyModel, 0, len(config.Models))
 		for _, model := range config.Models {
 			input.Models = append(input.Models, anyModelFromDefinition(id, config, model))
+		}
+	}
+	if callback := config.StreamSimple; callback != nil {
+		input.StreamSimple = func(ctx context.Context, model *ai.Model, transcript ai.TranscriptContext, options ai.StreamOptions) (*ai.AssistantMessageEventStream, error) {
+			return InvokeProviderStreamSimple(ctx, id, callback, model, transcript, options)
 		}
 	}
 	if callback := config.RefreshModels; callback != nil {
@@ -59,11 +64,6 @@ func legacyProviderInput(id string, config providerConfig) ProviderConfigInput {
 			if value != nil {
 				input.Headers[name] = *value
 			}
-		}
-	}
-	if callback := config.StreamSimple; callback != nil {
-		input.StreamSimple = func(ctx context.Context, model *ai.Model, transcript ai.TranscriptContext, options ai.StreamOptions) (*ai.AssistantMessageEventStream, error) {
-			return InvokeProviderStreamSimple(ctx, id, callback, model, transcript, options)
 		}
 	}
 	if callbacks := config.oauthCallbacks; callbacks != nil {

@@ -9,8 +9,9 @@ driver = "interactive-tmux"
 [tmux]
 width = 160
 height = 40
-ready_pattern_pig = "(auto)"
-ready_pattern_pi = "(auto)"
+# Pi 8af3093b renders the (auto) footer before the extension's provider completions are installed. Wait for the completed model check.
+ready_pattern_pig = "Warning: No models available."
+ready_pattern_pi = "Warning: No models available."
 ready_timeout_seconds = 60
 capture_start = "Error: Failed to login to Exchange Four Hundred"
 capture_end = "typed-after-failure"
@@ -18,7 +19,17 @@ settle_seconds = 1
 cwd = "../selectors/testdata/login-empty-project"
 
 [[tmux.steps]]
-keys = ["/login login-exchange-400", "Escape", "Enter"]
+# Pi's editor.ts:815-840,2527-2545 uses Enter to apply an argument completion, not to submit the command. Observe both the completion and its dismissal.
+keys = ["/login login-exchange-400"]
+wait_visible_contains = ["Exchange Four Hundred · account"]
+
+[[tmux.steps]]
+keys = ["Escape"]
+wait_visible_contains = ["/login login-exchange-400"]
+wait_not_contains = ["Exchange Four Hundred · account"]
+
+[[tmux.steps]]
+keys = ["Enter"]
 wait_contains = ["Paste the sign-in code"]
 
 [[tmux.steps]]

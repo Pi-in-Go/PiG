@@ -170,12 +170,15 @@ func TestContextUsageSurvivesAnOmittedFailedRetryAttempt(t *testing.T) {
 	}
 }
 
-// Pi #10162 through the Session: the request the provider receives carries at most inputLimits.images.maxPerRequest images.
+// Pi #10162 through the Session: the request the provider receives carries at most inputLimits.images.maxPerRequest images,
+// keeping the newest distinct images and replacing omitted ones in situ without mutating the persisted session history.
 func TestPromptSendsAtMostTheModelsImagesPerRequest(t *testing.T) {
-	h := newRecoveryHarness(t, harnessOptions{inputLimits: &ai.ModelInputLimits{Images: &ai.ModelImageInputLimits{MaxPerRequest: 3}}}, fauxReply("ok", ai.StopReasonStop, 0))
+	const omittedMarker = "[image omitted: this model accepts at most 3 images per request]"
+	images := []string{"AQID", "BAUG", "BwgJ", "CgsM", "DQ4P"}
+	h := newRecoveryHarness(t, harnessOptions{inputLimits: &ai.ModelInputLimits{Images: &ai.ModelImageInputLimits{MaxPerRequest: 3}}}, fauxReply("ok", ai.StopReasonStop, 0), fauxReply("ok-2", ai.StopReasonStop, 0))
 	inner := h.session.Inner()
-	for i := range 5 {
-		if _, err := inner.AppendMessage(agent.AgentMessage{User: &agent.UserMessage{Role: agent.RoleUser, Content: ai.UserContentBlocks{ai.TextContent{Text: "screenshot"}, ai.ImageContent{Data: "AAAA", MimeType: "image/png"}}, Timestamp: time.Now().UnixMilli() - int64(100-i)}}); err != nil {
+	for i, data := range images {
+		if _, err := inner.AppendMessage(agent.AgentMessage{User: &agent.UserMessage{Role: agent.RoleUser, Content: ai.UserContentBlocks{ai.TextContent{Text: "screenshot"}, ai.ImageContent{Data: data, MimeType: "image/png"}}, Timestamp: time.Now().UnixMilli() - int64(100-i)}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -189,6 +192,69 @@ func TestPromptSendsAtMostTheModelsImagesPerRequest(t *testing.T) {
 	if n := strings.Count(request, `"type":"image"`); n != 3 {
 		t.Errorf("request carried %d images, want the model's limit of 3: %s", n, request)
 	}
+	check := func(raw string, omitted int) {
+		t.Helper()
+		var wire []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		}
+		if err := json.Unmarshal([]byte(raw), &wire); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, msg := range wire {
+			if msg.Role != "user" || len(msg.Content) == 0 || msg.Content[0] != '[' {
+				continue
+			}
+			var blocks []struct{ Type, Text, Data string }
+			if err := json.Unmarshal(msg.Content, &blocks); err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range blocks {
+				if b.Type == "image" {
+					got = append(got, b.Data)
+				} else if b.Type == "text" && b.Text == omittedMarker {
+					got = append(got, omittedMarker)
+				}
+			}
+		}
+		want := append([]string(nil), images...)
+		for i := range omitted {
+			want[i] = omittedMarker
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("projected blocks = %v, want %v", got, want)
+		}
+	}
+	checkHistory := func() {
+		t.Helper()
+		for _, messages := range [][]agent.AgentMessage{h.session.Messages(), inner.BuildContext(nil)} {
+			raw, err := json.Marshal(messages)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(string(raw), 0)
+		}
+	}
+	check(request, 2)
+	checkHistory()
+
+	unlimited := *h.session.Model()
+	unlimited.InputLimits = nil
+	if err := h.session.SetModel(&unlimited); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.session.Prompt(t.Context(), "again", nil); err != nil {
+		t.Fatal(err)
+	}
+	h.provider.mu.Lock()
+	second := h.provider.requests[1]
+	h.provider.mu.Unlock()
+	if n := strings.Count(second, `"type":"image"`); n != len(images) {
+		t.Errorf("second request carried %d images, want all %d persisted images: %s", n, len(images), second)
+	}
+	check(second, 0)
+	checkHistory()
 }
 
 // Pi #9051: a session_compact handler publishes passive context with sendMessage({triggerTurn:false}); while the turn is active Pi defers

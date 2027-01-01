@@ -149,6 +149,7 @@ func (r *Runtime) initThingsWorld() error {
 	if err != nil {
 		return fmt.Errorf("open things world: %w", err)
 	}
+	r.thingsWorld = w
 	w.RegisterMark(&things.MarkSpec{
 		Name:     markPinned,
 		Fallback: false,
@@ -167,7 +168,6 @@ func (r *Runtime) initThingsWorld() error {
 	(&backup.Service{}).RegisterWithWorld(w)
 	notes.NewService(nil, nil, w).RegisterWithWorld(w)
 
-	r.thingsWorld = w
 	r.thingsRunner = things.NewJobRunner(w, nil)
 
 	// Import existing things.json once if the World currently has no things in Pi,

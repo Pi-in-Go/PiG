@@ -2,33 +2,56 @@
 
 PiG works inside tmux, but tmux strips modifier information from certain keys by default. Without configuration, `Shift+Enter` and `Ctrl+Enter` are usually indistinguishable from plain `Enter`. The setup is the same as for Pi 1.12.0 ([Pi's tmux guide](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/tmux.md)).
 
-## Recommended Configuration
+## Check your tmux version
 
-Add to `~/.tmux.conf`:
+```bash
+tmux -V
+```
+
+For tmux 3.5 or newer, use the CSI-u configuration below. For tmux 3.2 through 3.4, use the older-version configuration. You also need a terminal emulator that supports extended keys (such as Ghostty, Kitty, iTerm2, WezTerm, or Windows Terminal).
+
+## Enable extended keys in tmux 3.5 or newer
+
+Add these lines to `~/.tmux.conf`:
 
 ```tmux
 set -g extended-keys on
 set -g extended-keys-format csi-u
 ```
 
-The configuration applies to the tmux server, so start a new server. Save your work first: `tmux kill-server` ends every session of that server.
+PiG requests extended-key reporting automatically when the terminal does not provide the Kitty keyboard protocol directly. With `extended-keys-format csi-u`, tmux forwards modified keys in CSI-u format, which is the most reliable configuration.
+
+## Restart tmux
+
+The configuration applies to the tmux server. To activate it without closing your existing sessions, reload `~/.tmux.conf` into the running server:
 
 ```bash
-tmux kill-server
-tmux
+tmux source-file ~/.tmux.conf
 ```
 
-PiG requests extended key reporting automatically when Kitty keyboard protocol is not available. With `extended-keys-format csi-u`, tmux forwards modified keys in CSI-u format, which is the most reliable configuration. The `extended-keys-format` option requires tmux 3.5 or later.
+Then restart PiG (or open a new pane) so PiG queries the updated server options and requests extended-key reporting. If you prefer a fresh tmux server instead, exit your sessions cleanly once your work is saved and start `tmux` again.
 
 ## Verify modified keys
 
-Start PiG inside the new tmux session and check these keys:
+Start PiG inside tmux and check these keys:
 
 1. `Shift+Enter` inserts a new line in the editor.
 2. `Enter` submits the prompt.
-3. `Alt+Enter` queues a follow-up on macOS and Linux. Windows and WSL use `Ctrl+Q`.
+3. `Alt+Enter` queues a follow-up on macOS and Linux. Windows and WSL use `Ctrl+Q` by default.
 
 If these keys still act like plain `Enter`, check that the terminal outside tmux reports modified keys. See [Terminal setup](/docs/latest/terminal-setup).
+
+## Use tmux 3.2 through 3.4
+
+These versions support extended keys but not `extended-keys-format csi-u`. Add only:
+
+```tmux
+set -g extended-keys on
+```
+
+PiG supports the xterm `modifyOtherKeys` format used by these versions. Reload `~/.tmux.conf` (or start a fresh tmux server after closing your sessions) and repeat the verification steps.
+
+For older versions, upgrade tmux or use PiG outside tmux rather than relying on modified Enter shortcuts.
 
 ## Why `csi-u` Is Recommended
 
@@ -64,13 +87,6 @@ Without tmux extended keys, modified Enter keys collapse to legacy sequences:
 | Alt/Option+Enter | `\x1b\r` | `\x1b[13;3u` |
 
 This affects the default keybindings (`Enter` to submit, `Shift+Enter` for newline) and any custom keybindings using modified Enter.
-
-## Requirements
-
-- tmux 3.5 or later for `extended-keys-format csi-u` (run `tmux -V` to check)
-- A terminal emulator that supports extended keys (Ghostty, Kitty, iTerm2, WezTerm, Windows Terminal)
-
-With tmux 3.2 through 3.4, omit `extended-keys-format csi-u`; PiG still supports tmux's default xterm `modifyOtherKeys` format.
 
 ## Known issues
 

@@ -210,45 +210,20 @@ func testNames(root string, tracked []string) map[string]bool {
 	return names
 }
 
-var piCiteRE = regexp.MustCompile(`(?m)^Pi-Behavior-Change:\s*(\S*\.ts):\d+`)
-
-// piInventories are the tracked files that name every upstream Pi source and test file by its packages/ path.
-var piInventories = []string{"docs/parity/PORT_MAP.md", "test/parity/interfaces/test-mapping-v*.json", "test/parity/upstream-sync/*.toml"}
-
-var piPathRE = regexp.MustCompile(`packages/[A-Za-z0-9_./-]+\.ts\b`)
-
-// piSourceNames returns the file names of the Pi sources and tests the tracked inventories name. A citation counts only
-// when it names one of them, so a PiG TypeScript file or an invented name does not satisfy the expected-value rule.
-func piSourceNames(root string) (map[string]bool, error) {
-	names := map[string]bool{}
-	for _, pattern := range piInventories {
-		files, err := filepath.Glob(filepath.Join(root, pattern))
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			data, err := os.ReadFile(f)
-			if err != nil {
-				return nil, err
-			}
-			for _, p := range piPathRE.FindAllString(string(data), -1) {
-				names[path.Base(p)] = true
-			}
-		}
-	}
-	if len(names) == 0 {
-		return nil, fmt.Errorf("no Pi source names in %v", piInventories)
-	}
-	return names, nil
+// piSourceNames returns the upstream Pi and Roam source/test paths named by the tracked inventories.
+// A citation counts only when it names one of them (exact full path, or unambiguous basename), so a PiG
+// TypeScript file, a fake path with a colliding basename, or an invented name does not satisfy the rule.
+func piSourceNames(root string) (*reviewed.Sources, error) {
+	return reviewed.LoadSources(root)
 }
 
 // checkCoEdits returns each commit that edits an expectation value in a test
 // file while changing production code of the same directory, unless the commit
-// message or a line the commit adds to the test file cites a Pi source line
-// (a file piNames holds) whose behavior changed, unless the test file lies in a tooling directory (reviewed.InTooling), or the reviewed ledger holds an entry for the commit and path. An entry
+// message or a line the commit adds to the test file cites a Pi or Roam source line
+// (a file sources holds) whose behavior changed, unless the test file lies in a tooling directory (reviewed.InTooling), or the reviewed ledger holds an entry for the commit and path. An entry
 // is read first: it can record that a commit's own citation names a Pi line that did not change, which history cannot
 // rewrite.
-func checkCoEdits(root string, rangeSpec string, from time.Time, piNames map[string]bool, ledger []reviewed.Entry, tooling []reviewed.Tooling) ([]string, error) {
+func checkCoEdits(root string, rangeSpec string, from time.Time, sources *reviewed.Sources, ledger []reviewed.Entry, tooling []reviewed.Tooling) ([]string, error) {
 	edits, err := scanCoEdits(root, []string{rangeSpec, "--", "*.go"})
 	if err != nil {
 		return nil, err
@@ -278,7 +253,7 @@ func checkCoEdits(root string, rangeSpec string, from time.Time, piNames map[str
 				continue
 			}
 			used[i] = true
-			if err := r.Validate(piNames, divergenceRecorded(root)); err != nil {
+			if err := r.Validate(sources, divergenceRecorded(root)); err != nil {
 				problems = append(problems, fmt.Sprintf("%s %s: ledger entry %s", shortSHA(e.Commit), e.Path, err))
 			}
 			admitted = true
@@ -286,15 +261,11 @@ func checkCoEdits(root string, rangeSpec string, from time.Time, piNames map[str
 		if admitted {
 			continue
 		}
-		cited := slices.ContainsFunc(e.Cited, func(name string) bool { return piNames[name] })
-		for _, m := range piCiteRE.FindAllSubmatch(msg, -1) {
-			cited = cited || piNames[path.Base(string(m[1]))]
-		}
-		if cited {
+		if slices.ContainsFunc(e.Cited, sources.Has) || slices.ContainsFunc(reviewed.ExtractTrailerCites(string(msg)), sources.ValidCite) {
 			continue
 		}
 		problems = append(problems, fmt.Sprintf("%s %s: changes %d expected value(s) in %s together with %s; cite the Pi behavior that changed (a `Pi-Behavior-Change: <pi file.ts:line>` trailer, or a `name.ts:line` comment on a changed test line, naming a Pi file of %s), or leave the expectation alone",
-			shortSHA(e.Commit), e.Subject, e.ValueEdits, e.Path, strings.Join(e.Code, ", "), piInventories[0]))
+			shortSHA(e.Commit), e.Subject, e.ValueEdits, e.Path, strings.Join(e.Code, ", "), reviewed.PortMap))
 	}
 	inRange, err := commitsInRange(root, rangeSpec)
 	if err != nil {

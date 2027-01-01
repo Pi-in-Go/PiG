@@ -5,7 +5,7 @@ name: Pre-flight
 
 on:
   # A PR event judges that PR at once, from main's workflow and a checkout of main (pull_request_target; the PR's own code
-  # is never run), so ci.yml's Pre-flight verdict job has a status to wait for. The hourly run judges every open PR again.
+  # is never run), so ci.yml's Pre-flight verdict job has a status to wait for. The scheduled sweep judges every open PR again.
   pull_request_target: # zizmor: ignore[dangerous-triggers] main's code and a sparse checkout of main; the PR is data read through the API, never executed
     types: [opened, synchronize, reopened, edited, ready_for_review]
   schedule:
@@ -34,7 +34,7 @@ permissions: {}
 env:
   GOWORK: "off"
 
-# One PR's runs queue behind each other per PR (a newer push supersedes an older one); the hourly sweep has a group of its own.
+# A newer PR event supersedes the previous run for that PR. The scheduled sweep has a group of its own.
 concurrency:
   group: preflight-${{ github.event.pull_request.number || 'sweep' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
@@ -66,6 +66,7 @@ jobs:
             /.github/actionlint.yaml
             /LICENSES/
             /docs/parity/PORT_MAP.md
+            /docs/parity/PORT_MAP_ROAM.md
             /test/parity/interfaces/test-mapping-v*.json
             /test/parity/upstream-sync/*.toml
             /docs/parity/divergences/
@@ -170,6 +171,7 @@ jobs:
             /.github/actionlint.yaml
             /LICENSES/
             /docs/parity/PORT_MAP.md
+            /docs/parity/PORT_MAP_ROAM.md
             /test/parity/interfaces/test-mapping-v*.json
             /test/parity/upstream-sync/*.toml
             /docs/parity/divergences/
@@ -235,7 +237,8 @@ jobs:
   verify:
     name: Every PR has its verdict
     needs: [preflight, more]
-    if: ${{ always() && inputs.dry-run != true }}
+    # Verify failures and skipped fan-out too. A cancelled run may never have acquired a runner to produce the first report.
+    if: ${{ !cancelled() && inputs.dry-run != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -79,18 +79,13 @@ func extensionRegistryState(registry *ModelRegistry, models any, catalogProvider
 		return state
 	}
 	state["typedModels"] = typed
-	catalogProviders = append(catalogProviders, typedProviders...)
-	providerIDs := []string{}
-	seen := map[string]bool{}
-	for _, providerID := range append(catalogProviders, registry.extensionProviderIDs()...) {
-		if providerID != "" && !seen[providerID] {
-			seen[providerID] = true
-			providerIDs = append(providerIDs, providerID)
+	providers := map[string]any{}
+	for _, ids := range [][]string{catalogProviders, typedProviders, registry.extensionProviderIDs()} {
+		for _, providerID := range ids {
+			if providerID != "" && providers[providerID] == nil {
+				providers[providerID] = registry.extensionProviderState(providerID)
+			}
 		}
-	}
-	providers := make(map[string]any, len(providerIDs))
-	for _, providerID := range providerIDs {
-		providers[providerID] = registry.extensionProviderState(providerID)
 	}
 	state["providers"] = providers
 	if loadError := registry.LoadError(); loadError != "" {

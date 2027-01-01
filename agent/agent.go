@@ -957,6 +957,8 @@ type AgentOptions struct {
 	Identity *ai.ClientIdentity
 	// OnProviderStreamEvent is forwarded to every provider request. Mirrors upstream AgentOptions.onProviderStreamEvent (packages/agent/src/agent.ts:122).
 	OnProviderStreamEvent func(ctx context.Context, data any, model *ai.Model) error
+	// ProviderStreamEventWanted is the initial observer's per-event fast-path hint (ai.StreamOptions.ProviderStreamEventWanted). Replacing the observer clears it.
+	ProviderStreamEventWanted func() bool
 }
 
 // StreamFn starts one provider request for an already normalized transcript.
@@ -1717,11 +1719,12 @@ func (a *Agent) OnProviderStreamEvent() func(ctx context.Context, data any, mode
 	return a.opts.OnProviderStreamEvent
 }
 
-// SetOnProviderStreamEvent replaces the provider stream event observer for future runs.
+// SetOnProviderStreamEvent replaces the provider stream event observer for future runs and clears the previous observer's skip predicate.
 func (a *Agent) SetOnProviderStreamEvent(observe func(ctx context.Context, data any, model *ai.Model) error) {
 	a.stateMu.Lock()
 	defer a.stateMu.Unlock()
 	a.opts.OnProviderStreamEvent = observe
+	a.opts.ProviderStreamEventWanted = nil
 }
 
 // IsStreaming returns true when the agent is actively in a Send/Continue loop.

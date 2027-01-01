@@ -4429,6 +4429,29 @@
       ]
     },
     {
+      "id": "BF-1291871",
+      "title": "PiG Roam workers can open their session choices and report runnable background tasks even without an active…",
+      "symptom": "PiG Roam workers can open their session choices and report runnable background tasks even without an active turn or a scheduled wake.",
+      "rootCause": "OwnAgent exposed a followed query as a plain member, preventing activation. Worker reports also lost runnable Durable tasks outside a foreground run, and kept a mutable wake time as the applied snapshot.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam workers can open their session choices and report runnable background tasks even without an active turn or a scheduled wake. The start pass keeps those sessions pending until the work ends.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "129187152e",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/sessions/report_replay_test.go::TestReportReplayAcrossWorkers",
+        "apps/pig-roam/internal/sessions/server_test.go::TestActiveTaskKeepsIdleSessionPending"
+      ]
+    },
+    {
       "id": "BF-1296e60",
       "title": "fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on",
       "symptom": "fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on",
@@ -6962,6 +6985,30 @@
       ]
     },
     {
+      "id": "BF-1d5c051",
+      "title": "On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash",
+      "symptom": "On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash.",
+      "rootCause": "Windows reported the same exit code for a terminated job and a worker that failed while closing. The runner now recognizes a forced stop only when job termination succeeded and the resulting code matches.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, PiG Roam no longer reports a worker it stopped after the grace period as a crash. A worker that fails its own shutdown still reports the failure.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1d5c0516ab",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runner/process_windows_test.go::TestWindowsProcessTreeKillRaceWithOwnExitCode1",
+        "apps/pig-roam/internal/runner/process_windows_test.go::TestWorkerProcessStopKillsParentAndStuckChildSubprocess",
+        "apps/pig-roam/internal/runner/runner_test.go::TestWorkerProcessStopExitClassification"
+      ]
+    },
+    {
       "id": "BF-1d62f7b",
       "title": "fix(chord): FormatTime reads the platform locale only when the tag has no table entry",
       "symptom": "fix(chord): FormatTime reads the platform locale only when the tag has no table entry",
@@ -6980,6 +7027,31 @@
       ],
       "tests": [
         "chord/next/surfaces/intl_root_test.go::TestFormatTimeReadsPlatformLocaleOnlyWhenNeeded"
+      ]
+    },
+    {
+      "id": "BF-1d9ca28",
+      "title": "`/login` now uses the Session’s API-key and registered provider-object methods, including account providers…",
+      "symptom": "`/login` now uses the Session’s API-key and registered provider-object methods, including account providers not registered globally.",
+      "rootCause": "Interactive login bypassed the provider credential queue, and account lookup and logout used a separate flow registry or auth file.",
+      "rootCauseSource": "commit",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`/login` now uses the Session’s API-key and registered provider-object methods, including account providers not registered globally. `/logout` lists and removes credentials from the Session’s store. Cancelling a queued sign-in leaves the previous operation intact.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1d9ca28951",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/cli/interactive_session_login_test.go::TestInteractiveSessionLoginViaModelRuntime",
+        "internal/codingagent/interactive_credential_owner_test.go::TestInteractiveComposedOAuthSettlement",
+        "internal/codingagent/interactive_credential_owner_test.go::TestInteractiveLogoutUsesSessionCredentials",
+        "internal/codingagent/interactive_credential_queue_test.go::TestInteractiveAPIKeyLoginQueuedCancellationPreventsProviderAndPersistence"
       ]
     },
     {
@@ -9343,6 +9415,29 @@
       ]
     },
     {
+      "id": "BF-26ca7f5",
+      "title": "A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the…",
+      "symptom": "A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the embedding program.",
+      "rootCause": "A background reader could panic beyond the caller's recovery boundary.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A panic in a custom HTTP response body's `Read` now ends the stream with an error instead of terminating the embedding program. The client can start another turn. [#759](https://github.com/Pi-in-Go/PiG/issues/759)",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "26ca7f53c2",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/body_read_panic_test.go::TestStreamSimpleBodyReadPanicContainedAndClientRemainsUsable",
+        "ai/body_readiness_test.go::TestBodyReadinessPanickingReadBecomesTerminalError"
+      ]
+    },
+    {
       "id": "BF-26d302a",
       "title": "A login flow's `select` prompt opens a selector in the login dialog, as Pi's does, instead of ending the…",
       "symptom": "A login flow's `select` prompt opens a selector in the login dialog, as Pi's does, instead of ending the login as \"Login cancelled\".",
@@ -11634,6 +11729,51 @@
       ]
     },
     {
+      "id": "BF-3091275",
+      "title": "PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects…",
+      "symptom": "PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects locally.",
+      "rootCause": "Local socket information replaced remote origin information at the bridge.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam treats a connection arriving through a verified transport as remote, even when the bridge connects locally. Browser requests use the verified public origin.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "30912755e5",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/admission_live_binding_test.go::TestLiveAdmissionLoopbackBridgeOriginAndWorkspaceNavigation",
+        "apps/pig-roam/internal/transport/transport_test.go::TestLoopbackBridgeMarkAndHeaderScrubbing"
+      ]
+    },
+    {
+      "id": "BF-3091275-2",
+      "title": "A worker with an empty session identifier can no longer match an empty session in the access check",
+      "symptom": "A worker with an empty session identifier can no longer match an empty session in the access check.",
+      "rootCause": "Equality alone accepted two missing identifiers.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A worker with an empty session identifier can no longer match an empty session in the access check.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "30912755e5",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/sessions/model_binding_test.go::TestMayAskMatchesExportedTLATableExhaustively"
+      ]
+    },
+    {
       "id": "BF-30a10ed",
       "title": "chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended",
       "symptom": "chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended.",
@@ -12153,6 +12293,53 @@
       ],
       "tests": [
         "internal/testenv/symlink_callers_test.go::TestSymlinkCallersAreFileOrUnresolvableLinks"
+      ]
+    },
+    {
+      "id": "BF-326edd7",
+      "title": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no…",
+      "symptom": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port.",
+      "rootCause": "The supervisor derived the port from the public URL, and the launchers advertised readiness while transport startup could still fail.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports its actual listening port even when the browser uses a proxy URL with another port or no explicit port. The desktop and server wait for the selected transports before announcing readiness.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "326edd7523",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup",
+        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
+      ]
+    },
+    {
+      "id": "BF-326edd7-2",
+      "title": "PiG Roam remembers an automatically picked port without rewriting `pi.json`",
+      "symptom": "PiG Roam remembers an automatically picked port without rewriting `pi.json`.",
+      "rootCause": "The launcher conflated an automatically selected port with owner configuration, and listing relied on a file removed at shutdown.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam remembers an automatically picked port without rewriting `pi.json`. The list command still shows stopped instances and gives an explicit configured port priority.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "326edd7523",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/cli/cli_test.go::TestListStoppedPriorityAndNeverStarted",
+        "apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup",
+        "apps/pig-roam/internal/cli/cli_test.go::TestRunServerStartServingReadyAndPortJSON"
       ]
     },
     {
@@ -13879,6 +14066,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-383470b",
+      "title": "PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider",
+      "symptom": "PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.",
+      "rootCause": "Normalization treated a configured restriction with no enabled entries as an omitted restriction.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam rejects relay registrations when a locked configuration disables every configured kind or provider.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "383470b044",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/relay_policy_test.go::TestRelayPolicyIntersection"
+      ]
     },
     {
       "id": "BF-3838d0b",
@@ -15717,6 +15926,52 @@
         "tui/scoped_models_list_test.go::TestScopedModels_SearchAcceptsKittyAndPasteInput",
         "tui/select_list_oracle_test.go::TestSelectListInputMatchesPi",
         "tui/user_message_selector_oracle_test.go::TestUserMessageSelectorInputMatchesPi"
+      ]
+    },
+    {
+      "id": "BF-405a921",
+      "title": "PiG Roam reports model counts from the current provider catalog",
+      "symptom": "PiG Roam reports model counts from the current provider catalog.",
+      "rootCause": "The offers endpoint searched two fixed example models instead of the models available to the session.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports model counts from the current provider catalog. Changing or disconnecting a provider updates the results.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "405a9214c3",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestP4ProvidersOffersRealCatalogSetupLifecycleAndRedaction",
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestSlice8AllWave8PackagesWiredAndHardened"
+      ]
+    },
+    {
+      "id": "BF-405a921-2",
+      "title": "The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata",
+      "symptom": "The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata.",
+      "rootCause": "The selection endpoint reported an invented primary even when no vault was open, and the panel requested metadata before inventory loading finished.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata. Refreshing the panel clears a stale vault name.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "405a9214c3",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestP4SecretsVaultSelectionRealVaultStatus",
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestSlice8AllWave8PackagesWiredAndHardened"
       ]
     },
     {
@@ -19801,6 +20056,29 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-4ed56c6",
+      "title": "Cancelling a Chord change listener now prevents a queued notification from running after its source ends",
+      "symptom": "Cancelling a Chord change listener now prevents a queued notification from running after its source ends.",
+      "rootCause": "The host could deliver the last notification before asynchronous cancellation cleanup ran.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Cancelling a Chord change listener now prevents a queued notification from running after its source ends.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "4ed56c62fe",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/host/host_state_sources_test.go::TestNativeSourceLosingItsValue",
+        "chord/next/state/erndl1797_test.go::TestNotifyChangesReleasesAbortedFollowersBeforeDelivery"
+      ]
     },
     {
       "id": "BF-4ef5612",
@@ -28266,6 +28544,29 @@
       ]
     },
     {
+      "id": "BF-64a0e18",
+      "title": "File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling…",
+      "symptom": "File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling, including URLs with `localhost`, dot segments or empty fragments.",
+      "rootCause": "Alternate filenames were serialized with different URL normalization rules from the original lookup.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "File tools now report the same alternate `file:` URL as Pi when a filename matches a different spelling, including URLs with `localhost`, dot segments or empty fragments.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "64a0e18c71",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/tools/file_url_candidates_test.go::TestEditFileURLReportsTheResolvedSpelling",
+        "internal/codingagent/tools/file_url_candidates_test.go::TestFileURLCandidatesMatchPi"
+      ]
+    },
+    {
       "id": "BF-65411f7",
       "title": "fix(chord/next/documents): a transaction releases the line and tells its staged changes in one section, as…",
       "symptom": "fix(chord/next/documents): a transaction releases the line and tells its staged changes in one section, as Pi's finally does",
@@ -29346,6 +29647,30 @@
       ]
     },
     {
+      "id": "BF-67b27e4",
+      "title": "PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials",
+      "symptom": "PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials.",
+      "rootCause": "The server treated read errors as missing credentials and reported success after a failed deletion.",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports a failed provider disconnect when it cannot read or update saved credentials. You can retry after correcting the file error.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "67b27e40ab",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectHandlesOtherCredentialSources",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectReportsAuthJSONUpdateFailureAndSucceedsOnRetryAcrossShapes",
+        "apps/pig-roam/internal/server/providers_setup_api_test.go::TestDisconnectReportsUnreadableAuthJSONWithoutLoggingSecrets"
+      ]
+    },
+    {
       "id": "BF-67eccd7",
       "title": "Opening the model selector no longer composes the whole model catalog, OpenRouter's `:nitro` and `:floor`…",
       "symptom": "Opening the model selector no longer composes the whole model catalog, OpenRouter's `:nitro` and `:floor` variants included, to read each scoped model, and the registry no longer derives those variants for a provider it lists no model of.",
@@ -30360,6 +30685,30 @@
       ],
       "tests": [
         "coding/session_tool_order_parity_test.go::TestFreshAndCloneToolOrderMatchesPi"
+      ]
+    },
+    {
+      "id": "BF-6a64bac",
+      "title": "A model added in `models.json` now uses its registered chat API when the native provider neither declares…",
+      "symptom": "A model added in `models.json` now uses its registered chat API when the native provider neither declares that API nor lists a chat model that uses it.",
+      "rootCause": "The composer reused the base chat stream without checking which APIs it implemented.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A model added in `models.json` now uses its registered chat API when the native provider neither declares that API nor lists a chat model that uses it.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "6a64bace0f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/provider_composer_routing_test.go::TestConfiguredChatAPIRoutesThroughTheLiveBaseCatalog",
+        "coding/provider_composer_routing_test.go::TestProviderComposerChatRouting",
+        "coding/provider_composer_routing_test.go::TestProviderComposerResolvesEachStreamModeAtRequestTime"
       ]
     },
     {
@@ -31892,6 +32241,29 @@
       ],
       "tests": [
         "chord/nextnode/app/app_web_browser_test.go::TestAPageReloadsWhenTheServerComesBackWithAnotherBaseBundle"
+      ]
+    },
+    {
+      "id": "BF-701d35a",
+      "title": "PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state…",
+      "symptom": "PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state, and counts only the sign-ins the caller can see.",
+      "rootCause": "The task view used example conversations and the sign-in summary always counted an empty list.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now distinguishes an unavailable session from one with no tasks, reports actual subagent task state, and counts only the sign-ins the caller can see.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "701d35af77",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/subagent_status_test.go::TestP4SignInSummaryLiveTransitionsAndCallerVisibility",
+        "apps/pig-roam/internal/server/subagent_status_test.go::TestP4SubagentsTasksLiveTransitionsAndErrors"
       ]
     },
     {
@@ -34725,6 +35097,51 @@
       ]
     },
     {
+      "id": "BF-7cb614a",
+      "title": "Chord now rejects cyclic query arguments instead of overflowing the stack",
+      "symptom": "Chord now rejects cyclic query arguments instead of overflowing the stack.",
+      "rootCause": "The host and the strict argument writer descended into objects without tracking ancestors.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord now rejects cyclic query arguments instead of overflowing the stack. Equivalent JSON arguments still share a query.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "7cb614a735",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/host/host_named_query_test.go::TestNamedQueryTargetRefusesNonJSONArgumentsPastUnknownSchemaAndSharesEqualArguments",
+        "chord/nextnode/plugins/plugins_data_vendored_test.go::TestNodeHostCanonicalQueryArguments"
+      ]
+    },
+    {
+      "id": "BF-7cb614a-2",
+      "title": "Chord now distinguishes missing error details from explicit null and preserves the order of detail fields…",
+      "symptom": "Chord now distinguishes missing error details from explicit null and preserves the order of detail fields when comparing failures.",
+      "rootCause": "Equality ignored field presence and compared detail objects without their serialized order.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord now distinguishes missing error details from explicit null and preserves the order of detail fields when comparing failures.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "7cb614a735",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/data/failure_test.go::TestSameCauseKeepsDetailOrderAndPresence"
+      ]
+    },
+    {
       "id": "BF-7cca5ee",
       "title": "A Node extension can default-import TypeBox (`import Type from \"typebox\"`, and likewise `typebox/value`…",
       "symptom": "A Node extension can default-import TypeBox (`import Type from \"typebox\"`, and likewise `typebox/value`, `typebox/compile` and `@sinclair/typebox*`), as it can in Pi.",
@@ -35937,6 +36354,30 @@
       ]
     },
     {
+      "id": "BF-801ee8d",
+      "title": "PiG Roam reports the tools allowed by the live harness registry instead of listing example tools",
+      "symptom": "PiG Roam reports the tools allowed by the live harness registry instead of listing example tools.",
+      "rootCause": "The endpoint constructed an example registry and the installer discarded caller restrictions for direct tools.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam reports the tools allowed by the live harness registry instead of listing example tools. Direct tools keep their caller restrictions when the registry changes.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "801ee8dd93",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/harness/harness_test.go::TestSendersAndInstalledTool",
+        "apps/pig-roam/internal/roamharness/compose_names_allowlist_reply_test.go::TestToolAllowlistAndReply",
+        "apps/pig-roam/internal/server/slice8_api_test.go::TestP4HarnessToolsReflectsLiveDurableRegistry"
+      ]
+    },
+    {
       "id": "BF-8022d7a",
       "title": "fix(chord/nextnode): no JSON decode into an interface value in the terminal pipe or the browser driver…",
       "symptom": "fix(chord/nextnode): no JSON decode into an interface value in the terminal pipe or the browser driver (any-trap)",
@@ -36711,6 +37152,50 @@
         "tui/complexity_scaling_norace_test.go::TestScalingEditorKeystroke",
         "tui/complexity_scaling_norace_test.go::TestScalingMainScreenFrames",
         "tui/complexity_scaling_norace_test.go::TestScalingStreamingMessage"
+      ]
+    },
+    {
+      "id": "BF-8339e40",
+      "title": "PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a…",
+      "symptom": "PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a child keeps its pipes open.",
+      "rootCause": "The host waited for the direct process and its output pipes without owning descendant cleanup.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now stops native plugin descendants during shutdown, including when the plugin exits first and a child keeps its pipes open.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8339e403a0",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestRemotePluginCloseBoundedAndKillsGrandchild"
+      ]
+    },
+    {
+      "id": "BF-8339e40-2",
+      "title": "Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry",
+      "symptom": "Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry.",
+      "rootCause": "The native-only apply path replaced adoption errors with the build result.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Applying native plugins now reports adoption errors and clears the recorded failure after a successful retry.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8339e403a0",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/go_plugin_host_test.go::TestRuntimeApplyNativeOnlyPreservesAdoptAndNativeFailuresAndClearsOnRetry"
       ]
     },
     {
@@ -37841,6 +38326,31 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-87d67ab",
+      "title": "fix: reconcile native verification, history ownership and documented defaults",
+      "symptom": "fix: reconcile native verification, history ownership and documented defaults",
+      "rootCause": "Check all six independent SQLite seeds concurrently on separate databases. Preserve the full set of rounds, restart and failure boundaries. Build the capped image projection once and copy only the unmodified suffix. Let atomic no-replace publication decide the file collision. Measure all three new image cases without raising any previous allocation budget. Validate platform annotations and dotted settings from the restored reference. Use the pinned provider message and Rust file-search units, with specific source citations. Regression-Test: TestSqliteStorageBatchCommitsAgainstMemoryReference Regression-Test: TestDocumentedDefaultKeysMatchTheRegistry Regression-Test…",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "87d67ab3db",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "durable/storage/sqlite/sqlite_commit_test.go::TestSqliteStorageBatchCommitsAgainstMemoryReference",
+        "env/daemon/search_handles_test.go::TestSearchSharesHandleBudget",
+        "env/file_search_test.go::TestOpenFileSearchReplacementKeepsItsOwnHandle",
+        "internal/codingagent/keybindings_docs_test.go::TestDocumentedDefaultKeysMatchTheRegistry",
+        "internal/codingagent/tools/read_candidates_upstream_test.go::TestReadCandidatesAndFindExisting"
+      ]
     },
     {
       "id": "BF-87ea4f9",
@@ -39318,6 +39828,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-8d0084f",
+      "title": "Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result",
+      "symptom": "Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result.",
+      "rootCause": "A second caller could see the released flag before the first caller finished closing the listener and published its error.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Concurrent callers releasing the same Chord worker lock now wait for closure and receive the same result.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8d0084f6bf",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/workers/workers_lock_test.go::TestProcessLockConcurrentReleaseWaitsForFirstCloseAndSharesItsError"
+      ]
     },
     {
       "id": "BF-8d008eb",
@@ -42894,6 +43426,52 @@
       ]
     },
     {
+      "id": "BF-942c9c7",
+      "title": "PiG Roam plugins can query and update records on live Things across Apply and restart",
+      "symptom": "PiG Roam plugins can query and update records on live Things across Apply and restart.",
+      "rootCause": "The Things facet served a different contract from its clients under the same name and version.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam plugins can query and update records on live Things across Apply and restart. A write cannot commit after its owner is removed.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "942c9c7e9a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/record_binding_test.go::TestRuntimeSecretRecordsBindingAcrossApply",
+        "apps/pig-roam/internal/things/record_binding_test.go::TestServerFacetSecretRecordsBindingAndReopen",
+        "apps/pig-roam/internal/things/record_binding_test.go::TestServerFacetSecretRecordsPendingRecovery"
+      ]
+    },
+    {
+      "id": "BF-942c9c7-2",
+      "title": "Apply keeps the list of server plugins that reloaded when it publishes updated web content",
+      "symptom": "Apply keeps the list of server plugins that reloaded when it publishes updated web content.",
+      "rootCause": "The web publication pass replaced the first reload report with an empty one.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Apply keeps the list of server plugins that reloaded when it publishes updated web content.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "942c9c7e9a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/record_binding_test.go::TestRuntimeSecretRecordsBindingAcrossApply"
+      ]
+    },
+    {
       "id": "BF-94496e3",
       "title": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser…",
       "symptom": "PiG Roam loads the embedded plugin page instead of a blank screen and uses the PiG Roam address for browser sign-in and sign-out.",
@@ -43141,6 +43719,30 @@
         "chord/nextnode/plugins/plugins_node_frame_test.go::TestFramedPortWritesEachFrameInOneSocketWrite"
       ],
       "evidence": "mechanism proven red on Linux by TestFramedPortWritesEachFrameInOneSocketWrite (a socket that completes no write synchronously); loss observed on Windows twice through example 76's old step (a report sent just before exit never arrived: runs 44880357753 and 44884991326); Windows-run tests TestFramedPortDeliversAFrameSentRightBeforeProcessExit and TestFramedPortWritesEachFrameInOneSocketWrite have not been seen red on Windows (red and green there are not the same test)"
+    },
+    {
+      "id": "BF-953fd0a",
+      "title": "On Windows, PiG Roam now distinguishes files with backing storage from directory links when it refreshes…",
+      "symptom": "On Windows, PiG Roam now distinguishes files with backing storage from directory links when it refreshes plugins.",
+      "rootCause": "The mirror skipped every reparse point and truncated the previous copy before it finished reading the source.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, PiG Roam now distinguishes files with backing storage from directory links when it refreshes plugins. A failed file read leaves the previous copy intact.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "953fd0a68a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_backing_windows_test.go::TestPluginMirrorReadFailureKeepsPreviousAsset",
+        "apps/pig-roam/internal/runtime/plugin_backing_windows_test.go::TestPluginMirrorRetainsWindowsCompressedData",
+        "apps/pig-roam/internal/runtime/plugin_backing_windows_test.go::TestPluginMirrorSkipsNameRedirectsAtBothDepths"
+      ]
     },
     {
       "id": "BF-958e80d",
@@ -45178,6 +45780,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-9d85afb",
+      "title": "A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and…",
+      "symptom": "A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and delay its replacement.",
+      "rootCause": "always() kept the verifier alive after a new PR event cancelled a queued producer, so it reported an absent artifact and held up the replacement run.",
+      "rootCauseSource": "commit",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A cancelled pre-flight no longer queues a verifier that can report a missing verdict for a superseded run and delay its replacement. A failed pre-flight still reports missing verdicts.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9d85afb43a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "automation/ci/preflight/verify_test.go::TestVerifyCommand"
+      ]
     },
     {
       "id": "BF-9d8e761",
@@ -47224,6 +47848,31 @@
       ]
     },
     {
+      "id": "BF-a08b785",
+      "title": "Local and remote environments can now search files through PiG’s `pi-env` daemon",
+      "symptom": "Local and remote environments can now search files through PiG’s `pi-env` daemon.",
+      "rootCause": "The clients supported file search but the daemon did not expose or implement the search operations. The client tests used fixed responses.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Local and remote environments can now search files through PiG’s `pi-env` daemon. Results include ranked paths, matching character positions and the walk’s progress.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a08b78510b",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "env/daemon/search_handles_test.go::TestSearchCloseRacingDeferredFocus",
+        "env/file_search_test.go::TestOpenFileSearchMatchesPinnedDaemon",
+        "env/file_search_test.go::TestOpenFileSearchRemoteAndLocal",
+        "env/file_search_test.go::TestOpenFileSearchReplacementKeepsItsOwnHandle"
+      ]
+    },
+    {
       "id": "BF-a09da26",
       "title": "`pi.getSettings()` in a subprocess extension lists the settings in Pi's order: the global settings file's…",
       "symptom": "`pi.getSettings()` in a subprocess extension lists the settings in Pi's order: the global settings file's members as written (after the legacy-key migration), then members only the project file sets, with nested objects merged the same way and setters and overrides adding members after the others.",
@@ -47516,6 +48165,28 @@
       ]
     },
     {
+      "id": "BF-a18072e",
+      "title": "Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile…",
+      "symptom": "Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile checks those tests require.",
+      "rootCause": "The compile gates could skip a non-root Go change even when the impact planner selected native tests that required both gates.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows, macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Pull requests that change a nested Go module and select Windows or macOS impact tests now run the compile checks those tests require.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a18072e481",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "test/ci-images/merge_queue_test.go::TestCIResultRequiresEveryPlannedJob"
+      ]
+    },
+    {
       "id": "BF-a184fda",
       "title": "fix(chord/plugins): harden discovery overlap checks, watcher build tracking, and superseded apply filtering…",
       "symptom": "fix(chord/plugins): harden discovery overlap checks, watcher build tracking, and superseded apply filtering (Pi ERNDL-1292/1305)",
@@ -47797,6 +48468,52 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-a2231f5",
+      "title": "PiG Roam can start session workers after startup completes",
+      "symptom": "PiG Roam can start session workers after startup completes.",
+      "rootCause": "The startup context closed the worker routes and the command socket always returned an empty worker list.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam can start session workers after startup completes. Instance status now reports live worker processes, including workers that are starting or stopping.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a2231f5a3f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/worker_socket_test.go::TestRuntimeSocketStatusReportsChordWorkerPIDs",
+        "apps/pig-roam/internal/runtime/worker_socket_test.go::TestRuntimeSocketStatusReportsLocalRunnerWorkerPIDs"
+      ]
+    },
+    {
+      "id": "BF-a2231f5-2",
+      "title": "A failed database open releases the PiG Roam instance for an immediate retry",
+      "symptom": "A failed database open releases the PiG Roam instance for an immediate retry.",
+      "rootCause": "Early storage failures bypassed runtime cleanup and the socket bind error was discarded.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A failed database open releases the PiG Roam instance for an immediate retry. Startup reports an occupied socket file instead of ignoring it.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a2231f5a3f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRefusesOccupiedRegularFileAtServerSocket",
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRollbackReleasesServerSocketOnDurableOpenFailure"
+      ]
     },
     {
       "id": "BF-a230202",
@@ -50294,6 +51011,32 @@
       "tests": []
     },
     {
+      "id": "BF-ac45423",
+      "title": "Generating a model catalog from recorded provider data now matches the pinned Pi generator",
+      "symptom": "Generating a model catalog from recorded provider data now matches the pinned Pi generator.",
+      "rootCause": "Obsolete provider overrides and a missing Google family pass were masked by stale reference hashes.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Generating a model catalog from recorded provider data now matches the pinned Pi generator. Rolling Gemini aliases keep their own prices and effort levels, and model limits and availability reflect the current provider definitions.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ac454231bc",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "cmd/gen-models/catalog_import_boundary_test.go::TestCatalogImportBoundary",
+        "cmd/gen-models/catalog_matches_pi_test.go::TestCatalogGenerationMatchesPi",
+        "cmd/gen-models/fireworks_model_generation_test.go::TestFireworksModelGeneration",
+        "cmd/gen-models/google_model_generation_test.go::TestGoogleModelGeneration",
+        "internal/modelgen/family_test.go::TestApplyGoogleFamilyRules"
+      ]
+    },
+    {
       "id": "BF-ac6fcea",
       "title": "A `session_start` handler that calls `ctx.shutdown()` during `/reload` ends the session and exits 0, as Pi…",
       "symptom": "A `session_start` handler that calls `ctx.shutdown()` during `/reload` ends the session and exits 0, as Pi does, instead of leaving the reload screen up.",
@@ -51338,6 +52081,53 @@
         "coding/extension/mcp_url_expansion_test.go::TestExpandMcpURL",
         "coding/extension/mcp_url_expansion_test.go::TestValidateMcpServerConfigChecksTheExpandedURL",
         "coding/mcpext/connection_test.go::TestMCPConnectionsExpandTheServerURLReferences"
+      ]
+    },
+    {
+      "id": "BF-b079d3e",
+      "title": "PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks…",
+      "symptom": "PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information.",
+      "rootCause": "The server recorded transport metadata without managing provider lifetimes or delegating pairing.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam starts explicitly configured transport providers with the server, rolls back failed starts, and asks the selected provider for pairing information. Pairing now reports an unavailable provider instead of creating a ticket from the HTTP host.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b079d3e3ea",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportDefaultLoopbackOnlyAndUnconfiguredPairing",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPartialStartupRollbackAndServeFailureCleanup",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportRealBackendLifecyclePairingAndRedemption"
+      ]
+    },
+    {
+      "id": "BF-b079d3e-2",
+      "title": "Invite links and server URLs now prefer the same configured or active origin",
+      "symptom": "Invite links and server URLs now prefer the same configured or active origin.",
+      "rootCause": "Two resolvers applied different fallback rules and started LAN discovery unnecessarily.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Invite links and server URLs now prefer the same configured or active origin. Explicit loopback addresses and local relative links remain distinct.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b079d3e3ea",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL",
+        "apps/pig-roam/internal/server/transport_json_test.go::TestV2TransportStatusJSONContract"
       ]
     },
     {
@@ -52435,6 +53225,28 @@
       ]
     },
     {
+      "id": "BF-b5bc56e",
+      "title": "Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no…",
+      "symptom": "Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no function.",
+      "rootCause": "Calling a missing function raised a hardware exception instead of a normal plugin error.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord reports `script.run is not a function` and keeps the previous facet when a replacement script has no function. It no longer relies on recovering a processor fault on Windows.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b5bc56e867",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "chord/next/surfaces/surfaces_client_test.go::TestKeepsAPluginsOldFacetWhenItsNewScriptPanicsOrHasNoFunctionAndReportsIt"
+      ]
+    },
+    {
       "id": "BF-b5ea193",
       "title": "fix(chord,durable): drop first-revision retention and stale mount reuse on observers (Pi ERNDL-1289)",
       "symptom": "fix(chord,durable): drop first-revision retention and stale mount reuse on observers (Pi ERNDL-1289)",
@@ -52526,6 +53338,52 @@
         "test/parity/scenarios/session/34-continue-resume-bash-execution.toml",
         "tui/component_color_fn_test.go::TestDynamicBorderFuncColorsWholeRule",
         "tui/component_color_fn_test.go::TestLoaderColorFns"
+      ]
+    },
+    {
+      "id": "BF-b5edbc0",
+      "title": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…",
+      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "rootCause": "non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane sovereign` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b5edbc0ff0",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark",
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySovereignRejectsPlaintextNonLoopbackBind"
+      ]
+    },
+    {
+      "id": "BF-b5edbc0-2",
+      "title": "PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted…",
+      "symptom": "PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted transport backends (and reject all relay registrations with `platform.ErrPolicyLocked` when the intersection is empty), even when `AllowedProviders` or disallowed `AllowedKinds` are supplied.",
+      "rootCause": "initV2Transport skipped populating lane AllowedKinds whenever AllowedProviders or AllowedKinds was non-empty on PlatformRelayPolicy, allowing a locked lane to admit lane-forbidden relay kinds such as portal",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam locked lanes now always intersect `PlatformRelayPolicy.AllowedKinds` with the lane's permitted transport backends (and reject all relay registrations with `platform.ErrPolicyLocked` when the intersection is empty), even when `AllowedProviders` or disallowed `AllowedKinds` are supplied.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "b5edbc0ff0",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestLockedLanePlatformRelayPolicyEnforcement"
       ]
     },
     {
@@ -53496,6 +54354,33 @@
       ]
     },
     {
+      "id": "BF-bad4281",
+      "title": "Changing a delivered message's billing flag no longer changes the original message",
+      "symptom": "Changing a delivered message's billing flag no longer changes the original message.",
+      "rootCause": "Message copies shared a mutable billing flag, and the stream compared optional counters by address rather than value.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Changing a delivered message's billing flag no longer changes the original message. Streaming extensions also reuse unchanged usage and timing data when a provider sends fresh copies.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "bad42811a1",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "ai/assistant_field_observation_test.go::TestAssistantUsageTotalFromProviderOwnershipAndObservation",
+        "ai/assistant_observation_test.go::TestToolResultMessageCloneOwnsUsage",
+        "ai/delivered_message_test.go::TestDeliveredMessageOwnsTotalFromProvider",
+        "coding/extension/host/subprocess/message_update_delta_share_test.go::TestMessageUpdatePayloadIsSharedPerPublication",
+        "coding/extension/host/subprocess/message_update_delta_share_test.go::TestMessageUpdateShareMixedHistoryProperty",
+        "coding/extension/host/subprocess/message_update_delta_test.go::TestMessageUpdateDeltaOptionalMetadata"
+      ]
+    },
+    {
       "id": "BF-bada2af",
       "title": "Session and crash timestamps are read like Date.parse of a JavaScript string: U+00A0 and U+FEFF between…",
       "symptom": "Session and crash timestamps are read like Date.parse of a JavaScript string: U+00A0 and U+FEFF between tokens are white space, and U+2028 and U+2029 are not, as in V8.",
@@ -53544,6 +54429,30 @@
         "coding/extension/host/subprocess/console_output_test.go::TestExtensionHeadlessConsoleUsesOneOrderedPipe",
         "coding/extension/host/subprocess/console_output_test.go::TestExtensionOutputReachesTheTerminalInPiOrder",
         "test/extension-conformance/console_output_test.go::TestConformance_ExtensionConsoleReachesTheTerminalInEverySDK"
+      ]
+    },
+    {
+      "id": "BF-bb216d0",
+      "title": "PiG Roam now honors saved network settings in both the server and desktop app",
+      "symptom": "PiG Roam now honors saved network settings in both the server and desktop app.",
+      "rootCause": "The server read the saved port but not the saved network settings, and desktop resolved the profile separately.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now honors saved network settings in both the server and desktop app. A command-line or environment override cannot replace a locked deployment profile.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "bb216d0b74",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go::TestResolveDesktopStartup",
+        "apps/pig-roam/internal/base/startup_config_test.go::TestResolveStartupConfig",
+        "apps/pig-roam/internal/cli/cli_test.go::TestResolveServerStartup"
       ]
     },
     {
@@ -54233,6 +55142,26 @@
       ]
     },
     {
+      "id": "BF-be3ec78",
+      "title": "A Python extension in a packed cell now receives the reason its state update was rejected during registration…",
+      "symptom": "A Python extension in a packed cell now receives the reason its state update was rejected during registration or a pending host call.",
+      "rootCause": "Local publication rejection dropped the original error, and the test sent that rejection while ready could still be unread.",
+      "rootCauseSource": "commit",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A Python extension in a packed cell now receives the reason its state update was rejected during registration or a pending host call. Unrelated groups keep serving requests.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "be3ec783e2",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-be6803c",
       "title": "The /tree \"Summarize branch?\" selector and \"Custom summarization instructions\" editor, the /import…",
       "symptom": "The /tree \"Summarize branch?\" selector and \"Custom summarization instructions\" editor, the /import confirmation and the missing-session-cwd confirmation of /resume and /import are dialogs on the same stack as an extension's, as in Pi.",
@@ -54720,6 +55649,54 @@
         "coding/session_overflow_owner_test.go::TestExtensionOwnedCompactionContinuesAfterOverflow",
         "test/extension-conformance/boundary_draft_members_test.go::TestBoundaryDraftNullAndAbsentMembersAcrossSDKs",
         "test/extension-conformance/conformance_test.go::TestConformance_TransportsMatch"
+      ]
+    },
+    {
+      "id": "BF-c071cc6",
+      "title": "Opening a session with a cycle in its parent links no longer hangs while tracing the branch",
+      "symptom": "Opening a session with a cycle in its parent links no longer hangs while tracing the branch.",
+      "rootCause": "The ancestry walk and tree builder assumed all parent links terminated.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Opening a session with a cycle in its parent links no longer hangs while tracing the branch. Unrelated valid branches remain available.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c071cc62cb",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestLazyTreeTerminatesOnDuplicateIDCycle",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestSessionAppendOnCyclicLeafDoesNotAppearValid",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestSessionCyclicAncestryTerminatesWithoutCorruptContext"
+      ]
+    },
+    {
+      "id": "BF-c071cc6-2",
+      "title": "After a failed first write or fork, PiG can retry without overwriting a session created by another writer",
+      "symptom": "After a failed first write or fork, PiG can retry without overwriting a session created by another writer.",
+      "rootCause": "A failed exclusive creation left a partial file at the final path, blocking the next attempt.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "After a failed first write or fork, PiG can retry without overwriting a session created by another writer.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c071cc62cb",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestFirstFlushFailurePreservesReplacementFileAndOExclCollision",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestFirstFlushWriteFlushCloseFailuresCleanUpAndRetryOnSameSession",
+        "internal/codingagent/session_cycle_and_oexcl_test.go::TestForkFromFileFailuresCleanUpAndPreserveCollision"
       ]
     },
     {
@@ -57720,6 +58697,30 @@
       ]
     },
     {
+      "id": "BF-cbc44ad",
+      "title": "PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL…",
+      "symptom": "PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role.",
+      "rootCause": "The server treated navigation links like redeemable pairing tokens and included non-web endpoints in browser addresses.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam returns a sign-in URL for LAN and Tailscale connections instead of implying that opening the URL grants a role. Browser links use a configured public URL or an available web address, never an Iroh endpoint.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cbc44adf6a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestRoamV2TransportStatusAndPairing",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportLANPairingURLNavigationAndSignInBoundary",
+        "apps/pig-roam/internal/server/transport_lifecycle_test.go::TestTransportPublicAddressValidationAndPrecedence"
+      ]
+    },
+    {
       "id": "BF-cbc986b",
       "title": "BMP and GIF images are now decoded the way Pi decodes them, pixel for pixel and error for error on every file…",
       "symptom": "BMP and GIF images are now decoded the way Pi decodes them, pixel for pixel and error for error on every file of the oracle corpus, where PiG used to use Go's decoders.",
@@ -59222,6 +60223,28 @@
       "tests": []
     },
     {
+      "id": "BF-d19fd15",
+      "title": "Durable image processors now notify the host when they become idle after a failed image and a queued request",
+      "symptom": "Durable image processors now notify the host when they become idle after a failed image and a queued request.",
+      "rootCause": "A failed preparation consumed the idle notification while a request was still waiting.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Durable image processors now notify the host when they become idle after a failed image and a queued request.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d19fd15b7f",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "durable/images/piimages/piimages_test.go::TestWaitingImageKeepsItsOwnIdleDropAfterFailure"
+      ]
+    },
+    {
       "id": "BF-d1a4d01",
       "title": "durable/harness: a host embedding `durable/harness` could be ended by Go's `concurrent map read and map…",
       "symptom": "durable/harness: a host embedding `durable/harness` could be ended by Go's `concurrent map read and map write` when a registry change refreshed blocked reasons concurrently with commit publication, could hit a data race when a task graph or conversation view observer attached during commit publication, and could see a task graph observer show a task blocked for a definition that had just been installed until the next registry change.",
@@ -59972,6 +60995,28 @@
       "tests": [
         "ai/assistant_retry_test.go::TestIsRetryableAssistantErrorClassification",
         "chord/next/store/outbox_test.go::TestOutboxSwitchedOffTrimAndAbortedSetOutboxERNDL1155"
+      ]
+    },
+    {
+      "id": "BF-d359487",
+      "title": "Node extension providers no longer wait for a socket drain after every small streamed event",
+      "symptom": "Node extension providers no longer wait for a socket drain after every small streamed event.",
+      "rootCause": "ProviderSocket.write returned undefined and the worker posted a drain for every completed write, so every provider event suspended and every tiny reply woke the main thread.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Node extension providers no longer wait for a socket drain after every small streamed event. A busy connection still pauses producers and wakes waiting extensions when it can accept more data.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d3594878eb",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/node_provider_cell_test.go::TestNodeProviderCellWriteCredit"
       ]
     },
     {
@@ -61139,6 +62184,30 @@
       ]
     },
     {
+      "id": "BF-d827363",
+      "title": "PiG Roam exports the full chat and counts all visible entries during compaction",
+      "symptom": "PiG Roam exports the full chat and counts all visible entries during compaction.",
+      "rootCause": "The UI window counted metadata, and export, compaction and rewind also used that limited window as if it were the whole transcript.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam exports the full chat and counts all visible entries during compaction. Editing an older message keeps the preceding history, and renaming or pinning a chat no longer hides its latest message from a limited view.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d8273638b7",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/backup_branch_replay_test.go::TestBackupBranchReplayGeneratedHistories",
+        "apps/pig-roam/internal/runtime/backup_branch_replay_test.go::TestLongTranscriptExportRewindAndCompaction",
+        "apps/pig-roam/internal/server/server_m3_test.go::TestM3DurableConversationRenameExportAndDelete"
+      ]
+    },
+    {
       "id": "BF-d8357e2",
       "title": "Cache warmer pure functions against live Pi: new `TestCacheWarmerPureFunctionsMatchPi`…",
       "symptom": "Cache warmer pure functions against live Pi: new `TestCacheWarmerPureFunctionsMatchPi` (`internal/codingagent/cache_warmer_format_oracle_test.go`; `getCacheWarmingDelayMs`, `getPromptCacheTtlMs`, `isReplayable`, `formatCacheWarmingStatus`, `formatCacheWarmingUsage`; 6,000 inputs under three process `PI_CACHE_RETENTION` values; TTLs around the 10 s margin, tier values 0/fractional, empty request env falling through to the process one, adaptive vs budget thinking, every status state with rounding-boundary probabilities and dollars).",
@@ -61954,16 +63023,15 @@
     },
     {
       "id": "BF-da5cff5",
-      "title": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane…",
-      "symptom": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
-      "rootCause": "non-loopback listener skipped lane validation, LoopbackBridge bypassed guard chain with empty RemoteAddr, and SSE keepalive comments did not reset raw buffer",
-      "rootCauseSource": "release note",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "2. LoopbackBridge targeted raw s.mux, preserved empty RemoteAddr from QUIC/Iroh streams (matching trustedCaller), and left X-PiG-Transport-Mark on forwarded requests. 3. ai/sse.go did not reset raw on comment-only keepalive blocks, letting raw grow across long idle SSE streams.",
+      "rootCauseSource": "commit",
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam now enforces the active lane policy on real non-loopback listener binds (rejecting plaintext `--lane secure-micro` LAN binds), routes `LoopbackBridge` through the guarded handler chain with non-empty sentinel `RemoteAddr` and stripped `X-PiG-Transport-Mark`, and `ai/sse.go` resets `raw` on comment-only keepalive blocks.",
-      "origin": "release note",
+      "origin": "commit",
       "commits": [
         {
           "hash": "da5cff57fd",
@@ -61972,8 +63040,7 @@
       ],
       "tests": [
         "ai/sse_test.go::TestSSEDecoderCommentOnlyKeepaliveResetsRaw",
-        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark",
-        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecuritySecureMicroRejectsPlaintextNonLoopbackBind"
+        "apps/pig-roam/internal/server/roam_v2_wiring_test.go::TestFablePreV1SecurityLoopbackBridgeViewerCannotBecomeOwnerAndStripsMark"
       ]
     },
     {
@@ -62606,6 +63673,32 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-db8f33d",
+      "title": "PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths",
+      "symptom": "PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths.",
+      "rootCause": "The runtime skipped socket acquisition when a path exceeded the Unix address limit, and Windows used the same length-limited socket addresses.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam now uses a named pipe on Windows and a private short link for long Unix socket paths. Startup fails if the instance cannot own its control channel, instead of starting a server that `status` and `stop` cannot reach.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "db8f33d57e",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/base/local_pipe_windows_test.go::TestWindowsPipeLongPathStartAndAsk",
+        "apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketBindAskAndRelease",
+        "apps/pig-roam/internal/base/local_short_unix_test.go::TestLongSocketExactLimit",
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartOwnsLongInstanceChannel",
+        "apps/pig-roam/internal/runtime/start_rollback_test.go::TestStartRefusesUnreachableInstance"
+      ]
     },
     {
       "id": "BF-db9a315",
@@ -64952,6 +66045,52 @@
       ]
     },
     {
+      "id": "BF-de4fb32",
+      "title": "Backspace in searchable selectors now removes a whole visible character, including combining marks and joined…",
+      "symptom": "Backspace in searchable selectors now removes a whole visible character, including combining marks and joined emoji.",
+      "rootCause": "The selector matched a fixed set of keys and removed one byte from the filter.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Backspace in searchable selectors now removes a whole visible character, including combining marks and joined emoji. The filter honors the editor’s delete binding and accepts printable keys sent with extended terminal protocols.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de4fb326a6",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "tui/select_filterable_test.go::TestFilterableList_BackspaceDeletesWholeGraphemeAndReflectsNextKey",
+        "tui/select_filterable_test.go::TestFilterableList_RepeatedBackspaceInterleavedProperty",
+        "tui/select_filterable_test.go::TestFilterableList_UserOverrideRemapsDeleteCharBackward"
+      ]
+    },
+    {
+      "id": "BF-de79fd7",
+      "title": "Changing a published image or classifier model list no longer corrupts later extension registry snapshots",
+      "symptom": "Changing a published image or classifier model list no longer corrupts later extension registry snapshots.",
+      "rootCause": "The first typed-model publication shared its mutable JSON buffer with the retained registry snapshot. Cache hits copied it, so only the first response could corrupt all later publications.",
+      "rootCauseSource": "commit",
+      "userImpact": "Lost or altered data",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Changing a published image or classifier model list no longer corrupts later extension registry snapshots. PiG also avoids copying every chat model when preparing the catalog.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de79fd709b",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/extension_catalog_encoding_test.go::TestFirstCatalogPublicationOwnsTypedModelBytes"
+      ]
+    },
+    {
       "id": "BF-de85b0e",
       "title": "An HTTP MCP client opens its server-to-client stream before it sends the next request after…",
       "symptom": "An HTTP MCP client opens its server-to-client stream before it sends the next request after `notifications/initialized`, as Pi does.",
@@ -65621,6 +66760,29 @@
       ]
     },
     {
+      "id": "BF-e0c8a01",
+      "title": "Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi…",
+      "symptom": "Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi source as the full native jobs.",
+      "rootCause": "Impact jobs ran a Linux package list without the native test dependencies and handed large packages to a single Go test process.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows, macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Windows and macOS pull request checks now select packages for the target OS and prepare the same tools and Pi source as the full native jobs.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e0c8a0154d",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "automation/ci/test_impact_plan.py",
+        "test/ci-images/verification_shards_test.go::TestHostedJobsInstallPinnedNpmBeforeOracle"
+      ]
+    },
+    {
       "id": "BF-e12859e",
       "title": "fix(interactive): a ctrl+c at the stopped TUI of a pending quit ends pig at once",
       "symptom": "fix(interactive): a ctrl+c at the stopped TUI of a pending quit ends pig at once",
@@ -66034,6 +67196,28 @@
       "tests": [
         "test/extension-conformance/builtin_tool_delegate_test.go::TestConformance_BuiltinToolDelegationAcrossSDKs",
         "test/extension-conformance/truncation_helpers_test.go::TestConformance_TruncationHelpersAgreeAcrossSDKs"
+      ]
+    },
+    {
+      "id": "BF-e31190e",
+      "title": "A provider stream observer installed on a Session’s Agent now receives events even when no extension…",
+      "symptom": "A provider stream observer installed on a Session’s Agent now receives events even when no extension subscribes.",
+      "rootCause": "The Session added its extension-listener predicate to every provider request, so an observer installed on the Agent silently lost all events when no extension subscribed.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A provider stream observer installed on a Session’s Agent now receives events even when no extension subscribes. Replacing the observer clears its predecessor’s `ProviderStreamEventWanted` hint for the next run.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e31190e119",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "coding/sdk_stream_options_upstream_test.go::TestSessionReplacedProviderObserverOwnsItsEvents"
       ]
     },
     {
@@ -67954,6 +69138,29 @@
       ],
       "tests": [
         "coding/cli/rpc_replacement_order_test.go::TestRPCCompactsOfOneBatchDoNotCancelEachOther"
+      ]
+    },
+    {
+      "id": "BF-eae1712",
+      "title": "On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as…",
+      "symptom": "On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as a directory.",
+      "rootCause": "The directory checks returned a system error that the ordinary filesystem error translation did not classify as a directory type mismatch.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, Durable and its JSONL storage now report `not_directory` when asked to flush an existing file as a directory.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "eae1712075",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "durable/env/node/flush_dir_test.go::TestFilesystemFlushDirHandleAndCancellation",
+        "durable/storage/jsonl/node/node_test.go::TestNodeFileSystemThroughTheJsonlFileSystemInterface"
       ]
     },
     {
@@ -72787,6 +73994,30 @@
       ]
     },
     {
+      "id": "BF-f91427b",
+      "title": "On Windows, PiG Roam warns when its data directory is outside your user profile",
+      "symptom": "On Windows, PiG Roam warns when its data directory is outside your user profile.",
+      "rootCause": "The Windows data directory checks rejected the profile and drive root but did not warn for a location outside USERPROFILE.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "On Windows, PiG Roam warns when its data directory is outside your user profile. It still accepts a directory you have restricted yourself.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f91427bf19",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/base/files_windows_test.go::TestWindowsDataDirProfileBoundaries",
+        "apps/pig-roam/internal/base/files_windows_test.go::TestWindowsInsideFolder",
+        "apps/pig-roam/internal/base/files_windows_test.go::TestWindowsPrivateFixtureSocketLifecycle"
+      ]
+    },
+    {
       "id": "BF-f927290",
       "title": "`durable/core/budget/tinygo-install.sh` retries the TinyGo download when the release host answers with a…",
       "symptom": "`durable/core/budget/tinygo-install.sh` retries the TinyGo download when the release host answers with a transient error (HTTP 408, 429, 5xx).",
@@ -73023,6 +74254,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-fa2bcdd",
+      "title": "Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send…",
+      "symptom": "Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send longer requests just because of its label.",
+      "rootCause": "Buffon included the arm name in the working directory sent as part of the prompt. Different name lengths increased the measured request size for one build.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Buffon comparisons of two PiG builds now use equal-length working directory names so one build does not send longer requests just because of its label.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fa2bcddd8a",
+          "date": "2026-12-31"
+        }
+      ],
+      "tests": [
+        "automation/perf/buffon/test_buffon_lane.py"
+      ]
     },
     {
       "id": "BF-fa3da97",
@@ -74156,6 +75409,29 @@
       ],
       "tests": [
         "internal/codingagent/ext_ui_theme_palette_test.go::TestActiveExtensionThemeWireHoldsTheColorsMapItIsKeyedOn"
+      ]
+    },
+    {
+      "id": "BF-fbcdc30",
+      "title": "Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common…",
+      "symptom": "Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common padding/trailing-space cases instead of allocating a `strings.Builder`, and synced the embedded SDK `widthx` copy and bundles (#767).",
+      "rootCause": "Markdown.layoutRows allocated a strings.Builder for padded or trailing-space rows, retaining excess heap bytes per rendered message, and extensions/sdk/tui/internal/widthx lagged behind tui/widthx",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Avoided excess per-row heap retention in `Markdown.layoutRows` by slicing `staticSpaces` directly for common padding/trailing-space cases instead of allocating a `strings.Builder`, and synced the embedded SDK `widthx` copy and bundles (#767).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fbcdc30b43",
+          "date": "2026-12-30"
+        }
+      ],
+      "tests": [
+        "tui/message_retention_norace_test.go::TestWholeMessageRetention",
+        "tui/sdk_tui_copy_test.go::TestSDKTuiCopiesAreCurrent"
       ]
     },
     {

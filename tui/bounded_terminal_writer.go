@@ -4,6 +4,8 @@ package tui
 
 import (
 	"encoding/binary"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -12,11 +14,30 @@ import (
 
 const maxRenderWriteChars = 1024 * 1024
 
+// maxRetainedRenderBuf caps the backing byte slice a renderer keeps between frames so a single huge chunk does not pin memory forever.
+const maxRetainedRenderBuf = 4 * maxRenderWriteChars
+
 // boundedTerminalWriter bounds each buffered render write in UTF-16 units, the upstream JavaScript string unit. A Unicode code point is never split across writes, and an unpaired surrogate (three WTF-8 bytes) counts as one unit.
+// When writeBytes is set, bytes accumulate into buf and flush resets len(buf) to 0 so steady-state frames reuse the backing slice without reallocating.
 type boundedTerminalWriter struct {
 	buffer      strings.Builder
+	buf         []byte
 	bufferChars int
 	write       func(string)
+	writeBytes  func([]byte)
+}
+
+func (w *boundedTerminalWriter) grow(n int) {
+	if n <= 0 {
+		return
+	}
+	if w.writeBytes != nil {
+		if cap(w.buf)-len(w.buf) < n {
+			w.buf = slices.Grow(w.buf, n)
+		}
+		return
+	}
+	w.buffer.Grow(n)
 }
 
 func (w *boundedTerminalWriter) append(value string) {
@@ -31,13 +52,34 @@ func (w *boundedTerminalWriter) append(value string) {
 			w.flush()
 			continue
 		}
-		w.buffer.WriteString(value[:end])
+		if w.writeBytes != nil {
+			w.buf = append(w.buf, value[:end]...)
+		} else {
+			w.buffer.WriteString(value[:end])
+		}
 		w.bufferChars += units
 		value = value[end:]
 		if w.bufferChars == maxRenderWriteChars {
 			w.flush()
 		}
 	}
+}
+
+// writeCSI appends ESC [ n suffix (e.g. "\x1b[3A") without allocating a temporary string.
+func (w *boundedTerminalWriter) writeCSI(n int, suffix byte) {
+	var tmp [24]byte
+	b := append(tmp[:0], '\x1b', '[')
+	b = strconv.AppendInt(b, int64(n), 10)
+	b = append(b, suffix)
+	if w.writeBytes != nil && maxRenderWriteChars-w.bufferChars >= len(b) {
+		w.buf = append(w.buf, b...)
+		w.bufferChars += len(b)
+		if w.bufferChars == maxRenderWriteChars {
+			w.flush()
+		}
+		return
+	}
+	w.append(string(b))
 }
 
 func renderPrefixWithinUTF16(value string, capacity int) (end, units int) {
@@ -89,6 +131,15 @@ func wtf8SurrogateAt(value string) bool {
 
 func (w *boundedTerminalWriter) WriteString(value string) { w.append(value) }
 func (w *boundedTerminalWriter) flush() {
+	if w.writeBytes != nil {
+		if len(w.buf) == 0 {
+			return
+		}
+		w.writeBytes(w.buf)
+		w.buf = w.buf[:0]
+		w.bufferChars = 0
+		return
+	}
 	if w.buffer.Len() == 0 {
 		return
 	}

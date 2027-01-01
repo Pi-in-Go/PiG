@@ -1,15 +1,14 @@
 package server
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"os"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +24,13 @@ type TransportBackendSpec struct {
 	Kind    transport.BackendKind
 	Config  transport.BackendConfig
 	Backend transport.Backend
+}
+
+type managedTransportBackend struct {
+	kind    transport.BackendKind
+	cfg     transport.BackendConfig
+	backend transport.Backend
+	started bool
 }
 
 type v2LanePolicyJSON struct {
@@ -70,19 +76,21 @@ type v2PlatformRegistriesResponse struct {
 
 type v2PairRequest struct {
 	Role       string `json:"role"`
-	TTLSeconds int    `json:"ttlSeconds"`
+	TTLSeconds int64  `json:"ttlSeconds"`
 	Label      string `json:"label"`
 	Backend    string `json:"backend"`
 }
 
 type v2PairResponse struct {
-	TokenID   string         `json:"tokenId"`
-	Token     string         `json:"token"`
-	Ticket    string         `json:"ticket"`
-	Role      string         `json:"role"`
-	URL       string         `json:"url"`
-	ExpiresAt string         `json:"expiresAt"`
-	Lane      transport.Lane `json:"lane"`
+	Backend        transport.BackendKind `json:"backend,omitempty"`
+	Provider       string                `json:"provider,omitempty"`
+	Token          string                `json:"token,omitempty"`
+	Ticket         string                `json:"ticket,omitempty"`
+	Role           string                `json:"role,omitempty"`
+	URL            string                `json:"url"`
+	ExpiresAt      string                `json:"expiresAt,omitempty"`
+	SignInRequired bool                  `json:"signInRequired,omitempty"`
+	Lane           transport.Lane        `json:"lane"`
 }
 
 func (s *Server) initV2Transport(cfg Config) error {
@@ -106,13 +114,13 @@ func (s *Server) initV2Transport(cfg Config) error {
 	for k, v := range policy.AllowedBackends {
 		allowed[kerneltransport.BackendKind(k)] = v
 	}
-	authEnabled := s.signInWorks()
+	authEnabled, hasOwner := s.transportAuthState()
 	kState := kerneltransport.State{
 		Lane:            kerneltransport.LaneID(lane),
 		PolicyLocked:    policy.Locked,
 		AllowedBackends: allowed,
 		AuthEnabled:     authEnabled,
-		HasOwner:        authEnabled,
+		HasOwner:        hasOwner,
 		ActiveBackends:  make(map[kerneltransport.BackendKind]kerneltransport.BackendConfig),
 		PairingTokens:   make(map[string]kerneltransport.PairingToken),
 		AuthorizedPeers: make(map[string]kerneltransport.AuthorizedPeer),
@@ -131,19 +139,26 @@ func (s *Server) initV2Transport(cfg Config) error {
 	relayPolicy := cfg.PlatformRelayPolicy
 	if policy.Locked {
 		relayPolicy.PolicyLocked = true
-	}
-	if relayPolicy.PolicyLocked && len(relayPolicy.AllowedKinds) == 0 && len(relayPolicy.AllowedProviders) == 0 {
-		allowedKinds := make(map[string]bool, len(policy.AllowedBackends))
-		for k, v := range policy.AllowedBackends {
-			if !v {
-				continue
+		kinds := make(map[string]bool, len(policy.AllowedBackends))
+		if len(relayPolicy.AllowedKinds) == 0 {
+			for k, enabled := range policy.AllowedBackends {
+				if enabled {
+					kinds[string(k)] = true
+				}
 			}
-			if k == transport.BackendPortal && !policy.AllowPortal {
-				continue
+		} else {
+			for k, enabled := range relayPolicy.AllowedKinds {
+				kind := strings.ToLower(strings.TrimSpace(k))
+				if enabled && policy.AllowedBackends[transport.BackendKind(kind)] {
+					kinds[kind] = true
+				}
 			}
-			allowedKinds[string(k)] = true
 		}
-		relayPolicy.AllowedKinds = allowedKinds
+		if !policy.AllowPortal {
+			delete(kinds, string(transport.BackendPortal))
+		}
+		relayPolicy.AllowedKinds = kinds
+		relayPolicy.DenyAll = relayPolicy.DenyAll || len(kinds) == 0
 	}
 
 	s.lane = lane
@@ -154,23 +169,192 @@ func (s *Server) initV2Transport(cfg Config) error {
 		RelayPolicy: relayPolicy,
 		NowMs:       func() int64 { return time.Now().UnixMilli() },
 	})
-	s.pairingManager = transport.NewPairingManager()
 	s.v2WebUI = webui.NewHandler()
 
+	managed := make([]*managedTransportBackend, 0, len(cfg.TransportSpecs))
 	for _, spec := range cfg.TransportSpecs {
-		bcfg := spec.Config
+		kind := spec.Kind
+		if kind == "" && spec.Backend != nil {
+			kind = spec.Backend.Kind()
+		}
+		if kind == "" {
+			return errors.New("transport backend spec requires a kind")
+		}
+		if spec.Backend != nil && spec.Backend.Kind() != kind {
+			return fmt.Errorf("transport backend spec kind %q does not match backend kind %q", kind, spec.Backend.Kind())
+		}
+		bcfg := cloneBackendConfig(spec.Config)
 		if bcfg.Lane == "" {
 			bcfg.Lane = lane
 		}
-		if err := s.ValidateTransportBackend(spec.Kind, bcfg); err != nil {
-			return fmt.Errorf("transport backend %q rejected by lane %q: %w", spec.Kind, lane, err)
+		if err := s.ValidateTransportBackend(kind, bcfg); err != nil {
+			return fmt.Errorf("transport backend %q rejected by lane %q: %w", kind, lane, err)
 		}
-		if spec.Backend != nil {
-			backends = append(backends, spec.Backend)
+		backend := spec.Backend
+		if backend == nil {
+			var err error
+			backend, err = newBuiltInTransportBackend(kind)
+			if err != nil {
+				return err
+			}
 		}
+		managed = append(managed, &managedTransportBackend{
+			kind:    kind,
+			cfg:     bcfg,
+			backend: backend,
+		})
+		backends = append(backends, backend)
 	}
+	s.managedTransports = managed
 	s.transportBackends = backends
 	return nil
+}
+
+func cloneBackendConfig(cfg transport.BackendConfig) transport.BackendConfig {
+	out := cfg
+	if cfg.Policy != nil {
+		p := *cfg.Policy
+		out.Policy = &p
+	}
+	out.Hosts = slices.Clone(cfg.Hosts)
+	out.TrustedProxyCIDRs = slices.Clone(cfg.TrustedProxyCIDRs)
+	out.RelayURLs = slices.Clone(cfg.RelayURLs)
+	return out
+}
+
+func newBuiltInTransportBackend(kind transport.BackendKind) (transport.Backend, error) {
+	switch kind {
+	case transport.BackendLAN:
+		return transport.NewLANBackend(), nil
+	case transport.BackendProxy:
+		return transport.NewProxyBackend(), nil
+	case transport.BackendTSNet:
+		return transport.NewTailscaleBackend(nil), nil
+	default:
+		return nil, fmt.Errorf("transport backend %q requires an explicit TransportBackendSpec.Backend provider", kind)
+	}
+}
+
+func (s *Server) transportAuthState() (authEnabled bool, hasOwner bool) {
+	if s == nil {
+		return false, false
+	}
+	if s.cfg.Runtime != nil {
+		if w := s.cfg.Runtime.ThingsWorld(); w != nil {
+			ownerID := strings.TrimSpace(w.MachineOwner())
+			hasOwner = ownerID != "" && w.IsOwner(ownerID)
+		}
+	}
+	return s.signInWorks(), hasOwner
+}
+
+func (s *Server) startTransportBackends(ctx context.Context) error {
+	if len(s.managedTransports) == 0 {
+		return nil
+	}
+	s.transportOpMu.Lock()
+	defer s.transportOpMu.Unlock()
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	rollback := func(cause error) error {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return errors.Join(cause, s.stopStartedTransportsLocked(stopCtx))
+	}
+
+	authEnabled, hasOwner := s.transportAuthState()
+	listenPort := s.currentListenPort()
+	policy := s.transportPolicy
+
+	for _, m := range s.managedTransports {
+		if m.started {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return rollback(err)
+		}
+		bcfg := cloneBackendConfig(m.cfg)
+		bcfg.Lane = s.lane
+		p := policy
+		bcfg.Policy = &p
+		bcfg.Locked = policy.Locked || m.cfg.Locked
+		bcfg.AuthEnabled = authEnabled
+		bcfg.HasOwner = hasOwner
+		if bcfg.ListenPort == 0 && listenPort > 0 {
+			bcfg.ListenPort = listenPort
+		}
+		if err := m.backend.Start(ctx, bcfg, s.transportBridge); err != nil {
+			return rollback(fmt.Errorf("start transport backend %q: %w", m.kind, err))
+		}
+		m.started = true
+		if err := ctx.Err(); err != nil {
+			return rollback(err)
+		}
+	}
+	s.syncTransportBridgeHostsLocked()
+	return nil
+}
+
+func (s *Server) stopTransportBackends(ctx context.Context) error {
+	if len(s.managedTransports) == 0 {
+		return nil
+	}
+	s.transportOpMu.Lock()
+	defer s.transportOpMu.Unlock()
+	return s.stopStartedTransportsLocked(ctx)
+}
+
+func (s *Server) stopStartedTransportsLocked(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var errs []error
+	for i := len(s.managedTransports) - 1; i >= 0; i-- {
+		m := s.managedTransports[i]
+		if !m.started {
+			continue
+		}
+		m.started = false
+		if err := m.backend.Stop(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("stop transport backend %q: %w", m.kind, err))
+		}
+	}
+	s.syncTransportBridgeHostsLocked()
+	return errors.Join(errs...)
+}
+
+func (s *Server) syncTransportBridgeHostsLocked() {
+	if s.transportBridge == nil {
+		return
+	}
+	var hosts []string
+	seen := make(map[string]struct{})
+	for _, b := range s.transportBackends {
+		if b == nil {
+			continue
+		}
+		st := b.Status()
+		if st.Kind != transport.StatusOnline {
+			continue
+		}
+		for _, h := range st.AllowedHosts {
+			norm := strings.ToLower(strings.TrimSpace(h))
+			if norm == "" {
+				continue
+			}
+			if _, ok := seen[norm]; !ok {
+				seen[norm] = struct{}{}
+				hosts = append(hosts, norm)
+			}
+		}
+	}
+	s.transportBridge.SetAllowedHosts(hosts)
 }
 
 // ValidateTransportBackend validates and records a transport backend configuration
@@ -193,16 +377,14 @@ func (s *Server) ValidateTransportBackend(kind transport.BackendKind, cfg transp
 		DiscoveryMode: kerneltransport.DiscoveryMode(cfg.Discovery),
 	}
 
+	authEnabled, hasOwner := s.transportAuthState()
+
 	s.transportKernelMu.Lock()
 	defer s.transportKernelMu.Unlock()
 
 	st := s.transportKernel
-	if cfg.AuthEnabled {
-		st.AuthEnabled = true
-	}
-	if cfg.HasOwner {
-		st.HasOwner = true
-	}
+	st.AuthEnabled = authEnabled
+	st.HasOwner = hasOwner
 	next, _, kerr := kerneltransport.Step(st, kerneltransport.Input{
 		Kind:    kerneltransport.InputConfigureBackend,
 		Backend: kcfg,
@@ -214,9 +396,18 @@ func (s *Server) ValidateTransportBackend(kind transport.BackendKind, cfg transp
 	return nil
 }
 
-// PairingManager returns the server's transport.PairingManager for pairing token lifecycle operations.
+// PairingManager returns the PairingManager of the configured Iroh transport backend,
+// or nil when no Iroh backend is configured.
 func (s *Server) PairingManager() *transport.PairingManager {
-	return s.pairingManager
+	if s == nil {
+		return nil
+	}
+	for _, b := range s.transportBackends {
+		if iroh, ok := b.(*transport.IrohBackend); ok {
+			return iroh.Pairing()
+		}
+	}
+	return nil
 }
 
 // PlatformRegistries returns the server's product-neutral platform plugin registries
@@ -235,43 +426,7 @@ func (s *Server) PlatformRegistries() *platform.Registries {
 //  3. transport.ResolveLANOrigin when Host is wildcard (0.0.0.0 / ::) or non-loopback
 //  4. Loopback http://<host>:<port> for local-only runs
 func (s *Server) ExternalOrigin(port int) string {
-	if s == nil {
-		return fmt.Sprintf("http://127.0.0.1:%d", port)
-	}
-	configured := strings.TrimSpace(s.cfg.PublicURL)
-	if configured == "" {
-		configured = strings.TrimSpace(os.Getenv("PIG_ROAM_PUBLIC_URL"))
-	}
-	if base, _, ok := parsePublicBaseURL(configured); ok {
-		return base
-	}
-
-	if pub := s.collectPublicAddresses(port); len(pub) > 0 {
-		resolved := transport.ResolvePublicAddresses(pub)
-		if resolved.Base != "" {
-			return resolved.Base
-		}
-	}
-
-	host := strings.TrimSpace(s.cfg.Host)
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	if !isLoopbackHost(host) {
-		if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil && origin != "" {
-			return origin
-		}
-		if host == "0.0.0.0" || host == "::" {
-			host = "127.0.0.1"
-		}
-	}
-	if port > 0 {
-		return "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))
-	}
-	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil && ip.To4() == nil {
-		return "http://[" + ip.String() + "]"
-	}
-	return "http://" + host
+	return s.resolveExternalOrigin(port)
 }
 
 func (s *Server) currentListenPort() int {
@@ -282,77 +437,6 @@ func (s *Server) currentListenPort() int {
 		return p
 	}
 	return s.cfg.Port
-}
-
-func (s *Server) collectPublicAddresses(port int) []transport.PublicAddress {
-	var addrs []transport.PublicAddress
-
-	for _, b := range s.transportBackends {
-		if b == nil {
-			continue
-		}
-		st := b.Status()
-		if st.Kind != transport.StatusOnline || strings.TrimSpace(st.PublicURL) == "" {
-			continue
-		}
-		relayKind := strings.ToLower(strings.TrimSpace(st.RelayKind))
-		if relayKind != transport.PublicAddressKindRelay && relayKind != transport.PublicAddressKindHost {
-			switch b.Kind() {
-			case transport.BackendTSNet, transport.BackendIroh, transport.BackendPortal:
-				relayKind = transport.PublicAddressKindRelay
-			default:
-				relayKind = transport.PublicAddressKindHost
-			}
-		}
-		addrs = append(addrs, transport.PublicAddress{
-			Kind:   relayKind,
-			Origin: st.PublicURL,
-			Source: string(b.Kind()),
-		})
-	}
-
-	configured := strings.TrimSpace(s.cfg.PublicURL)
-	if configured == "" {
-		configured = strings.TrimSpace(os.Getenv("PIG_ROAM_PUBLIC_URL"))
-	}
-	if base, _, ok := parsePublicBaseURL(configured); ok {
-		addrs = append(addrs, transport.PublicAddress{
-			Kind:   transport.PublicAddressKindHost,
-			Origin: base,
-			Source: "public-url",
-		})
-	}
-
-	hasHost := false
-	for _, a := range addrs {
-		if a.Kind == transport.PublicAddressKindHost {
-			hasHost = true
-			break
-		}
-	}
-	if !hasHost {
-		host := strings.TrimSpace(s.cfg.Host)
-		if host != "" && !isLoopbackHost(host) {
-			if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil && origin != "" {
-				addrs = append(addrs, transport.PublicAddress{
-					Kind:   transport.PublicAddressKindHost,
-					Origin: origin,
-					Source: "lan",
-				})
-			}
-		}
-	}
-
-	// Order addresses in canonical rank order: ["relay", "host"].
-	ranked := make([]transport.PublicAddress, 0, len(addrs))
-	for _, kind := range transport.PublicAddressRank {
-		for _, a := range addrs {
-			if a.Kind == kind {
-				ranked = append(ranked, a)
-			}
-		}
-	}
-	return ranked
 }
 
 func lanePolicyToJSON(p transport.LanePolicy) v2LanePolicyJSON {
@@ -394,7 +478,7 @@ func (s *Server) handleV2TransportStatus(w http.ResponseWriter, r *http.Request)
 	}
 	port := s.currentListenPort()
 	addrs := s.collectPublicAddresses(port)
-	pubBase := transport.ResolvePublicAddresses(addrs)
+	pubBase := advertisedBase(addrs)
 
 	backends := make([]v2BackendStatusJSON, 0, len(s.transportBackends))
 	for _, b := range s.transportBackends {
@@ -433,7 +517,7 @@ func (s *Server) handleV2PlatformRegistries(w http.ResponseWriter, r *http.Reque
 	if addrs == nil {
 		addrs = []transport.PublicAddress{}
 	}
-	pubBase := transport.ResolvePublicAddresses(addrs)
+	pubBase := advertisedBase(addrs)
 	snap := s.platformRegistries.Snapshot()
 
 	writeJSON(w, http.StatusOK, v2PlatformRegistriesResponse{
@@ -447,14 +531,77 @@ func (s *Server) handleV2PlatformRegistries(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+var pairBackendOrder = []transport.BackendKind{
+	transport.BackendIroh,
+	transport.BackendTSNet,
+	transport.BackendPortal,
+	transport.BackendLAN,
+	transport.BackendProxy,
+}
+
+func pairBackendPriority(kind transport.BackendKind) int {
+	if idx := slices.Index(pairBackendOrder, kind); idx >= 0 {
+		return idx
+	}
+	return len(pairBackendOrder)
+}
+
+func (s *Server) selectPairingBackend(requested transport.BackendKind) (transport.Backend, int, string) {
+	var best transport.Backend
+	bestPrio := len(pairBackendOrder) + 1
+	var inactive []string
+	for _, b := range s.transportBackends {
+		if b == nil {
+			continue
+		}
+		kind := b.Kind()
+		if requested != "" && kind != requested {
+			continue
+		}
+		if !s.transportPolicy.AllowedBackends[kind] {
+			continue
+		}
+		st := b.Status()
+		if st.Kind != transport.StatusOnline {
+			entry := fmt.Sprintf("%s: %s", kind, st.Kind)
+			if st.Problem != "" {
+				entry += " (" + st.Problem + ")"
+			}
+			inactive = append(inactive, entry)
+			continue
+		}
+		if prio := pairBackendPriority(kind); best == nil || prio < bestPrio {
+			best, bestPrio = b, prio
+		}
+	}
+	if best != nil {
+		return best, 0, ""
+	}
+	if len(inactive) > 0 {
+		return nil, http.StatusServiceUnavailable, fmt.Sprintf("transport backend not online for pairing (%s)", strings.Join(inactive, ", "))
+	}
+	if requested != "" {
+		return nil, http.StatusServiceUnavailable, fmt.Sprintf("transport backend %q is not configured on this server", requested)
+	}
+	return nil, http.StatusServiceUnavailable, "no transport backend is configured; configure and start a pairing-capable transport backend"
+}
+
+func pairErrorHTTPStatus(err error, selected transport.Backend) int {
+	switch {
+	case errors.Is(err, transport.ErrPairingUnsupported), errors.Is(err, errors.ErrUnsupported):
+		return http.StatusNotImplemented
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
+		selected.Status().Kind != transport.StatusOnline:
+		return http.StatusServiceUnavailable
+	default:
+		return http.StatusBadRequest
+	}
+}
+
 func (s *Server) handleV2TransportPair(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if s.pairingManager == nil {
-		writeJSONError(w, http.StatusServiceUnavailable, "transport pairing manager not initialized")
 		return
 	}
 
@@ -467,12 +614,10 @@ func (s *Server) handleV2TransportPair(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if rawBackend := strings.ToLower(strings.TrimSpace(req.Backend)); rawBackend != "" {
-		kind := transport.BackendKind(rawBackend)
-		if !s.transportPolicy.AllowedBackends[kind] {
-			writeJSONError(w, http.StatusForbidden, fmt.Sprintf("lane %q forbids transport backend %q", s.lane, kind))
-			return
-		}
+	requestedBackend := transport.BackendKind(strings.ToLower(strings.TrimSpace(req.Backend)))
+	if requestedBackend != "" && !s.transportPolicy.AllowedBackends[requestedBackend] {
+		writeJSONError(w, http.StatusForbidden, fmt.Sprintf("lane %q forbids transport backend %q", s.lane, requestedBackend))
+		return
 	}
 
 	role := strings.TrimSpace(req.Role)
@@ -486,81 +631,57 @@ func (s *Server) handleV2TransportPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	const maxPairingTTLSeconds = int64(transport.MaxPairingTTL / time.Second)
+	if req.TTLSeconds < 0 {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("ttlSeconds must be between 1 and %d", maxPairingTTLSeconds))
+		return
+	}
+	if req.TTLSeconds > maxPairingTTLSeconds {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("ttlSeconds %d exceeds maximum pairing TTL of %d seconds", req.TTLSeconds, maxPairingTTLSeconds))
+		return
+	}
 	ttl := transport.MaxPairingTTL
-	if req.TTLSeconds != 0 {
+	if req.TTLSeconds > 0 {
 		ttl = time.Duration(req.TTLSeconds) * time.Second
 	}
 
-	origin := s.ExternalOrigin(s.currentListenPort())
-	endpointID := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
-	if endpointID == "" {
-		endpointID = "127.0.0.1"
-	}
-
-	var idRaw [16]byte
-	if _, err := rand.Read(idRaw[:]); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "failed to generate token id")
-		return
-	}
-	tokenID := hex.EncodeToString(idRaw[:])
-
-	// Validate TTL and token minting invariants through internal/kernel/transport first.
-	s.transportKernelMu.Lock()
-	_, _, kerr := kerneltransport.Step(s.transportKernel, kerneltransport.Input{
-		Kind:     kerneltransport.InputMintPairingToken,
-		TokenID:  tokenID,
-		RawToken: "probe-validation",
-		MaxRole:  role,
-		TTLMs:    ttl.Milliseconds(),
-	}, kerneltransport.Env{NowMs: time.Now().UnixMilli()})
-	s.transportKernelMu.Unlock()
-	if kerr != nil {
-		if kerr.Code == "ERR_POLICY_LOCKED" {
-			writeJSONError(w, http.StatusForbidden, kerr.Error())
-			return
-		}
-		writeJSONError(w, http.StatusBadRequest, kerr.Error())
+	selected, statusCode, msg := s.selectPairingBackend(requestedBackend)
+	if selected == nil {
+		writeJSONError(w, statusCode, msg)
 		return
 	}
 
-	artifact, err := s.pairingManager.Mint(transport.PairOptions{
+	artifact, err := selected.Pair(r.Context(), transport.PairOptions{
 		RoleHint: role,
 		TTL:      ttl,
 		Label:    strings.TrimSpace(req.Label),
-	}, transport.IrohEndpointInfo{
-		EndpointID: endpointID,
-		RelayURLs:  []string{origin},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, err.Error())
+		writeJSONError(w, pairErrorHTTPStatus(err, selected), fmt.Sprintf("transport backend %q pairing failed: %v", selected.Kind(), err))
+		return
+	}
+	if strings.TrimSpace(artifact.Token) == "" && strings.TrimSpace(artifact.Ticket) == "" && strings.TrimSpace(artifact.URL) == "" {
+		writeJSONError(w, http.StatusNotImplemented, fmt.Sprintf("transport backend %q does not support pairing", selected.Kind()))
 		return
 	}
 
-	// Commit the minted token hash to the transport kernel state.
-	s.transportKernelMu.Lock()
-	next, _, kerr := kerneltransport.Step(s.transportKernel, kerneltransport.Input{
-		Kind:     kerneltransport.InputMintPairingToken,
-		TokenID:  tokenID,
-		RawToken: artifact.Token,
-		MaxRole:  role,
-		TTLMs:    ttl.Milliseconds(),
-	}, kerneltransport.Env{NowMs: time.Now().UnixMilli()})
-	if kerr == nil {
-		s.transportKernel = next
+	var expiresAt, respRole string
+	hasGrant := strings.TrimSpace(artifact.Token) != "" || strings.TrimSpace(artifact.Ticket) != ""
+	if hasGrant {
+		respRole = cmp.Or(strings.TrimSpace(artifact.RoleHint), role)
+		if !artifact.ExpiresAt.IsZero() {
+			expiresAt = artifact.ExpiresAt.UTC().Format(time.RFC3339)
+		}
 	}
-	s.transportKernelMu.Unlock()
-	if kerr != nil {
-		writeJSONError(w, http.StatusBadRequest, kerr.Error())
-		return
-	}
-
 	writeJSON(w, http.StatusOK, v2PairResponse{
-		TokenID:   tokenID,
-		Token:     artifact.Token,
-		Ticket:    artifact.Ticket,
-		Role:      artifact.RoleHint,
-		URL:       origin,
-		ExpiresAt: artifact.ExpiresAt.UTC().Format(time.RFC3339),
-		Lane:      s.lane,
+		Backend:        selected.Kind(),
+		Provider:       cmp.Or(strings.TrimSpace(artifact.Provider), string(selected.Kind())),
+		Token:          artifact.Token,
+		Ticket:         artifact.Ticket,
+		Role:           respRole,
+		URL:            artifact.URL,
+		ExpiresAt:      expiresAt,
+		SignInRequired: !hasGrant,
+		Lane:           s.lane,
 	})
 }

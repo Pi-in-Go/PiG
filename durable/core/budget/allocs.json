@@ -2,13 +2,13 @@
 	".": 668,
 	"abi": 16,
 	"docs": 6,
-	"history": 109,
+	"history": 103,
 	"inbox": 21,
 	"internal/delta": 91,
 	"jv": 43,
 	"rec": 9,
 	"session": 454,
-	"stdlib": 15,
+	"stdlib": 13,
 	"store": 60,
 	"turn": 678
 }

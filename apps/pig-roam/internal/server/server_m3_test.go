@@ -596,6 +596,14 @@ func TestM3DurableConversationRenameExportAndDelete(t *testing.T) {
 		t.Fatalf("expected title After Rename, got %q", renamed.Conversation.Title)
 	}
 
+	resp, raw = doJSONRequest(t, client, http.MethodGet, ts.URL+"/api/durable/conversations/"+convID+"/entries?limit=1", nil)
+	var latest struct {
+		Entries []runtime.DurableEntryView `json:"entries"`
+	}
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(raw, &latest) != nil || len(latest.Entries) != 1 || latest.Entries[0].Text != "Export this message" {
+		t.Fatalf("latest message after rename = %d: %s", resp.StatusCode, raw)
+	}
+
 	// GET export markdown
 	resp, raw = doJSONRequest(t, client, http.MethodGet, ts.URL+"/api/durable/conversations/"+convID+"/export?format=md", nil)
 	if resp.StatusCode != http.StatusOK {

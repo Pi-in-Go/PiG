@@ -116,6 +116,10 @@ Create a fresh Session with `Runtime.New`. Open an existing Session with the Run
 
 Subscribe to Session events before sending when your application needs streaming updates.
 
+### MCP without a terminal
+
+Register `mcpext.CreateMcpExtension(mcpext.Options{})` in the resource loader’s `ExtensionFactories`. Leave `Options.Terminal` nil for a headless client. It can use [MCP servers](mcp.md) without linking the terminal manager or tool renderers. The CLI supplies `mcptui.Terminal()` for those features. See [the headless example](https://github.com/Pi-in-Go/PiG/blob/main/examples/headless/main.go).
+
 ### Supply an Agent or a cache warmer
 
 `SessionOptions.Agent` is an `*agent.Agent` you built. The Session drives it instead of building its own, as Pi's `AgentSessionConfig.agent` does (`agent-session.ts:253,486`). The Session installs its hooks into it: it chains a `FinishTurn`, `PrepareRequest`, `PrepareNextTurn` and `TransformLLMMessages` hook the Agent already had, replaces `BeforeToolCall`, `AfterToolCall`, `PreparePrompt`, `PrepareToolResult` and `SessionFile`, and sets the tools and session ID. You own the rest of the Agent's configuration: the stream function, `TransformContext`, `OnPayload` and header hooks (so no `before_provider_request` or `before_provider_headers` event fires unless your hooks emit it), steering and follow-up modes, thinking budgets, transport and image conversion. A nil `Model` and `ThinkingLevel` take the Agent's, so the Session does not restore them from history. An Agent serves one Session: `Clone` and replacements build their own. Without it the Session builds its Agent with the cache-warming stream function. Pi's `extensionRunnerRef` cell does not exist in PiG (D113): read `Session.ExtensionRunner()` after construction.

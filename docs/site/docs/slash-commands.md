@@ -2,7 +2,9 @@
 
 PiG has the built-in slash commands of Pi 1.12.0 ([Pi's slash command reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/slash-commands.md)). Rows marked `[pig]` are PiG additions. Extensions can register more slash commands.
 
-## Core
+<a id="core"></a>
+
+## Models and settings
 
 | Command | Description |
 |---|---|
@@ -10,33 +12,58 @@ PiG has the built-in slash commands of Pi 1.12.0 ([Pi's slash command reference]
 | `/model [provider/model]` | Open the model selector, filtered by the argument. |
 | `/thinking [level]` | Complete and set an available thinking level, or open the selector without a level. |
 | `/scoped-models` | Enable/disable models for Ctrl+P cycling. |
-| `/login` | Configure provider authentication. |
+| `/login [provider]` | Configure provider authentication. |
 | `/logout` | Remove provider authentication. |
+| `/llama` | Manage a local llama.cpp server. Registered by the built-in `llama.cpp` extension, so it is absent with `--no-extensions` or `-builtin:llama.cpp`. |
+| `/sprite [list\|set <id>\|preview [id]\|create]` | Choose the pig the startup header shows: the picker draws the highlighted sprite's pig right after its rows, and `Create your own...` draws none. Preview a sprite's full art, or design your own with the model (`create`; the picker's last item, "Create your own...", shows how). Registered by the built-in `pig-login` extension, so it is absent with `--no-extensions` or `-builtin:pig-login`. [pig] |
+
+## Sessions and context
+
+| Command | Description |
+|---|---|
 | `/new` | Start a new session in the same cwd. |
 | `/resume` | Resume another session. |
-| `/fork` | Fork from a previous user message. |
-| `/clone` | Duplicate session at the current position. |
-| `/tree` | Navigate session tree. |
-| `/compact [instructions]` | Manually compact the context, optionally with custom summary instructions. |
-| `/reload` | Reload keybindings, extensions, skills, prompts, themes, and context files. |
-| `/reload --explain` | Same plus a placement/cell report. [pig] |
-| `/export [path]` | Export session (default HTML; specify `.jsonl`). |
-| `/import <path>` | Confirm, import without replacing an existing file, and resume a JSONL session. |
-| `/share` | Upload an unlisted Session share to `pi-in-go.dev` that expires after 30 days. Pi shares a secret GitHub gist or a Radius artifact (D64). |
-| `/bug [description]` | Write a bug report archive to the current directory and print a prefilled PiG issue link to attach it to. Nothing is uploaded (D62). |
-| `/copy` | Copy the last agent message to clipboard. |
 | `/name [text]` | Set the session display name, or show the current name when you omit the text. |
 | `/session` | Show session info and stats. |
+| `/tree` | Navigate session tree. |
+| `/fork` | Fork from a previous user message. |
+| `/clone` | Duplicate session at the current position. |
+| `/compact [instructions]` | Manually compact the context, optionally with custom summary instructions. |
+| `/import <path>` | Confirm, import without replacing an existing file, and resume a JSONL session. |
+
+## Export and share
+
+| Command | Description |
+|---|---|
+| `/copy` | Copy the last agent message to clipboard. |
+| `/export [path]` | Export session (default HTML; specify `.jsonl`). |
+| `/share` | Upload an unlisted Session share to `pi-in-go.dev` that expires after 30 days. Pi shares a secret GitHub gist or a Radius artifact (D64). |
+| `/bug [description]` | Write a bug report archive to the current directory and print a prefilled PiG issue link to attach it to. Nothing is uploaded (D62). |
+
+Review a session before exporting or sharing it. Sessions can contain prompts, tool arguments, command output, file contents, and credentials exposed during the conversation.
+
+## Runtime and project
+
+| Command | Description |
+|---|---|
+| `/trust` | Set the trust decision for the current project. |
+| `/mcp` | Manage MCP servers: sign in, reconnect, enable or disable, and change exposure. Registered by the built-in `mcp` extension, so it is absent with `--no-mcp`, `--no-extensions` or `-builtin:mcp`. See [MCP servers](/docs/latest/mcp). |
+| `/reload` | Reload keybindings, extensions, skills, prompts, themes, and context files. |
+| `/reload --explain` | Same plus a placement/cell report. [pig] |
+| `/hotkeys` | List keyboard shortcuts. |
 | `/changelog` | Show changelog entries. |
 | `/debug` | Write a debug log and show its path as literal text. |
-| `/hotkeys` | List keyboard shortcuts. |
 | `/quit` | Exit PiG. |
-| `/trust` | Set the trust decision for the current project. |
-| `/sprite [list\|set <id>\|preview [id]\|create]` | Choose the pig the startup header shows: the picker draws the highlighted sprite's pig right after its rows, and `Create your own...` draws none. Preview a sprite's full art, or design your own with the model (`create`; the picker's last item, "Create your own...", shows how). Registered by the built-in `pig-login` extension, so it is absent with `--no-extensions` or `-builtin:pig-login`. [pig] |
-| `/llama` | Manage a local llama.cpp server. Registered by the built-in `llama.cpp` extension, so it is absent with `--no-extensions` or `-builtin:llama.cpp`. |
-| `/mcp` | Manage MCP servers: sign in, reconnect, enable or disable, and change exposure. Registered by the built-in `mcp` extension, so it is absent with `--no-mcp`, `--no-extensions` or `-builtin:mcp`. See [MCP servers](/docs/latest/mcp). |
 
 There is no `/exit` or `/clear` command. Pi has neither, and PiG matches Pi. To leave, use `/quit`. To clear the editor, press the `app.clear` key (`ctrl+c` by default). `/hotkeys` lists the current bindings.
+
+## Commands added by resources
+
+- Extensions can register commands with their own arguments and completion behavior.
+- Each prompt template is available under its template name (`/<name>`).
+- Skills are available as `/skill:<name>` when skill commands are enabled.
+
+Use `/reload` after adding or changing a discovered command resource. See [Extensions](/docs/latest/extensions), [Prompt templates](/docs/latest/prompt-templates), and [Skills](/docs/latest/skills) for loading and naming rules.
 
 ## Piglet composition
 

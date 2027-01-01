@@ -35,7 +35,7 @@ The root holds these directories:
 
 ## Agent directory
 
-The agent directory is `<root>/agent`, which is `~/.pig/agent` by default. Set `PIG_CODING_AGENT_DIR` to move only this directory. Pi reads `PI_CODING_AGENT_DIR` for the same purpose. PiG reads that variable only in shared mode.
+The agent directory is `<root>/agent`, which is `~/.pig/agent` by default. Set `PIG_CODING_AGENT_DIR` or pass `--agent-dir <dir>` to move only this directory. Pi reads `PI_CODING_AGENT_DIR` for the same purpose. PiG reads that variable only in shared mode.
 
 This page writes the agent directory as `<agent-dir>`.
 
@@ -47,7 +47,7 @@ This page writes the agent directory as `<agent-dir>`.
 | `<agent-dir>/models.json` | Custom endpoints and models. See [custom providers](/docs/latest/custom-provider). |
 | `<agent-dir>/auth.json` | Stored API keys and OAuth tokens. See [providers](/docs/latest/providers). |
 | `<agent-dir>/trust.json` | Saved project trust decisions. See [security](/docs/latest/security). |
-| `<agent-dir>/AGENTS.md` | Your instructions for every project. See [context files](#context-files). |
+| `<agent-dir>/AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, or `CLAUDE.MD` | Your instructions for every project. See [context files](#context-files). |
 | `<agent-dir>/SYSTEM.md` | Replaces PiG's default system prompt. |
 | `<agent-dir>/APPEND_SYSTEM.md` | Adds text to the end of the system prompt. |
 | `<agent-dir>/extensions/` | User [extensions](/docs/latest/extensions). |
@@ -81,7 +81,9 @@ Powerline and pi-acp can then find PiG's sessions. Run the adapter with `PIG_USE
 
 Unset `PIG_USE_PI_DIRS` to return to separate PiG directories. The shared files remain where they are.
 
-## Project directory
+<a id="project-directory"></a>
+
+## Project `.pig` directory
 
 A project keeps its configuration in `.pig` inside the working directory. PiG reads `.pig` only from the working directory itself. It does not look for `.pig` in parent directories.
 

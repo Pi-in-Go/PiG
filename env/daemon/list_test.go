@@ -277,8 +277,8 @@ func TestServeListFilesAnswersWithItsPayloadAndStopsOnCancel(t *testing.T) {
 	}
 	p := startServe(t, Options{})
 	p.request(1, Object{"op": "hello", "protocol": float64(1)}, nil)
-	if features, _ := object(t, p.reply(1))["features"].([]any); !slices.Equal(features, []any{"listFiles", "process", "fsyncdir"}) {
-		t.Fatalf("hello features = %v, want [listFiles]", features)
+	if features, _ := object(t, p.reply(1))["features"].([]any); !slices.Equal(features, []any{"listFiles", "process", "fsyncdir", "search"}) {
+		t.Fatalf("hello features = %v, want [listFiles process fsyncdir search]", features)
 	}
 	p.request(2, Object{"op": "listFiles", "path": tree.root, "maxEntries": float64(3)}, nil)
 	reply := p.reply(2)

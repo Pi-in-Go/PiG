@@ -20,6 +20,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/workers"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -208,6 +209,45 @@ func RunWorkerProcess(args []string) int {
 	return 0
 }
 
+// A stop asks for the current child PIDs, including processes still starting or stopping. Failed records have no child.
+func (r *Runtime) workerPIDs() []int {
+	r.mu.Lock()
+	local, app := r.localRunner, r.chordApp
+	r.mu.Unlock()
+	pids := []int{}
+	if local != nil {
+		if live := local.PIDs(); len(live) != 0 {
+			pids = live
+		}
+	}
+	if app != nil {
+		for _, component := range app.Workers {
+			visitWorkerStates(component, func(entry *delta.JsonObject) {
+				if pid, ok := entry.Value("pid").(float64); ok && pid > 0 {
+					pids = append(pids, int(pid))
+				}
+			})
+		}
+	}
+	slices.Sort(pids)
+	return slices.Compact(pids)
+}
+
+func visitWorkerStates(component *workers.Workers, visit func(*delta.JsonObject)) {
+	if component == nil {
+		return
+	}
+	state, _ := component.State().Value().(*delta.JsonObject)
+	if state == nil {
+		return
+	}
+	for _, key := range state.Keys() {
+		if entry, ok := state.Value(key).(*delta.JsonObject); ok {
+			visit(entry)
+		}
+	}
+}
+
 // WorkerStatus returns the runtime's Chord worker status snapshot.
 func (r *Runtime) WorkerStatus() WorkerStatus {
 	r.mu.Lock()
@@ -228,23 +268,11 @@ func (r *Runtime) WorkerStatus() WorkerStatus {
 	status.Enabled = true
 	for kindName, component := range chordApp.Workers {
 		status.Kinds = append(status.Kinds, kindName)
-		if component == nil {
-			continue
-		}
-		stateObj, _ := component.State().Value().(*delta.JsonObject)
-		if stateObj == nil {
-			continue
-		}
-		for _, key := range stateObj.Keys() {
-			entry, _ := stateObj.Value(key).(*delta.JsonObject)
-			if entry == nil {
-				continue
-			}
-			st, _ := entry.Value("status").(string)
-			if st == string(workers.WorkerRunning) {
+		visitWorkerStates(component, func(entry *delta.JsonObject) {
+			if entry.Value("status") == string(workers.WorkerRunning) {
 				status.ActiveWorkers++
 			}
-		}
+		})
 	}
 	sort.Strings(status.Kinds)
 	return status

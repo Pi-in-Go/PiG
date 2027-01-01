@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/admission"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 )
 
@@ -24,7 +25,12 @@ var errFolderOutside = errors.New("remote folder outside opened workspaces requi
 // mayUseFolder reports whether the caller of r may name folder, a resolved path. Another machine reaches only what is
 // inside the workspaces already opened here, unless --allow-remote-terminal is enabled.
 func (s *Server) mayUseFolder(r *http.Request, folder string) bool {
-	if r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr) || s.cfg.AllowRemoteTerminal {
+	origin := s.requestOrigin(r)
+	if admission.Decide(admission.Input{
+		Origin:              origin,
+		Action:              admission.ActionWorkspaceFolder,
+		AllowRemoteTerminal: s.cfg.AllowRemoteTerminal,
+	}).Allowed {
 		return true
 	}
 	cur := s.currentCWD()
@@ -32,16 +38,23 @@ func (s *Server) mayUseFolder(r *http.Request, folder string) bool {
 	for _, rec := range s.listRecentWorkspaces(cur) {
 		roots = append(roots, rec.Path)
 	}
+	withinOpened := false
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
 		abs, err := filepath.Abs(root)
 		if err == nil && pathWithinDir(folder, resolvedFolder(abs)) {
-			return true
+			withinOpened = true
+			break
 		}
 	}
-	return false
+	return admission.Decide(admission.Input{
+		Origin:              origin,
+		Action:              admission.ActionWorkspaceFolder,
+		AllowRemoteTerminal: s.cfg.AllowRemoteTerminal,
+		FolderWithinOpened:  withinOpened,
+	}).Allowed
 }
 
 // typedFolder answers the full path a person typed, "~" being home.

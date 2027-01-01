@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
@@ -54,8 +55,10 @@ func (m *InteractiveMode) composedLoginProvider(id string) *RuntimeProvider {
 // loginProviderSubscription reports whether a provider's OAuth sign-in is backed by a subscription: upstream's provider.auth.oauth?.isSubscription === true (interactive-mode.ts:5722, 5756).
 func (m *InteractiveMode) loginProviderSubscription(id string) *bool {
 	auth := m.providerAuth(id)
-	if composed := m.composedLoginProvider(id); composed != nil {
-		auth = composed.Auth
+	if m.opts.ModelRegistry == nil {
+		if composed := m.composedLoginProvider(id); composed != nil {
+			auth = composed.Auth
+		}
 	}
 	subscription := auth.OAuth != nil && auth.OAuth.IsSubscription
 	return &subscription
@@ -112,27 +115,26 @@ func (m *InteractiveMode) oauthProviderList(mode string, includeStatus ...bool) 
 	if len(includeStatus) > 0 && !includeStatus[0] {
 		return all
 	}
-	auth, err := ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json"))
-	if err != nil {
-		return all
-	}
-	creds, err := auth.Load()
-	if err != nil {
-		return all
+	var auth *ai.AuthStorage
+	var creds map[string]ai.Credential
+	if m.opts.ModelRegistry == nil {
+		var err error
+		auth, err = ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json"))
+		if err != nil {
+			return all
+		}
+		creds, err = auth.Load()
+		if err != nil {
+			return all
+		}
 	}
 	for i := range all {
-		if c, ok := creds[all[i].ID]; ok {
-			switch {
-			case m.opts.ModelRegistry != nil:
-				status := m.opts.ModelRegistry.GetProviderAuthStatus(all[i].ID)
-				all[i].Status = authSelectorStatus(status, c.Type == ai.CredentialOAuth)
-			case c.Type == ai.CredentialAPIKey:
-				if !storedAPIKeyResolvesWithoutNewCommand(c.Key, c.Env) {
-					all[i].Status = tui.AuthSelectorStatusUnresolved()
-				} else {
-					all[i].Status = &ai.AuthCheck{Type: c.Type, Source: string(ai.AuthSourceStored)}
-				}
-			default:
+		if m.opts.ModelRegistry != nil {
+			all[i].Status = m.loginSelectorStatus(all[i].ID)
+		} else if c, ok := creds[all[i].ID]; ok {
+			if c.Type == ai.CredentialAPIKey && !storedAPIKeyResolvesWithoutNewCommand(c.Key, c.Env) {
+				all[i].Status = tui.AuthSelectorStatusUnresolved()
+			} else {
 				all[i].Status = &ai.AuthCheck{Type: c.Type, Source: string(ai.AuthSourceStored)}
 			}
 		}
@@ -143,12 +145,9 @@ func (m *InteractiveMode) oauthProviderList(mode string, includeStatus ...bool) 
 				}
 			}
 		}
-		if all[i].Status == nil {
+		if all[i].Status == nil && auth != nil {
 			status := auth.GetAuthStatus(all[i].ID)
 			status.Configured = status.Source != ""
-			if m.opts.ModelRegistry != nil {
-				status = m.opts.ModelRegistry.GetProviderAuthStatus(all[i].ID)
-			}
 			all[i].Status = authSelectorStatus(status, false)
 		}
 	}
@@ -192,6 +191,12 @@ func (m *InteractiveMode) reportLoginBlocked(providerName string) func() {
 // runOAuthLogin runs the provider's interactive OAuth dialog.
 func (m *InteractiveMode) runOAuthLogin(loginCtx context.Context, loginProvider tui.OAuthProvider) error {
 	provider := loginProvider.ID
+	// A provider object owns its own auth even when its ID also names a built-in flow.
+	if registry := m.opts.ModelRegistry; registry != nil && (registry.GetRegisteredNativeProvider(provider) != nil || registry.NativeProvider(provider) != nil) {
+		if method := m.providerAuth(provider).OAuth; method != nil {
+			return m.runProviderLogin(loginCtx, loginProvider, ai.CredentialOAuth, method.LoginLabel)
+		}
+	}
 	switch provider {
 	case "github-copilot":
 		defer m.reportLoginBlocked(loginProvider.Name)()
@@ -769,35 +774,30 @@ func (m *InteractiveMode) runLoginGitHubCopilotDialog(loginCtx context.Context) 
 	return nil
 }
 
-// runOAuthLogout removes stored OAuth credentials for a provider.
-// Mirrors upstream showOAuthSelector logout branch (interactive-mode.ts:4296-4308).
+// runOAuthLogout removes a provider's stored and runtime credentials through the session's credential queue.
 func (m *InteractiveMode) runOAuthLogout(ctx context.Context, provider string) error {
-	auth, err := ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json"))
-	if err != nil {
-		return fmt.Errorf("auth storage: %w", err)
-	}
-
-	deleted := false
-	if _, ok, _ := auth.Get(provider); ok {
+	// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:showOAuthSelector
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	registry := m.opts.ModelRegistry
+	if registry != nil {
+		if err := registry.LogoutNativeProvider(ctx, provider); err != nil {
+			return err
+		}
+	} else {
+		auth, err := ai.NewAuthStorage(filepath.Join(m.opts.AgentDir, "auth.json"))
+		if err != nil {
+			return fmt.Errorf("auth storage: %w", err)
+		}
 		if err := auth.Delete(ctx, provider); err != nil {
 			return fmt.Errorf("logout: %w", err)
 		}
-		deleted = true
 	}
-	// Upstream logout deletes through RuntimeCredentials, which also drops
-	// the provider's --api-key runtime key.
-	if m.opts.ModelRegistry != nil {
-		if _, ok := m.opts.ModelRegistry.RuntimeAPIKey(provider); ok {
-			m.opts.ModelRegistry.RemoveRuntimeAPIKey(provider)
-			deleted = true
-		}
-	}
-	if store, ok := oauthCredentialStore(provider); ok {
-		removed, err := store.DeleteOAuthCredentials()
-		if err != nil {
+	// pig additive (D40): an extension-owned OAuth store removes its own credentials.
+	if store, ok := oauthCredentialStore(provider); ok && (registry == nil || registry.GetRegisteredNativeProvider(provider) == nil) {
+		if _, err := store.DeleteOAuthCredentials(); err != nil {
 			return fmt.Errorf("logout: %w", err)
 		}
-		deleted = deleted || removed
 	}
 	// upstream: packages/coding-agent/src/core/model-runtime.ts:logout synchronizes after every logout; a failure keeps the committed removal.
 	if runtime := m.opts.RequestAuthRuntime; runtime != nil {
@@ -805,11 +805,6 @@ func (m *InteractiveMode) runOAuthLogout(ctx context.Context, provider string) e
 			return err
 		}
 	}
-	if !deleted {
-		m.showStatus(fmt.Sprintf("No credentials stored for %q. Use /login first.", provider))
-		return nil
-	}
-
 	m.updateProviderInfo()
 	m.tuiInst.Render()
 	return nil
@@ -862,6 +857,9 @@ func (m *InteractiveMode) footerUsingSubscription(model *ai.Model) bool {
 	}
 	if providerID == "kimi-coding" {
 		return true
+	}
+	if registry := m.opts.ModelRegistry; registry != nil {
+		return registry.ProviderIsSubscription(providerID) && m.loginUsesStoredOAuth(providerID, registry.GetProviderAuthStatus(providerID))
 	}
 	if !ai.IsOAuthSubscriptionProvider(providerID) {
 		return false

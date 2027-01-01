@@ -1,0 +1,11 @@
+--- SessionTurnCompaction.tla
++++ SessionTurnCompaction.tla
+@@ -79,7 +79,7 @@
+     /\ entryAuthority' = [e \in convEntries' |-> IF e = eid THEN "USER_AUTH" ELSE entryAuthority[e]]
+     /\ IF turnState = "IDLE" /\ ~compacting
+        THEN /\ turnState' = "RUNNING"
+-            /\ activeTurnHead' = eid
++            /\ activeTurnHead' = MaxEntries
+             /\ queue' = queue
+        ELSE /\ Len(queue) < MaxQueue
+             /\ turnState' = turnState

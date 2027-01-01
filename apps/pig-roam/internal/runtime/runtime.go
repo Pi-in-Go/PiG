@@ -43,8 +43,8 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -263,6 +263,7 @@ type Runtime struct {
 	instanceFile      string
 	startedAt         time.Time
 	chordApp          *chordapp.App
+	cancelChord       context.CancelCauseFunc
 	chordNode         *plugins.NodeHost // the plugins' process of chordApp, which an apply may take out of it
 	goPlugins         *GoPluginHost
 	chordActive       bool
@@ -275,12 +276,13 @@ type Runtime struct {
 	leftOut           map[string]string     // the plugins that ended their process, and why; the plugin app runs without them
 	resuming          sync.WaitGroup        // the starts of the plugins without one that ended their process
 
-	durableStorage *durablesqlite.SqliteStorage
-	durableSession durableharness.Harness
-	factsMu        sync.Mutex
-	facts          map[durable.ConversationId]conversationFacts
-	durableActive  bool
-	durableError   string
+	durableStorage  *durablesqlite.SqliteStorage
+	durableSession  durableharness.Harness
+	durableRegistry durableharness.RegistryReader
+	factsMu         sync.Mutex
+	facts           map[durable.ConversationId]conversationFacts
+	durableActive   bool
+	durableError    string
 
 	applyCount     int
 	lastApplyAt    *time.Time
@@ -312,7 +314,7 @@ type Runtime struct {
 	sessionAccess    SessionAccessChecker
 	version          string
 	onStop           func()
-	port             int
+	listening        chordhttp.ListenAddress
 	pluginDigests    map[string]string
 	applyMu          sync.Mutex
 	projectMu        sync.Mutex
@@ -354,8 +356,7 @@ func NormalizeName(name string) string {
 	return n
 }
 
-// Start initializes directories, seeds default built-in plugin if empty, opens Durable SQLite
-// storage + session, boots chord/nextnode/app (with clean fallback if unavailable), and writes instance.json.
+// Start opens the instance, starts its plugins and publishes instance.json. A failed start closes the resources it acquired without removing a previous instance's metadata.
 func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	name := NormalizeName(opts.Name)
 	isolatedRoot := strings.TrimSpace(opts.IsolatedRoot)
@@ -382,6 +383,9 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 	if realDir, err := filepath.EvalSymlinks(dataDir); err == nil {
 		dataDir = realDir
+	}
+	if err := base.CheckSocketPaths(dataDir); err != nil {
+		return nil, err
 	}
 
 	cwd := strings.TrimSpace(opts.CWD)
@@ -481,7 +485,6 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		builtinPluginsDir: builtinDir,
 		userPluginsDir:    userPluginsDir,
 		durablePath:       durablePath,
-		instanceFile:      instanceFile,
 		startedAt:         time.Now().UTC(),
 		failedPlugins:     map[string]string{},
 		applyRecords:      applyRecs,
@@ -496,30 +499,28 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		basesWithin:       opts.basesWithin,
 	}
 
-	// Acquire server.sock when socket path fits platform limits (apps/p4/src/server.ts:171).
-	if base.CheckSocketPaths(dataDir) == nil {
-		taken, sockErr := base.TakeSocket(base.ServerSocketPath(dataDir), ctx, rt.handleServerSocketRequest)
-		if sockErr == nil {
-			if taken.Kind == base.TakeHeld {
-				return nil, fmt.Errorf("pig-roam: another server runs on %s", dataDir)
-			}
-			rt.serverSocket = taken.Socket
-		}
-	}
-
 	rt.initServerRuntime()
+	taken, err := base.TakeSocket(base.ServerSocketPath(dataDir), ctx, rt.handleServerSocketRequest)
+	if err != nil {
+		return nil, fmt.Errorf("take server socket: %w", err)
+	}
+	if taken.Kind == base.TakeHeld {
+		return nil, fmt.Errorf("pig-roam: another server runs on %s", dataDir)
+	}
+	rt.serverSocket = taken.Socket
 
+	rollback := func(cause error) (*Runtime, error) {
+		return nil, errors.Join(cause, rt.Close(context.WithoutCancel(ctx)))
+	}
 	if err := rt.initThingsWorld(); err != nil {
-		if rt.serverSocket != nil {
-			_ = rt.serverSocket.Release()
-		}
-		return nil, err
+		return rollback(err)
 	}
 	// One Harness owns the SQLite session line and recovers persisted work before serving.
 	storage, err := durablenode.OpenNodeSqliteStorage(durablePath, durablenode.NodeSqliteStorageOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("open durable storage: %w", err)
+		return rollback(fmt.Errorf("open durable storage: %w", err))
 	}
+	rt.durableStorage = storage
 	harnessOptions := opts.Harness
 	if harnessOptions.Models == nil && harnessOptions.ModelsFunc == nil {
 		harnessOptions.Models = ai.CreateModels()
@@ -529,10 +530,10 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 	h, err := durableharness.OpenHarness(ctx, storage, harnessOptions)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("open durable harness: %w", err), storage.Close(ctx))
+		return rollback(fmt.Errorf("open durable harness: %w", err))
 	}
-	rt.durableStorage = storage
 	rt.durableSession = h
+	rt.durableRegistry = harnessOptions.Registry
 	rt.durableActive = true
 	h.Resume()
 
@@ -550,10 +551,16 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		rt.chordError = "chord disabled by configuration"
 	}
 
-	// 3. Persist instance.json atomically.
-	if err := rt.writeInstanceFileLocked(); err != nil {
-		_ = rt.Close(context.Background())
-		return nil, fmt.Errorf("write instance.json: %w", err)
+	// The socket may already be answering status requests. Publish ownership only after the rename succeeds.
+	rt.mu.Lock()
+	rt.instanceFile = instanceFile
+	err = rt.writeInstanceFileLocked()
+	if err != nil {
+		rt.instanceFile = ""
+	}
+	rt.mu.Unlock()
+	if err != nil {
+		return rollback(fmt.Errorf("write instance.json: %w", err))
 	}
 
 	return rt, nil
@@ -723,22 +730,30 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	startCtx, cancel := context.WithTimeout(ctx, startLimit)
 	defer cancel()
 
-	app, err := chordapp.StartServer(appOpts, startCtx)
+	// Chord binds worker routes to the context it receives. Forward startup cancellation only until the app has started; Close or replacement then owns cancellation.
+	life, endLife := context.WithCancelCause(context.WithoutCancel(ctx))
+	stopStartup := context.AfterFunc(startCtx, func() { endLife(context.Cause(startCtx)) })
+	app, err := chordapp.StartServer(appOpts, life)
 	for err != nil {
 		name, why := r.endedBy(err)
 		if name == "" || startCtx.Err() != nil || !r.leaveOut(name, why) {
 			break
 		}
-		app, err = chordapp.StartServer(appOpts, startCtx)
+		app, err = chordapp.StartServer(appOpts, life)
 	}
 	if err != nil {
 		if staleSock := extractStaleChordLockPath(err.Error()); staleSock != "" {
 			if rmErr := os.Remove(staleSock); rmErr == nil {
-				app, err = chordapp.StartServer(appOpts, startCtx)
+				app, err = chordapp.StartServer(appOpts, life)
 			}
 		}
 	}
+	stopStartup()
+	if err == nil && startCtx.Err() != nil {
+		err = errors.Join(context.Cause(startCtx), closePluginApp(context.WithoutCancel(ctx), app))
+	}
 	if err != nil {
+		endLife(err)
 		r.mu.Lock()
 		r.chordActive = false
 		r.chordError = err.Error()
@@ -763,6 +778,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	digests := snapshotPluginDiskDigests(r.builtinPluginsDir, r.userPluginsDir)
 	r.mu.Lock()
 	r.chordApp, r.chordNode = app, app.Node
+	r.cancelChord = endLife
 	r.chordActive = true
 	r.ownerLink = app.OwnerLink()
 	r.chordURL = originFromLink(r.ownerLink)
@@ -885,18 +901,12 @@ func originFromLink(link string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// SetURL updates the HTTP server URL recorded in instance.json and runtime status.
-func (r *Runtime) SetURL(serverURL string) error {
+// SetListening publishes the bound address to the supervisor and the advertised URL to browsers. A proxy can use a different port or omit it entirely.
+func (r *Runtime) SetListening(addr *net.TCPAddr, advertisedURL string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.url = serverURL
-	if u, err := url.Parse(serverURL); err == nil {
-		if _, pStr, err := net.SplitHostPort(u.Host); err == nil {
-			if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
-				r.port = p
-			}
-		}
-	}
+	r.url = advertisedURL
+	r.listening = chordhttp.ListenAddress{Host: addr.IP.String(), Port: addr.Port}
 	if r.closed {
 		return nil
 	}
@@ -1109,12 +1119,12 @@ func (r *Runtime) initServerRuntime() {
 		WorkerIdleMs: DefaultWorkerIdleTimeout.Milliseconds(),
 		Listening: func() *chordhttp.ListenAddress {
 			r.mu.Lock()
-			p := r.port
+			addr := r.listening
 			r.mu.Unlock()
-			if p <= 0 {
+			if addr.Port <= 0 {
 				return nil
 			}
-			return &chordhttp.ListenAddress{Host: "127.0.0.1", Port: p}
+			return &addr
 		},
 		Apply: func(ctx context.Context) (base.ApplyResult, error) {
 			_, err := r.Apply(ctx)
@@ -1158,6 +1168,7 @@ func (r *Runtime) initServerRuntime() {
 }
 
 func (r *Runtime) buildCoreFacets() []chordhost.HostFacet {
+	r.mu.Lock()
 	if r.localRunner == nil {
 		r.localRunner = runner.NewLocalRunner(func() runner.RunnerRuntime {
 			rt := r.serverRuntime
@@ -1172,6 +1183,7 @@ func (r *Runtime) buildCoreFacets() []chordhost.HostFacet {
 			}
 		})
 	}
+	r.mu.Unlock()
 	facets := []chordhost.HostFacet{
 		{Name: "p4.server", Facet: base.ServerCoreFacet(r.serverRuntime, nil)},
 		{Name: "p4.signed-in", Facet: base.SignedInFacet()},
@@ -1289,11 +1301,11 @@ func (r *Runtime) handleServerSocketRequest(req any) (any, error) {
 	kind, _ := m["kind"].(string)
 	statusFn := func() map[string]any {
 		r.mu.Lock()
-		p := r.port
+		p := r.listening.Port
 		ver := r.version
 		startedAt := base.EpochMs(r.startedAt.UnixMilli())
 		r.mu.Unlock()
-		workers := []int{}
+		workers := r.workerPIDs()
 		if p <= 0 {
 			return map[string]any{
 				"kind":    "starting",
@@ -1318,10 +1330,12 @@ func (r *Runtime) handleServerSocketRequest(req any) (any, error) {
 		if name == "" {
 			return map[string]any{"kind": "invalid"}, nil
 		}
-		// Check Chord ServerCommands registry first when active.
 		r.mu.Lock()
-		app := r.chordApp
+		app, starting := r.chordApp, r.instanceFile == ""
 		r.mu.Unlock()
+		if starting {
+			return statusFn(), nil
+		}
 		if app != nil && app.Host != nil {
 			var (
 				cmd   base.ServerCommand
@@ -1425,6 +1439,13 @@ func (r *Runtime) DurableHarness() durableharness.Harness {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.durableSession
+}
+
+// DurableRegistry returns the live Durable extension registry backing DurableHarness.
+func (r *Runtime) DurableRegistry() durableharness.RegistryReader {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.durableRegistry
 }
 
 // ChordApp returns the underlying Chord App (nil if Chord is inactive).
@@ -1560,7 +1581,8 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	// Serialize Apply calls so on-disk digest snapshots and rollout updates do not race.
 	r.applyMu.Lock()
 	defer r.applyMu.Unlock()
-	adoptProblems := adoptPiRoamPlugins(r.userPluginsDir)
+	adoptDirErrors := adoptPiRoamPlugins(r.userPluginsDir)
+	adoptProblems := append([]string(nil), adoptDirErrors...)
 	// A page that goes away does not leave the plugins half started.
 	restarted := r.restartPluginHost(context.WithoutCancel(ctx), r.takeBack())
 	if !restarted {
@@ -1591,48 +1613,60 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	}
 
 	if !chordActive || chordApp == nil {
-		if goRes.Discovered > 0 || len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || goErr != nil {
+		if goRes.Discovered > 0 || len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
 			res.DurationMs = time.Since(start).Milliseconds()
 			res.Steps = append(res.Steps, "go-plugins")
 			res.ReloadedPlugins = append(res.ReloadedPlugins, goRes.Started...)
 			res.ReloadedPlugins = append(res.ReloadedPlugins, goRes.Stopped...)
 			sort.Strings(res.ReloadedPlugins)
+			failedMap := make(map[string]string, len(goRes.Failed)+len(adoptDirErrors))
+			addAdoptFailures(failedMap, adoptDirErrors)
 			var errMsgs []string
 			if goErr != nil {
 				errMsgs = append(errMsgs, goErr.Error())
 			}
 			for name, msg := range goRes.Failed {
-				errMsgs = append(errMsgs, fmt.Sprintf("%s: %s", name, msg))
+				formatted := fmt.Sprintf("%s: %s", name, msg)
+				failedMap[name] = formatted
+				errMsgs = append(errMsgs, formatted)
 			}
 			sort.Strings(errMsgs)
-			res.Errors = errMsgs
-			if len(errMsgs) > 0 {
+			res.Errors = append(adoptProblems, errMsgs...)
+			r.recordNativeApplyRecord(adoptProblems, goRes, goErr)
+			if len(res.Errors) > 0 {
 				res.OK = false
-				res.Error = strings.Join(errMsgs, "; ")
+				res.Error = strings.Join(res.Errors, "; ")
 				returnErr := errors.New(res.Error)
-				r.recordApplyOutcomeWithFailures(res, goRes.Failed, returnErr)
+				r.recordApplyOutcomeWithFailures(res, failedMap, returnErr)
 				r.mu.Lock()
 				res.ApplyCount = r.applyCount
 				r.mu.Unlock()
 				return res, returnErr
 			}
 			res.OK = true
-			r.recordApplyOutcomeWithFailures(res, goRes.Failed, nil)
+			r.recordApplyOutcomeWithFailures(res, failedMap, nil)
 			r.mu.Lock()
 			res.ApplyCount = r.applyCount
 			r.mu.Unlock()
 			return res, nil
 		}
 		res.DurationMs = time.Since(start).Milliseconds()
-		res.Error = "chord plugin runtime is not active"
+		inactiveErr := "chord plugin runtime is not active"
 		r.mu.Lock()
 		if r.chordError != "" {
-			res.Error += ": " + r.chordError
+			inactiveErr += ": " + r.chordError
 		}
 		r.mu.Unlock()
-		res.Errors = []string{res.Error}
-		r.recordApplyOutcome(res, errors.New(res.Error))
-		return res, errors.New(res.Error)
+		failedMap := make(map[string]string, len(adoptDirErrors))
+		addAdoptFailures(failedMap, adoptDirErrors)
+		res.Errors = append(adoptProblems, inactiveErr)
+		res.Error = strings.Join(res.Errors, "; ")
+		returnErr := errors.New(res.Error)
+		r.recordApplyOutcomeWithFailures(res, failedMap, returnErr)
+		r.mu.Lock()
+		res.ApplyCount = r.applyCount
+		r.mu.Unlock()
+		return res, returnErr
 	}
 	if len(goRes.Started) > 0 || len(goRes.Stopped) > 0 || len(goRes.Failed) > 0 || goErr != nil {
 		res.Steps = append(res.Steps, "go-plugins")
@@ -1673,7 +1707,8 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		return applied.RolloutResult, err
 	})
 	res.DurationMs = time.Since(start).Milliseconds()
-	failedMap := map[string]string{}
+	failedMap := make(map[string]string, len(goRes.Failed)+len(adoptDirErrors))
+	addAdoptFailures(failedMap, adoptDirErrors)
 	reloadedSet := map[string]bool{}
 	var errMsgs []string
 
@@ -1870,6 +1905,70 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	return res, returnErr
 }
 
+func addAdoptFailures(failed map[string]string, adoptDirErrors []string) {
+	for _, problem := range adoptDirErrors {
+		dirName, _, ok := strings.Cut(problem, ": ")
+		if ok && dirName != "" && failed[dirName] == "" {
+			failed[dirName] = problem
+		}
+	}
+}
+
+func (r *Runtime) recordNativeApplyRecord(adoptProblems []string, goRes GoApplyResult, goErr error) {
+	if r.applyRecords == nil {
+		return
+	}
+	steps := make([]base.ApplyStepRecord, 0, 2)
+	if len(adoptProblems) > 0 {
+		lines := make([]string, 0, len(adoptProblems))
+		lines = append(lines, adoptProblems...)
+		steps = append(steps, base.ApplyStepRecord{
+			Name: "adopt",
+			Hosts: []base.AppliedHost{{
+				Kind:  "failed",
+				Host:  "native",
+				Lines: lines,
+			}},
+		})
+	}
+	goHosts := make([]base.AppliedHost, 0, 1)
+	if goErr != nil {
+		goHosts = append(goHosts, base.AppliedHost{
+			Kind:  "failed",
+			Host:  "native",
+			Lines: base.LinesOf(goErr),
+		})
+	} else {
+		var nativeFailed []base.FailedPlugin
+		if len(goRes.Failed) > 0 {
+			goFailedNames := make([]string, 0, len(goRes.Failed))
+			for name := range goRes.Failed {
+				goFailedNames = append(goFailedNames, name)
+			}
+			sort.Strings(goFailedNames)
+			for _, name := range goFailedNames {
+				nativeFailed = append(nativeFailed, base.FailedPlugin{
+					Plugin: base.PluginPath(name),
+					Lines:  base.LinesOf(errors.New(goRes.Failed[name])),
+				})
+			}
+		}
+		goHosts = append(goHosts, base.AppliedHost{
+			Kind:   "reloaded",
+			Host:   "native",
+			Failed: nativeFailed,
+		})
+	}
+	steps = append(steps, base.ApplyStepRecord{Name: "go-plugins", Hosts: goHosts})
+	r.applyRecords.Record(base.ApplyRecord{
+		Seq:           r.applyRecords.Next(),
+		AppliedAt:     base.EpochNow(),
+		Steps:         steps,
+		RestartNeeded: []string{},
+		Comparison:    base.BaseComparison{Kind: "compared"},
+	})
+}
+
 func (r *Runtime) recordApplyOutcome(res ApplyResult, err error) {
 	r.recordApplyOutcomeWithFailures(res, nil, err)
 }
@@ -1906,7 +2005,7 @@ func (r *Runtime) Close(ctx context.Context) error {
 		return nil
 	}
 	r.closed = true
-	chordApp, chordNode := r.chordApp, r.chordNode
+	chordApp, chordNode, cancelChord := r.chordApp, r.chordNode, r.cancelChord
 	goPlugins := r.goPlugins
 	r.goPlugins = nil
 	notesRef := r.notesStoreRef
@@ -1924,6 +2023,9 @@ func (r *Runtime) Close(ctx context.Context) error {
 	serverSock := r.serverSocket
 	r.mu.Unlock()
 	var errs []error
+	if cancelChord != nil {
+		cancelChord(context.Canceled)
+	}
 
 	if notesRef != nil || bStoreRef != nil || bCURef != nil {
 		runUnlocked(func() {
@@ -2018,6 +2120,9 @@ func (r *Runtime) Close(ctx context.Context) error {
 }
 
 func (r *Runtime) writeInstanceFileLocked() error {
+	if r.instanceFile == "" {
+		return nil
+	}
 	meta := InstanceMetadata{
 		Name:           r.name,
 		PID:            r.pid,
@@ -2368,34 +2473,36 @@ func applyExplicitPlugins(ctx context.Context, app *chordapp.App, names []string
 		if serr != nil {
 			return res.RolloutResult, serr
 		}
-		if surfRollout.Stopped != nil {
-			res.Stopped = surfRollout.Stopped
-			return res.RolloutResult, nil
-		}
-		// Replace the placeholder "web" step result with AppWeb's real published step result.
 		res.RolloutResult = mergeRolloutSteps(res.RolloutResult, surfRollout.RolloutResult)
 	}
 	return res.RolloutResult, nil
 }
 
+// The publishing pass can revisit the same hosts without changing any plugins. Its empty reports must not erase an earlier change or failure.
 func mergeRolloutSteps(a, b plugins.RolloutResult) plugins.RolloutResult {
-	idx := make(map[string]int, len(a.Steps))
-	out := a
-	out.Steps = append([]plugins.RolloutStepResult(nil), a.Steps...)
-	for i, s := range out.Steps {
-		idx[s.Name] = i
-	}
-	for _, s := range b.Steps {
-		if i, ok := idx[s.Name]; ok {
-			if len(s.Hosts) > 0 {
-				out.Steps[i] = s
+	a.Stopped = b.Stopped
+	for _, step := range b.Steps {
+		i := slices.IndexFunc(a.Steps, func(first plugins.RolloutStepResult) bool { return first.Name == step.Name })
+		if i == -1 {
+			a.Steps = append(a.Steps, step)
+			continue
+		}
+		for _, next := range step.Hosts {
+			hosts := a.Steps[i].Hosts
+			j := slices.IndexFunc(hosts, func(first plugins.RolloutHost) bool { return first.Host == next.Host })
+			if j == -1 || next.Kind != plugins.RolloutReloaded || hosts[j].Kind != plugins.RolloutReloaded {
+				a.Steps[i].Hosts = append(hosts, next)
+				continue
 			}
-		} else {
-			idx[s.Name] = len(out.Steps)
-			out.Steps = append(out.Steps, s)
+			report := &hosts[j].Report
+			report.Plugins.Added = append(report.Plugins.Added, next.Report.Plugins.Added...)
+			report.Plugins.Changed = append(report.Plugins.Changed, next.Report.Plugins.Changed...)
+			report.Plugins.Removed = append(report.Plugins.Removed, next.Report.Plugins.Removed...)
+			report.Failed = append(report.Failed, next.Report.Failed...)
+			report.Objects = append(report.Objects, next.Report.Objects...)
 		}
 	}
-	return out
+	return a
 }
 
 // snapshotPluginDiskDigests computes a deterministic content digest per plugin package

@@ -14,6 +14,13 @@ import (
 // started or what environment it received. It scopes the temporary directory to
 // this run: the bash tool keeps a pi-bash-*.log for output it truncates.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 2 && os.Args[1] == "--no-config" && os.Args[2] == "--json" && os.Getenv("PIG_TEST_REPORT_RG_START") == "1" {
+		if err := os.WriteFile("rg-started", []byte("started"), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		return
+	}
 	if fakeToolVersion() {
 		return
 	}

@@ -1,10 +1,49 @@
 package plugins
 
 import (
+	"bytes"
 	"io/fs"
+	"os"
 	"testing"
 	"testing/fstest"
 )
+
+func TestExtractedNodeRuntimeMatchesSources(t *testing.T) {
+	t.Parallel()
+	dir, err := extractNode(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, extracted := os.DirFS("node"), os.DirFS(dir)
+	want := map[string]bool{}
+	err = fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || name == "go.mod" {
+			return err
+		}
+		want[name] = true
+		original, err := fs.ReadFile(source, name)
+		if err != nil {
+			return err
+		}
+		got, err := fs.ReadFile(extracted, name)
+		if err != nil || !bytes.Equal(got, original) {
+			t.Errorf("node/%s: extracted bytes differ from source (%v); run go generate ./chord/nextnode/plugins", name, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = fs.WalkDir(extracted, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && name != completeMarker && !want[name] {
+			t.Errorf("unexpected file in extracted runtime: %s", name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Not upstream's: the directory an extracted runtime is named by. Builds of different trees on one machine share the cache directory
 // (`pig` under the user cache), and the proxy and the bridge are files of the runtime beside the driver: a name that covered only the

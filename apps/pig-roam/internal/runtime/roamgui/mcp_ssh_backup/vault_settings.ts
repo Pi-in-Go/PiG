@@ -29,10 +29,10 @@ export interface SecretMetaEntry {
 }
 
 export interface VaultSelectionMeta {
+  readonly selectionAvailable?: boolean;
+  readonly keyPresent?: boolean;
   readonly primaryVaultName?: string;
   readonly fileVaultKind?: string;
-  readonly selectionValid?: boolean;
-  readonly migrationActive?: boolean;
   readonly secretValuesExposed?: boolean;
 }
 
@@ -40,6 +40,7 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
   let secrets: SecretMetaEntry[] = [];
   let backend = "";
   let selection: VaultSelectionMeta | null = null;
+  let selectionLoading = false;
   let newKey = "";
   let newValue = "";
   let confirmDeleteKey: string | null = null;
@@ -75,34 +76,60 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
     if (!shell.apiFetch) return;
     const mine = ++latestLoad;
     loading = true;
+    selection = null;
+    selectionLoading = false;
     error = "";
     denied = false;
     paint();
     try {
-      const [secRes, selRes] = await Promise.all([
-        shell.apiFetch<{ secrets?: SecretMetaEntry[]; backend?: string; count?: number }>("/api/secrets"),
-        shell.apiFetch<VaultSelectionMeta>("/api/p4/secrets/vault-selection").catch((err) => {
-          if (isAuthDeniedError(err)) throw err;
-          return null;
-        }),
-      ]);
+      const secRes = await shell.apiFetch<{ secrets?: SecretMetaEntry[]; backend?: string; count?: number }>(
+        "/api/secrets",
+      );
       if (disposed || mine !== latestLoad) return;
       secrets = Array.isArray(secRes?.secrets) ? secRes.secrets : [];
       backend = String(secRes?.backend ?? "");
-      selection = selRes;
+      selection = null;
+      selectionLoading = true;
+      loading = false;
+      paint();
     } catch (err) {
       if (disposed || mine !== latestLoad) return;
       denied = isAuthDeniedError(err);
       secrets = [];
       backend = "";
       selection = null;
+      selectionLoading = false;
       error = denied ? vaultMessages.denied : errorMessageOf(err, vaultMessages.inventoryFailed);
-    } finally {
-      if (!disposed && mine === latestLoad) {
-        loading = false;
-        paint();
-      }
+      loading = false;
+      paint();
+      return;
     }
+
+    // Request optional read-only vault metadata only after /api/secrets finishes
+    // (opening the secrets list can initialize a runtime vault while metadata deliberately does not)
+    // and without blocking the rendered secrets list.
+    void shell.apiFetch<VaultSelectionMeta>("/api/p4/secrets/vault-selection").then(
+      (selRes) => {
+        if (disposed || mine !== latestLoad) return;
+        selection = selRes && typeof selRes === "object" ? selRes : null;
+        selectionLoading = false;
+        paint();
+      },
+      (err) => {
+        if (disposed || mine !== latestLoad) return;
+        selectionLoading = false;
+        if (isAuthDeniedError(err)) {
+          denied = true;
+          secrets = [];
+          backend = "";
+          selection = null;
+          error = vaultMessages.denied;
+        } else {
+          selection = null;
+        }
+        paint();
+      },
+    );
   };
 
   const saveSecret = async () => {
@@ -139,9 +166,11 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
       if (disposed) return;
       denied = isAuthDeniedError(err);
       if (denied) {
+        latestLoad++;
         secrets = [];
         backend = "";
         selection = null;
+        selectionLoading = false;
         error = vaultMessages.denied;
       } else {
         error = errorMessageOf(err, vaultMessages.vaultFailed);
@@ -172,9 +201,11 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
       if (disposed) return;
       denied = isAuthDeniedError(err);
       if (denied) {
+        latestLoad++;
         secrets = [];
         backend = "";
         selection = null;
+        selectionLoading = false;
         error = vaultMessages.denied;
       } else {
         error = errorMessageOf(err, vaultMessages.vaultFailed);
@@ -222,11 +253,24 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
       return r;
     };
     summaryNodes.push(kv("Backend", backend || (loading ? "loading…" : "unavailable"), "data-secrets-backend"));
-    if (selection?.primaryVaultName) {
-      summaryNodes.push(kv("Vault", selection.primaryVaultName, "data-secrets-primary-vault"));
-    }
-    if (selection?.migrationActive) {
-      summaryNodes.push(el("p", "pmsb-note", vaultMessages.migrationActive));
+    if (loading || selectionLoading) {
+      summaryNodes.push(kv("Vault status", "loading…", "data-secrets-vault-status"));
+    } else if (!selection || typeof selection.selectionAvailable !== "boolean") {
+      summaryNodes.push(kv("Vault status", vaultMessages.vaultStatusUnavailable, "data-secrets-vault-status"));
+    } else if (!selection.selectionAvailable) {
+      summaryNodes.push(kv("Vault status", vaultMessages.vaultStatusClosed, "data-secrets-vault-status"));
+    } else {
+      const primaryName = typeof selection.primaryVaultName === "string" ? selection.primaryVaultName.trim() : "";
+      if (primaryName) {
+        summaryNodes.push(kv("Vault", primaryName, "data-secrets-primary-vault"));
+      }
+      const statusText =
+        selection.keyPresent === true
+          ? vaultMessages.vaultStatusOpenKeyPresent
+          : selection.keyPresent === false
+            ? vaultMessages.vaultStatusOpenKeyMissing
+            : vaultMessages.vaultStatusOpen;
+      summaryNodes.push(kv("Vault status", statusText, "data-secrets-vault-status"));
     }
     summaryNodes.push(el("p", "pmsb-muted", vaultMessages.metadataOnlyNote));
     if (notice) {

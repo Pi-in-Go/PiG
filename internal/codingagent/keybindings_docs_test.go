@@ -36,7 +36,7 @@ func documentedBindings(t *testing.T) map[string]string {
 		if _, ok := out[action]; ok {
 			continue // later tables repeat an action for platform detail
 		}
-		out[action] = strings.Trim(keys, "`")
+		out[action] = keys
 	}
 	return out
 }
@@ -61,14 +61,31 @@ func TestNoDocumentedKeybindingHasBeenRemoved(t *testing.T) {
 
 func TestDocumentedDefaultKeysMatchTheRegistry(t *testing.T) {
 	documented := documentedBindings(t)
-	for action, def := range appKeybindingDefinitionsFor(tui.KeybindingPlatformDarwin) {
-		keys := make([]string, 0, len(def.DefaultKeys))
-		for _, k := range def.DefaultKeys {
-			keys = append(keys, string(k))
+	format := func(keys []string) string {
+		if len(keys) == 0 {
+			return "none"
 		}
-		want := strings.Join(keys, ", ")
-		if want == "" {
-			want = "none"
+		return "`" + strings.Join(keys, "`, `") + "`"
+	}
+	linux := appKeybindingDefinitionsFor(tui.KeybindingPlatformLinux)
+	wsl := appKeybindingDefinitionsFor(tui.KeybindingPlatformLinuxWSL)
+	windows := appKeybindingDefinitionsFor(tui.KeybindingPlatformWin32)
+	for action, def := range appKeybindingDefinitionsFor(tui.KeybindingPlatformDarwin) {
+		want := format(def.DefaultKeys)
+		variant := format(windows[action].DefaultKeys)
+		switch {
+		case format(linux[action].DefaultKeys) != want:
+			if format(linux[action].DefaultKeys) != variant || format(wsl[action].DefaultKeys) != variant {
+				t.Fatalf("%s needs separate Linux and Windows annotations", action)
+			}
+			want += " (" + variant + " off macOS)"
+		case format(wsl[action].DefaultKeys) != want:
+			if format(wsl[action].DefaultKeys) != variant {
+				t.Fatalf("%s needs separate WSL and Windows annotations", action)
+			}
+			want += " (" + variant + " on Windows and WSL)"
+		case variant != want:
+			want += " (" + variant + " on Windows)"
 		}
 		if got := documented[action]; got != want {
 			t.Errorf("%s: page says %q, registry says %q", action, got, want)

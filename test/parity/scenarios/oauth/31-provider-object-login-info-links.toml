@@ -9,8 +9,9 @@ driver = "interactive-tmux"
 [tmux]
 width = 120
 height = 40
-ready_pattern_pig = "(auto)"
-ready_pattern_pi = "(auto)"
+# Pi 8af3093b can draw the footer before the provider has registered.
+ready_pattern_pig = "Warning: No models available."
+ready_pattern_pi = "Warning: No models available."
 ready_timeout_seconds = 120
 capture_start = "Login to Info Node"
 capture_end = "to submit)"
@@ -18,7 +19,17 @@ settle_seconds = 1
 cwd = "../selectors/testdata/login-empty-project"
 
 [[tmux.steps]]
-keys = ["/login info-node", "Escape", "Enter"]
+# Wait for the selected provider and its dismissal. At 120 columns Pi clips the authentication type after the separator.
+keys = ["/login info-node"]
+wait_visible_contains = ["→ info-node", "Info Node ·"]
+
+[[tmux.steps]]
+keys = ["Escape"]
+wait_visible_contains = ["/login info-node"]
+wait_not_contains = ["Info Node ·"]
+
+[[tmux.steps]]
+keys = ["Enter"]
 wait_visible_contains = ["Use your work account", "Paste the sign-in code"]
 
 [env]

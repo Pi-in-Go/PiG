@@ -773,6 +773,8 @@ func (s *Session) walkPathLocked(leafID string) []int32 {
 		return nil
 	}
 	var walked []int32
+	anchor := cur
+	power, steps := 1, 0
 	for {
 		walked = append(walked, int32(cur))
 		parentID, has := s.parentIDLocked(cur)
@@ -783,6 +785,15 @@ func (s *Session) walkPathLocked(leafID string) []int32 {
 		next, ok := s.slotOf(parentID)
 		if !ok {
 			break
+		}
+		if next == anchor {
+			return nil
+		}
+		steps++
+		if steps == power {
+			anchor = next
+			power *= 2
+			steps = 0
 		}
 		cur = next
 	}
@@ -858,8 +869,10 @@ func (s *Session) setBranchLocked() {
 	s.branch, s.branchLeaf, s.ctxPath = nil, -1, nil
 	if s.leafID != nil {
 		if idx, ok := s.slotOf(*s.leafID); ok {
-			s.branch, s.branchLeaf = s.walkPathLocked(*s.leafID), idx
-			s.ctxPath = s.contextPathIn(s.branch)
+			if path := s.walkPathLocked(*s.leafID); path != nil {
+				s.branch, s.branchLeaf = path, idx
+				s.ctxPath = s.contextPathIn(s.branch)
+			}
 		}
 	}
 	s.retainLocked()

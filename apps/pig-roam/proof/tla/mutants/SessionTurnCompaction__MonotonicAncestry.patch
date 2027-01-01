@@ -1,0 +1,11 @@
+--- SessionTurnCompaction.tla
++++ SessionTurnCompaction.tla
+@@ -74,7 +74,7 @@
+     /\ eid \in EntryIDs \ convEntries
+     /\ parent \in convEntries \cup {NONE}
+     /\ convEntries' = convEntries \cup {eid}
+-    /\ entryParent' = [e \in convEntries' |-> IF e = eid THEN parent ELSE entryParent[e]]
++    /\ entryParent' = [e \in convEntries' |-> IF e = eid THEN eid ELSE entryParent[e]]
+     /\ entryKind' = [e \in convEntries' |-> IF e = eid THEN "USER" ELSE entryKind[e]]
+     /\ entryAuthority' = [e \in convEntries' |-> IF e = eid THEN "USER_AUTH" ELSE entryAuthority[e]]
+     /\ IF turnState = "IDLE" /\ ~compacting

@@ -12,9 +12,13 @@ For a built-in provider, run `/login`, then choose a model with `/model`. Use `m
 | An OpenAI-, Anthropic-, or Google-compatible endpoint | Add it to `models.json`. See [Configure models.json](#configure-modelsjson). |
 | A provider with a custom protocol or sign-in flow | Build or install a provider extension. See [Add a custom provider](#add-a-custom-provider). |
 
-## Selecting a model
+## Authenticate
 
-A model in pig is identified by a **provider-qualified spec**: `provider/modelID`. Model-selection APIs such as `--model`, `/model`, `Ctrl+P` cycling, and `Context.SetModel()` use provider-qualified specs. Scoped model entries in settings also use that form. The saved default is an exception: set `defaultProvider` to the provider and `defaultModel` to the model ID without the provider prefix. A provider-qualified `defaultModel` does not select that model at startup. Bare model IDs passed to model-selection APIs are accepted for backward compatibility but can route to `openai/<id>` instead of the intended provider.
+Run `/login` to sign in or store a key in the [agent directory](config.md#agent-directory). `/logout` removes that provider’s stored credential, not an environment variable. For unattended use, set the [provider’s key variable](providers.md) in the process that starts PiG. `--api-key` takes precedence over `auth.json`, which takes precedence over the configured key and environment credentials. A provider extension can supply its own sign-in flow.
+
+## Select a model
+
+Use `provider/modelID` for `--model`, `/model` and scoped models. Both commands resolve a bare ID across providers. The Go function `coding.BuildModel` interprets a bare ID as `openai/<id>`. For a saved default, set `defaultProvider` and `defaultModel` separately. Do not prefix the saved model ID with its provider.
 
 | Mechanism | Effect |
 |---|---|
@@ -23,7 +27,7 @@ A model in pig is identified by a **provider-qualified spec**: `provider/modelID
 | `Ctrl+P` / `Shift+Ctrl+P` | Cycle next/previous within scoped models. |
 | `/scoped-models` | Edit the cycle list interactively. |
 | `--models a,b,c` | Set scope for this run only (does not persist). |
-| `setModel(spec)` (extension API) | Programmatic switch. Returns `(applied, error)`. |
+| `setModel(model)` (extension API) | Switch to a model object. In Go, use `Context.SetModel(model)` or `Context.SetModelNamed("provider/id")`. Both return `(applied, error)`. |
 
 The selector lists models from providers with configured authentication. It uses `GEMINI_API_KEY` for Google Gemini, not `GOOGLE_API_KEY`. Providers without configured authentication are omitted.
 
@@ -80,7 +84,11 @@ Extensions can read this via `getModelInfo()` (returns `*ModelInfo`) inside any 
 
 PiG integrates with the llama.cpp router: the `/llama` command manages it and `/model` selects one of its models. For Ollama, LM Studio, vLLM, SGLang and other compatible servers, use `models.json` as shown below.
 
-## Configure models.json
+## Configure a compatible endpoint
+
+For example, add the local server’s API and base URL to `models.json`. Use the protocol the server implements, not the name of the model it serves.
+
+### Configure models.json
 
 `~/.pig/agent/models.json` adds providers and models, or changes built-in ones. The top level is `{ "providers": { "<provider>": { ... } } }`. Errors in the file name its path; a missing file is fine and PiG leaves an invalid file unchanged.
 
@@ -226,4 +234,4 @@ New built-in models go into `ai/models_generated.go` and are committed in source
 | `model gpt-5.5 routed to openai but I selected copilot` | Bare ID passed to `BuildModel()` | Always pass `provider/id`. |
 | `GPT-5.5 does not support thinking` after a binary swap | Stale `pig` on `PATH` | Reinstall or rebuild PiG, run `hash -r`, and restart the TUI. |
 | Thinking cycle has no effect | Active model has `Reasoning: false` | Switch to a reasoning model. |
-| Model selector empty after `pig login` | Credentials wrote to wrong root | Check `PIG_HOME` vs `~/.pig`. |
+| Model selector empty after `/login` | The processes use different agent directories. | Check `PIG_CODING_AGENT_DIR`, `PIG_HOME` and whether you selected Pi’s directories. |

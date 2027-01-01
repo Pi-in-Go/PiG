@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/chord"
+	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/internal/watchentered"
 )
@@ -343,23 +344,24 @@ func (f *FollowedSource[T]) observe(observer NativeObserver[T], ctx context.Cont
 
 // subscribe is Subscribe inside a section of the host: every call from now on, inside each batch, also while the source has no value (Chord's own
 // followers: retryOn). Nothing is delivered for the current value.
-func (f *FollowedSource[T]) subscribe(observer NativeObserver[T]) {
+func (f *FollowedSource[T]) subscribe(observer NativeObserver[T]) bool {
 	if f.batch.Load() == nil {
-		return
+		return false
 	}
 	f.followOrNone()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ended {
-		return
+		return false
 	}
 	for _, entry := range f.observers {
 		if entry.observer == observer {
 			entry.cleanup = nil
-			return
+			return true
 		}
 	}
 	f.observers = append(f.observers, &observerEntry[T]{observer: observer})
+	return true
 }
 
 // Unsubscribe stops feeding observer; the observer is not told.
@@ -644,9 +646,20 @@ func (f *FollowedSource[T]) NotifyChanges(changed func(), ctx context.Context) f
 	if batch == nil || ctx.Err() != nil {
 		return func() {}
 	}
-	notifier := newChangeNotifier(f, batch, changed, batch.ReportListener, ctx)
-	f.Subscribe(notifier)
-	return notifier.stop
+	n := &changeNotifier[T]{source: f, batch: batch, changed: changed, report: batch.ReportListener, ctx: ctx}
+	var attached bool
+	if batch.InSection() {
+		attached = f.subscribe(n)
+	} else {
+		batch.Section(func() { attached = f.subscribe(n) })
+	}
+	if !attached {
+		return func() {}
+	}
+	if ctx.Done() != nil {
+		n.listen(ctx)
+	}
+	return n.stop
 }
 
 type changeNotifier[T any] struct {
@@ -655,30 +668,50 @@ type changeNotifier[T any] struct {
 	batch     *Batch
 	changed   func()
 	report    func(error)
+	ctx       context.Context
 	stopAbort func() bool
+	stopAfter func() bool
 	scheduled bool
 }
 
-func newChangeNotifier[T any](source *FollowedSource[T], batch *Batch, changed func(), report func(error), ctx context.Context) *changeNotifier[T] {
-	n := &changeNotifier[T]{
-		source:  source,
-		batch:   batch,
-		changed: changed,
-		report:  report,
+// Subscribe before listening: a cancellation during attachment must remove the observer, not run before it is added.
+func (n *changeNotifier[T]) listen(ctx context.Context) {
+	stop, exact := chordctx.OnAbort(ctx, func(error) { n.detach(true) })
+	var after func() bool
+	if !exact {
+		after = context.AfterFunc(ctx, n.stop)
 	}
-	if ctx.Done() != nil {
-		n.stopAbort = context.AfterFunc(ctx, n.stop)
+	n.mu.Lock()
+	if n.ctx != nil {
+		n.stopAbort, n.stopAfter = stop, after
+		n.mu.Unlock()
+		return
 	}
-	return n
+	n.mu.Unlock()
+	// The observer ended or the abort fired during registration.
+	stop()
+	if after != nil {
+		after()
+	}
 }
 
-func (n *changeNotifier[T]) stop() {
+func (n *changeNotifier[T]) stop() { n.detach(false) }
+
+func (n *changeNotifier[T]) detach(inAbort bool) {
 	n.mu.Lock()
-	source := n.source
+	source, batch := n.source, n.batch
 	n.releaseLocked()
 	n.mu.Unlock()
 	if source != nil {
-		source.Unsubscribe(n)
+		// Unfollowed can mutate a registry's mapping. Never enter the host synchronously from a foreign canceller.
+		switch {
+		case batch.InSection():
+			source.Unsubscribe(n)
+		case inAbort:
+			batch.QueueMicrotask(func() { source.Unsubscribe(n) })
+		default:
+			batch.Section(func() { source.Unsubscribe(n) })
+		}
 	}
 }
 
@@ -714,6 +747,12 @@ func (n *changeNotifier[T]) notify() {
 		n.mu.Unlock()
 		return
 	}
+	// A standard context can be cancelled before its AfterFunc gets a turn.
+	if n.ctx.Err() != nil {
+		n.mu.Unlock()
+		n.stop()
+		return
+	}
 	if n.source == nil {
 		n.releaseLocked()
 	}
@@ -736,6 +775,11 @@ func (n *changeNotifier[T]) releaseLocked() {
 	n.batch = nil
 	n.changed = nil
 	n.report = nil
+	n.ctx = nil
+	if n.stopAfter != nil {
+		n.stopAfter()
+		n.stopAfter = nil
+	}
 	if n.stopAbort != nil {
 		n.stopAbort()
 		n.stopAbort = nil

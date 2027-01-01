@@ -24,10 +24,16 @@ import (
 	"github.com/Pi-in-Go/PiG/durable/storage/sqlite/node"
 )
 
+// openCommitDatabaseAt opens a SQLite database at path.
+func openCommitDatabaseAt(t *testing.T, path string) sqlite.SqliteDatabase {
+	t.Helper()
+	return must(node.OpenNodeSqliteDatabase(path, node.NodeSqliteDatabaseOptions{}))
+}
+
 // openCommitDatabase is a SQLite database in a fresh directory.
 func openCommitDatabase(t *testing.T) sqlite.SqliteDatabase {
 	t.Helper()
-	return must(node.OpenNodeSqliteDatabase(filepath.Join(t.TempDir(), "storage.sqlite"), node.NodeSqliteDatabaseOptions{}))
+	return openCommitDatabaseAt(t, filepath.Join(t.TempDir(), "storage.sqlite"))
 }
 
 func openCommitStorage(t *testing.T, db sqlite.SqliteDatabase) *sqlite.SqliteStorage {
@@ -519,13 +525,16 @@ func commitCall(t *testing.T, s durable.Storage, batches [][]durable.StorageWrit
 	return callOutcome{result.Stored, result.Kind == durable.CommitRefused, receipts}
 }
 
+// packages/durable/test/sqlite-commit.test.ts and sqlite-commit-reference.test.ts use the odd and even seeds respectively. A restart does not consume a random number or change the following calls.
 func TestSqliteStorageBatchCommitsAgainstMemoryReference(t *testing.T) {
 	for _, seed := range []uint32{1, 2, 3, 4, 5, 6} {
 		t.Run(fmt.Sprintf("agrees with MemoryStorage on random batch calls (seed %d)", seed), func(t *testing.T) {
+			t.Parallel()
 			r := &rng{state: seed}
 			reference := storage.NewMemoryStorage()
 			t.Cleanup(func() { _ = reference.Close(testContext) })
-			groupedDb := openCommitDatabase(t)
+			groupedPath := filepath.Join(t.TempDir(), "storage.sqlite")
+			groupedDb := openCommitDatabaseAt(t, groupedPath)
 			sqliteStorage := openCommitStorage(t, groupedDb)
 			// The same batches, one call each: a group must leave exactly the rows its batches leave alone.
 			singleDb := openCommitDatabase(t)
@@ -534,7 +543,27 @@ func TestSqliteStorageBatchCommitsAgainstMemoryReference(t *testing.T) {
 			root := [][]durable.StorageWrite{{durable.ConversationWrite{Value: durable.ConversationRecord{Id: durable.ROOT_CONVERSATION_ID}}}}
 			expectEqual(t, commitCall(t, sqliteStorage, root), commitCall(t, reference, root))
 			commitEach(t, single, root)
+			reopenGrouped := func(boundary string) {
+				t.Helper()
+				if err := sqliteStorage.Close(testContext); err != nil {
+					t.Fatalf("%s close: %v", boundary, err)
+				}
+				groupedDb = openCommitDatabaseAt(t, groupedPath)
+				sqliteStorage = openCommitStorage(t, groupedDb)
+				expectEqual(t, dumpTables(t, groupedDb), dumpTables(t, singleDb))
+				if stale := staleRevisions(t, groupedDb); len(stale) > 0 {
+					t.Fatalf("%s reopen revisions: %v", boundary, stale)
+				}
+				reopenedSnapshot := snapshot(sqliteStorage, w, w.seqs)
+				expectEqual(t, reopenedSnapshot, snapshot(reference, w, w.seqs))
+				expectEqual(t, reopenedSnapshot, snapshot(single, w, w.seqs))
+				// Minting reads the restored allocation cursor, which a table dump alone cannot observe.
+				wantID := must(reference.MintId())
+				expectEqual(t, must(sqliteStorage.MintId()), wantID)
+				expectEqual(t, must(single.MintId()), wantID)
+			}
 			refusals, prefixes, groups := 0, 0, 0
+			reopenedPrefix, reopenedGroup := false, false
 			for round := range 120 {
 				var batches [][]durable.StorageWrite
 				w.call.clear()
@@ -577,11 +606,21 @@ func TestSqliteStorageBatchCommitsAgainstMemoryReference(t *testing.T) {
 					seqs = []durable.Seq{w.seqs[r.int(len(w.seqs))]}
 				}
 				expectEqual(t, snapshot(sqliteStorage, w, seqs), snapshot(reference, w, seqs))
+				if !reopenedPrefix && expected.Refused && expected.Stored > 0 {
+					reopenGrouped(fmt.Sprintf("round %d refused prefix", round))
+					reopenedPrefix = true
+				} else if !reopenedGroup && !expected.Refused && len(batches) > 1 {
+					reopenGrouped(fmt.Sprintf("round %d accepted group", round))
+					reopenedGroup = true
+				}
 			}
 			expectEqual(t, snapshot(sqliteStorage, w, w.seqs), snapshot(reference, w, w.seqs))
 			// The generator must exercise every path: refusals, refused prefixes, accepted groups.
 			if refusals <= 10 || prefixes <= 10 || groups <= 10 {
 				t.Fatalf("refusals = %d, prefixes = %d, groups = %d, want each above 10", refusals, prefixes, groups)
+			}
+			if !reopenedPrefix || !reopenedGroup {
+				t.Fatalf("reopenedPrefix = %v, reopenedGroup = %v, want both true", reopenedPrefix, reopenedGroup)
 			}
 		})
 	}

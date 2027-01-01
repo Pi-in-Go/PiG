@@ -67,7 +67,7 @@ class CIPlanTest(unittest.TestCase):
         self.assertEqual(light["windows"], [])
         self.assertEqual(light["macos"], [])
 
-    def test_portmap_inputs_promote_to_full_run_via_classify_changes(self):
+    def test_portmap_inputs_select_parity_but_only_native_edits_promote_the_platform_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             git_base = [
@@ -94,14 +94,21 @@ class CIPlanTest(unittest.TestCase):
             neutral = commit_file("coding/plain.go", "package coding\n")
             portmap_doc = commit_file("docs/parity/PORT_MAP.md", "| a | b |\n")
             portmap_tool = commit_file("test/parity/cmd/portmapcheck/main.go", "package main\n")
+            windows = commit_file("durable/env/node/open_windows.go", "package node\n")
 
             def classify(frm: str, to: str) -> dict[str, str]:
                 out = subprocess.check_output(["bash", str(CLASSIFY), "pull_request", frm, to], cwd=repo, text=True)
                 return dict(line.split("=", 1) for line in out.strip().splitlines())
 
             self.assertEqual(classify(base, neutral)["os-specific"], "false")
-            self.assertEqual(classify(neutral, portmap_doc)["os-specific"], "true")
-            self.assertEqual(classify(portmap_doc, portmap_tool)["os-specific"], "true")
+            for start, end in ((neutral, portmap_doc), (portmap_doc, portmap_tool)):
+                flags = classify(start, end)
+                self.assertEqual(flags["portmap"], "true")
+                self.assertEqual(flags["os-specific"], "false")
+            for start in (neutral, portmap_tool):
+                native = classify(start, windows)
+                self.assertEqual(native["os-specific"], "true")
+                self.assertTrue(run_plan("pull_request", "label", native["os-specific"])["full"])
 
     def test_pig_roam_only_changes_skip_core_product_and_go_plan(self):
         with tempfile.TemporaryDirectory() as tmp:

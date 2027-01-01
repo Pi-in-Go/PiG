@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 
+	durableenv "github.com/Pi-in-Go/PiG/durable/env"
 	"golang.org/x/sys/windows"
 )
 
@@ -33,7 +34,7 @@ func openDirectoryForFlush(path string) (*os.File, error) {
 		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, &fs.PathError{Op: "open", Path: path, Err: windows.ERROR_DIRECTORY}
+		return nil, durableenv.NewFileError(durableenv.FileErrorNotDirectory, "Not a directory", path, nil)
 	}
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -53,7 +54,7 @@ func openDirectoryForFlush(path string) (*os.File, error) {
 	}
 	if !hInfo.IsDir() {
 		_ = file.Close()
-		return nil, &fs.PathError{Op: "open", Path: path, Err: windows.ERROR_DIRECTORY}
+		return nil, durableenv.NewFileError(durableenv.FileErrorNotDirectory, "Not a directory", path, nil)
 	}
 	return file, nil
 }

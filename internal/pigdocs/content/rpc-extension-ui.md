@@ -102,27 +102,77 @@ A request without `widgetLines` clears the widget. `widgetPlacement` is `aboveEd
 
 ## Responses to PiG
 
-Send a response for dialog methods only. The `id` must match the request.
+Send a response for dialog methods only (`select`, `confirm`, `input`, `editor`). The `id` must match the request. An `extension_ui_response` does not produce a command `response` on stdout.
 
-Value response (`select`, `input`, `editor`):
+### Value response (select, input, editor)
 
 ```json
 {"type":"extension_ui_response","id":"uuid-1","value":"Allow"}
 ```
 
-Confirmation response (`confirm`):
+A response without `value` resolves as cancelled (the extension receives no value).
+
+### Confirmation response (confirm)
 
 ```json
 {"type":"extension_ui_response","id":"uuid-2","confirmed":true}
 ```
 
-Cancellation response (any dialog). The extension receives no value, or `false` for `confirm`:
+### Cancellation response (any dialog)
+
+Dismiss any dialog method. The extension receives no value (`select`, `input`, `editor`) or `false` (`confirm`):
 
 ```json
 {"type":"extension_ui_response","id":"uuid-3","cancelled":true}
 ```
 
 When standard input closes, PiG cancels every open dialog before it exits.
+
+## Example
+
+This unattended client displays notifications, declines confirmations and cancels other dialogs. An interactive client should show the prompt to the user and send their answer with the same request ID.
+
+```python
+import json
+import subprocess
+
+process = subprocess.Popen(
+    ["pig", "--mode", "rpc", "--no-session"],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+)
+assert process.stdin is not None and process.stdout is not None
+
+def send(obj):
+    process.stdin.write(json.dumps(obj).encode("utf-8") + b"\n")
+    process.stdin.flush()
+
+send({"id": "prompt-1", "type": "prompt", "message": "Run the demo command"})
+
+while line := process.stdout.readline():
+    record = json.loads(line)
+    if record.get("type") == "extension_ui_request":
+        method = record["method"]
+        if method == "confirm":
+            send({"type": "extension_ui_response", "id": record["id"], "confirmed": False})
+        elif method in ("select", "input", "editor"):
+            send({"type": "extension_ui_response", "id": record["id"], "cancelled": True})
+        elif method == "notify":
+            print(f"[{record.get('notifyType', 'info')}] {record['message']}")
+    elif record.get("type") == "response" and record.get("id") == "prompt-1":
+        if not record["success"]:
+            print(record["error"])
+            break
+        if record["data"]["disposition"] == "handled":
+            break
+    elif record.get("type") == "agent_settled":
+        break
+
+process.stdin.close()
+process.wait()
+```
+
+See [Extensions](extensions.md) for mode-independent extension guidance, and [`rpc-types.ts`](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/modes/rpc/rpc-types.ts) for the exported request and response unions.
 
 ## Source references
 

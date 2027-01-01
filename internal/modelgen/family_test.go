@@ -5,7 +5,6 @@ package modelgen
 // pi: packages/ai/catalog/families/deepseek.ts
 // pi: packages/ai/catalog/families/google.ts
 // pi: packages/ai/catalog/families/kimi.ts
-// No upstream test covers the family rules; the expectations are derived by reading the TypeScript tables.
 
 import "testing"
 
@@ -108,6 +107,7 @@ func TestOpenAILongContextPricing(t *testing.T) {
 func TestClaudeMidConvoSupport(t *testing.T) {
 	for id, want := range map[string]bool{
 		"claude-opus-5": true, "anthropic/claude-opus-5.5": true, "~anthropic/CLAUDE-SONNET-5-5-20260723": true, "claude-haiku-5.5": true,
+		"anthropic/claude-opus-5.6": true, "~anthropic/CLAUDE-SONNET-5-6-20261223": true, "claude-haiku-5-6": false,
 		"claude-fable-5-1": true, "claude-fable-5-2": true, "claude-fable-5.2": true, "claude-mythos-5.2-20260101": true, "claude-fable-5-3": false, "claude-mythos-5.1-20260101": true, "claude-fable-5": false, "claude-opus-4-8": false, "claude-sonnet-5": false, "claude-opus-5.4": false,
 	} {
 		if got := SupportsClaudeMidConvoEffort(id); got != want {
@@ -118,6 +118,7 @@ func TestClaudeMidConvoSupport(t *testing.T) {
 	for id, want := range map[string]bool{
 		"claude-opus-4.8": true, "claude-opus-5": true, "claude-fable-5": true, "claude-haiku-5-5-20260723": true, "claude-mythos-5-1": true, "claude-fable-5-2": true, "claude-mythos-5.2": true, "claude-fable-5-3": false,
 		"anthropic/claude-opus-5": false, "Claude-Opus-5": false, "claude-opus-4-7": false, "claude-sonnet-5": false,
+		"claude-opus-5-6-20261223": true, "claude-sonnet-5.6": true, "claude-haiku-5.6": false, "anthropic/claude-sonnet-5-6": false,
 	} {
 		if got := SupportsClaudeMidConvoChanges(id); got != want {
 			t.Errorf("SupportsClaudeMidConvoChanges(%q) = %v, want %v", id, got, want)
@@ -226,6 +227,20 @@ func TestKimiTables(t *testing.T) {
 	if KimiK3MaxTokens != 131072 {
 		t.Fatalf("KimiK3MaxTokens = %d", KimiK3MaxTokens)
 	}
+}
+
+// packages/ai/test/google-model-generation.test.ts:90-122
+func TestApplyGoogleFamilyRules(t *testing.T) {
+	google := func(id string) ChatModel {
+		return O("id", id, "name", id, "api", "google-generative-ai", "provider", "google", "baseUrl", "https://example.invalid/v1beta", "reasoning", true,
+			"input", Strings("text"), "cost", O("input", 0, "output", 0, "cacheRead", 0, "cacheWrite", 0), "contextWindow", 128000, "maxTokens", 4096)
+	}
+	versioned := google("gemini-3.9-flash")
+	applyGoogleFamilyRules(versioned)
+	requireJSON(t, versioned.Object("compat"), `{"thinkingConfig":"level","requiresToolCallId":true,"supportsStrictMode":true}`)
+	custom := google("gemini-helium").Set("thinkingLevelMap", O("minimal", "minimal")).Set("compat", O("supportsStrictMode", false))
+	applyGoogleFamilyRules(custom)
+	requireJSON(t, custom.Object("compat"), `{"thinkingConfig":"level","requiresToolCallId":true,"supportsStrictMode":false}`)
 }
 
 func TestGoogleThinkingLevels(t *testing.T) {

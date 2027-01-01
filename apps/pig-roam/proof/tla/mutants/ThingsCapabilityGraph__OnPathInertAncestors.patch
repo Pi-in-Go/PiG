@@ -1,0 +1,14 @@
+--- ThingsCapabilityGraph.tla
++++ ThingsCapabilityGraph.tla
+@@ -89,9 +89,10 @@
+     /\ c \in Callers
+     /\ <<ws, c>> \notin present
+     /\ present' = present \cup {<<ws, c>>}
++    /\ effectiveMutate' = IF parentOf[ws] # NONE THEN effectiveMutate \cup {<<parentOf[ws], c>>} ELSE effectiveMutate
+     /\ graphEpoch' = graphEpoch + 1
+     /\ memoValid' = FALSE
+-    /\ UNCHANGED <<liveWS, parentOf, explicitMutate, effectiveMutate,
++    /\ UNCHANGED <<liveWS, parentOf, explicitMutate,
+                    managesGroup, seesGroup, groupAccess, memoEpoch>>
+ 
+ \* Explicitly grant mutation on a workspace.

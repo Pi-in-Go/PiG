@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +14,6 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
 
@@ -746,90 +742,21 @@ func (s *Server) handleThingsInvites(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func isLoopbackHostname(host string) bool {
-	h := strings.TrimSpace(host)
-	if h == "" {
-		return true
-	}
-	if strings.Contains(h, ":") && !strings.HasPrefix(h, "[") {
-		if split, _, err := net.SplitHostPort(h); err == nil {
-			h = split
-		}
-	}
-	h = strings.Trim(h, "[]")
-	if strings.EqualFold(h, "localhost") || strings.HasSuffix(strings.ToLower(h), ".localhost") {
-		return true
-	}
-	if ip := net.ParseIP(h); ip != nil {
-		return ip.IsLoopback()
-	}
-	return false
-}
-
-// parsePublicBaseURL validates a configured public base URL. It accepts only
-// http/https URLs with a non-empty host and no userinfo, query, or fragment so
-// invite secrets remain solely in the fragment.
-func parsePublicBaseURL(raw string) (base string, loopback bool, ok bool) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return "", false, false
-	}
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return "", false, false
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", false, false
-	}
-	if u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return "", false, false
-	}
-	cleanPath := strings.TrimRight(u.Path, "/")
-	return u.Scheme + "://" + u.Host + cleanPath, isLoopbackHostname(u.Hostname()), true
-}
-
 // resolveInviteURL turns a relative invite path into a reachable URL when a
 // validated public base URL is configured (Config.PublicURL or
 // PIG_ROAM_PUBLIC_URL), when an online transport backend advertises a public
 // origin, or when the server is bound to a wildcard (0.0.0.0 / ::) or
 // non-loopback host. Spoofable forwarded headers are intentionally ignored.
 func (s *Server) resolveInviteURL(r *http.Request, relative string) (string, bool) {
-	configured := ""
-	if s != nil {
-		configured = strings.TrimSpace(s.cfg.PublicURL)
-	}
-	if configured == "" {
-		configured = strings.TrimSpace(os.Getenv("PIG_ROAM_PUBLIC_URL"))
-	}
-	if base, loopback, ok := parsePublicBaseURL(configured); ok {
+	port := s.resolveRequestPort(r)
+	if base, loopback, ok := s.resolveAdvertisedOrigin(port); ok {
 		return base + relative, loopback
 	}
-	if s != nil {
-		port := s.currentListenPort()
-		if port <= 0 && r != nil {
-			if _, pStr, err := net.SplitHostPort(strings.TrimSpace(r.Host)); err == nil {
-				if p, perr := strconv.Atoi(pStr); perr == nil && p > 0 {
-					port = p
-				}
-			}
-		}
-		if pub := s.collectPublicAddresses(port); len(pub) > 0 {
-			if resolved := transport.ResolvePublicAddresses(pub); resolved.Base != "" {
-				if base, loopback, ok := parsePublicBaseURL(resolved.Base); ok {
-					return base + relative, loopback
-				}
-			}
-		}
-		host := strings.TrimSpace(s.cfg.Host)
-		if host != "" && !isLoopbackHost(host) {
-			if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil {
-				if base, loopback, ok := parsePublicBaseURL(origin); ok {
-					return base + relative, loopback
-				}
-			}
-		}
+	reqHost := ""
+	if r != nil {
+		reqHost = r.Host
 	}
-	return relative, isLoopbackHostname(r.Host)
+	return relative, isLoopbackHostname(reqHost)
 }
 
 // handleThingsPicker serves GET /api/things/picker?workspace=&purpose=people|inviteGroup|agents&query=

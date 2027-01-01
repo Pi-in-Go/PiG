@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -101,7 +102,7 @@ func TestTheOwnerLinkSignsInOnceOnThisComputer(t *testing.T) {
 	ts, srv, _, _ := setupSkinExtrasTestServer(t, false)
 	requireSignIn(t)
 	rt := srv.cfg.Runtime
-	if err := rt.SetURL(ts.URL); err != nil {
+	if err := rt.SetListening(ts.Listener.Addr().(*net.TCPAddr), ts.URL); err != nil {
 		t.Fatal(err)
 	}
 	redeem := func(link string) (int, string) {
@@ -203,7 +204,7 @@ func TestTheAppSignsItselfIn(t *testing.T) {
 
 func signInAsOwner(t *testing.T, ts *httptest.Server, rt *runtime.Runtime) string {
 	t.Helper()
-	if err := rt.SetURL(ts.URL); err != nil {
+	if err := rt.SetListening(ts.Listener.Addr().(*net.TCPAddr), ts.URL); err != nil {
 		t.Fatal(err)
 	}
 	link, err := rt.NewOwnerLink()

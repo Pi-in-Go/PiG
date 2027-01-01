@@ -1,0 +1,11 @@
+--- ChordSyncApplyOrdering.tla
++++ ChordSyncApplyOrdering.tla
+@@ -71,7 +71,7 @@
+ FlushDisk ==
+     /\ pendingWrite # NONE
+     /\ pendingWrite >= diskSeq
+-    /\ diskSeq' = pendingWrite
++    /\ diskSeq' = MaxSeq
+     /\ pendingWrite' = NONE
+     /\ UNCHANGED <<nextSeq, publishedSeq, reporterEpoch, serverEpoch,
+                    reporterState, holdingState, lastPublishState>>

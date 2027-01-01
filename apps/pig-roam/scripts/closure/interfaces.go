@@ -140,17 +140,50 @@ func declarations(root, path string) (map[string]bool, error) {
 	}
 	return ids, nil
 }
+func hasApprovedDivergence(doc, reason string) bool {
+	if reason == "" {
+		return false
+	}
+	prefix := "- **!" + reason + "** — "
+	for line := range strings.Lines(doc) {
+		if strings.HasPrefix(line, prefix) && strings.Contains(line, "(see section ") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasUnassessedCategory(doc, reason string) bool {
+	if reason == "" {
+		return false
+	}
+	prefix := "- **?" + reason + "** — "
+	for line := range strings.Lines(doc) {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func checkInterfaces(root, upstream string) error {
+	rev, err := pinnedRevision(root)
+	if err != nil {
+		return err
+	}
 	dir := filepath.Join(root, "docs/parity")
 	data, err := os.ReadFile(filepath.Join(dir, "plugin-interfaces.txt"))
 	if err != nil {
 		return err
 	}
-	raw, ok := strings.CutPrefix(string(data), "# earendil-works/pi "+upstreamRevision+"\n")
+	raw, ok := strings.CutPrefix(string(data), "# earendil-works/pi "+rev+"\n")
 	if !ok {
-		return errors.New("wrong plugin inventory revision")
+		return fmt.Errorf("stale plugin inventory revision: expected %s", rev)
 	}
 	if upstream != "" {
+		if err := verifyUpstreamSource(upstream, rev); err != nil {
+			return err
+		}
 		s, err := extract(upstream)
 		if err != nil {
 			return err
@@ -187,7 +220,7 @@ func checkInterfaces(root, upstream string) error {
 		return errors.New("unterminated plugin closure ledger")
 	}
 	symbols := map[string]map[string]bool{}
-	mapped, diverged := 0, 0
+	mapped, approved, unassessed := 0, 0, 0
 	for line := range strings.Lines(body) {
 		row := strings.Fields(line)
 		if len(row) < 3 {
@@ -195,10 +228,15 @@ func checkInterfaces(root, upstream string) error {
 		}
 		group, proof := row[0], row[1]
 		if reason, ok := strings.CutPrefix(proof, "!"); ok {
-			if reason == "" || !strings.Contains(doc, "\n- **"+reason+"** — ") {
-				return fmt.Errorf("undocumented divergence %s", proof)
+			if !hasApprovedDivergence(doc, reason) {
+				return fmt.Errorf("undocumented or unapproved divergence %s", proof)
 			}
-			diverged += len(row) - 2
+			approved += len(row) - 2
+		} else if reason, ok := strings.CutPrefix(proof, "?"); ok {
+			if !hasUnassessedCategory(doc, reason) {
+				return fmt.Errorf("undocumented unassessed category %s", proof)
+			}
+			unassessed += len(row) - 2
 		} else {
 			file, id, ok := strings.Cut(proof, "#")
 			if !ok || len(row) != 3 {
@@ -232,6 +270,6 @@ func checkInterfaces(root, upstream string) error {
 	if mapped == 0 {
 		return errors.New("no mapped plugin interfaces")
 	}
-	fmt.Printf("interface closure: %d mapped, %d documented divergences at %.12s\n", mapped, diverged, upstreamRevision)
+	fmt.Printf("interface closure: %d mapped, %d approved divergences, %d unassessed at %.12s\n", mapped, approved, unassessed, rev)
 	return nil
 }

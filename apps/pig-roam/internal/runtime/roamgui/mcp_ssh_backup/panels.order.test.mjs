@@ -150,6 +150,20 @@ describe("drafts survive a refresh", () => {
 
 describe("vault panel", () => {
   const list = (...keys) => ({ backend: "file", secrets: keys.map((key) => ({ key, maskedValue: "••••" })) });
+  const openMeta = (primaryVaultName = "file", keyPresent = true) => ({
+    selectionAvailable: true,
+    keyPresent,
+    primaryVaultName,
+    fileVaultKind: "pi.secrets.file-vault",
+    secretValuesExposed: false,
+  });
+  const closedMeta = () => ({
+    selectionAvailable: false,
+    keyPresent: false,
+    primaryVaultName: "",
+    fileVaultKind: "pi.secrets.file-vault",
+    secretValuesExposed: false,
+  });
 
   test("an inventory read before a save does not hide the saved secret", async () => {
     const t = manual(mountVaultPanel);
@@ -158,26 +172,77 @@ describe("vault panel", () => {
     t.$("[data-secrets-save-btn]").click();
     await t.answer("/api/secrets", { ok: true, key: "TOKEN" }, { method: "POST" });
     await t.answer("/api/secrets", list("TOKEN"), { at: 1 });
-    await t.answer("vault-selection", {}, { at: 1 });
+    await t.answer("vault-selection", openMeta("file", true));
     await t.answer("/api/secrets", list());
-    await t.answer("vault-selection", {});
+    expect(t.find("vault-selection").length).toBe(0);
     expect(t.$('[data-secrets-row="TOKEN"]')).not.toBeNull();
+    expect(t.$("[data-secrets-primary-vault]").textContent).toBe("file");
     expect(t.box.textContent).not.toContain("s3cret");
   });
 
   test("an inventory that arrives keeps the focus in the field and the recovery row open", async () => {
     const t = manual(mountVaultPanel);
     await t.answer("/api/secrets", list());
-    await t.answer("vault-selection", {});
+    await t.answer("vault-selection", openMeta("file", true));
     t.$("[data-secrets-recovery-toggle]").click();
     t.$("[data-secrets-refresh]").click();
     await settle();
     t.type("[data-secrets-value-input]", "typing");
     t.$("[data-secrets-value-input]").focus();
     await t.answer("/api/secrets", list("A"));
-    await t.answer("vault-selection", {});
+    await t.answer("vault-selection", openMeta("file", true));
     expect(document.activeElement).toBe(t.$("[data-secrets-value-input]"));
     expect(document.activeElement.value).toBe("typing");
     expect(t.$("[data-secrets-recovery-unavailable]")).not.toBeNull();
+  });
+
+  test("vault-selection waits for /api/secrets, never blocks the secrets list, and ignores stale or disposed replies", async () => {
+    const t = manual(mountVaultPanel);
+    expect(t.find("/api/secrets").length).toBe(1);
+    expect(t.find("vault-selection").length).toBe(0);
+
+    // /api/secrets renders the list immediately while optional vault-selection is still pending.
+    await t.answer("/api/secrets", list("API_KEY"));
+    expect(t.$('[data-secrets-row="API_KEY"]')).not.toBeNull();
+    expect(t.$("[data-secrets-refresh]").disabled).toBe(false);
+    expect(t.$("[data-secrets-vault-status]").textContent).toBe("loading…");
+    expect(t.find("vault-selection").length).toBe(1);
+
+    // Start a refresh before the first vault-selection finishes; the earlier reply must not overwrite the newer one.
+    t.$("[data-secrets-refresh]").click();
+    await settle();
+    await t.answer("/api/secrets", list("API_KEY"));
+    expect(t.find("vault-selection").length).toBe(2);
+    await t.answer("vault-selection", closedMeta(), { at: 1 });
+    expect(t.$("[data-secrets-primary-vault]")).toBeNull();
+    expect(t.$("[data-secrets-vault-status]").textContent).toBe("Not open");
+
+    await t.answer("vault-selection", openMeta("stale-primary", true), { at: 0 });
+    expect(t.$("[data-secrets-primary-vault]")).toBeNull();
+    expect(t.$("[data-secrets-vault-status]").textContent).toBe("Not open");
+
+    // Refresh from open primary to metadata error clears the previous primary and keeps the list.
+    t.$("[data-secrets-refresh]").click();
+    await settle();
+    await t.answer("/api/secrets", list("API_KEY"));
+    await t.answer("vault-selection", openMeta("file", true));
+    expect(t.$("[data-secrets-primary-vault]").textContent).toBe("file");
+
+    t.$("[data-secrets-refresh]").click();
+    await settle();
+    await t.answer("/api/secrets", list("API_KEY"));
+    expect(t.$("[data-secrets-primary-vault]")).toBeNull();
+    await t.answer("vault-selection", new Error("unavailable"));
+    expect(t.$("[data-secrets-primary-vault]")).toBeNull();
+    expect(t.$("[data-secrets-vault-status]").textContent).toBe("Metadata unavailable");
+    expect(t.$('[data-secrets-row="API_KEY"]')).not.toBeNull();
+
+    // Disposal while vault-selection is in flight ignores late replies cleanly.
+    t.$("[data-secrets-refresh]").click();
+    await settle();
+    await t.answer("/api/secrets", list("API_KEY"));
+    t.stop();
+    await t.answer("vault-selection", openMeta("late-vault", true));
+    expect(t.box.children.length).toBe(0);
   });
 });
