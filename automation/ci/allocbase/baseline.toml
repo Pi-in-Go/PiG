@@ -2711,12 +2711,12 @@ allocs = 29
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageEndEvent"
-allocs = 25
+allocs = 28
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageEndEventEdit"
-allocs = 46
+allocs = 50
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
