@@ -22,6 +22,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/host"
 	"github.com/Pi-in-Go/PiG/chord/next/link"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins"
+	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 	"github.com/Pi-in-Go/PiG/telemetry"
 )
 
@@ -87,6 +88,9 @@ type WorkerLoad struct {
 	Telemetry telemetry.TelemetryContext
 	// PrincipalAttributes is the NodeHost's `principalAttributes` (RuntimeLoad's): who a span was for. Nil: the host's own.
 	PrincipalAttributes func(principal data.Principal) telemetry.SpanAttributes
+	// LazyNode starts the worker's Node subprocess only when an enabled plugin has a worker facet,
+	// and stops it when the last worker facet is removed. Requires h to have the worker's own Address.
+	LazyNode bool
 }
 
 // BusyWatchable is a JSON watchable of numbers: a reference's member, or a source.
@@ -152,9 +156,15 @@ func serve(port processPort, fn func(start WorkerStart, ctx context.Context) (*W
 }
 
 type loadedHost struct {
-	host    host.Host
-	node    *plugins.NodeHost
-	runtime *plugins.PluginRuntime
+	host          host.Host
+	node          *plugins.NodeHost
+	runtime       *plugins.PluginRuntime
+	lazy          bool
+	loadOptions   WorkerLoad
+	bridged       []plugins.BridgedFacet
+	address       contracts.Address
+	nodeLink      *workerNodeLink
+	delegateRoute host.RouteHandle
 }
 
 type worker struct {
@@ -181,6 +191,8 @@ type worker struct {
 	busy           chord.Watchable[delta.JsonValue]
 	// activity is the keep-alive counts of the NodeHost, as it last reported them (NodeOptions.OnActivity).
 	activity host.ActivityCounts
+	// goActivity is the keep-alive counts of the worker's Go host (used with LazyNode).
+	goActivity host.ActivityCounts
 	// held is the app's own holds on the NodeHost's objects (WorkerResult.Held).
 	held int
 	// idle is the last idle state sent; sent says whether one was.
@@ -348,20 +360,29 @@ var nodeHeartbeat = host.HeartbeatOptions{Ping: new(maxTimer), Close: new(maxTim
 
 const maxTimer = time.Duration(1<<31-1) * time.Millisecond
 
-// Load loads the app's Go core facets (options.Core) on h (a host without an address, not loaded yet), routes the worker's
-// address kind to the link of the NodeHost on h (`Route`, before `Load` of h), starts the NodeHost of the worker's address with
-// the start message's scripts of Kind, the JavaScript NodeCore and a proxy for each of options.Bridged (the Go core facets whose local types
-// the NodeHost's facets use; a BridgedFacet without a Host is h's), and returns the NodeHost's report. The Go host is loaded
-// first: the proxies ask for their Go objects as they activate, inside the NodeHost's own load. When the NodeHost ends before
-// the worker is told to stop, the worker ends with it: it exits with its exit code, or sends `fatal` with the exception it
-// died of. Its close is the worker's last: shutdown closes it after the app's closers, those registered after
-// Load too, so the app's host closes the link to the server before the NodeHost ends and fails a reload in flight (Pi's host
-// closer closes the link before its reload rejects).
+// workerNodeLink joins an in-progress activation only when the route has no
+// published host. An attached link never waits for an unrelated reload.
+type workerNodeLink struct {
+	atomic.Pointer[plugins.NodeHost]
+	starting sync.Mutex
+}
+
+func hasRunnableWorkerScripts(scripts []plugins.PluginScript) bool {
+	return slices.ContainsFunc(scripts, func(s plugins.PluginScript) bool {
+		return s.Built.Kind == model.BuiltFacetScript
+	})
+}
+
+// Load loads the app's Go core facets before the Node host can ask for their
+// proxies. A relay routes all remote holds to Node. A lazy worker owns the
+// address and delegates only types its Go host does not serve. The Node host
+// closes after the app's closers so the server link ends before any pending
+// reload fails.
 func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoad) (host.LoadReport, error) {
 	address := p.message.Address
 	ready := make(chan struct{})
-	var nodeLink atomic.Pointer[plugins.NodeHost]
-	if _, err := h.Route(options.HostKind, host.RouteOptions{
+	nodeLink := &workerNodeLink{}
+	routeOpts := host.RouteOptions{
 		// The server authorized the hold before it reached this worker.
 		Authorize: func(data.Principal, contracts.Address) (bool, error) { return true, nil },
 		Resolve: func(_ contracts.Address, resolving context.Context) (host.ResolvedLink, error) {
@@ -373,9 +394,26 @@ func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoa
 			case <-resolving.Done():
 				return host.ResolvedLink{}, context.Cause(resolving)
 			}
-			return host.ResolvedLink{Link: nodeLink.Load().Link(), Principal: options.Principal, Trusted: true}, nil
+			n := nodeLink.Load()
+			if n == nil {
+				nodeLink.starting.Lock()
+				n = nodeLink.Load()
+				nodeLink.starting.Unlock()
+			}
+			if n == nil {
+				return host.ResolvedLink{}, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "worker: no worker plugin host is running"}, nil)
+			}
+			return host.ResolvedLink{Link: n.Link(), Principal: options.Principal, Trusted: true}, nil
 		},
-	}, ctx); err != nil {
+	}
+	var delegateRoute host.RouteHandle
+	var err error
+	if options.LazyNode {
+		delegateRoute, err = h.Delegate(options.HostKind, routeOpts, ctx)
+	} else {
+		delegateRoute, err = h.Route(options.HostKind, routeOpts, ctx)
+	}
+	if err != nil {
 		return host.LoadReport{}, err
 	}
 	if _, err := h.Load(options.Core, ctx); err != nil {
@@ -387,20 +425,53 @@ func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoa
 			bridged[i].Host = h
 		}
 	}
-	node, report, err := p.runtime.Load(plugins.RuntimeLoad{
+	lh := &loadedHost{
+		host:          h,
+		runtime:       p.runtime,
+		lazy:          options.LazyNode,
+		loadOptions:   options,
+		bridged:       bridged,
+		address:       address,
+		nodeLink:      nodeLink,
+		delegateRoute: delegateRoute,
+	}
+	unloaded := func(cause error) (host.LoadReport, error) {
+		report, err := plugins.UnloadedReport(p.message.Scripts, nil, cause)
+		if err != nil {
+			return report, err
+		}
+		close(ready)
+		p.worker.mu.Lock()
+		p.worker.loaded = lh
+		p.worker.mu.Unlock()
+		*p.report = report
+		return report, nil
+	}
+	if options.LazyNode && !hasRunnableWorkerScripts(p.message.Scripts) {
+		return unloaded(nil)
+	}
+	rload := plugins.RuntimeLoad{
 		Kind: options.Kind, Core: options.NodeCore, Scripts: p.message.Scripts, Modules: p.worker.options.HostPackages,
 		Address: &address, Principal: options.Principal, Peer: options.Peer, Heartbeat: &nodeHeartbeat, Bridged: bridged,
 		Store: options.Store, CloseTimeout: options.CloseTimeout, ReadyTimeout: options.ReadyTimeout, ReloadDrainTimeout: options.ReloadDrainTimeout,
 		Telemetry:           options.Telemetry,
 		PrincipalAttributes: options.PrincipalAttributes,
-	}, ctx)
+	}
+	if options.LazyNode {
+		rload.ParentServes = h.Serves
+	}
+	node, report, err := p.runtime.Load(rload, ctx)
+	if options.LazyNode && node == nil {
+		return unloaded(err)
+	}
 	if err != nil {
 		// A required plugin failed (PluginError): the host's load settled with the others loaded; the app decides whether to go on (ERNDL-1296).
 		if pluginErr, ok := errors.AsType[*plugins.PluginError](err); ok && node != nil {
+			lh.node = node
 			nodeLink.Store(node)
 			close(ready)
 			p.worker.mu.Lock()
-			p.worker.loaded = &loadedHost{host: h, node: node, runtime: p.runtime}
+			p.worker.loaded = lh
 			p.worker.nodes = append(p.worker.nodes, node)
 			p.worker.mu.Unlock()
 			go func() { //portlint:allow asyncorder watches the NodeHost exit
@@ -415,10 +486,11 @@ func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoa
 		}
 		return host.LoadReport{}, err
 	}
+	lh.node = node
 	nodeLink.Store(node)
 	close(ready)
 	p.worker.mu.Lock()
-	p.worker.loaded = &loadedHost{host: h, node: node, runtime: p.runtime}
+	p.worker.loaded = lh
 	p.worker.nodes = append(p.worker.nodes, node)
 	p.worker.mu.Unlock()
 	go func() { //portlint:allow asyncorder pig runs the plugins in a Node subprocess (NodeHost) where Pi loads them in-process (main.ts:116-123 runtime.load), so there is no Pi hand-off to order; the watcher only observes the child exit
@@ -432,7 +504,10 @@ func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoa
 // watchNode ends the worker with its NodeHost, once it has exited: a process that ended before the worker was told to stop is the worker's own
 // crash (its exit code), and an exception it died of is the worker's `fatal`.
 func (w *worker) watchNode(node *plugins.NodeHost) {
-	if w.isStopping() {
+	w.mu.Lock()
+	intentional := w.stopping || (w.loaded != nil && w.loaded.lazy && w.loaded.node != node)
+	w.mu.Unlock()
+	if intentional {
 		return
 	}
 	exit, ok := errors.AsType[*plugins.NodeExit](node.Err())
@@ -462,6 +537,7 @@ func (w *worker) noteActivity(counts host.ActivityCounts) {
 func (w *worker) follow() error {
 	w.mu.Lock()
 	busy := w.busy
+	loaded := w.loaded
 	w.mu.Unlock()
 	if busy != nil {
 		watch, err := busy.Watch(w.context)
@@ -469,6 +545,35 @@ func (w *worker) follow() error {
 			return err
 		}
 		w.flipOn(watch)
+	}
+	if loaded != nil && loaded.lazy && loaded.host != nil {
+		act := loaded.host.Activity()
+		watch, err := act.Watch(w.context)
+		if err != nil {
+			return err
+		}
+		// The live counters belong to the host loop. Read only immutable watch frames here.
+		updateGoActivity := func(val delta.JsonValue) {
+			if obj, ok := val.(*delta.JsonObject); ok && obj != nil {
+				//portlint:allow numbers the Go host published these counters from ints
+				count := func(name string) int { return int(number(obj.Value(name))) }
+				counts := host.ActivityCounts{
+					References: count("references"),
+					Calls:      count("calls"),
+					Jobs:       count("jobs"),
+					Lingering:  count("lingering"),
+				}
+				w.mu.Lock()
+				w.goActivity = counts
+				w.flipLocked()
+				w.mu.Unlock()
+			}
+		}
+		updateGoActivity(watch.Value())
+		watch.Start(func(_ context.Context, call chord.WatchCall[delta.JsonValue]) error {
+			updateGoActivity(call.Value)
+			return nil
+		})
 	}
 	return nil
 }
@@ -488,6 +593,9 @@ func (w *worker) isIdleLocked() bool {
 		return false
 	}
 	if w.activity.References-w.held+w.activity.Jobs+w.activity.Lingering > 0 {
+		return false
+	}
+	if w.goActivity.References+w.goActivity.Calls+w.goActivity.Jobs+w.goActivity.Lingering > 0 {
 		return false
 	}
 	if w.busy != nil {
@@ -561,6 +669,9 @@ func (w *worker) runs() Runs {
 		}
 		return Runs{}
 	}
+	if loaded.node == nil {
+		return Runs{}
+	}
 	runs, err := loaded.runtime.Runs(loaded.node)
 	if err != nil {
 		return Runs{}
@@ -603,9 +714,12 @@ func (w *worker) applyReloads() {
 		var report host.ReloadReport
 		err := w.safely(func() error {
 			var reloadErr error
-			if loaded == nil {
+			switch {
+			case loaded == nil:
 				report, reloadErr = w.options.Reload(scripts, w.context)
-			} else {
+			case loaded.lazy:
+				report, reloadErr = w.reloadLazy(loaded, scripts)
+			default:
 				report, reloadErr = loaded.runtime.Reload(loaded.node, scripts, w.context)
 			}
 			return reloadErr
@@ -618,6 +732,103 @@ func (w *worker) applyReloads() {
 		crossedReport := crossedReport(report)
 		w.send(FromWorker{Kind: FromWorkerReloaded, Report: &crossedReport, Runs: w.runs()})
 	}
+}
+
+func (w *worker) reloadLazy(loaded *loadedHost, scripts []plugins.PluginScript) (host.ReloadReport, error) {
+	w.mu.Lock()
+	cur := loaded.node
+	w.mu.Unlock()
+
+	if cur != nil && len(scripts) == 0 {
+		report := cur.DrainForStop(w.context, loaded.loadOptions.ReloadDrainTimeout)
+		loaded.delegateRoute.Suspend(loaded.address)
+		w.mu.Lock()
+		loaded.node = nil
+		loaded.nodeLink.Store(nil)
+		w.nodes = slices.DeleteFunc(w.nodes, func(n *plugins.NodeHost) bool { return n == cur })
+		w.activity = host.ActivityCounts{}
+		w.flipLocked()
+		w.mu.Unlock()
+		if err := cur.Close(w.context); err != nil {
+			return host.ReloadReport{}, err
+		}
+		return report, nil
+	}
+	if cur != nil {
+		return loaded.runtime.Reload(cur, scripts, w.context)
+	}
+	unloaded := func(cause error) (host.ReloadReport, error) {
+		report, err := plugins.UnloadedReport(scripts, nil, cause)
+		if _, ok := errors.AsType[*plugins.PluginError](err); ok {
+			err = nil // Rollouts report required failures too, without failing the worker.
+		}
+		return host.ReloadReport{Failed: report.Failed}, err
+	}
+	if !hasRunnableWorkerScripts(scripts) {
+		return unloaded(nil)
+	}
+	loaded.nodeLink.starting.Lock()
+	defer loaded.nodeLink.starting.Unlock()
+	opts := loaded.loadOptions
+	addr := loaded.address
+	node, loadReport, err := loaded.runtime.Load(plugins.RuntimeLoad{
+		Kind: opts.Kind, Core: opts.NodeCore, Scripts: scripts, Modules: w.options.HostPackages,
+		Address: &addr, Principal: opts.Principal, Peer: opts.Peer, Heartbeat: &nodeHeartbeat, Bridged: loaded.bridged,
+		ParentServes: loaded.host.Serves, Store: opts.Store,
+		CloseTimeout: opts.CloseTimeout, ReadyTimeout: opts.ReadyTimeout, ReloadDrainTimeout: opts.ReloadDrainTimeout,
+		Telemetry: opts.Telemetry, PrincipalAttributes: opts.PrincipalAttributes,
+	}, w.context)
+	if node == nil {
+		return unloaded(err)
+	}
+	if err != nil {
+		if pluginErr, ok := errors.AsType[*plugins.PluginError](err); ok {
+			w.mu.Lock()
+			loaded.node = node
+			loaded.nodeLink.Store(node)
+			w.nodes = append(w.nodes, node)
+			w.mu.Unlock()
+			if loaded.delegateRoute.Retry != nil {
+				loaded.delegateRoute.Retry(addr)
+			}
+			go func() {
+				<-node.Exited()
+				w.watchNode(node)
+			}()
+			return host.ReloadReport{Failed: pluginErr.Failed}, nil
+		}
+		if node != nil {
+			_ = node.Close(context.WithoutCancel(w.context))
+		}
+		return host.ReloadReport{}, err
+	}
+	w.mu.Lock()
+	loaded.node = node
+	loaded.nodeLink.Store(node)
+	w.nodes = append(w.nodes, node)
+	w.mu.Unlock()
+	if loaded.delegateRoute.Retry != nil {
+		loaded.delegateRoute.Retry(addr)
+	}
+	go func() {
+		<-node.Exited()
+		w.watchNode(node)
+	}()
+	failedSet := map[string]bool{}
+	for _, f := range loadReport.Failed {
+		failedSet[f.Plugin] = true
+	}
+	var added []string
+	for _, s := range scripts {
+		if s.Built.Kind == model.BuiltFacetScript && !failedSet[s.Plugin.Name] {
+			added = append(added, s.Plugin.Name)
+		}
+	}
+	slices.Sort(added)
+	return host.ReloadReport{
+		Plugins: host.PluginChanges{Added: added},
+		Failed:  loadReport.Failed,
+	}, nil
 }
 
 // shutdown stops the worker: `stopping` and the abort take effect before the next message is handled (as Pi's `#shutdown`

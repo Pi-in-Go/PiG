@@ -331,6 +331,19 @@ func TestExportImportBackupWithRealChordRuntime(t *testing.T) {
 	if restored.DefaultModel != "claude-sonnet-4-5" || restored.DefaultHarness != "pi" || restored.DefaultThinking != "high" {
 		t.Fatalf("expected providers config restored from backup, got %+v", restored)
 	}
+
+	// A new computer need not use the original instance name.
+	other, err := Start(ctx, Options{Name: "replacement", IsolatedRoot: t.TempDir(), CWD: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close(context.Background())
+	if _, err := other.ImportBackup(ctx, exported); err != nil {
+		t.Fatalf("move to new instance: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(app.WorkerDirectory(other.ChordApp().DataDir, sessionAddr), "store.sqlite")); err != nil {
+		t.Fatalf("moved worker: %v", err)
+	}
 }
 
 func TestStartAndCloseOnLockedOSThread(t *testing.T) {

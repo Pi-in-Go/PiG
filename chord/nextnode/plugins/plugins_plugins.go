@@ -78,6 +78,8 @@ type Builder func(plugin model.Plugin, kind string, options model.BuildOptions, 
 type PluginsOptions struct {
 	// Build builds each facet (build.BuildFacet): required.
 	Build Builder
+	// Mappings overrides the default Node evaluator for CSS modules.
+	Mappings model.MappingEvaluator
 	// Roots are the directories plugins are listed in, in order: the first root's plugin wins a duplicate name. A root marked
 	// Required (the app's own) makes Load return a *PluginError when one of its plugins fails.
 	Roots []model.PluginRoot
@@ -260,7 +262,6 @@ func CreatePlugins(options PluginsOptions, ctx context.Context) *Plugins {
 		kindNames:         make([]string, len(options.Kinds)),
 		kinds:             make(map[string]KindDefinition, len(options.Kinds)),
 		runtime:           CreatePluginRuntime(RuntimeOptions{CodeCache: options.CodeCache, Node: options.Node}),
-		mappings:          newMappingEvaluator(options.Node),
 		loop:              host.NewLoop(),
 		installedListings: map[int]model.Discovery{},
 		built:             map[string]model.BuiltFacet{},
@@ -270,6 +271,10 @@ func CreatePlugins(options PluginsOptions, ctx context.Context) *Plugins {
 		applyTail:         closedChan(),
 		ownCtx:            ownCtx,
 		ownCancel:         ownCancel,
+	}
+	if options.Mappings == nil {
+		c.mappings = newMappingEvaluator(options.Node)
+		c.options.Mappings = c.mappings
 	}
 	for i, kind := range options.Kinds {
 		c.kindNames[i] = kind.Name
@@ -1043,7 +1048,9 @@ func (c *Plugins) Close() {
 	c.ownCancel(errPluginsClosed)
 	c.watcher.join()
 	c.loop.Wait()
-	c.mappings.close()
+	if c.mappings != nil {
+		c.mappings.close()
+	}
 	//portlint:allow ctxbackground Pi's plugins.close() takes no signal and returns nothing; the spare's close is bounded by the process's own stop grace
 	_ = c.runtime.Close(context.Background())
 }
@@ -1282,7 +1289,7 @@ func (c *Plugins) buildOne(plugin model.Plugin, kind string, plugins []model.Plu
 	definition := c.kinds[kind]
 	options := model.BuildOptions{
 		HostPackages: definition.HostPackages, Platform: definition.Platform, Kinds: c.kindNames, Plugins: plugins,
-		Api: c.options.Api, PublicPath: c.options.PublicPath, Mappings: c.mappings, HostExports: c.options.HostExports,
+		Api: c.options.Api, PublicPath: c.options.PublicPath, Mappings: c.options.Mappings, HostExports: c.options.HostExports,
 	}
 	key := buildKey(plugin.Name, kind)
 	var seq uint64

@@ -245,17 +245,7 @@ func (p *sessionProjector) add(entry SessionEntry, first bool) {
 		entry = stub.RawEntry
 	}
 	projected := ProjectedSessionEntry{SourceEntry: entry}
-	// buildContextEntries can retain an older compaction whose ID lies in
-	// the newest compaction's kept range. Only the newest compaction, at
-	// index zero, contributes a checkpoint and summary.
-	if entry.Base().Type != "compaction" || first {
-		var edit *ContextEditEntry
-		if found, ok := p.edits[entry.Base().ID]; ok {
-			edit = &found
-		}
-		messages := sessionEntryToContextMessagesInto(entry, p.decode, p.clone, &p.slab)
-		projected.Messages = ProjectContextEntry(entry, messages, edit)
-	}
+	projected.Messages = projectContextEntryMessages(entry, first, p.decode, p.clone, &p.slab, p.edits)
 	p.projection.Entries = append(p.projection.Entries, projected)
 	p.projection.Messages = append(p.projection.Messages, projected.Messages...)
 }
@@ -343,6 +333,22 @@ func isSystemMessageEntry(entry SessionEntry, decode messageDecoder) bool {
 	}
 	message, ok := decode(entry)
 	return ok && message.Message.Role() == "system"
+}
+
+// projectContextEntryMessages projects one context entry into its post-edit
+// model-visible messages. first reports that entry is the newest compaction at
+// index 0 of buildContextEntries; older compactions inside the kept range
+// contribute no messages.
+func projectContextEntryMessages(entry SessionEntry, first bool, decode messageDecoder, clone bool, slab *[]agent.AgentMessage, edits map[string]ContextEditEntry) []agent.AgentMessage {
+	if entry.Base().Type == "compaction" && !first {
+		return nil
+	}
+	var edit *ContextEditEntry
+	if found, ok := edits[entry.Base().ID]; ok {
+		edit = &found
+	}
+	messages := sessionEntryToContextMessagesInto(entry, decode, clone, slab)
+	return ProjectContextEntry(entry, messages, edit)
 }
 
 func sessionEntryToContextMessages(entry SessionEntry, decode messageDecoder, clone bool) []agent.AgentMessage {

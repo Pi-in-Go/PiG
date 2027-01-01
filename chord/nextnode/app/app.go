@@ -247,8 +247,15 @@ type AppOptions struct {
 	// Timeouts are the `closeTimeout`, `readyTimeout` and `reloadDrainTimeout` of every host (the server's and each worker's).
 	Timeouts AppTimeouts
 	// Node is how the Node subprocesses that host the plugins are started.
-	Node    plugins.NodeOptions
-	OnError func(AppError)
+	Node plugins.NodeOptions
+	// LazyNode starts the server's Node subprocess only when an enabled plugin has a server facet,
+	// and stops it when the last server facet is removed. When only non-required plugins need Node
+	// and Node.js is absent, those plugins are reported by name and the rest of the app keeps running.
+	LazyNode      bool
+	NodeCore      []plugins.CoreFacet
+	OnNodeStarted func(*plugins.NodeHost)
+	OnNodeStopped func(*plugins.NodeHost)
+	OnError       func(AppError)
 
 	// executable is the server's own code: os.Executable unless a test names another.
 	executable func() (string, error)
@@ -357,6 +364,15 @@ type App struct {
 	Node *plugins.NodeHost
 	// nodeData is Node's host data operations (the seam of the tests).
 	nodeData nodeHostData
+
+	// nodeTransition orders lazy loads, reloads and shutdown with access to the offline store.
+	nodeTransition    sync.RWMutex
+	nodeMu            sync.Mutex
+	nodeHost          atomic.Pointer[plugins.NodeHost]
+	delegateRoute     host.RouteHandle
+	serverLoad        plugins.PluginsLoad
+	pluginsStorePath  string
+	nodeFailedPlugins map[string]string
 	// DataDir is the data directory.
 	DataDir string
 	// Web is the web surface, when the app has one: its base bundle's hash once built (BasesBuilt).
@@ -573,8 +589,15 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	}
 	// The web surface serves a browser build's assets under its prefix (Pi's `publicPath: ${WEB_PREFIX}assets/`).
 	assetsPath := nodesurfaces.WebPrefix + "assets/"
+	var mappings model.MappingEvaluator
+	if options.LazyNode {
+		mappings = build.GoMappingEvaluator{}
+		options.Node.StopOnLoadAbort = true
+		options.Node.KeepWarm = false
+	}
 	component := plugins.CreatePlugins(plugins.PluginsOptions{
-		Build: build.BuildFacet, Roots: []model.PluginRoot{{Path: root, Required: true, Installed: options.RootInstalled}, {Path: pluginsDir}}, Kinds: kinds, Install: options.Install, Base: base,
+		Mappings: mappings,
+		Build:    build.BuildFacet, Roots: []model.PluginRoot{{Path: root, Required: true, Installed: options.RootInstalled}, {Path: pluginsDir}}, Kinds: kinds, Install: options.Install, Base: base,
 		Api:        &model.AppApi{Name: options.API.Name, Versions: options.API.Versions},
 		PublicPath: &assetsPath,
 		OnError:    func(err plugins.PluginsError) { a.report(AppErrorPlugins, err) }, Node: options.Node,
@@ -637,8 +660,7 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	// The server's plugins run in a Node subprocess behind this host (D462): the remote types placed on the server that the Go facets
 	// do not serve are the NodeHost's, so the server host delegates them to its link (D605), and serves the union as Pi's one host does.
 	// The link is attached by the first hold that goes over it, as a worker's is; the NodeHost loads after this host.
-	var nodeHost atomic.Pointer[plugins.NodeHost]
-	if _, err := h.Delegate(Server, host.RouteOptions{
+	delegateRoute, err := h.Delegate(Server, host.RouteOptions{
 		Authorize: func(data.Principal, contracts.Address) (bool, error) { return true, nil },
 		Resolve: func(_ contracts.Address, resolving context.Context) (host.ResolvedLink, error) {
 			// The host resolves in a section it lends to this function: waiting for the NodeHost parks first (as a worker's route does).
@@ -648,11 +670,24 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 			case <-resolving.Done():
 				return host.ResolvedLink{}, context.Cause(resolving)
 			}
-			return host.ResolvedLink{Link: nodeHost.Load().Link(), Principal: options.Principal.Server, Trusted: true}, nil
+			n := a.nodeHost.Load()
+			if n == nil {
+				// A hold arriving during the first load belongs to that host. The
+				// resolver parked above, so the load can still use Go facets.
+				a.nodeTransition.RLock()
+				n = a.nodeHost.Load()
+				a.nodeTransition.RUnlock()
+			}
+			if n == nil {
+				return host.ResolvedLink{}, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "app: no server plugin host is running"}, nil)
+			}
+			return host.ResolvedLink{Link: n.Link(), Principal: options.Principal.Server, Trusted: true}, nil
 		},
-	}, ctx); err != nil {
+	}, ctx)
+	if err != nil {
 		return err
 	}
+	a.delegateRoute = delegateRoute
 	a.ownCtx, a.ownCancel = context.WithCancelCause(context.WithoutCancel(ctx))
 	for _, each := range surfacesOf(options, a.Plugins.Component, a.ownCtx) {
 		a.surfaces = append(a.surfaces, each)
@@ -684,12 +719,13 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	}
 	// The server host's own store is the kit's; the plugins' is another file (two chord stores cannot share one).
 	pluginsStore := filepath.Join(opened.layout.Server, "plugins.sqlite")
-	if err := PrivateStore(pluginsStore); err != nil {
-		return err
-	}
+	a.pluginsStorePath = pluginsStore
 	// pig divergence (D460): Pi's `themesFacet()` and `translationsFacet()` are core facets of the plugins' host (`app.ts:384`, `:386`): here the Node host's own.
-	node, _, err := a.Plugins.Component.Load(plugins.PluginsLoad{
-		Kind: "server", Core: []plugins.CoreFacet{piThemes, piTranslations}, Modules: modules, Address: &server, Principal: options.Principal.Server, Peer: options.Principal.Server,
+	nodeCore := make([]plugins.CoreFacet, 0, 2+len(options.NodeCore))
+	nodeCore = append(nodeCore, piThemes, piTranslations)
+	nodeCore = append(nodeCore, options.NodeCore...)
+	a.serverLoad = plugins.PluginsLoad{
+		Kind: "server", Core: nodeCore, Modules: modules, Address: &server, Principal: options.Principal.Server, Peer: options.Principal.Server,
 		CloseTimeout: options.Timeouts.close(), ReadyTimeout: options.Timeouts.ready(), ReloadDrainTimeout: options.Timeouts.reloadDrain(), Telemetry: options.Telemetry,
 		PrincipalAttributes: options.PrincipalAttributes,
 		Store:               &plugins.StoreOptions{Path: pluginsStore},
@@ -701,19 +737,39 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 			{Name: "chord.app.sign-ins", Host: h, Contracts: []*contracts.Contract{SignIns}},
 			{Name: "chord.app.files", Host: h, Contracts: []*contracts.Contract{Files, FilesFolder}},
 		},
-	}, ctx)
-	// A required root's plugin failing returns the loaded host with the *PluginError: the app owns it and closes it.
-	a.Node = node
-	a.nodeData = node
-	if err != nil {
-		return err
+	}
+	if options.LazyNode {
+		a.nodeData = &lazyNodeData{app: a}
+		scripts, err := a.Plugins.Component.Scripts("server", ctx)
+		if err != nil {
+			return err
+		}
+		node, report, err := a.loadLazyServer(scripts, ctx)
+		a.setNode(node)
+		if err != nil {
+			return err
+		}
+		a.nodeFailedPlugins = make(map[string]string, len(report.Failed))
+		for _, f := range report.Failed {
+			a.nodeFailedPlugins[f.Plugin] = fmt.Sprintf("%s: %v", f.Plugin, f.Error)
+		}
+	} else {
+		if err := PrivateStore(pluginsStore); err != nil {
+			return err
+		}
+		node, _, err := a.Plugins.Component.Load(a.serverLoad, ctx)
+		// A required root's plugin failing returns the loaded host with the *PluginError: the app owns it and closes it.
+		a.setNode(node)
+		a.nodeData = node
+		if err != nil {
+			return err
+		}
 	}
 	// pig divergence (D462): an import or a delete a killed process left under way is resolved before anything is served: the NodeHost's
 	// store is reachable only through the loaded NodeHost, and the server's requests wait for it (nodeReady).
 	if err := a.resolveIntents(ctx); err != nil {
 		return err
 	}
-	nodeHost.Store(node)
 	close(nodeReady)
 	if _, err := OwnerTokenFile(opened.layout.OwnerToken, owner, h, ctx); err != nil {
 		return err
@@ -988,7 +1044,7 @@ func (a *App) ApplyChanges(ctx context.Context) (AppliedChanges, error) {
 		default:
 		}
 	}
-	server, err := a.Plugins.Component.Step("server", a.Node)
+	server, err := a.ServerStep()
 	if err != nil {
 		return AppliedChanges{}, err
 	}
@@ -1401,8 +1457,17 @@ func (a *App) closeResources(ctx context.Context) error {
 		}
 	}
 	// The plugins' Node host is the Go form of Pi's one host (D462): it closes with the server's.
-	if a.Node != nil {
-		if err := a.Node.Close(ctx); err != nil {
+	// If a first load is in progress, its context was just cancelled. Join it before
+	// releasing the store and lock. An already published host must be closed first:
+	// its event loop may be stuck inside a reload.
+	node := a.currentNode()
+	if a.options.LazyNode && node == nil {
+		a.nodeTransition.Lock()
+		node = a.currentNode()
+		a.nodeTransition.Unlock()
+	}
+	if node != nil {
+		if err := node.Close(ctx); err != nil {
 			return err
 		}
 	}

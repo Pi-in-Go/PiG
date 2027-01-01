@@ -4,8 +4,15 @@
 # internal/server's tests each start a whole server and mostly wait, one after another. They run in three parts at the
 # same time, after the other packages; every test is in exactly one part.
 set -euo pipefail
-export GOWORK=off
+export GOWORK="${GOWORK:-off}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ -n ${PIG_ROAM_EXPECT_PIG:-} ]]; then
+	pig=$(go list -m -f '{{.Dir}}' github.com/Pi-in-Go/PiG)
+	if [[ $pig != "$PIG_ROAM_EXPECT_PIG" ]]; then
+		echo "Expected PiG at $PIG_ROAM_EXPECT_PIG, got $pig" >&2
+		exit 1
+	fi
+fi
 parts=3
 
 out=$(mktemp -d)

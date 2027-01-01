@@ -858,7 +858,12 @@ func newIsolatedRunServerCmd(t *testing.T, extraEnv ...string) (*exec.Cmd, conte
 	if err != nil {
 		t.Fatalf("os.Executable: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// The limit only ends a server that hangs. It is the test run's own deadline, because a start under -race on a busy runner has no useful fixed limit.
+	ctx, cancel := context.WithCancel(context.Background())
+	if deadline, ok := t.Deadline(); ok {
+		cancel()
+		ctx, cancel = context.WithDeadline(context.Background(), deadline.Add(-10*time.Second))
+	}
 	cmd := exec.CommandContext(ctx, exe,
 		"-test.run=^TestRunServerHelperProcess$", "--",
 		"--pi", "work", "--isolated-root", isoRoot, "--cwd", cwdDir,

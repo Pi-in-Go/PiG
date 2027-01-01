@@ -492,6 +492,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-32e86a8](#bf-32e86a8) | Go, Python and Rust SDK: `theme.bold`, `italic`, `underline`, `inverse` and `strikethrough` now draw as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-32fe8c4](#bf-32fe8c4) | The Durable core's Session opens a document watch, a conversation view and the task graph as a job on the… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-3300e6d](#bf-3300e6d) | A provider or model whose `api` is not the name of a registered API is refused when its first request starts… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-3311fc6](#bf-3311fc6) | A turn with several extensions takes less time and CPU again | PiG's own defect | All platforms | Unreleased |
 | [BF-331ab59](#bf-331ab59) | `pig status` reports the agent and project directories by the same resolved path before and after a run… | PiG's own defect | macOS | 0.7.0 |
 | [BF-332139a](#bf-332139a) | CI only: a pull request's secret scan now stops, with one error line, when it cannot compute the range of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-332139a-2](#bf-332139a-2) | CI only: a pull request's secret scan now covers what the pull request adds over its base (the merge base to… | PiG's own defect | All platforms | 0.8.0 |
@@ -2335,6 +2336,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d986ba3](#bf-d986ba3) | Release workflow: a run from a private repository now fails in its first step, with the reason, instead of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d986ba3-2](#bf-d986ba3-2) | Release workflow: the draft GitHub Release takes its body from… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d986ba3-3](#bf-d986ba3-3) | Release workflow: the packaged smoke steps compare the `pig:` line of `pig version` with the release version… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-d98812d](#bf-d98812d) | PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run | PiG's own defect | All platforms | Unreleased |
 | [BF-d9886fe](#bf-d9886fe) | fix(hljs): no magic-literal hits for the resume and dispatch bounds | PiG's own defect | All platforms | Unreleased |
 | [BF-d991498](#bf-d991498) | Display math (`$$...$$`, `\[...\]`) wider than the Markdown content width renders as its raw LaTeX source… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-d9a9c51](#bf-d9a9c51) | `pig status --json` now gives a skill without a `description` and a theme that fails the theme schema… | PiG's own defect | All platforms | 0.7.0 |
@@ -2353,6 +2355,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-dae37be](#bf-dae37be) | fix: the input loop never waits for the Session lock; the abort-fix leak and two stale tests | PiG's own defect | All platforms | Unreleased |
 | [BF-dafd5f5](#bf-dafd5f5) | Aborting a run while an extension tool awaits a host call, such as a dialog, a notification, a session read… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-db12780](#bf-db12780) | fix(agent): end the tool flow at custom user messages and hold system messages mid-flow | PiG's own defect | All platforms | Unreleased |
+| [BF-db3528b](#bf-db3528b) | PiG Roam: an exported backup contains the data of JavaScript plugins | PiG's own defect | All platforms | Unreleased |
+| [BF-db3528b-2](#bf-db3528b-2) | PiG Roam: switching on scheduled backup answers that it is not available yet | PiG's own defect | All platforms | Unreleased |
 | [BF-db38fad](#bf-db38fad) | In interactive mode the frame that draws a reply could leave the Working indicator on screen for a second… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-db5d71f](#bf-db5d71f) | fix(chord/nextnode/workers): a lock holder reads its waiters' connections and forgets one that closed | PiG's own defect | All platforms | Unreleased |
 | [BF-db7007d](#bf-db7007d) | A Radius gateway model's `samplingParamsByThinkingLevel` now reaches the `pi-messages` model and the composed… | PiG's own defect | All platforms | 0.5.0 |
@@ -9317,6 +9321,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `3300e6d394` (2026-11-13)
 - **Tests:** `ai/direct_simple_unknown_api_test.go::TestStreamSimpleRefusesAnUnknownAPINameWithPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameJSONModeSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINamePrintSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameRPCSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameResumedSessionSendsNothing`, `coding/cli/unknown_api_refused_pty_linux_test.go::TestUnknownAPINameInteractiveShowsPiTextAndSendsNothing`, `coding/unknown_api_refused_test.go::TestRegisteredAPINameRunsItsImplementationUntilUnregistered`, `coding/unknown_api_refused_test.go::TestUnknownAPINameIsRefusedBeforeAnyRequest` and 2 more in docs/bug-ledger.json
 - **Release note:** A provider or model whose `api` is not the name of a registered API is refused when its first request starts, with the message of Pi, `No API provider registered for api: <name>`, and nothing is sent. Before, PiG sent the conversation, the system prompt and the credential of the entry to its `baseUrl` as an OpenAI chat-completions request. Affects 0.3.0 through 0.7.0.
+
+### BF-3311fc6
+
+**A turn with several extensions takes less time and CPU again**
+
+- **Source:** PiG's own defect
+- **Symptom:** A turn with several extensions takes less time and CPU again.
+- **Root cause:** the change to encoding/json/v2 dropped split framing for subprocess transports
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `3311fc6143` (2026-12-31)
+- **Tests:** `coding/extension/host/subprocess/frame_parts_test.go::TestEncodedEventFrameDoesNotCopyLargeArgs`, `coding/extension/host/subprocess/frame_parts_test.go::TestEventDispatchRejectsExcessiveArgumentDepth`, `coding/extension/host/subprocess/frame_parts_test.go::TestShortEventWriteClosesTransport`
+- **Release note:** A turn with several extensions takes less time and CPU again. Since 0.9.6, PiG encoded the same large event context once more for every extension.
 
 ### BF-331ab59
 
@@ -34867,6 +34885,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** Release workflow: the packaged smoke steps compare the `pig:` line of `pig version` with the release version, for the `pig` archives and for the `pig` inside each `pig-acp` archive. They checked only exit codes before.
 
+### BF-d98812d
+
+**PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run.
+- **Root cause:** the switch filtered the status list and never reached the plugin hosts
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `d98812d31f` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/plugin_switches_test.go::TestPluginFileSwitches`
+- **Release note:** PiG Roam: a plugin listed in `plugins.off` in `pi.json` does not run. Its server, worker and web parts ran although the plugin was switched off.
+
 ### BF-d9886fe
 
 **fix(hljs): no magic-literal hits for the resume and dispatch bounds**
@@ -35113,6 +35145,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `db12780931` (2026-10-09)
 - **Tests:** `agent/convert_custom_upstream_test.go::TestConvertToLLMCustomMessagesMatchUpstreamConvertToLlm`, `agent/convert_custom_upstream_test.go::TestConvertToLLMToolFlowMatchesUpstreamTransformOrder`, `agent/convert_custom_upstream_test.go::TestCustomMessagesReachProvidersAsUpstreamContentBlocks`, `agent/transform_custom_user_boundary_test.go::TestAnthropicRequestAfterBranchSummaryHasNoOrphanToolResult`, `agent/transform_custom_user_boundary_test.go::TestConvertToLLMCustomMessageWithoutWireOutputKeepsToolFlow`, `agent/transform_custom_user_boundary_test.go::TestConvertToLLMCustomUserMessageInterruptsToolFlow`, `agent/transform_custom_user_boundary_test.go::TestConvertToLLMHoldsSystemMessageUntilToolFlowCloses`, `coding/session_tree_wire_oracle_test.go::TestNavigateTreeEveryPointSendsValidToolFlow`
+
+### BF-db3528b
+
+**PiG Roam: an exported backup contains the data of JavaScript plugins**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: an exported backup contains the data of JavaScript plugins.
+- **Root cause:** the export predates the separate plugin database, server/plugins.sqlite, and was not extended when plugins moved into it
+- **User impact:** Lost or altered data
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `db3528bf95` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/backup_import_recovery_test.go::TestFailedWorkerImportKeepsPluginData`, `apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestCorruptPluginsArchiveFailsImportBackupWithoutDisruptingRuntime`, `apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestRealJSPluginConsistentCopyWhileWriting`, `apps/pig-roam/internal/runtime/backup_plugins_store_test.go::TestRealJSPluginDataSurvivesJSONBackupAndRestore`
+- **Release note:** PiG Roam: an exported backup contains the data of JavaScript plugins. Importing it on another computer lost their tables and documents without a word. An import checks the whole file before it replaces anything and keeps the previous data until the new data is in place.
+
+### BF-db3528b-2
+
+**PiG Roam: switching on scheduled backup answers that it is not available yet**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: switching on scheduled backup answers that it is not available yet.
+- **Root cause:** the setting was stored although nothing starts the schedule
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `db3528bf95` (2026-12-31)
+- **Tests:** `apps/pig-roam/internal/runtime/backup_import_recovery_test.go::TestNoPhantomScheduledBackup`
+- **Release note:** PiG Roam: switching on scheduled backup answers that it is not available yet. It answered that it was on, and no backup was made.
 
 ### BF-db38fad
 

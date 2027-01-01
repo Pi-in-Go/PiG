@@ -34,6 +34,7 @@ type PiEntry struct {
 
 // PiConfig is the persisted <dataDir>/pi.json file (apps/p4/src/files.ts:66).
 type PiConfig struct {
+	PluginsOff             map[string]bool `json:"-"`
 	Port                   *int            `json:"port,omitempty"`
 	Host                   string          `json:"host,omitempty"`
 	AllowRemote            *bool           `json:"allowRemote,omitempty"`
@@ -209,6 +210,28 @@ func ReadConfig(dataDir string) (*PiConfig, error) {
 		return nil, err
 	}
 	cfg := &PiConfig{}
+	if plugins := m["plugins"]; plugins != nil {
+		// Pi Roam src/plugin-switches.ts: an entry in both lists says nothing.
+		// Invalid entries don't turn off other plugins or invalidate unrelated settings.
+		var lists struct{ Off, On []any }
+		if json.Unmarshal(plugins, &lists) == nil && len(lists.Off) > 0 {
+			cfg.PluginsOff = make(map[string]bool, len(lists.Off))
+			for _, item := range lists.Off {
+				if name, ok := item.(string); ok && name != "" {
+					cfg.PluginsOff[name] = true
+				}
+			}
+			for _, item := range lists.On {
+				if name, ok := item.(string); ok {
+					delete(cfg.PluginsOff, name)
+				}
+			}
+			for _, name := range []string{"backup", "sign-in", "chrome", "things", "host-bridge", "control", "runner"} {
+				delete(cfg.PluginsOff, "pi."+name)
+				delete(cfg.PluginsOff, "@pig-roam/"+name)
+			}
+		}
+	}
 	if rawPort, hasPort := m["port"]; hasPort {
 		cfg.Port, err = parseStoredPort(path, rawPort)
 		if err != nil {

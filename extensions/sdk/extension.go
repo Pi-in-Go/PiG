@@ -1329,6 +1329,7 @@ func (e *Extension) runWithConn(nc net.Conn, started *conn, sockPath string) err
 			MarkdownTransformer:     e.markdownTransform != nil,
 			MarkdownMessageTypes:    e.markdownMessageTypeList(),
 			OwnsThinkingRuns:        e.ownsThinkingRuns,
+			EventArgsRef:            e.conn.isPacked(),
 			ToolRenderers:           e.toolRendererCount(),
 			McpServers:              e.mcpServerDecls,
 			VirtualModels:           e.virtualModelDecls,
@@ -1809,13 +1810,33 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			return
 		}
 		var data, master map[string]any
-		if req.Stream != nil {
+		switch {
+		case req.Stream != nil:
 			if req.streamErr != nil {
 				_ = e.conn.respond(id, nil, req.streamErr)
 				return
 			}
 			data = req.streamData
-		} else if len(req.Args) > 0 {
+		case req.ArgsRef != 0 && e.conn.isPacked():
+			if len(req.Args) > 0 {
+				m, ord, _ := unmarshalFrameObject(req.Args)
+				entry := eventArgsMemoEntry{master: m, order: ord}
+				if !req.ArgsRefDrop {
+					e.conn.storeEventArgsRef(req.ArgsRef, req.Args, entry)
+				}
+				master = m
+				data, order = entry.copyArgs()
+			} else {
+				cached, ok := e.conn.loadEventArgsRef(req.ArgsRef, req.ArgsRefDrop)
+				if !ok {
+					_ = e.conn.respond(id, nil, fmt.Errorf("missing event args_ref %d", req.ArgsRef))
+					return
+				}
+				req.Args = cached.raw
+				master = cached.entry.master
+				data, order = cached.entry.copyArgs()
+			}
+		case len(req.Args) > 0:
 			// pig divergence (D657): a handler gets its own copy of the event payload: the fused decode below clones a master for each handler, the other decode reads the request's own frame. Pi hands every handler of an emit the one event object.
 			if e.conn.fused {
 				// Fused extensions share one decode of a payload; each handler gets its own copy.
@@ -2252,6 +2273,13 @@ func (e *Extension) handleNotifyAt(env envelope, at uint64) {
 			} else {
 				stream.push(payload.Event)
 			}
+		}
+	case "args_release":
+		var body struct {
+			Ref uint64 `json:"ref"`
+		}
+		if json.Unmarshal(env.Notify.Args, &body) == nil {
+			e.conn.releaseEventArgsRef(body.Ref)
 		}
 	case "state_update":
 		payload, ok := e.stateUpdate(env.Notify)

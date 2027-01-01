@@ -89,6 +89,34 @@ func TestScopeCSSModuleGivesWhatPisScopeCssModuleGivesForEveryGoldenCase(t *test
 	}
 }
 
+func TestGoMappingEvaluatorMatchesPiOnEveryGoldenCaseWithoutNode(t *testing.T) {
+	t.Parallel()
+	goldens := cssModuleGoldens(t)
+	if len(goldens) < 3000 {
+		t.Fatalf("%d golden cases, want 3000 or more", len(goldens))
+	}
+	differing := 0
+	for i, golden := range goldens {
+		scoped, err := build.ScopeCSSModule("p", "/d", "/d/x.module.css", golden.CSS, build.GoMappingEvaluator{}, context.Background())
+		var sheet, mapping, failure string
+		if err != nil {
+			failure = err.Error()
+		} else {
+			sheet, mapping = scoped.CSS, scoped.Classes
+		}
+		if sheet == golden.Out && mapping == golden.Module && failure == golden.Error {
+			continue
+		}
+		differing++
+		if differing <= 8 {
+			t.Errorf("case %d %q:\n  stylesheet %q, want %q\n  mapping    %s, want %s\n  failure    %q, want %q", i, golden.CSS, sheet, golden.Out, mapping, golden.Module, failure, golden.Error)
+		}
+	}
+	if differing > 0 {
+		t.Fatalf("%d of %d cases differ from Pi", differing, len(goldens))
+	}
+}
+
 // The golden's modules after the 23 hand cases are the generator's: a differential over cssModuleCases is one over Pi's.
 func TestCSSModuleGoldensAreTheGeneratorsCases(t *testing.T) {
 	t.Parallel()

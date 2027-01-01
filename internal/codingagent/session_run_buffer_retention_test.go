@@ -59,6 +59,7 @@ func TestEntriesDecodedFromAJoinedReadDoNotPinTheRead(t *testing.T) {
 	}
 	one.mu.Unlock()
 	alone := retainedHeap() - before
+	runtime.KeepAlive(one)
 
 	joined := open()
 	before = retainedHeap()
@@ -66,6 +67,7 @@ func TestEntriesDecodedFromAJoinedReadDoNotPinTheRead(t *testing.T) {
 	together := joined.readSlotsLocked(want)
 	joined.mu.Unlock()
 	pinned := retainedHeap() - before
+	runtime.KeepAlive(joined)
 
 	runtime.KeepAlive(singles)
 	runtime.KeepAlive(together)

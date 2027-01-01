@@ -66,6 +66,27 @@
     (check-equal id (pig:jget frame "id"))
     (pig:jget frame "response")))
 
+(deftest cell-discard-retired-group-event-bodies
+  (call-with-cell
+   (lambda (host)
+     (let ((a (pig:make-extension "a")))
+       (pig:on a "turn_end" (lambda (ctx data) (declare (ignore ctx data)) nil))
+       (cell-start host 1 1 a)
+       (cell-start host 2 1 (pig:make-extension "b"))
+       (cell-start host 3 3 (pig:make-extension "other"))
+       (cell-request host "r" "turn_end" #() "args_ref" 1
+                     "args" (pig:obj "type" "turn_end" "entries" #() "context" (pig:obj "note" "private")))
+       (cell-answer host "r")
+       (let ((cell (pig::conn-cell (pig::extension-conn a))))
+         (cell-send host 1 "type" "shutdown")
+         (cell-read host #xc0000001 nil)
+         (check-equal "private" (pig:jref (pig::cell-load-event-args cell 1 1 nil) "context" "note"))
+         (cell-send host 2 "type" "shutdown")
+         (cell-read host #xc0000002 nil)
+         (check (null (pig::cell-load-event-args cell 1 1 nil)) "retained a closed session's body")
+         (cell-send host 3 "type" "shutdown")
+         (cell-read host #xc0000003 nil))))))
+
 (deftest cell-input-folds-state-images-and-retained-admissions
   (call-with-cell
    (lambda (host)

@@ -32,6 +32,86 @@ type Dispatch struct {
 	hasReply     bool
 	// detached is the event the handlers after an assignment of event.input receive; nil until a handler assigns it.
 	detached any
+	// remaining is the number of handlers left in this dispatch after the current one.
+	remaining int
+	// refs tracks event body references currently retained by a peer for this dispatch, keyed by cell group or connection.
+	refs map[any]refEntry
+}
+
+type refEntry struct {
+	ref     uint64
+	version uint64
+	release func(uint64)
+}
+
+// SetRemaining records how many handlers follow the current one in this dispatch.
+func (d *Dispatch) SetRemaining(n int) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	d.remaining = n
+	d.mu.Unlock()
+}
+
+// AcquireRef returns the reference ID for target at the current event version.
+// reserve allocates a reference only when target has free capacity; when no slot
+// is available or no later handler can reuse a miss, ref is 0 and the caller sends
+// the full body. hit is true when target already holds this version's encoding;
+// drop is true when this is the last handler of the dispatch and the receiver
+// should evict the entry immediately (the caller must still release the reserved
+// host slot after the request completes).
+func (d *Dispatch) AcquireRef(target any, reserve func() (uint64, bool), release func(uint64)) (ref uint64, hit, drop bool) {
+	if d == nil || target == nil {
+		return 0, false, false
+	}
+	d.mu.Lock()
+	var stale uint64
+	var staleRelease func(uint64)
+	if entry, ok := d.refs[target]; ok {
+		if entry.version == d.version {
+			ref = entry.ref
+			hit = true
+			if d.remaining == 0 {
+				drop = true
+				delete(d.refs, target)
+			}
+			d.mu.Unlock()
+			return ref, hit, drop
+		}
+		stale, staleRelease = entry.ref, entry.release
+		delete(d.refs, target)
+	}
+	if d.remaining > 0 {
+		if allocated, ok := reserve(); ok {
+			ref = allocated
+			if d.refs == nil {
+				d.refs = make(map[any]refEntry, 2)
+			}
+			d.refs[target] = refEntry{ref: ref, version: d.version, release: release}
+		}
+	}
+	d.mu.Unlock()
+	if staleRelease != nil {
+		staleRelease(stale)
+	}
+	return ref, false, false
+}
+
+// Close releases any event body references still held for this dispatch.
+func (d *Dispatch) Close() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	refs := d.refs
+	d.refs = nil
+	d.mu.Unlock()
+	for _, entry := range refs {
+		if entry.release != nil {
+			entry.release(entry.ref)
+		}
+	}
 }
 
 // Detach keeps event as the event the handlers that follow receive, in place of the dispatch's own.

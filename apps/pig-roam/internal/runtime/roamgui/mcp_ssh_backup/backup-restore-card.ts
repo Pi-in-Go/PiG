@@ -12,6 +12,7 @@ export interface BackupBundlePreview {
   readonly durableActive?: boolean;
   readonly conversationCount?: number;
   readonly hasProviders: boolean;
+  readonly hasPlugins: boolean;
   readonly chordArchiveCount: number;
   readonly rawJson: string;
 }
@@ -51,6 +52,7 @@ export function parseBackupBundlePreview(raw: string): { ok: true; preview: Back
       durableActive: durable ? Boolean(durable.active) : undefined,
       conversationCount: typeof durable?.conversationCount === "number" ? durable.conversationCount : undefined,
       hasProviders: Boolean(doc.providers && typeof doc.providers === "object"),
+      hasPlugins: typeof doc.pluginsArchiveBase64 === "string" && doc.pluginsArchiveBase64.length > 0,
       chordArchiveCount: archives.length,
       rawJson: trimmed,
     },
@@ -63,6 +65,7 @@ export interface BackupImported {
   readonly conversations?: number;
   readonly kept?: number;
   readonly missing?: number;
+  readonly pluginsMissing?: boolean;
 }
 
 export interface RestoreCardOptions {
@@ -217,6 +220,7 @@ export function renderRestoreCard(container: HTMLElement, opts: RestoreCardOptio
         kv("Providers config", p.hasProviders ? "included" : "none"),
         kv("Chord archives", String(p.chordArchiveCount)),
       );
+      box.appendChild(el("p", "pmsb-note", p.hasPlugins ? "Export this device first. Import replaces all JavaScript plugin data and matching sessions; it does not merge changes." : backupMessages.noPlugins));
       items.push(box);
 
       const actions = el("div", "pmsb-actions");
@@ -285,6 +289,7 @@ export function renderRestoreCard(container: HTMLElement, opts: RestoreCardOptio
       done.setAttribute("data-backup-restored", "");
       items.push(done);
       const { result } = step;
+      if (result?.pluginsMissing) items.push(el("p", "pmsb-note", backupMessages.noPlugins));
       if (typeof result?.conversations === "number") {
         items.push(el("p", "pmsb-note", backupMessages.restoredConversations(result.conversations, result.kept ?? 0, result.missing ?? 0)));
       } else if (step.importedKeys.length > 0) {

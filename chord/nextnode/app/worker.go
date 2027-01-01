@@ -17,6 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
 	"github.com/Pi-in-Go/PiG/chord/next/store"
+	"github.com/Pi-in-Go/PiG/chord/next/surfaces"
 	"github.com/Pi-in-Go/PiG/chord/next/telemetryingest"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/workers"
@@ -56,6 +57,9 @@ type WorkerOptions struct {
 	PrincipalAttributes func(principal data.Principal) telemetry.SpanAttributes
 	// Node is how the worker's Node subprocess is started.
 	Node plugins.NodeOptions
+	// LazyNode serves chord.app.data and chord.translations from Go on the worker's own host
+	// and starts Node only when an enabled plugin has a worker facet.
+	LazyNode bool
 }
 
 // workerQueue is how many finished spans a worker keeps while it cannot send (past it new ones are dropped).
@@ -74,6 +78,10 @@ func StartWorker(options WorkerOptions) {
 		maps.Copy(packages, kind.Kind.Packages)
 	}
 	nodeOptions := options.Node
+	if options.LazyNode {
+		nodeOptions.StopOnLoadAbort = true
+		nodeOptions.KeepWarm = false
+	}
 	workers.WorkerMain(func(start workers.WorkerStart, ctx context.Context) (*workers.WorkerResult, error) {
 		return runWorker(options, start, ctx)
 	}, workers.WorkerMainOptions{
@@ -122,6 +130,10 @@ func runWorker(options WorkerOptions, start workers.WorkerStart, ctx context.Con
 		Principal: kit.Principal, Store: opened, OnError: func(err host.HostError) { options.OnError(err) },
 		CloseTimeout: kit.Timeouts.close(), ReadyTimeout: kit.Timeouts.ready(), ReloadDrainTimeout: kit.Timeouts.reloadDrain(),
 	}
+	if options.LazyNode {
+		addr := start.Address
+		hostOptions.Address = &addr
+	}
 	if kit.Telemetry {
 		scope := host.UUIDv7()
 		recorder = telemetryingest.NewRecorder(func() string { return scope }, workerQueue)
@@ -147,40 +159,59 @@ func runWorker(options WorkerOptions, start workers.WorkerStart, ctx context.Con
 		return nil, fmt.Errorf("startWorker: the app has no worker kind %q", start.Address.Kind)
 	}
 	files := filepath.Join(kit.Dir, "files")
-	// HostData is served by the NodeHost (the host of the worker's address): a core module written for this start.
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
-		return nil, err
-	}
-	token := hex.EncodeToString(secret)
-	dataModule := filepath.Join(kit.Dir, ".host-data.mjs")
-	if err := os.WriteFile(dataModule, []byte(hostDataModule(kit.Server, token)), 0o600); err != nil {
-		return nil, err
-	}
-	// The module holds this start's token: gone with the worker (Pi has no such file: its data facet is a closure).
-	start.OnClose(func(context.Context) error {
-		if err := os.Remove(dataModule); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	var goCore []host.HostFacet
+	var nodeCore []plugins.CoreFacet
+	var bridged []plugins.BridgedFacet
+	if options.LazyNode {
+		goCore = []host.HostFacet{
+			{Name: "chord.app.worker-info", Facet: WorkerInfoFacet(WorkerInfoValues{Kind: start.Address.Kind, Key: start.Address.Key, Params: start.Address.Params, Start: app})},
+			{Name: "chord.app.files", Facet: FilesFacet(files, kit.Files, kit.Uploads)},
+			{Name: "chord.app.data", Facet: HostDataDirectFacet(kit.Dir, opened, kit.Server)},
+			{Name: "chord.translations", Facet: surfaces.TranslationsFacet()},
 		}
-		return nil
-	})
-	// pig divergence (D460): the kit's worker facets are Go core facets on the worker's relay host, beside the plugins' NodeHost.
-	goCore := []host.HostFacet{
-		{Name: "chord.app.worker-info", Facet: WorkerInfoFacet(WorkerInfoValues{Kind: start.Address.Kind, Key: start.Address.Key, Params: start.Address.Params, Start: app})},
-		{Name: "chord.app.files", Facet: FilesFacet(files, kit.Files, kit.Uploads)},
-		{Name: "chord.app.data.export", Facet: HostDataFacet(kit.Dir, opened, token)},
-	}
-	// pig divergence (D460): Pi's worker loads `translationsFacet()` beside the data facet (`worker.ts:85`); `themesFacet()` is the server's only.
-	load := workers.WorkerLoad{
-		Kind: kit.Facet, HostKind: hostKind, Core: goCore,
-		NodeCore: []plugins.CoreFacet{{Name: "chord.app.data", Module: dataModule}, piTranslations},
-		Bridged: []plugins.BridgedFacet{
+		nodeCore = []plugins.CoreFacet{piTranslations}
+		bridged = []plugins.BridgedFacet{
+			{Name: "chord.app.worker-info", Contracts: []*contracts.Contract{WorkerInfo}},
+			{Name: "chord.app.files", Contracts: []*contracts.Contract{Files, FilesFolder}},
+		}
+	} else {
+		// HostData is served by the NodeHost (the host of the worker's address): a core module written for this start.
+		secret := make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return nil, err
+		}
+		token := hex.EncodeToString(secret)
+		dataModule := filepath.Join(kit.Dir, ".host-data.mjs")
+		if err := os.WriteFile(dataModule, []byte(hostDataModule(kit.Server, token)), 0o600); err != nil {
+			return nil, err
+		}
+		// The module holds this start's token: gone with the worker (Pi has no such file: its data facet is a closure).
+		start.OnClose(func(context.Context) error {
+			if err := os.Remove(dataModule); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return nil
+		})
+		// pig divergence (D460): the kit's worker facets are Go core facets on the worker's relay host, beside the plugins' NodeHost.
+		goCore = []host.HostFacet{
+			{Name: "chord.app.worker-info", Facet: WorkerInfoFacet(WorkerInfoValues{Kind: start.Address.Kind, Key: start.Address.Key, Params: start.Address.Params, Start: app})},
+			{Name: "chord.app.files", Facet: FilesFacet(files, kit.Files, kit.Uploads)},
+			{Name: "chord.app.data.export", Facet: HostDataFacet(kit.Dir, opened, token)},
+		}
+		// pig divergence (D460): Pi's worker loads `translationsFacet()` beside the data facet (`worker.ts:85`); `themesFacet()` is the server's only.
+		nodeCore = []plugins.CoreFacet{{Name: "chord.app.data", Module: dataModule}, piTranslations}
+		bridged = []plugins.BridgedFacet{
 			{Name: "chord.app.worker-info", Contracts: []*contracts.Contract{WorkerInfo}},
 			{Name: "chord.app.files", Contracts: []*contracts.Contract{Files, FilesFolder}},
 			{Name: "chord.app.data.export", Contracts: []*contracts.Contract{HostDataExport}},
-		},
+		}
+	}
+	load := workers.WorkerLoad{
+		Kind: kit.Facet, HostKind: hostKind, Core: goCore,
+		NodeCore: nodeCore, Bridged: bridged,
 		Principal: kit.Principal, Peer: kit.Server, PrincipalAttributes: options.PrincipalAttributes,
 		Store: &plugins.StoreOptions{Path: storePath}, CloseTimeout: kit.Timeouts.close(), ReadyTimeout: kit.Timeouts.ready(), ReloadDrainTimeout: kit.Timeouts.reloadDrain(),
+		LazyNode: options.LazyNode,
 	}
 	// The NodeHost's spans are the worker's: its recorder takes them (a nil *Recorder is no adapter, so none is set without one).
 	if recorder != nil {

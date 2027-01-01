@@ -266,6 +266,7 @@ type Runtime struct {
 	cancelChord       context.CancelCauseFunc
 	chordNode         *plugins.NodeHost // the plugins' process of chordApp, which an apply may take out of it
 	goPlugins         *GoPluginHost
+	disabledPlugins   map[string]bool
 	chordActive       bool
 	chordURL          string
 	ownerLink         string
@@ -539,6 +540,9 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 
 	// 2a. Start pure-Go plugins unconditionally (works even when Node.js is absent or Chord is disabled).
 	rt.goPlugins = NewGoPluginHost(userPluginsDir, filepath.Join(dataDir, "go-plugins-cache"))
+	if _, err := rt.readPluginSwitches(); err != nil {
+		return rollback(err)
+	}
 	_ = rt.goPlugins.StartAll(ctx)
 
 	// 2b. Boot real chord/nextnode/app server on 127.0.0.1:0.
@@ -679,13 +683,20 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	for _, problem := range adoptPiRoamPlugins(r.userPluginsDir) {
 		r.noteChordError("plugins: " + problem)
 	}
-	if err := r.bindPlugins(); err != nil {
-		r.noteChordError("plugins: " + err.Error())
+	root, err := r.selectedRoot(r.builtinPluginsDir, "builtin")
+	if err == nil {
+		err = r.bindPlugins()
+	}
+	if err != nil {
+		r.mu.Lock()
+		r.chordError = "select plugins: " + err.Error()
+		r.mu.Unlock()
+		return
 	}
 	appOpts := chordapp.AppOptions{
 		Name:    "pig-roam-" + r.name,
 		DataDir: r.chordDir,
-		Root:    r.builtinPluginsDir,
+		Root:    root,
 		// Built-in plugins are app-shipped (D26/D210); skip recursive fsnotify watches to avoid Windows startup deadlock while user plugins stay watched.
 		RootInstalled: true,
 		Listen:        &chordhttp.ListenAddress{Host: "127.0.0.1", Port: 0},
@@ -1584,10 +1595,14 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	adoptDirErrors := adoptPiRoamPlugins(r.userPluginsDir)
 	adoptProblems := append([]string(nil), adoptDirErrors...)
 	// A page that goes away does not leave the plugins half started.
-	restarted := r.restartPluginHost(context.WithoutCancel(ctx), r.takeBack())
+	changed, switchErr := r.readPluginSwitches()
+	if switchErr != nil {
+		return ApplyResult{Error: switchErr.Error()}, switchErr
+	}
+	restarted := r.restartPluginHost(context.WithoutCancel(ctx), r.takeBack() || changed)
 	if !restarted {
-		if err := ensureUserPluginsBinding(filepath.Join(r.chordDir, "plugins"), r.userPluginsDir); err != nil {
-			adoptProblems = append(adoptProblems, err.Error())
+		if err := r.bindPlugins(); err != nil {
+			return ApplyResult{Error: err.Error()}, err
 		}
 	}
 

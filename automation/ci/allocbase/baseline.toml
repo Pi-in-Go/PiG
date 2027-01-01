@@ -26,7 +26,7 @@ allocs = 134
 [[benchmark]]
 package = "./agent"
 benchmark = "BenchmarkAgentMessageUnmarshalJSONLarge"
-allocs = 42
+allocs = 36
 
 [[benchmark]]
 package = "./agent"
@@ -146,7 +146,7 @@ allocs = 25
 [[benchmark]]
 package = "./agent"
 benchmark = "BenchmarkUserContentUnion/65536"
-allocs = 30
+allocs = 27
 
 [[benchmark]]
 package = "./ai"
@@ -1610,6 +1610,46 @@ allocs = 205007
 
 [[benchmark]]
 package = "./coding"
+benchmark = "BenchmarkRestoreAccelContextHasMessages/turns=300"
+allocs = 17248
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelContextHasMessages/turns=50"
+allocs = 7041
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelCreatedSessionState/turns=300"
+allocs = 17298
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelCreatedSessionState/turns=50"
+allocs = 7090
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelResumeNewSession/turns=300"
+allocs = 42091
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelResumeNewSession/turns=50"
+allocs = 7781
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelRuntimeState/turns=300"
+allocs = 17299
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkRestoreAccelRuntimeState/turns=50"
+allocs = 7089
+
+[[benchmark]]
+package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=0"
 allocs = 873
 
@@ -2686,7 +2726,7 @@ allocs = 15
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageStartEventEdit"
-allocs = 41
+allocs = 38
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -3051,7 +3091,7 @@ allocs = 20001
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkBranchRefsOf10000/GetBranch"
-allocs = 287512
+allocs = 267993
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3466,7 +3506,7 @@ allocs = 1825
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkReadEntries50Of10000/Page/ReadEntries"
-allocs = 1574
+allocs = 1474
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3476,7 +3516,7 @@ allocs = 1825
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkReadEntries50Of10000/Spread/ReadEntries"
-allocs = 1570
+allocs = 1470
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3886,17 +3926,17 @@ allocs = 203121
 [[benchmark]]
 package = "./internal/sessionentry"
 benchmark = "BenchmarkDecodeOptionalMemberEntries"
-allocs = 71862
+allocs = 65662
 
 [[benchmark]]
 package = "./internal/sessionentry"
 benchmark = "BenchmarkDecodeSessionEntryHarnessShape/compact"
-allocs = 197867
+allocs = 184006
 
 [[benchmark]]
 package = "./internal/sessionentry"
 benchmark = "BenchmarkDecodeSessionEntryHarnessShape/spaced"
-allocs = 224014
+allocs = 210159
 
 [[benchmark]]
 package = "./internal/sessionentry"

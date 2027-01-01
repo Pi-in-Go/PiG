@@ -1304,7 +1304,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	}
 	buildInput.Manager = startupSession.manager
 	// Pi main.ts:822-828: an existing session is one with messages, so a new or empty Session at a --session path still takes --models.
-	buildInput.Continuing = startupSession.manager != nil && len(startupSession.manager.BuildSessionContext().Messages) > 0
+	buildInput.Continuing = startupSession.manager != nil && codingagent.ContextHasMessages(startupSession.manager)
 	timings.Time("createRuntime")
 	if err := builder.buildSession(ctx, build, buildInput); err != nil {
 		reportCLIStartupFailure(err)

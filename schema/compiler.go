@@ -174,7 +174,9 @@ func (c *compiler) plain(node jsonObject, base string) Check {
 		}
 	}
 	if hasType && !typeInGroup {
-		parts = slices.Insert(parts, 0, typeCheck(types))
+		parts = append(parts, nil)
+		copy(parts[1:], parts)
+		parts[0] = typeCheck(types)
 	}
 	parts = c.inPlace(node, base, parts)
 	return and(parts)

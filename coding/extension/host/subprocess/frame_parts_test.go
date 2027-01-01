@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -71,6 +72,115 @@ func TestRequestFrameIsTheEnvelopesEncoding(t *testing.T) {
 		t.Fatalf("request exactly at the frame limit: %v", err)
 	}
 	frame.release()
+}
+
+func TestEncodedEventFrameDoesNotCopyLargeArgs(t *testing.T) {
+	args := json.RawMessage(`{"type":"turn_end","context":{"messages":[{"role":"user","content":"` + strings.Repeat("x", 128<<10) + `"}]}}`)
+	env := &Envelope{
+		Type:         MsgRequest,
+		ID:           "r1",
+		Request:      &RequestPayload{Method: "event", Event: "turn_end", HandlerID: 1, Args: args},
+		encodedEvent: true,
+	}
+	want, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := NewConn("wire", nil)
+	frame, err := conn.encodeEnvelope(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := frame.payload(); !bytes.Equal(got, want) {
+		frame.release()
+		t.Fatalf("split payload differs from json.Marshal (got %d bytes, want %d)", len(got), len(want))
+	}
+	if frame.buf.Cap() > maxPooledEncodedFrame {
+		capBytes := frame.buf.Cap()
+		frame.release()
+		t.Fatalf("the envelope buffer grew to %d bytes for a 128 KiB event", capBytes)
+	}
+	frame.release()
+
+	// Steady-state encodeEnvelope must not allocate a copy of the 128 KiB Args.
+	res := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			f, err := conn.encodeEnvelope(env)
+			if err != nil {
+				b.Fatal(err)
+			}
+			f.release()
+		}
+	})
+	if allocBytes := res.AllocedBytesPerOp(); allocBytes > 1024 {
+		t.Fatalf("encodeEnvelope allocated %d B/op for a 128 KiB encodedEvent (must stay <= 1024 B/op; split framing broken)", allocBytes)
+	}
+}
+
+// A valid raw payload can exceed the nesting limit once the host wraps it in the event.
+func TestEventDispatchRejectsExcessiveArgumentDepth(t *testing.T) {
+	wire, peer := net.Pipe()
+	conn := NewConn("depth", wire)
+	conn.Start(t.Context())
+	managed := withConn(&managedExt{config: ExtConfig{Name: "depth"}, host: NewHost(t.TempDir())}, conn)
+	handler := managed.makeEventHandler("before_provider_request", 1)
+	payload := json.RawMessage(strings.Repeat("[", 10000) + strings.Repeat("]", 10000))
+	// If the request escapes validation, close on the first byte instead of awaiting a reply.
+	go func() {
+		var b [1]byte
+		_, _ = peer.Read(b[:])
+		_ = peer.Close()
+	}()
+	_, err := handler(map[string]any{"type": "before_provider_request", "payload": payload}, t.Context())
+	_ = peer.Close()
+	<-conn.done
+	if err == nil || !strings.Contains(err.Error(), "exceeded max depth") {
+		t.Fatalf("over-nested event: %v", err)
+	}
+}
+
+type shortEventConn struct {
+	net.Conn
+	short bool
+}
+
+func (c *shortEventConn) Write(p []byte) (int, error) {
+	if !c.short && len(p) > 1 {
+		c.short = true
+		return c.Conn.Write(p[:1])
+	}
+	return c.Conn.Write(p)
+}
+
+func TestShortEventWriteClosesTransport(t *testing.T) {
+	for _, packed := range []bool{false, true} {
+		wire, peer := net.Pipe()
+		short := &shortEventConn{Conn: wire}
+		conn := NewConn("short", short)
+		if packed {
+			conn.cell = &cellStream{id: 1, owner: conn, mux: &cellSocket{transport: &socketCellTransport{wire: short}}}
+		}
+		frame, err := conn.encodeEnvelope(&Envelope{Type: MsgRequest, Request: &RequestPayload{Method: "event", Args: json.RawMessage(`{"x":1}`)}, encodedEvent: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			_, _ = io.Copy(io.Discard, peer)
+			close(done)
+		}()
+		err = conn.writeOne(outboundFrame{frame: frame})
+		frame.release()
+		// A queued frame must not be appended to the truncated one.
+		next := conn.writeOne(outboundFrame{data: []byte(`{}`)})
+		_ = wire.Close()
+		<-done
+		_ = peer.Close()
+		if !errors.Is(err, io.ErrShortWrite) || next == nil {
+			t.Errorf("packed=%v: short write: %v, next frame: %v", packed, err, next)
+		}
+	}
 }
 
 // A raw payload can be valid on its own but too deep once the event contains it.

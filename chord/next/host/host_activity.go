@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 
+	"github.com/Pi-in-Go/PiG/chord"
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/next/state"
@@ -54,6 +55,13 @@ func newActivity(loop eventLoop, batch *state.Batch) *activity {
 	a := &activity{loop: loop}
 	a.Init(batch, a)
 	return a
+}
+
+// Watch registers the supervisor's watch on the host loop, where the counts
+// can already be changing as the worker receives its first holds.
+func (a *activity) Watch(ctx context.Context) (watch chord.WatchHandle[delta.JsonValue], err error) {
+	a.Batch().Section(func() { watch, err = a.Source.Watch(ctx) })
+	return watch, err
 }
 
 // Value is the counts as a JSON object, the same one until the next change.

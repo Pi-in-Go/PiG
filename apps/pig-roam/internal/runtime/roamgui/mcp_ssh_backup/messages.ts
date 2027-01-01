@@ -138,6 +138,7 @@ export const backupMessages = {
   kindTitle: "Backup",
   enabled: "Back up this PiG Roam",
   enabledSoon: "Coming soon: backups can't be turned on yet.",
+  noPlugins: "No JavaScript plugin store in this backup. It cannot restore all plugin data.",
   where: "Where backups go",
   newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
   chooseTarget: "Save target",
@@ -200,7 +201,7 @@ export const backupMessages = {
   denied: "Sign in as the owner to export or restore backups.",
   signInRequired: "Sign in to view backup settings.",
   noSessions: "No sessions in this state.",
-  placedPathNote: "Exported bundles exclude plaintext secrets and keys.",
+  placedPathNote: "JSON excludes the vault, device credentials, workspace settings, installed plugin code and external files. Pause work before export: each store is captured separately. Treat backups as private: conversations and plugin data can contain secrets.",
 } as const;
 
 export const vaultMessages = {

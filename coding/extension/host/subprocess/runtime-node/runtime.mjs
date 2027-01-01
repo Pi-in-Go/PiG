@@ -62,6 +62,55 @@ setHandlersRunning(() => {
 // payloads cross to other realms by reference (xref.mjs).
 const liveRuntimes = new Set();
 const cellRuntimes = new Map();
+// One physical transport serves multiple admissions. Retain only the last
+// generation number in a released slot, even if its store hasn't started yet.
+const eventArgsCaches = new WeakMap();
+const eventSlot = (group, ref) => (group ^ ref) & 7;
+
+function resolveEventArgs(socket, request) {
+  const ref = request.args_ref;
+  if (!ref) return request.args ?? {};
+  const group = socket.cellGroup;
+  const index = eventSlot(group, ref);
+  let slots = eventArgsCaches.get(socket.wire);
+  const stored = slots?.[index];
+  if (request.args !== undefined) {
+    if (!request.args_ref_drop && !socket.closing && ref > (stored?.ref ?? 0)) {
+      if (!slots) eventArgsCaches.set(socket.wire, slots = new Array(8));
+      slots[index] = { group, ref, args: request.args };
+    }
+    return cloneStreamValue(request.args);
+  }
+  if (stored?.group !== group || stored?.ref !== ref || stored.args === undefined) {
+    throw new Error(`missing event args_ref ${ref}`);
+  }
+  const args = stored.args;
+  if (request.args_ref_drop) stored.args = undefined;
+  return cloneStreamValue(args);
+}
+
+function releaseEventArgsRef(socket, ref) {
+  if (!ref) return;
+  let slots = eventArgsCaches.get(socket.wire);
+  if (!slots) eventArgsCaches.set(socket.wire, slots = new Array(8));
+  const group = socket.cellGroup;
+  const index = eventSlot(group, ref);
+  const stored = slots[index];
+  if (!stored || ref > stored.ref || (ref === stored.ref && group === stored.group)) {
+    slots[index] = { group, ref, args: undefined };
+  }
+}
+
+function clearEventArgsScope(socket) {
+  const slots = eventArgsCaches.get(socket.wire);
+  if (!slots) return;
+  for (const other of socket.wire.members.values()) {
+    if (other !== socket && !other.closing && other.cellGroup === socket.cellGroup) return;
+  }
+  for (const slot of slots) {
+    if (slot && slot.group === socket.cellGroup) slot.args = undefined;
+  }
+}
 
 // pig additive (D20): the last step of the highlight.js load (shims/syntax-highlight.mjs: the first load of Pi's highlighter and its registration pass) holds this thread for tens of milliseconds. Pi starts it once the startup transcript is rendered (interactive-mode.ts init: renderInitialMessages, then loadAllHighlightLanguages); the host renders that transcript through requests to this process, which the pass would keep waiting. So the pass starts only while no host request is being handled or waits to be read, and once one has been answered or, when the host asks nothing, idleDelay after the grammars were imported: an extension the host never asks still gets every language. maxWait after the grammars were imported the pass starts whatever is outstanding, so requests that leave no gap cannot keep the languages away.
 export class HighlightLoadGate {
@@ -1893,6 +1942,7 @@ export class Connection {
     this.closed = true;
     // A member whose connection closes has no copy left to read.
     if (hostStep.waiting && !hostStep.arrived && broadcastRead()) hostStep.arrived = true;
+    clearEventArgsScope(this.socket);
     this.releaseHeld();
     for (const waiter of this.waiters.splice(0)) waiter(null);
     for (const [id, pending] of this.pending) {
@@ -1917,6 +1967,10 @@ export class Connection {
     }
     if (env.type === "notify" && env.notify?.method === "loop_turn_taken") {
       turnWait.open.delete(env.notify.args?.turn);
+      return;
+    }
+    if (env.type === "notify" && env.notify?.method === "args_release") {
+      releaseEventArgsRef(this.socket, env.notify.args?.ref);
       return;
     }
     if (env.type === "notify" && env.notify?.method === "loop_turned") {
@@ -3960,6 +4014,7 @@ export class Runtime {
         markdown_transformer: typeof this.markdownTransformer === "function" || undefined,
         markdown_message_types: typeof this.markdownTransformer === "function" ? (this.markdownMessageTypes ?? ["user", "assistant", "assistant-thinking"]) : undefined,
         owns_thinking_runs: this.ownsThinkingRuns || undefined,
+        event_args_ref: this.conn?.socket?.cellGroup !== undefined ? true : undefined,
         tool_renderers: this.toolRendererResolvers.length || undefined,
         mcp_servers: this.mcpServersPending.size > 0 ? [...this.mcpServersPending].map(([name, config]) => ({ name, config })) : undefined,
         virtual_models: this.virtualModelsPending.length > 0 ? this.virtualModelsPending : undefined,
@@ -6369,7 +6424,7 @@ export class Runtime {
           if (request.streamError) throw request.streamError;
           const selected = this.eventHandler(request.event, request.handler_id);
           // pig divergence (D657): each handler gets its own decoded payload, so a write to it reaches no other handler (the message objects of a message event are shared per process, D541). Pi hands every handler of an emit the one event object.
-          let event = request.args ?? {};
+          let event = resolveEventArgs(this.conn.socket, request);
           // pig additive (D19): isolated handlers and the final member after a segment break receive the same read-only contract.
           const readOnly = request.event === "message_update" && this.messagesReadOnly;
           if (readOnly) freezeMessageUpdate(event);

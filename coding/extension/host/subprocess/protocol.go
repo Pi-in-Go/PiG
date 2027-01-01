@@ -196,6 +196,8 @@ type RegisterPayload struct {
 	// neither builds nor sends them a catalog snapshot; a runtime that answers
 	// those readers synchronously over asynchronous IPC declares it here.
 	WantsModelRegistry bool `json:"wants_model_registry,omitempty"`
+	// EventArgsRef reports that this packed runtime supports per-dispatch args_ref / args_ref_drop / args_release.
+	EventArgsRef bool `json:"event_args_ref,omitempty"`
 
 	// flagDefaults holds each flag's decoded default. validateRegisterPayload
 	// fills it, and rejects a default that is not valid JSON.
@@ -725,6 +727,10 @@ type RequestPayload struct {
 	SignalAborted bool `json:"signal_aborted,omitempty"`
 	// OwnSignal, on tool_call, reports a nested call that runs with the signal its caller passed in options.signal: the tool's signal parameter is that signal, not the run's.
 	OwnSignal bool `json:"own_signal,omitempty"`
+	// ArgsRefDrop evicts args_ref immediately after decoding this request.
+	ArgsRefDrop bool `json:"args_ref_drop,omitempty"`
+	// ArgsRef is the per-dispatch event body reference ID.
+	ArgsRef uint32 `json:"args_ref,omitempty"`
 	// ExecuteID, with OwnSignal, names the executeTool call of the same connection that made this nested call, so its runtime can hand the tool the very signal object its caller passed.
 	ExecuteID string `json:"execute_id,omitempty"`
 	// Stream, on a message_update or tool_execution_update event, says the payload is one of a numbered sequence on this connection: a request with Args is a keyframe the runtime keeps, a request without Args applies Stream.Ops to the payload numbered Stream.Base. The runtime hands the handler the full event either way.

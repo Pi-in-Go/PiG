@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -107,6 +108,7 @@ func (b *syncStderrBuffer) String() string {
 type GoPluginHost struct {
 	userPluginsDir string
 	cacheDir       string
+	disabled       map[string]bool
 
 	mu        sync.Mutex
 	host      chordhost.Host
@@ -325,6 +327,12 @@ func (g *GoPluginHost) Apply(ctx context.Context) (GoApplyResult, error) {
 	}
 
 	discovered := discoverGoPluginsOnDisk(g.userPluginsDir)
+	g.mu.Lock()
+	disabled := g.disabled
+	g.mu.Unlock()
+	if len(disabled) != 0 {
+		discovered = slices.DeleteFunc(discovered, func(p DiscoveredGoPlugin) bool { return disabled[p.Name] })
+	}
 	res.Discovered = len(discovered)
 
 	if len(discovered) > 0 {

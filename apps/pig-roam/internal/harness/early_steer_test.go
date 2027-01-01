@@ -31,7 +31,7 @@ func TestAMessageAsTheRunStartsIsNotLost(t *testing.T) {
 			done <- r.Run(context.Background(), RunRequest{RunID: id, HarnessID: "pig", BinaryPath: bin, Prompt: "p", Interactive: true}, func(StreamEvent) {})
 		}()
 		deadline := time.Now().Add(10 * time.Second)
-		for {
+		for len(done) == 0 { // a run can end before this goroutine sees it
 			r.mu.Lock()
 			_, found := r.active[id]
 			r.mu.Unlock()

@@ -6,6 +6,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
 // printStartup carries the startup-only inputs of the first print-mode Session.
@@ -89,7 +90,7 @@ func (b *cliRuntimeBuilder) rebuild(ctx context.Context, options coding.CreateAg
 	in := cliBuildInput{
 		CWD:        options.CWD,
 		Manager:    manager,
-		Continuing: len(manager.BuildSessionContext().Messages) > 0,
+		Continuing: codingagent.ContextHasMessages(manager),
 	}
 	if options.ProjectTrustContext != nil {
 		// The replacement's trust prompt uses the live extension UI the context carries (agent-session-runtime.ts:219).

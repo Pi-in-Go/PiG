@@ -31,7 +31,9 @@ func (m *InteractiveMode) withNativeAPIKeyProviders(providers []tui.OAuthProvide
 		if index < 0 {
 			index = len(providers)
 		}
-		providers = slices.Insert(providers, index, tui.OAuthProvider{ID: id, Name: name, AuthType: "api_key"})
+		providers = append(providers, tui.OAuthProvider{})
+		copy(providers[index+1:], providers[index:])
+		providers[index] = tui.OAuthProvider{ID: id, Name: name, AuthType: "api_key"}
 	}
 	return providers
 }

@@ -263,6 +263,19 @@ func (c *Cache) Joined(head, projected, tail []byte) ([]byte, bool) {
 	return j.out, true
 }
 
+// ProvenKey returns the cacheable Key of the latest built preview, when the session proved its projected inputs.
+func (c *Cache) ProvenKey() (Key, bool) {
+	if c == nil {
+		return Key{}, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.cacheable {
+		return Key{}, false
+	}
+	return c.key, true
+}
+
 // StoreJoined keeps out, the encoding of the event made from head, projected and tail, and the parts. The caller modifies none of them afterwards.
 func (c *Cache) StoreJoined(head, projected, tail, out []byte) {
 	if c == nil {

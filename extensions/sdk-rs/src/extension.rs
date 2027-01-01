@@ -906,7 +906,8 @@ const MAIN_LOOP_STACK: usize = REQUEST_THREAD_STACK;
 
 /// The stack size a request's thread asks for: the deep stack when its arguments needed the deep decode, and otherwise `REQUEST_THREAD_STACK`.
 pub(crate) fn request_stack_size(req: &RequestMsg) -> usize {
-    if req.deep_args {
+    // A reference-only request has no inline arguments from which to infer depth.
+    if req.deep_args || (req.args_ref != 0 && req.args.is_none()) {
         DEEP_REQUEST_THREAD_STACK
     } else {
         REQUEST_THREAD_STACK
@@ -1979,6 +1980,7 @@ impl Extension {
                     })
                 }),
                 owns_thinking_runs: self.owns_thinking_runs,
+                event_args_ref: conn.member().is_some(),
                 tool_renderers: self.tool_renderers.resolvers.len(),
                 mcp_servers: self.mcp_servers.clone(),
                 virtual_models: self
@@ -2476,6 +2478,16 @@ impl Extension {
                             "invalidate" => {
                                 if let Some(args) = &notify.args {
                                     conn.apply_invalidate(args);
+                                }
+                            }
+                            "args_release" => {
+                                if let Some(ref_id) = notify
+                                    .args
+                                    .as_ref()
+                                    .and_then(|a| a.get("ref"))
+                                    .and_then(Value::as_u64)
+                                {
+                                    conn.release_event_args(ref_id);
                                 }
                             }
                             "state_update" => {
@@ -3669,7 +3681,23 @@ impl Extension {
                 }
                 let handler_id = req.handler_id;
                 // The handler owns its payload (`&mut Value`); the request's copy is moved to it, as nothing reads it after this.
-                let mut data = req.args.take().unwrap_or(Value::Object(Default::default()));
+                let mut data =
+                    match conn.resolve_event_args(req.args.take(), req.args_ref, req.args_ref_drop)
+                    {
+                        Ok(v) => v,
+                        Err(message) => {
+                            let _ = conn.respond(
+                                id,
+                                None,
+                                Some(ErrorInfo {
+                                    code: None,
+                                    message,
+                                    shell_exit: None,
+                                }),
+                            );
+                            return;
+                        }
+                    };
                 if req.event.as_deref() == Some("before_agent_start") {
                     // Pi's normalized options always carry every collection; the host omits an empty one.
                     if let Some(options) = data
@@ -4732,6 +4760,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -4821,6 +4851,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -4941,6 +4973,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5117,6 +5151,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5378,6 +5414,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5451,6 +5489,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5482,6 +5522,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5514,6 +5556,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5543,6 +5587,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5642,6 +5688,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5681,6 +5729,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5756,6 +5806,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5820,6 +5872,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5906,6 +5960,8 @@ mod tests {
                     stream: None,
                     stream_error: None,
                     args_error: None,
+                    args_ref: 0,
+                    args_ref_drop: false,
                     deep_args: false,
                     segment: Vec::new(),
                     tool_call_index: None,
@@ -5976,6 +6032,8 @@ mod tests {
                 stream: None,
                 stream_error: None,
                 args_error: None,
+                args_ref: 0,
+                args_ref_drop: false,
                 deep_args: false,
                 segment: Vec::new(),
                 tool_call_index: None,

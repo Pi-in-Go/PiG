@@ -237,10 +237,9 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 	}
 	var sessionModelRef *codingagent.SessionModelRef
 	var unresolvableFallback string
-	if selected == nil && options.SessionManager != nil {
+	if selected == nil && options.SessionManager != nil && codingagent.ContextHasMessages(options.SessionManager) {
 		// sdk.ts:198-224 restores an authenticated saved model before consulting defaults.
-		branch := codingagent.ContextSettingsBranch(options.SessionManager)
-		existing := options.SessionManager.BuildSessionContext()
+		_, _, branch := codingagent.ContextSettingsState(options.SessionManager, func(api string) bool { return coding.IsVirtualAPI(ai.API(api)) })
 		// Assistant messages name the physical model that answered, so a virtual selection is only in model_change entries (sdk.ts:201-205).
 		sessionModel := coding.GetBranchSelection(branch, func(provider, modelID string) *ai.Model {
 			if model := rt.getModel(provider, modelID); model != nil && model.NativeModel != nil {
@@ -248,7 +247,7 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 			}
 			return nil
 		})
-		if len(existing.Messages) > 0 && sessionModel != nil {
+		if sessionModel != nil {
 			if sessionModel.Unresolvable {
 				unresolvableFallback = "Could not restore model " + sessionModel.Provider + "/" + sessionModel.ModelID + "."
 			} else {

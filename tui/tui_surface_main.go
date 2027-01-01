@@ -454,10 +454,10 @@ func (t *TuiSurface) applyChanges(ops []frontend.Op, width int) ([]frontend.Op, 
 		for i := oldHi; i < len(sc.ends); i++ {
 			sc.ends[i] += delta
 		}
-		sc.ends = slices.Replace(sc.ends, p, oldHi, ends...)
-		sc.kids = slices.Replace(sc.kids, p, oldHi, kids...)
-		sc.states = slices.Replace(sc.states, p, oldHi, states...)
-		sc.subs = slices.Replace(sc.subs, p, oldHi, subs...)
+		sc.ends = spliceRange(sc.ends, p, oldHi, ends)
+		sc.kids = spliceRange(sc.kids, p, oldHi, kids)
+		sc.states = spliceRange(sc.states, p, oldHi, states)
+		sc.subs = spliceRange(sc.subs, p, oldHi, subs)
 		for i := p + len(kids); i < len(sc.kids); i++ {
 			if state := sc.states[i]; state != nil {
 				state.index = i
@@ -491,13 +491,36 @@ func (t *TuiSurface) applyChanges(ops []frontend.Op, width int) ([]frontend.Op, 
 	}
 	window = append(window, t.main[at:hi]...)
 	ops, _ = diffSurfaceWindow(ops, frontend.RegionMain, t.main[lo:hi], window, lo)
-	t.main = slices.Replace(t.main, lo, hi, window...)
+	t.main = spliceRange(t.main, lo, hi, window)
 	clear(window)
 	t.window = window[:0]
 	clear(edits)
 	clear(t.spliceEntries)
 	t.forgetUnmounted()
 	return ops, false
+}
+
+// spliceRange replaces dst[i:j] with disjoint src, avoiding five ~2.4 KB slices.Replace instantiations.
+func spliceRange[S ~[]E, E any](dst S, i, j int, src S) S {
+	n := len(dst)
+	newLen := n - (j - i) + len(src)
+	if newLen > n {
+		if cap(dst) < newLen {
+			next := make(S, newLen, max(newLen, cap(dst)*2))
+			copy(next, dst[:i])
+			copy(next[i:], src)
+			copy(next[i+len(src):], dst[j:])
+			return next
+		}
+		dst = dst[:newLen]
+		copy(dst[i+len(src):], dst[j:n])
+	} else if newLen < n {
+		copy(dst[i+len(src):], dst[j:n])
+		clear(dst[newLen:n])
+		dst = dst[:newLen]
+	}
+	copy(dst[i:], src)
+	return dst
 }
 
 // sortEdits orders edits by position and reports false when two insert at

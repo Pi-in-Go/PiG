@@ -14,6 +14,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/eventwire"
 )
@@ -90,6 +91,9 @@ pub fn main() fails { pig_sdk.SdkError } {
         )
         let _ = ext.on("session_start")
         let _ = ext.on("session_before_compact")
+        let _ = ext.on("before_agent_start")
+        let _ = ext.on("tool_call")
+        let _ = ext.on("turn_end")
 
         ext.run({ (mut ctx: pig_sdk.Context, req: pig_sdk.RequestPayload) -> std.Result<pig_sdk.ResponsePayload, pig_sdk.SdkError> =>
             try {
@@ -108,6 +112,9 @@ pub fn main() fails { pig_sdk.SdkError } {
                     let pager = ctx.compaction_branch_pager(req.args, 128)?
                     let entries = pager.fetch_all(mut ctx)?
                     ctx.ui_notify("paged=${entries.len()}", "info")?
+                    pig_sdk.ResponsePayload.empty()
+                } else if req.method == pig_sdk.METHOD_EVENT {
+                    ctx.ui_notify("event=${req.event}", "info")?
                     pig_sdk.ResponsePayload.empty()
                 } else {
                     pig_sdk.ResponsePayload.empty()
@@ -225,12 +232,26 @@ pub fn main() fails { pig_sdk.SdkError } {
 		t.Fatalf("session_before_compact handler error: %v", err)
 	}
 
+	runner := inproc.NewRunner([]extension.Extension{*ext}, extDir)
+	runner.AddErrorListener(func(e *extension.ExtensionError) { t.Error(e) })
+	if _, err := runner.EmitBeforeAgentStart(ctx, extension.UserPromptTrigger("question", nil), extension.BuildSystemPromptOptions{Cwd: extDir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.EmitToolCall(ctx, extension.CustomToolCallEvent{Type: "tool_call", ToolCallID: "blood", ToolName: "greet", Input: map[string]any{"who": "test"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.EmitBoundary(ctx, extension.TurnEndEvent{Type: "turn_end", Message: wireMessage(map[string]any{"role": "assistant", "content": []any{}, "stopReason": "stop"}), BoundaryState: &extension.BoundaryState{Outcome: extension.AgentActivityCompleted}}, func([]extension.SessionBoundaryDraft) (extension.BoundaryContextPreview, error) {
+		return extension.BoundaryContextPreview{}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	// Verify all ui.notify host calls arrived on the host.
 	mu.Lock()
 	gotNotifs := append([]string(nil), notifications...)
 	mu.Unlock()
 	joined := strings.Join(gotNotifs, ",")
-	for _, want := range []string{"info:blood-session-started", "info:greeted PiG", "info:paged=3"} {
+	for _, want := range []string{"info:blood-session-started", "info:greeted PiG", "info:paged=3", "info:event=before_agent_start,info:event=tool_call,info:event=turn_end"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("host notifications %v missing %q", gotNotifs, want)
 		}
