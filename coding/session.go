@@ -653,7 +653,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 	switch {
 	case opts.SessionManager != nil:
 		inner = opts.SessionManager
-		if len(inner.BuildContext(inner.GetLeafID())) == 0 {
+		if !icodingagent.ContextHasMessages(inner) {
 			if opts.Model != nil {
 				if _, err := inner.AppendModelChange(providerID(opts.Model), opts.Model.ID); err != nil {
 					return nil, err
@@ -676,7 +676,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 				restoredThinking = opts.ThinkingLevel
 			}
 			agent.SetThinkingLevel(ai.ClampThinkingLevel(opts.Model, restoredThinking))
-			if !slices.ContainsFunc(icodingagent.ContextSettingsBranch(inner), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+			if _, hasThinking, _ := icodingagent.ContextSettingsState(inner, nil); !hasThinking {
 				if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 					return nil, err
 				}
@@ -714,7 +714,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			agent.SetThinkingLevel(ai.ClampThinkingLevel(opts.Model, opts.ThinkingLevel))
 		}
 		// sdk.ts:449-459: a session with messages gets the missing thinking_level_change entry; one without gets its model and thinking level recorded like a new session.
-		if len(inner.BuildContext(inner.GetLeafID())) == 0 {
+		if !icodingagent.ContextHasMessages(inner) {
 			if opts.Model != nil {
 				if _, err := inner.AppendModelChange(providerID(opts.Model), opts.Model.ID); err != nil {
 					return nil, err
@@ -723,7 +723,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 				return nil, err
 			}
-		} else if !slices.ContainsFunc(icodingagent.ContextSettingsBranch(inner), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+		} else if _, hasThinking, _ := icodingagent.ContextSettingsState(inner, nil); !hasThinking {
 			if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 				return nil, err
 			}
@@ -905,7 +905,7 @@ func (s *Session) turnEndWithEntryIDs(event agent.TurnEndEvent) agent.TurnEndEve
 
 // restoreCreatedSessionState is restoreSessionRuntimeState as createAgentSession applies it (sdk.ts:211): only a session with messages restores its saved model and thinking level; one that holds entries and no messages starts like a new session.
 func restoreCreatedSessionState(inner *icodingagent.Session, services *AgentSessionServices, fallbackModel *ai.Model, fallbackThinking ai.ModelThinkingLevel, restoreModel bool) (*ai.Model, ai.ModelThinkingLevel) {
-	if len(inner.BuildContext(inner.GetLeafID())) == 0 {
+	if !icodingagent.ContextHasMessages(inner) {
 		return fallbackModel, fallbackThinking
 	}
 	return restoreSessionRuntimeState(inner, services, fallbackModel, fallbackThinking, restoreModel)
@@ -914,17 +914,22 @@ func restoreCreatedSessionState(inner *icodingagent.Session, services *AgentSess
 func restoreSessionRuntimeState(inner *icodingagent.Session, services *AgentSessionServices, fallbackModel *ai.Model, fallbackThinking ai.ModelThinkingLevel, restoreModel bool) (*ai.Model, ai.ModelThinkingLevel) {
 	model := fallbackModel
 	thinking := fallbackThinking
-	branch := icodingagent.ContextSettingsBranch(inner)
-	thinkingLevel, _ := icodingagent.GetSessionContextSettings(branch)
+	var isVirtual func(string) bool
+	if restoreModel {
+		isVirtual = func(api string) bool { return IsVirtualAPI(ai.API(api)) }
+	}
+	thinkingLevel, hasThinking, branch := icodingagent.ContextSettingsState(inner, isVirtual)
 	// Assistant messages name the physical model that answered, so a virtual selection is only in model_change entries. upstream: sdk.ts:201-205
 	// sdk.ts:224-231 keeps the saved model only while its provider has configured auth; otherwise the session keeps the model it had (none at startup).
-	if selected := GetBranchSelection(branch, services.ModelRuntime().GetModel); restoreModel && selected != nil && !selected.Unresolvable && selected.Provider != "" && selected.ModelID != "" && services.ModelRuntime().HasConfiguredAuth(selected.Provider) {
-		// sdk.ts:224-231 restores only a model modelRuntime.getModel finds, and that is the model the session takes: the object the registry lists, not a second lookup of its id. One no catalog describes leaves the session its model.
-		if restored := services.ModelRuntime().GetModel(selected.Provider, selected.ModelID); restored != nil {
-			model = restored
+	if restoreModel {
+		if selected := GetBranchSelection(branch, services.ModelRuntime().GetModel); selected != nil && !selected.Unresolvable && selected.Provider != "" && selected.ModelID != "" && services.ModelRuntime().HasConfiguredAuth(selected.Provider) {
+			// sdk.ts:224-231 restores only a model modelRuntime.getModel finds, and that is the model the session takes: the object the registry lists, not a second lookup of its id. One no catalog describes leaves the session its model.
+			if restored := services.ModelRuntime().GetModel(selected.Provider, selected.ModelID); restored != nil {
+				model = restored
+			}
 		}
 	}
-	if slices.ContainsFunc(branch, func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+	if hasThinking {
 		thinking = ai.ModelThinkingLevel(thinkingLevel)
 	}
 	return model, thinking

@@ -586,13 +586,12 @@ func (s *Session) entriesForProjectionLocked(indexes []int32) []SessionEntry {
 // older message from the file again on each turn. What a turn reads is the context the window holds, so the resident set stays bounded by it.
 // The caller holds s.mu for writing.
 func (s *Session) retainReadLocked(indexes []int32, entries []SessionEntry) {
-	var scratch []byte
 	for k, idx := range indexes {
 		slot := &s.slots[idx]
 		if s.resident.get(int(idx)) != nil || !slot.eagerlyRetainedInTail() || entries[k] == nil {
 			continue
 		}
-		s.resident.set(int(idx), residentEntryOf(entries[k], &scratch))
+		s.resident.set(int(idx), entries[k])
 		if ref := s.searchAtOf(slot); ref != 0 {
 			s.searchTexts.drop(ref)
 			s.setSearchAt(slot, 0)
@@ -612,8 +611,8 @@ func residentEntryOf(entry SessionEntry, scratch *[]byte) SessionEntry {
 	}
 	message, ok := asMessage(entry)
 	if !ok {
-		cloned := bytes.Clone(raw)
-		return entryWithoutRedundantRecord(sessionentry.DecodeSessionEntry(cloned), cloned)
+		// A malformed message is a RawEntry whose only copy of the record is the borrowed read buffer.
+		return sessionentry.DecodeSessionEntry(bytes.Clone(raw))
 	}
 	bare := sessionentry.WithRecord(message, nil)
 	if recordIsEncodingOf(bare, raw, scratch) {
@@ -693,7 +692,8 @@ func (s *Session) readSlotsStaleLocked(indexes []int32, stale *atomic.Int64) []S
 	read := func(order []int) {
 		reader := recordReader{file: file, blocks: s.blockList}
 		var run runBuffer
-		for _, k := range order {
+		var scratch []byte
+		for pos, k := range order {
 			slot := &s.slots[indexes[k]]
 			if resident := s.resident.get(int(indexes[k])); resident != nil {
 				out[k] = resident
@@ -703,18 +703,24 @@ func (s *Session) readSlotsStaleLocked(indexes []int32, stale *atomic.Int64) []S
 			var record []byte
 			var ok bool
 			if cold := s.coldPart(slot); cold.blockOf() == 0 && file != nil && cold.off >= 0 {
-				// Records close together share one read, and the record is a slice of that buffer. The decoded entry keeps its record, so the
-				// entry gets its own copy: a slice would pin the whole read, the gaps between the records included, while the entry is resident.
-				record, ok = run.record(file, s, indexes, order, k)
+				// Records close together share one read, and the record is a slice of that buffer. Detach each decoded entry from the buffer
+				// before advancing so no resident or projected entry pins the whole read (and canonical message entries avoid cloning raw altogether).
+				record, ok = run.record(file, s, indexes, order, pos)
 			}
 			if !ok {
 				record, ok = reader.recordSized(s.coldPart(slot), s.coldSizeLocked(slot))
 			}
 			if ok {
-				record = bytes.Clone(record) // the lone reader's buffer is valid only until its next call
 				// An indexed line is never a header (the load skips records of type "session"), so it decodes as DecodeFileEntry decodes it.
-				if decoded := sessionentry.DecodeSessionEntry(record); decoded.Base().ID == s.idOf(slot) && decoded.Base().Type == slot.typ() {
-					entry = decoded
+				if slot.typ() == typeMessage {
+					if decoded := sessionentry.DecodeSessionEntry(record); decoded.Base().ID == s.idOf(slot) && decoded.Base().Type == slot.typ() {
+						entry = residentEntryOf(decoded, &scratch)
+					}
+				} else {
+					cloned := bytes.Clone(record)
+					if decoded := sessionentry.DecodeSessionEntry(cloned); decoded.Base().ID == s.idOf(slot) && decoded.Base().Type == slot.typ() {
+						entry = entryWithoutRedundantRecord(decoded, cloned)
+					}
 				}
 			}
 			if entry == nil {
@@ -814,9 +820,10 @@ func (s *Session) pathToLocked(leafID string) []SessionEntry {
 	return s.entriesAtLocked(path)
 }
 
-// contextStartIn returns the index in path of the first entry the active context of path can contain: the latest compaction's first kept
-// entry when it lies before the compaction (buildContextEntries' firstKeptEntryId scan), else the compaction, else 0.
-func (s *Session) contextStartIn(path []int32) int {
+// contextRangeIn returns the index in path of the latest compaction (-1 when none) and the index of the first entry the active context of
+// path can contain: the latest compaction's first kept entry when it lies before the compaction (buildContextEntries' firstKeptEntryId scan),
+// else the compaction, else 0.
+func (s *Session) contextRangeIn(path []int32) (compaction, keptStart int) {
 	for c, p := range slices.Backward(path) {
 		if s.slots[p].typ() != typeCompaction {
 			continue
@@ -824,12 +831,19 @@ func (s *Session) contextStartIn(path []int32) int {
 		firstKept := s.firstKept[int(p)]
 		for i := range path[:c] {
 			if s.idAt(int(path[i])) == firstKept {
-				return i
+				return c, i
 			}
 		}
-		return c
+		return c, c
 	}
-	return 0
+	return -1, 0
+}
+
+// contextStartIn returns the index in path of the first entry the active context of path can contain: the latest compaction's first kept
+// entry when it lies before the compaction (buildContextEntries' firstKeptEntryId scan), else the compaction, else 0.
+func (s *Session) contextStartIn(path []int32) int {
+	_, start := s.contextRangeIn(path)
+	return start
 }
 
 // contextPathIn returns the entries of path that the projection-level reads of the branch can see: every entry from the context start, every
@@ -947,10 +961,9 @@ func (s *Session) retainLocked() {
 			s.resident.set(i, nil)
 		}
 	}
-	var scratch []byte
 	for k, entry := range s.readSlotsLocked(load) {
 		slot := &s.slots[load[k]]
-		s.resident.set(int(load[k]), residentEntryOf(entry, &scratch))
+		s.resident.set(int(load[k]), entry)
 		// A resident entry's search text is read from the entry.
 		if ref := s.searchAtOf(slot); ref != 0 {
 			s.searchTexts.drop(ref)
@@ -1538,12 +1551,13 @@ func (s *Session) compactSearchTextsLocked() {
 // fileRunGap of each other, up to fileRunMax bytes, and each record is handed out as a slice of it.
 type runBuffer struct {
 	buf  []byte
+	len  int
 	base int64
-	pos  map[int]int
 }
 
-// record returns the record of slot indexes[k] from the joined read, reading the next run when it is not covered; ok is false when the read failed.
-func (r *runBuffer) record(file io.ReaderAt, s *Session, indexes []int32, order []int, k int) ([]byte, bool) {
+// record returns the record of slot indexes[order[pos]] from the joined read, reading the next run when it is not covered; ok is false when the read failed.
+func (r *runBuffer) record(file io.ReaderAt, s *Session, indexes []int32, order []int, pos int) ([]byte, bool) {
+	k := order[pos]
 	slot := &s.slots[indexes[k]]
 	cold := s.coldPart(slot)
 	size := s.coldSizeLocked(slot)
@@ -1551,25 +1565,19 @@ func (r *runBuffer) record(file io.ReaderAt, s *Session, indexes []int32, order 
 		return nil, false
 	}
 	from, to := cold.off, cold.off+size
-	if r.buf == nil || from < r.base || to > r.base+int64(len(r.buf)) {
-		r.fill(file, s, indexes, order, k)
+	if r.len == 0 || from < r.base || to > r.base+int64(r.len) {
+		r.fill(file, s, indexes, order, pos)
 	}
-	if r.buf == nil || from < r.base || to > r.base+int64(len(r.buf)) {
+	if r.len == 0 || from < r.base || to > r.base+int64(r.len) {
 		return nil, false
 	}
 	return r.buf[from-r.base : to-r.base : to-r.base], true
 }
 
-// fill reads the run starting at record k; the records after it in order are sorted by offset, so the run is a prefix of them.
-func (r *runBuffer) fill(file io.ReaderAt, s *Session, indexes []int32, order []int, k int) {
-	r.buf = nil
-	if r.pos == nil {
-		r.pos = make(map[int]int, len(order))
-		for p, j := range order {
-			r.pos[j] = p
-		}
-	}
-	firstSlot := &s.slots[indexes[k]]
+// fill reads the run starting at record order[pos]; the records after it in order are sorted by offset, so the run is a prefix of them.
+func (r *runBuffer) fill(file io.ReaderAt, s *Session, indexes []int32, order []int, pos int) {
+	r.len = 0
+	firstSlot := &s.slots[indexes[order[pos]]]
 	first := s.coldPart(firstSlot)
 	firstSize := s.coldSizeLocked(firstSlot)
 	if firstSize < 0 || firstSize > int64(math.MaxInt) {
@@ -1577,21 +1585,28 @@ func (r *runBuffer) fill(file io.ReaderAt, s *Session, indexes []int32, order []
 	}
 	r.base = first.off
 	end := first.off + firstSize
-	for _, j := range order[r.pos[k]+1:] {
+	for _, j := range order[pos+1:] {
 		slot := &s.slots[indexes[j]]
 		c := s.coldPart(slot)
 		cSize := s.coldSizeLocked(slot)
 		if s.resident.get(int(indexes[j])) != nil || c.off < 0 || cSize < 0 {
 			continue
 		}
-		if c.off-end > fileRunGap || c.off+cSize-r.base > fileRunMax {
+		if c.off-end > fileRunGap || c.off+cSize-r.base > recordWindow {
 			break
 		}
 		end = max(end, c.off+cSize)
 	}
-	buf := make([]byte, int(end-r.base))
+	need := int(end - r.base)
+	var buf []byte
+	if cap(r.buf) >= need {
+		buf = r.buf[:need]
+	} else {
+		buf = make([]byte, need)
+	}
 	if n, err := file.ReadAt(buf, r.base); n == len(buf) || err == nil {
 		r.buf = buf
+		r.len = need
 	}
 }
 

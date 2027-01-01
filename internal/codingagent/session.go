@@ -1746,6 +1746,136 @@ func ContextSettingsBranch(s *Session) []SessionEntry {
 	return s.getContextBranch(false)
 }
 
+// ContextHasMessages reports whether BuildContext of the branch ending at the
+// current leaf holds any model-visible message. It shares the compaction,
+// context-edit, and entry-projection rules of buildSessionProjection, scanning
+// the context path newest first so an active branch with a recent message
+// decodes only the entries that decide the answer.
+func ContextHasMessages(s *Session) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.leafID == nil {
+		return false
+	}
+	indexes := s.contextIndexesLocked(*s.leafID)
+	if len(indexes) == 0 {
+		return false
+	}
+	compaction, keptStart := s.contextRangeIn(indexes)
+	var edits map[string]ContextEditEntry
+	for pos := keptStart; pos < len(indexes); pos++ {
+		if s.slots[indexes[pos]].typ() != "context_edit" {
+			continue
+		}
+		if entry := s.entryAtLocked(int(indexes[pos])); entry != nil {
+			var edit ContextEditEntry
+			if json.Unmarshal(entry.Raw(), &edit) == nil {
+				if edits == nil {
+					edits = make(map[string]ContextEditEntry)
+				}
+				edits[edit.TargetID] = edit
+			}
+		}
+	}
+	var slabBuf [1]agent.AgentMessage
+	for pos := len(indexes) - 1; pos >= keptStart; pos-- {
+		idx := int(indexes[pos])
+		slot := &s.slots[idx]
+		typ := slot.typ()
+		if pos < compaction && typ == typeCompaction {
+			continue
+		}
+		switch typ {
+		case typeMessage, typeCustomMessage, typeBranchSummary, typeCompaction, "bash_execution":
+		default:
+			continue
+		}
+		if edits != nil {
+			if edit, ok := edits[s.idAt(idx)]; ok && edit.Replacement == nil {
+				continue
+			}
+		}
+		if entry := s.entryAtLocked(idx); entry != nil {
+			// Repeated members can leave the slot's accounting probe with a different role than the decoded message.
+			if pos < compaction && isSystemMessageEntry(entry, s.messageFor) {
+				continue
+			}
+			slab := slabBuf[:0]
+			if len(projectContextEntryMessages(entry, pos == compaction, s.messageFor, false, &slab, edits)) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ContextSettingsState scans the current context branch newest-first to return
+// the latest thinking level, whether any thinking_level_change entry exists on
+// the branch, and (when isVirtualAPI is non-nil) the minimal chronological
+// 0..2-entry subset (latest model_change and/or latest non-virtual assistant
+// after it) that yields the same GetBranchSelection result as
+// ContextSettingsBranch.
+func ContextSettingsState(s *Session, isVirtualAPI func(string) bool) (thinkingLevel string, hasThinking bool, modelBranch []SessionEntry) {
+	thinkingLevel = "off"
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.leafID == nil {
+		return thinkingLevel, false, nil
+	}
+	indexes := s.contextIndexesLocked(*s.leafID)
+	wantModel := isVirtualAPI != nil
+	thinkingDone := false
+	modelDone := !wantModel
+	var assistant SessionEntry
+	for pos := len(indexes) - 1; pos >= 0 && (!thinkingDone || !modelDone); pos-- {
+		idx := int(indexes[pos])
+		slot := &s.slots[idx]
+		switch slot.typ() {
+		case "thinking_level_change":
+			if thinkingDone {
+				continue
+			}
+			hasThinking = true
+			if entry := s.entryAtLocked(idx); entry != nil {
+				if typed, ok := entry.(ThinkingLevelEntry); ok {
+					thinkingLevel, thinkingDone = typed.ThinkingLevel, true
+				} else if varT := (ThinkingLevelEntry{}); json.Unmarshal(entry.Raw(), &varT) == nil {
+					thinkingLevel, thinkingDone = varT.ThinkingLevel, true
+				}
+			}
+		case "model_change":
+			if modelDone {
+				continue
+			}
+			if entry := s.entryAtLocked(idx); entry != nil {
+				var probe map[string]json.RawMessage
+				if json.Unmarshal(entry.Raw(), &probe) == nil {
+					if assistant != nil {
+						modelBranch = []SessionEntry{entry, assistant}
+					} else {
+						modelBranch = []SessionEntry{entry}
+					}
+					modelDone = true
+				}
+			}
+		case typeMessage:
+			// A repeated message member can leave the accounting probe without a role or with an earlier API.
+			if role := slot.role(); modelDone || assistant != nil || (role != "" && role != "assistant") {
+				continue
+			}
+			if entry := s.entryAtLocked(idx); entry != nil {
+				if msg, ok := asMessage(entry); ok && msg.Message.Assistant != nil && !isVirtualAPI(string(msg.Message.Assistant.API)) {
+					assistant = entry
+				}
+			}
+		}
+	}
+	if !modelDone && assistant != nil {
+		modelBranch = []SessionEntry{assistant}
+	}
+	return thinkingLevel, hasThinking, modelBranch
+}
+
 func (s *Session) getContextBranch(materializeCustom bool) []SessionEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
