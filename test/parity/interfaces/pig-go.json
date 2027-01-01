@@ -283736,6 +283736,17 @@
       "shapeHash": "sha256:c82f55896b61a4900d3e034b9eee041b4e0bf0f2f2a1ea5a46a4cf2a2a03dfdc"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.projectedContextEntriesLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "HandleReads.projectedContextEntriesLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() ([]ProjectedSessionEntry, int)"
+      },
+      "shapeHash": "sha256:f4e602d9a203248282957e8142bef626912edd45ce8d6d5e4324643f690806fa"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.readSlotsLocked",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "HandleReads.readSlotsLocked",
@@ -301290,6 +301301,17 @@
         "type": "func(raw []byte, held bool, hasConversation bool) recordWrite"
       },
       "shapeHash": "sha256:c82f55896b61a4900d3e034b9eee041b4e0bf0f2f2a1ea5a46a4cf2a2a03dfdc"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.projectedContextEntriesLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "Session.projectedContextEntriesLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() ([]ProjectedSessionEntry, int)"
+      },
+      "shapeHash": "sha256:f4e602d9a203248282957e8142bef626912edd45ce8d6d5e4324643f690806fa"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.readSlotsLocked",

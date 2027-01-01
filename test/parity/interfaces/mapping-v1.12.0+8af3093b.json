@@ -196033,9 +196033,9 @@
         "call:coding/extension/host/inproc/runner.go#Runner.BindCore"
       ],
       "evidence": [
+        "test:coding/extension/builtin/codemode/pending_snapshot_test.go#TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles",
         "test:coding/extension/host/inproc/tool_context_test.go#TestRunnerBindCoreKeepsTheSessionBindingAModeOmits",
-        "test:coding/extension/host/inproc/tool_context_test.go#TestRunnerToolContextRejectsCallsOnAStaleRunner",
-        "test:coding/extension/host/inproc/tool_context_test.go#TestRunnerToolContextRunsNestedCallsForTheCallingTool"
+        "test:coding/extension/host/inproc/tool_context_test.go#TestRunnerToolContextRejectsCallsOnAStaleRunner"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -196057,8 +196057,8 @@
       ],
       "evidence": [
         "test:coding/extension/builtin/codemode/models_errors_test.go#TestModelsGlobalArgumentErrorsMatchPi",
-        "test:coding/extension/builtin/codemode/schema_uri_error_test.go#TestExecuteRunsWithAToolSchemaWithMalformedRefEncoding",
-        "test:coding/extension/host/inproc/tool_context_test.go#TestRunnerToolContextRunsNestedCallsForTheCallingTool"
+        "test:coding/extension/builtin/codemode/pending_snapshot_test.go#TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles",
+        "test:coding/extension/builtin/codemode/schema_uri_error_test.go#TestExecuteRunsWithAToolSchemaWithMalformedRefEncoding"
       ]
     },
     {
@@ -218569,9 +218569,9 @@
         "call:coding/extension/builtin/codemode/description.go#CreateCodemodeSection"
       ],
       "evidence": [
+        "test:coding/extension/builtin/codemode/pending_snapshot_test.go#TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles",
         "test:coding/extension/host/subprocess/pending_namespace_wire_test.go#TestPendingNamespaceSettlesOnOwnerDisconnect",
-        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected",
-        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName"
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -218592,9 +218592,9 @@
         "call:coding/extension/builtin/codemode/description.go#CreateCodemodeSection"
       ],
       "evidence": [
+        "test:coding/extension/builtin/codemode/pending_snapshot_test.go#TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles",
         "test:coding/extension/host/subprocess/pending_namespace_wire_test.go#TestPendingNamespaceSettlesOnOwnerDisconnect",
-        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected",
-        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName"
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected"
       ]
     },
     {
@@ -218614,9 +218614,9 @@
         "call:coding/extension/builtin/codemode/run.go#isEntrySettled"
       ],
       "evidence": [
+        "test:coding/extension/builtin/codemode/pending_snapshot_test.go#TestScriptCallsToolRegisteredAsItsPendingNamespaceSettles",
         "test:coding/extension/host/subprocess/pending_namespace_wire_test.go#TestPendingNamespaceSettlesOnOwnerDisconnect",
-        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected",
-        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName"
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
