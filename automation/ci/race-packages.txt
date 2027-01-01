@@ -32,8 +32,8 @@ host  ./internal/pigsdklock
 host  ./extensions/sdk
 coding  ./coding
 coding  ./internal/codingagent/tools
+coding  ./cmd/pig
 cli   ./coding/cli
-cli ./cmd/pig
 libs  ./chord
 libs  ./chord/output
 libs  ./chord/sdk

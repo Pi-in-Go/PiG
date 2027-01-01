@@ -172,6 +172,7 @@ func TestRuleBodyFields(t *testing.T) {
 		missing    string
 	}{
 		{"filled in", full, resultPass, ""},
+		{"filled in with CRLF", strings.ReplaceAll(full, "\n", "\r\n"), resultPass, ""},
 		{"no issue with a reason", strings.Replace(full, "https://github.com/o/r/issues/1", "No issue: a typo", 1), resultPass, ""},
 		{"empty body", "  \n", resultFail, "is empty"},
 		{"placeholder tracking", strings.Replace(full, "https://github.com/o/r/issues/1", "<issue URL>", 1), resultFail, "Tracking"},
