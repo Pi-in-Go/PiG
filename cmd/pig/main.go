@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 
+	_ "github.com/Pi-in-Go/PiG/internal/pigstart" // first: its init runs before package initialization that allocates
+
 	_ "github.com/Pi-in-Go/PiG/ai/all"
 	"github.com/Pi-in-Go/PiG/coding/cli"
 	_ "github.com/Pi-in-Go/PiG/coding/extension/host/lispcell" // builds Lisp extensions, which an embedding program of the extension host does not
