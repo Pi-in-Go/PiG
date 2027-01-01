@@ -33,6 +33,7 @@ host  ./extensions/sdk
 coding  ./coding
 coding  ./internal/codingagent/tools
 cli   ./coding/cli
+cli ./cmd/pig
 libs  ./chord
 libs  ./chord/output
 libs  ./chord/sdk
