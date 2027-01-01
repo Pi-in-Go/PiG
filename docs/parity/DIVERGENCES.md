@@ -4567,4 +4567,4 @@ Remove when: Pi avoids JPEG for transparent images with hidden RGB, or the upstr
 
 Call-site markers: `internal/imageprocessing/images.go` (`fitImage`).
 
-SCRUTINIZED:approved
+SCRUTINIZED:approved 2027-01-01 text-sha256:955f6f4a6185b5c6
