@@ -907,6 +907,45 @@ func (store *ChordStore) Maintain(write func(executor sqlite.SqliteExecutor) err
 	return nil
 }
 
+// CheckpointWAL flushes the write-ahead log into the database file so already committed state is durable in the
+// main file. A busy or blocked checkpoint returns an error without stopping the store, so the caller can retry.
+func (store *ChordStore) CheckpointWAL(ctx context.Context) error {
+	if err := store.AssertUsable(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return context.Cause(ctx)
+	}
+	store.begin()
+	defer store.settle()
+	rows, err := store.db.All("PRAGMA wal_checkpoint(TRUNCATE)")
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return errors.New("store: WAL checkpoint returned no result")
+	}
+	busy, ok := sqliteIntValue(rows[0]["busy"])
+	if !ok {
+		return errors.New("store: WAL checkpoint result is missing busy")
+	}
+	if busy != 0 {
+		return errors.New("store: WAL checkpoint busy")
+	}
+	return nil
+}
+
+func sqliteIntValue(value any) (int64, bool) {
+	switch v := value.(type) {
+	case int64:
+		return v, true
+	case int:
+		return int64(v), true
+	default:
+		return 0, false
+	}
+}
+
 // Close closes the store: waits for a running commit step, rejects queued commits and reads `released`, closes the
 // backend. Idempotent, also after `storage_failed`; ctx ends only this caller's wait (the close goes on).
 func (store *ChordStore) Close(ctx context.Context) error {
