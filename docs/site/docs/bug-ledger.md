@@ -943,6 +943,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-604e180](#bf-604e180) | `tool_search` (and its Durable copy) now finds a tool by property names and descriptions behind a local… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-609d2bd](#bf-609d2bd) | fix(photonimage): decode DDS (DXT1, DXT3, DXT5) as Photon does | PiG's own defect | All platforms | Unreleased |
 | [BF-60c4c6f](#bf-60c4c6f) | A tool call whose finished arguments are not a valid JSON object no longer runs with the parsed prefix: its… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-60c8a57](#bf-60c8a57) | Closing a session’s model services now waits for a cancelled credential or model catalog read to release… | PiG's own defect | All platforms | Unreleased |
 | [BF-60cc9c5](#bf-60cc9c5) | chord: a worker that fails right after it started now reports its reason | PiG's own defect | Windows | 0.8.0 |
 | [BF-60e15bd](#bf-60e15bd) | A Go, Python or Rust extension that used a session graph object (a `DefaultResourceLoader`, its loaded… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-612955a](#bf-612955a) | The Rust and Go SDKs keep an unpaired surrogate through `prepareBranchEntries`… | PiG's own defect | All platforms | 0.5.0 |
@@ -15529,6 +15530,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `60c4c6f887` (2026-10-14, #10944)
 - **Tests:** `ai/json_parse_upstream_test.go::TestParseToolCallArguments`, `ai/openai_responses_partial_json_cleanup_upstream_test.go::TestOpenAIResponsesMarksMalformedFinalArguments`, `ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAfterAdmission`, `ai/rpc33_provider_abort_test.go::TestOpenAIProviderAbortAtParserReadBoundaries`, `ai/rpc33_provider_scratch_test.go::TestProviderScratchInterleavedTools`, `ai/validate_upstream_test.go::TestValidateToolArgumentsReportsArgumentsError`
 - **Release note:** A tool call whose finished arguments are not a valid JSON object no longer runs with the parsed prefix: its arguments are `{}` and `argumentsError` holds the reason and the text the model sent, which tool validation reports back to the model. Carried forward from Pi 87f9a364 (earendil-works/pi#10944, #10897), past the 1.2.0+3daa2028 pin.
+
+### BF-60c8a57
+
+**Closing a session’s model services now waits for a cancelled credential or model catalog read to release…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Removing the agent directory right after could fail with “directory not empty”.
+- **Root cause:** the last cancelled reader returned without joining the reload that still used the lock directory in the agent directory
+- **User impact:** Credential or permission exposure
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `60c8a57f77` (2026-12-31)
+- **Tests:** `ai/auth_reload_lifecycle_test.go::TestAuthStorageCancelledReadJoinsItsReload`, `ai/models_store_read_upstream_test.go::TestFileModelsStoreCancelledReadJoinsItsReload`
+- **Release note:** Closing a session’s model services now waits for a cancelled credential or model catalog read to release its file lock. Before, removing the agent directory right after could fail with “directory not empty”.
 
 ### BF-60cc9c5
 
