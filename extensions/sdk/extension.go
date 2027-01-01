@@ -1810,13 +1810,14 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			return
 		}
 		var data, master map[string]any
-		if req.Stream != nil {
+		switch {
+		case req.Stream != nil:
 			if req.streamErr != nil {
 				_ = e.conn.respond(id, nil, req.streamErr)
 				return
 			}
 			data = req.streamData
-		} else if req.ArgsRef != 0 && e.conn.isPacked() {
+		case req.ArgsRef != 0 && e.conn.isPacked():
 			if len(req.Args) > 0 {
 				m, ord, _ := unmarshalFrameObject(req.Args)
 				entry := eventArgsMemoEntry{master: m, order: ord}
@@ -1835,7 +1836,7 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 				master = cached.entry.master
 				data, order = cached.entry.copyArgs()
 			}
-		} else if len(req.Args) > 0 {
+		case len(req.Args) > 0:
 			// pig divergence (D657): a handler gets its own copy of the event payload: the fused decode below clones a master for each handler, the other decode reads the request's own frame. Pi hands every handler of an emit the one event object.
 			if e.conn.fused {
 				// Fused extensions share one decode of a payload; each handler gets its own copy.

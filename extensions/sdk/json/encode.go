@@ -1012,11 +1012,9 @@ func (me mapEncoder) encode(e *encodeState, v reflect.Value, opts encOpts) {
 	if opts.jsNumbers {
 		// JSON.stringify writes the array-index keys of an object first in ascending numeric order, then the other keys; a Go map has no insertion
 		// order, so the other keys stay in byte order.
-		slices.SortFunc(sv, func(i, j reflectWithString) int { return compareJSKeys(i.ks, j.ks) })
+		sortReflectWithString(sv, compareJSKeys)
 	} else {
-		slices.SortFunc(sv, func(i, j reflectWithString) int {
-			return strings.Compare(i.ks, j.ks)
-		})
+		sortReflectWithString(sv, strings.Compare)
 	}
 
 	for i, kv := range sv {
@@ -1029,6 +1027,35 @@ func (me mapEncoder) encode(e *encodeState, v reflect.Value, opts encOpts) {
 	}
 	_ = e.WriteByte('}')
 	e.ptrLevel--
+}
+
+// sortReflectWithString sorts map entries by key with a heap sort: no allocation, no reflection, and no ~12 KB copy of package slices' pdqsort compiled for reflectWithString.
+func sortReflectWithString(sv []reflectWithString, cmp func(a, b string) int) {
+	n := len(sv)
+	for i := (n - 1) / 2; i >= 0; i-- {
+		siftDownReflectWithString(sv, i, n, cmp)
+	}
+	for end := n - 1; end > 0; end-- {
+		sv[0], sv[end] = sv[end], sv[0]
+		siftDownReflectWithString(sv, 0, end, cmp)
+	}
+}
+
+func siftDownReflectWithString(sv []reflectWithString, root, hi int, cmp func(a, b string) int) {
+	for {
+		child := 2*root + 1
+		if child >= hi {
+			return
+		}
+		if child+1 < hi && cmp(sv[child].ks, sv[child+1].ks) < 0 {
+			child++
+		}
+		if cmp(sv[root].ks, sv[child].ks) >= 0 {
+			return
+		}
+		sv[root], sv[child] = sv[child], sv[root]
+		root = child
+	}
 }
 
 func newMapEncoder(t reflect.Type) encoderFunc {
