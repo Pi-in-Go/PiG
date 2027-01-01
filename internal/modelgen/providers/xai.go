@@ -4,14 +4,10 @@ package providers
 
 import . "github.com/Pi-in-Go/PiG/internal/modelgen" //nolint:staticcheck // ST1001: provider files mirror packages/ai/catalog/providers; the dot import keeps the definition helpers (O, Spread, MergeCompat, ...) as unqualified as the TypeScript imports of ../define.ts
 
-// Retired or unsuitable for pi's built-in catalog.
+// Redundant variants, left out of pi's built-in catalog.
 var xaiExcludedModelIDs = map[string]bool{
-	"grok-3":                       true,
-	"grok-3-fast":                  true,
 	"grok-4.20-0309-non-reasoning": true,
 	"grok-4.20-0309-reasoning":     true,
-	"grok-build-0.1":               true,
-	"grok-code-fast-1":             true,
 }
 
 func xai() ProviderDefinition {

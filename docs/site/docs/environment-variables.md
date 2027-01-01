@@ -4,20 +4,24 @@ PiG reads these variables at startup. Each one has a setting or a default that c
 
 Variables named `PI_*` are read for compatibility with Pi 1.12.0 ([Pi's environment variable reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/environment-variables.md)). Directory variables use the spellings selected by `PIG_USE_PI_DIRS`; other paired variables accept both spellings. Provider credential variables, such as `ANTHROPIC_API_KEY`, are listed in [Providers](/docs/latest/providers) and in `pig --help`.
 
-## Location
+## PiG process configuration
+
+These variables configure PiG itself.
+
+### Location
 
 | Variable | Effect |
 |---|---|
 | `PIG_HOME` | Configuration root. Default `$XDG_CONFIG_HOME/pig` when `XDG_CONFIG_HOME` is set, else `~/.pig`. An empty value is ignored |
 | `XDG_CONFIG_HOME` | When `PIG_HOME` is not set or empty, the configuration root is `$XDG_CONFIG_HOME/pig`. The host and every extension SDK follow this rule |
-| `PIG_CODING_AGENT_DIR` | Agent directory alone in default mode. Default `$PIG_HOME/agent` |
+| `PIG_CODING_AGENT_DIR` | Agent directory alone in default mode. Default `$PIG_HOME/agent`; overridden by `--agent-dir` |
 | `PIG_USE_PI_DIRS` | Exact value `1` selects Pi's agent directory and project `.pi` resources (D2). Off by default |
-| `PI_CODING_AGENT_DIR` | Agent directory in shared mode only. Default `~/.pi/agent` |
+| `PI_CODING_AGENT_DIR` | Agent directory in shared mode only. Default `~/.pi/agent`; overridden by `--agent-dir` |
 | `PIG_PACKAGE_DIR`, `PI_PACKAGE_DIR` | Package directory of the installation, for content-addressed package managers such as Nix and Guix. Default: the directory of the running executable. `~` expands to the home directory |
 
 In default mode, `PIG_HOME` moves settings, keybindings, sessions, trust decisions and installed packages together. In shared mode it moves only PiG-owned product state. See [Using Pi's directories](/docs/latest/configuration#using-pis-directories).
 
-## Worked example: try PiG without touching your own setup
+### Worked example: try PiG without touching your own setup
 
 To test a change or follow a guide on a clean footing, point PiG at an empty folder. `pig diagnose` prints where PiG will read and write, so run it first. Checked on PiG:
 
@@ -51,7 +55,7 @@ With only `XDG_CONFIG_HOME=/tmp/xdg` set, the root is `/tmp/xdg/pig` (`agent dir
 
 One mistake to avoid: a shell that already has `PIG_CODING_AGENT_DIR` set keeps using that directory even when you set `PIG_HOME`. If `pig diagnose` shows an agent directory you did not expect, run `env | grep -E "^PI"` and unset what you find.
 
-## Network
+### Network
 
 | Variable | Effect |
 |---|---|
@@ -65,13 +69,13 @@ One mistake to avoid: a shell that already has `PIG_CODING_AGENT_DIR` set keeps 
 | `PI_CODEMODE_MAX_WORKERS` | Maximum codemode VMs alive at once across all sessions in the process; default `2`. Each VM's script may use up to 256 MB. Raise it when one process runs several sessions, such as in-process subagents. A value that is not a positive integer is ignored; the variable is read on every script. Further scripts wait for a free VM. See [Codemode](/docs/latest/codemode) |
 | `PI_SHARE_GATEWAY_URL` | Artifact upload endpoint used only when you run `/share`. Default `https://pi-in-go.dev/v1/artifacts?visibility=unlisted&title=PiG+session`. PiG does not read Pi's `PI_SHARE_VIEWER_URL`, because `/share` uploads to PiG's own host (D64) |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Proxy outbound HTTP requests. The `httpProxy` setting sets the first two when they are not set |
-| `PIG_TELEMETRY` / `PI_TELEMETRY` | Override the `enableInstallTelemetry` setting: `1`, `true` or `yes` enables it, anything else disables it. Gates the install/update ping to `https://pi-in-go.dev/api/report-install?version=<version>` (sent only after a fresh install or an update with new changelog entries) and the OpenRouter/NVIDIA/Cloudflare attribution headers. When both are set, `PIG_TELEMETRY` decides; `pig` passes the choice on as `PI_TELEMETRY` to its extension runtime and to every process it starts. `PIG_OFFLINE` or `PI_OFFLINE` also stops the ping regardless of this setting. |
+| `PI_RADIUS_GATEWAY` | Pi uses this for `/bug` uploads. PiG saves a local report instead (D62). This variable does not change the built-in Radius provider’s endpoint. |
 
 Set `PIG_OFFLINE` in CI. Without it, every run checks for updates and fails slowly when the network is blocked.
 
 Offline mode, from `--offline`, `PIG_OFFLINE` or `PI_OFFLINE`, sets `PI_OFFLINE=1` and `PI_SKIP_VERSION_CHECK=1` in the environment extensions inherit, as Pi does. Pi extensions that check `PI_OFFLINE` see PiG's offline mode.
 
-## Diagnostics
+### Diagnostics
 
 | Variable | Effect |
 |---|---|
@@ -93,42 +97,28 @@ When a session ends without you asking it to, look in the agent directory (`~/.p
 
 `PIG_DEBUG_TOOLS` and `PI_TUI_DEBUG_REDRAW` need the exact value `1`. The other diagnostic variables accept any non-empty value.
 
-## Go runtime
+### Go runtime
 
 | Variable | Effect |
 |---|---|
 | `GOMAXPROCS` | Number of processors the Go runtime schedules on. When it is not set, PiG uses at most 2 (fewer when the runtime default is lower), which lowers CPU use during streamed turns. Opening or resuming a session, the `/resume` listing, a batch of parallel tool calls and extension builds still run at the full default width. A value you set is used unchanged. Pi has no such setting, because Node runs JavaScript on one thread (D174) |
 | `GOGC` | Go garbage collector target. When it is not set, a print (`-p`), JSON (`--mode json`) or RPC (`--mode rpc`) run collects at 400 until more than 64 MiB of heap is live, then at the default 100 for the rest of the run (D175). An interactive run keeps a heap goal of at least 16 MiB, at 150 until more than 8 MiB of heap is live and at 100 from then on, and only when `GOMEMLIMIT` is not set either (D621). A value you set is used unchanged |
 
-## Sessions
+### Sessions
 
 | Variable | Effect |
 |---|---|
 | `PIG_CODING_AGENT_SESSION_DIR` | Session storage and lookup in default mode. Ignored in shared mode. `--session-dir` overrides it |
 | `PI_CODING_AGENT_SESSION_DIR` | Session storage and lookup in shared mode only. `--session-dir` overrides it |
 
-## Shell tool session environment
-
-Commands that the `bash` and `powershell` tools run receive the current session state, as in Pi:
-
-| Variable | Value |
-|---|---|
-| `PI_SESSION_ID` | Current session ID |
-| `PI_SESSION_FILE` | Absolute path of the current session file. Unset for a session that is not saved |
-| `PI_PROVIDER` | Provider of the selected model |
-| `PI_MODEL` | ID of the selected model |
-| `PI_REASONING_LEVEL` | Current reasoning level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max` |
-
-PiG resolves the values when each command starts, so a model or thinking change applies to the next command. PiG removes inherited values of these variables first, so a nested `pig` does not see its parent's session. User `!` and `!!` commands do not receive them.
-
-## Experimental features
+### Experimental features
 
 | Variable | Effect |
 |---|---|
 | `PI_EXPERIMENTAL` | Turn on experimental features when set to `1`. The footer then shows an `xp` badge |
 | `PIG_EXPERIMENTAL` | Same as `PI_EXPERIMENTAL`. Accepts `1`, `true` or `yes` |
 
-## Updates and deployments
+### Updates and deployments
 
 These variables describe how PiG was installed, so `pig update` can give the right instruction. A product deployment sets them. You do not need them for a normal install.
 
@@ -140,7 +130,7 @@ These variables describe how PiG was installed, so `pig update` can give the rig
 | `PIG_REDEPLOY_INSTRUCTION` | Exact redeploy instruction that `pig update` prints for a container or image install |
 | `PIG_UPDATE_ALLOW_LOOPBACK_HTTP` | Allow an `http://localhost` or loopback `PIG_UPDATE_URL`. Accepts `1`, `true` or `yes`. For testing a release server |
 
-## Display
+### Display
 
 | Variable | Effect |
 |---|---|
@@ -159,7 +149,7 @@ Each has a setting that does the same thing. A `terminal.hyperlinks`, `terminal.
 
 `VISUAL`, then `EDITOR`, name the external editor when the `externalEditor` setting is unset.
 
-## Extensions and piglets
+### Extensions and piglets
 
 | Variable | Effect |
 |---|---|
@@ -180,14 +170,42 @@ Each has a setting that does the same thing. A `terminal.hyperlinks`, `terminal.
 
 The `PIG_SDK_*` variables point a build at an SDK checkout instead of the staged copy. Use them while developing the SDK itself. See [extensions](/docs/latest/extensions).
 
-## Process markers
+## Process marker
 
-PiG sets two markers that every child process inherits, as Pi does. PiG names itself in `AI_AGENT` where Pi names itself (D26):
+The CLI and RPC entry points set two process markers that child processes inherit, as Pi does. They are not session-specific and are not set automatically when PiG is embedded through the SDK. PiG names itself in `AI_AGENT` where Pi names itself (D26):
 
 | Variable | Effect |
 |---|---|
 | `AI_AGENT=pig` | Generic marker that lets tooling identify the launching agent. Pi sets `pi`. |
 | `PI_CODING_AGENT=true` | Lets a child process detect that it runs inside the coding agent |
+
+## Shell tool session environment
+
+Commands that the `bash` and `powershell` tools run receive the current session state, as in Pi:
+
+| Variable | Value |
+|---|---|
+| `PI_SESSION_ID` | Current session ID |
+| `PI_SESSION_FILE` | Absolute path of the current session file. Unset for a session that is not saved |
+| `PI_PROVIDER` | Provider of the selected model |
+| `PI_MODEL` | ID of the selected model |
+| `PI_REASONING_LEVEL` | Current reasoning level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max` |
+
+PiG resolves the values when each command starts, so a model or thinking change applies to the next command. `PI_PROVIDER` and `PI_MODEL` identify the selected model, not a different upstream model that a router may choose internally. PiG removes inherited values of these variables first, so a nested `pig` does not see its parent's session. User `!` and `!!` commands do not receive them.
+
+Inspect the active model, reasoning level, or session file directly from a shell command instead of inferring them from the prompt:
+
+```bash
+printf '%s/%s\n' "$PI_PROVIDER" "$PI_MODEL"
+printf 'reasoning=%s session=%s\n' "$PI_REASONING_LEVEL" "$PI_SESSION_ID"
+if [ -n "$PI_SESSION_FILE" ]; then
+  tail -n 1 "$PI_SESSION_FILE"
+fi
+```
+
+### Custom shell tools
+
+Custom `bash` and `powershell` tools built with `CreateBashTool` or `CreatePowerShellTool` (or `createBashTool()` / `createPowerShellTool()` in TypeScript extensions) expose the session environment by default. Injection runs before `SpawnHook`, so the hook receives these variables in the command environment. Disable session metadata with `ExposeSessionEnvironment: false` (or `HideSessionEnvironment: true` on `BashTool` / `PowerShellTool`); PiG then strips inherited values so nested processes do not see stale parent-session metadata.
 
 ## Related
 

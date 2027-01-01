@@ -55,19 +55,27 @@ func (c *extensionCatalogEncoding) typedModels(registry *ModelRegistry) (json.Ra
 	providers := typedModelProviders(list)
 	c.mu.Lock()
 	if c.typedGeneration == generation {
-		c.typed, c.typedProviders, c.typedRegistry = typed, providers, registry
+		// The first publication owns its bytes just like a cache hit.
+		c.typed, c.typedProviders, c.typedRegistry = bytes.Clone(typed), providers, registry
 	}
 	c.mu.Unlock()
 	return typed, providers
 }
 
 func (c *extensionCatalogEncoding) state(registry *ModelRegistry, catalog []*ai.Model) map[string]any {
+	withProvider := 0
 	for _, model := range catalog {
 		if model == nil {
 			continue
 		}
-		// ModelObject owns fallback Provider.ID evaluation; a cache key must not invoke it.
-		if (model.ProviderMeta.ProviderID == "" && model.Provider != nil) || !catalogMapCacheable(model.SamplingParams) {
+		if model.Provider != nil {
+			// ModelObject owns fallback Provider.ID evaluation; a cache key must not invoke it.
+			if model.ProviderMeta.ProviderID == "" {
+				return c.uncached(registry, catalog)
+			}
+			withProvider++
+		}
+		if !catalogMapCacheable(model.SamplingParams) {
 			return c.uncached(registry, catalog)
 		}
 		for _, params := range model.SamplingParamsByThinkingLevel {
@@ -99,27 +107,29 @@ func (c *extensionCatalogEncoding) state(registry *ModelRegistry, catalog []*ai.
 	}
 	c.mu.Lock()
 	if c.models == nil || !equalCatalogModels(c.input, ordered) || !equalCatalogRecords(c.records, ordered) {
-		normalized := make([]ai.Model, len(ordered))
-		values := make([]*ai.Model, len(ordered))
+		// Only models that carry a runtime provider need a detached copy. The ordered slice is ours; the caller's models are not.
+		normalized := make([]ai.Model, 0, withProvider)
 		records := make([]string, len(ordered))
 		for i, model := range ordered {
-			normalized[i] = *model
-			normalized[i].Provider = nil
-			values[i] = &normalized[i]
+			if model.Provider != nil {
+				normalized = append(normalized, *model)
+				ordered[i] = &normalized[len(normalized)-1]
+				ordered[i].Provider = nil
+			}
 			records[i] = ai.CatalogRecordRefOf(model)
 		}
-		// The snapshot and the encoding read the same copies and write nothing, so they are made together: the snapshot is a tenth of the work of a first build.
+		// The snapshot and the encoding only read the models and both finish before state returns.
 		var snapshot []*ai.Model
 		var snapshotOK bool
 		var cloned sync.WaitGroup
 		cloned.Go(func() {
 			var input reflect.Value
-			if input, snapshotOK = cloneCatalogInput(reflect.ValueOf(values)); snapshotOK {
+			if input, snapshotOK = cloneCatalogInput(reflect.ValueOf(ordered)); snapshotOK {
 				snapshot = input.Interface().([]*ai.Model)
 			}
 		})
-		// The copies keep each model's catalog record, which orders its model object's members; the snapshot does not.
-		encoded, err := extension.MarshalModelObjects(values)
+		// The original record orders each model object's members; the snapshot omits it.
+		encoded, err := extension.MarshalModelObjects(ordered)
 		cloned.Wait()
 		if !snapshotOK || err != nil {
 			c.mu.Unlock()

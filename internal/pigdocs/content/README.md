@@ -49,6 +49,8 @@ Read the one row that matches the task, then follow only its direct links.
 | understand when PiG compacts a long session and tune it | [Compaction](compaction.md) | [Settings](settings.md) |
 | change or look up a key | [Keybindings](keybindings.md) | [Terminal setup](terminal-setup.md) |
 | fix keys or images that fail in my terminal | [Terminal setup](terminal-setup.md) | [Troubleshooting](troubleshooting.md) |
+| pass modified keys through tmux | [tmux](tmux.md) | [Keybindings](keybindings.md) |
+| run shell setup or use Bash aliases | [Shell aliases](shell-aliases.md) | [Settings](settings.md) |
 | understand hooks/events | [Events](events.md) | [Extensions](extensions.md) |
 | write reusable prompts | [Prompt templates](prompt-templates.md) | [Skills](skills.md) |
 | write a skill | [Skills](skills.md) | [Packages](packages.md) |
@@ -74,7 +76,7 @@ Read the one row that matches the task, then follow only its direct links.
 | see usage and cost | [Usage](usage.md) | [Settings](settings.md) |
 | fix an install, trust, toolchain, or display problem | [Troubleshooting](troubleshooting.md) | [Install](install.md) |
 
-The platform pages on the site (tmux, Termux, Windows, containerization, shell aliases) are not in this bundle on purpose. They are setup guides for a particular terminal or host, not behavior of the program, and the site keeps them. `troubleshooting.md` and `terminal-setup.md` link them. This is a documentation choice, not a numbered divergence.
+For host-specific installation steps, see the [Termux](https://pi-in-go.dev/docs/latest/termux), [Windows](https://pi-in-go.dev/docs/latest/windows) and [container](https://pi-in-go.dev/docs/latest/containerization) guides.
 
 ## Where this bundle lives
 

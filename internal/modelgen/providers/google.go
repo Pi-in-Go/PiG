@@ -4,28 +4,12 @@ package providers
 
 import . "github.com/Pi-in-Go/PiG/internal/modelgen" //nolint:staticcheck // ST1001: provider files mirror packages/ai/catalog/providers; the dot import keeps the definition helpers (O, Spread, MergeCompat, ...) as unqualified as the TypeScript imports of ../define.ts
 
-// googleAliasTargets are rolling aliases, which take their metadata from the model they currently point to.
-func googleAliasTargets() map[string]string {
-	return map[string]string{
-		"gemini-flash-latest":      "gemini-3.5-flash",
-		"gemini-flash-lite-latest": "gemini-3.1-flash-lite",
-	}
-}
-
 // googleOr is `value || fallback` on an optional models.dev price.
 func googleOr(value *float64, fallback float64) float64 {
 	if value == nil || *value == 0 || *value != *value {
 		return fallback
 	}
 	return *value
-}
-
-func googleModelsDevByID(ctx *ProviderContext, provider string) map[string]*ModelsDevModel {
-	sources := map[string]*ModelsDevModel{}
-	for _, model := range ModelsDevChatModels(ctx.Sources.ModelsDev, provider) {
-		sources[model.ID] = model
-	}
-	return sources
 }
 
 func googleOrNumber(value, fallback float64) float64 {
@@ -39,19 +23,11 @@ func google() ProviderDefinition {
 	return ProviderDefinition{
 		ID: "google",
 		Models: func(ctx *ProviderContext) ([]ChatModel, error) {
-			sources := googleModelsDevByID(ctx, "google")
-			aliases := googleAliasTargets()
 			return ModelsDevModels(ctx, "google", ModelsDevOptions{
 				API:               "google-generative-ai",
 				BaseURL:           "https://generativelanguage.googleapis.com/v1beta",
 				NoRecordReasoning: true,
-				Map: func(model ChatModel, aliasSource *ModelsDevModel) (ChatModel, error) {
-					source := aliasSource
-					if target := aliases[model.Str("id")]; target != "" {
-						if found := sources[target]; found != nil {
-							source = found
-						}
-					}
+				Map: func(model ChatModel, source *ModelsDevModel) (ChatModel, error) {
 					thinkingLevelMap := GoogleThinkingLevels(model.Str("id"), source.ReasoningOptions)
 					result := Spread(model, O("reasoning", source.Reasoning))
 					if thinkingLevelMap != nil {

@@ -10,9 +10,11 @@ PiG runs in any terminal. Some features need terminal support, and PiG turns eac
 | `Alt+Enter` does not queue a follow-up | [WezTerm](#wezterm), [Alacritty](#alacritty) or [Windows Terminal](#windows-terminal) |
 | Scrolling in fullscreen mode is slow | [iTerm2](#iterm2) |
 | Links show no hover preview in fullscreen mode | [Ghostty](#ghostty) |
-| An input method window appears in the wrong place | [IME candidate window](#ime-candidate-window) |
+| Inline images or colors are not detected | [Override detected capabilities](#override-detected-capabilities) |
+| An input method window appears in the wrong place | [WezTerm](#wezterm), [IntelliJ IDEA integrated terminal](#intellij-idea-integrated-terminal), or [IME candidate window](#ime-candidate-window) |
 | A key works outside PiG but not inside it | [Keys that do not respond](#keys-that-do-not-respond) |
 | herdr does not show PiG's state | [herdr](#herdr) |
+| After PiG exits, moving the mouse or typing puts text such as `[<35;12;5M` or `[;;;129:3u` into the shell prompt | [Recover the terminal after Pi was killed](#recover-the-terminal-after-pi-was-killed) |
 
 Use `/hotkeys` to list the keys PiG has bound. `Ctrl+J` always inserts a new line, so you can use it in any terminal where `Shift+Enter` does not arrive.
 
@@ -52,13 +54,15 @@ A terminal sends a key to PiG only if it does not use the key itself. When a bin
 
 Check first whether the key works outside PiG. If the terminal has a command bound to it, unbind the command or bind the PiG action to a different key. See [keybindings](/docs/latest/keybindings).
 
+PiG asks the terminal for the Kitty keyboard protocol at startup and falls back to xterm `modifyOtherKeys`. Either one lets PiG tell `Shift+Enter` and `Alt+Enter` apart from `Enter`.
+
 If `Alt+key` input arrives as `Escape` followed by the key, for example over a slow SSH link, raise `PI_TUI_ESC_TIMEOUT` (milliseconds; default `100` over SSH and `10` otherwise).
 
 ### tmux
 
-`tmux` must send extended keys, or modified keys such as `shift+enter` and `ctrl+enter` arrive as their unmodified form. PiG warns at startup when it finds the wrong setting. See [tmux](/docs/latest/tmux) for the full setup.
+`tmux` must send extended keys, or modified keys such as `shift+enter` and `ctrl+enter` arrive as their unmodified form. PiG warns at startup when it finds the wrong setting. See [tmux](/docs/latest/tmux) for the full setup, including tmux 3.2 through 3.4.
 
-Add both lines to `~/.tmux.conf` and restart tmux:
+For tmux 3.5 or newer, add both lines to `~/.tmux.conf` and reload with `tmux source-file ~/.tmux.conf`:
 
 ```tmux
 set -g extended-keys on
@@ -69,29 +73,37 @@ set -g extended-keys-format csi-u
 
 PiG does not warn when it cannot query tmux, because a sandbox that blocks the query is not evidence of a wrong setting.
 
-### Apple Terminal
-
-PiG enables enhanced key reporting when available. If Terminal.app still sends plain Return for `shift+enter`, PiG asks macOS whether Shift is held and treats the key as `shift+enter`. This works only when PiG runs on the same Mac as Terminal.app. Over SSH, PiG cannot see the local modifier state.
-
 ### Termux
 
 Termux reports its window size differently from a desktop terminal. PiG detects Termux with `TERMUX_VERSION` and does not repaint the whole buffer when the window changes, because the repaint costs more than it corrects there. See [Termux](/docs/latest/termux).
 
-## Terminal-specific setup
+## Kitty
 
-PiG asks the terminal for the Kitty keyboard protocol at startup and falls back to xterm `modifyOtherKeys`. Either one lets PiG tell `Shift+Enter` and `Alt+Enter` apart from `Enter`. The entries below cover terminals that need a change to send those keys.
+Kitty supports the Kitty keyboard protocol without additional configuration.
 
-### Kitty
+## iTerm2
 
-Kitty supports the Kitty keyboard protocol. It needs no setup.
+The regular layout works without additional configuration.
 
-### iTerm2
+### Fix slow fullscreen scrolling
 
-The regular layout needs no setup.
+In fullscreen mode (the default; `--tui-mode regular` or the `tuiMode` setting selects the regular layout), PiG captures the mouse, so iTerm2 sends wheel events to PiG instead of scrolling its own history. Fast trackpad gestures can then move only about one line at a time.
 
-In fullscreen mode (the default; `--tui-mode regular` or the `tuiMode` setting selects the regular layout), PiG captures the mouse, so iTerm2 sends wheel events to PiG instead of scrolling its own history. Fast trackpad gestures can then scroll only one line at a time. To change this, open **iTerm2 > Settings > Advanced**, find **Trackpad scrolls fast?** and set it to **No**. The setting applies to all of iTerm2.
+To change this behavior:
 
-### Ghostty
+1. Open **iTerm2 > Settings > Advanced**.
+2. Search for **Trackpad scrolls fast?**.
+3. Set it to **No**.
+
+This is an iTerm2-wide setting and can also change native trackpad scrolling. The underlying behavior is tracked in [iTerm2 issue 9619](https://gitlab.com/gnachman/iterm2/-/work_items/9619).
+
+## Apple Terminal
+
+PiG enables enhanced key reporting when available. If Terminal.app still sends plain Return or `ESC` + Return for `Shift+Enter`, PiG uses a local macOS modifier fallback and treats it as `Shift+Enter`. `ESC` + Return without Shift held remains `Alt+Enter`.
+
+This fallback works only when PiG runs on the same Mac as Terminal.app. Over SSH, PiG cannot see the local modifier state.
+
+## Ghostty
 
 If `Alt+Backspace` does not delete a word, add this line to Ghostty's configuration file:
 
@@ -103,11 +115,13 @@ The file is `~/Library/Application Support/com.mitchellh.ghostty/config` on macO
 
 Remove a `keybind = shift+enter=text:\n` line if another tool added it. That line makes `Shift+Enter` send a raw line feed, which is the same byte as `Ctrl+J`. It appears to work in PiG, but PiG and tmux no longer receive a real `Shift+Enter`.
 
-In fullscreen mode, PiG captures the mouse, so Ghostty does not underline links or preview their URLs on hover. Links are still clickable. Hold the modifier that Ghostty uses to bypass mouse capture to get its own link handling.
+### Open links in fullscreen mode
 
-### WezTerm
+Links remain clickable in fullscreen mode, but Ghostty does not underline links or preview their URLs on hover while PiG captures mouse input. Hold `Shift+Command` on macOS or `Shift+Ctrl` on Linux to use Ghostty's native link handling.
 
-WezTerm reports `Shift+Enter` without setup. To use the Kitty keyboard protocol, set `enable_kitty_keyboard` in `~/.wezterm.lua`:
+## WezTerm
+
+WezTerm normally reports `Shift+Enter` through xterm extended keys. To enable the Kitty keyboard protocol explicitly, set `enable_kitty_keyboard` in `~/.wezterm.lua`:
 
 ```lua
 local wezterm = require 'wezterm'
@@ -116,9 +130,23 @@ config.enable_kitty_keyboard = true
 return config
 ```
 
-On macOS, WezTerm uses `Option+Enter` for its own fullscreen toggle. To send it to PiG as `Alt+Enter`, add this entry to `config.keys`:
+### Forward Alt+Enter on macOS
+
+WezTerm binds `Option+Enter` to fullscreen by default on macOS. To send it to PiG as `Alt+Enter`, add this entry to `config.keys`:
 
 ```lua
+{
+  key = 'Enter',
+  mods = 'ALT',
+  action = wezterm.action.SendString('\x1b[13;3u'),
+}
+```
+
+A complete minimal configuration is:
+
+```lua
+local wezterm = require 'wezterm'
+local config = wezterm.config_builder()
 config.keys = {
   {
     key = 'Enter',
@@ -126,11 +154,22 @@ config.keys = {
     action = wezterm.action.SendString('\x1b[13;3u'),
   },
 }
+return config
 ```
 
-### Alacritty
+### Position an IME candidate window in WSL
 
-Alacritty reports `Shift+Enter`. On macOS, `Option+Enter` can arrive as a plain `Enter`. Add this binding to `~/.config/alacritty/alacritty.toml` and restart Alacritty:
+If CJK IME candidates do not follow PiG's text cursor in WSL, show the hardware cursor:
+
+```bash
+PI_HARDWARE_CURSOR=1 pig
+```
+
+You can also set `showHardwareCursor` to `true` in PiG settings. See [IME candidate window](#ime-candidate-window).
+
+## Alacritty
+
+Alacritty normally reports `Shift+Enter`. On macOS, `Option+Enter` can arrive as plain `Enter`. Add this binding to `~/.config/alacritty/alacritty.toml` and restart Alacritty:
 
 ```toml
 [[keyboard.bindings]]
@@ -139,9 +178,11 @@ mods = "Alt"
 chars = "\u001b[13;3u"
 ```
 
-### VS Code
+## VS Code integrated terminal
 
-If `Shift+Enter` submits in the integrated terminal, add this entry to VS Code's `keybindings.json`:
+VS Code 1.109.5 and newer enable the Kitty keyboard protocol in the integrated terminal by default.
+
+For an older version, add this `Shift+Enter` binding to VS Code's `keybindings.json`:
 
 ```json
 {
@@ -152,9 +193,13 @@ If `Shift+Enter` submits in the integrated terminal, add this entry to VS Code's
 }
 ```
 
-The file is in `~/Library/Application Support/Code/User/` on macOS, `~/.config/Code/User/` on Linux and `%APPDATA%\Code\User\` on Windows.
+The user `keybindings.json` file is normally located at:
 
-### Zed
+- macOS: `~/Library/Application Support/Code/User/keybindings.json`
+- Linux: `~/.config/Code/User/keybindings.json`
+- Windows: `%APPDATA%\Code\User\keybindings.json`
+
+## Zed integrated terminal
 
 Add these bindings to Zed's `keymap.json`. They send `Shift+Enter` (new line), `Ctrl+-` (undo) and `Ctrl+Alt+]` (jump backward to a character) to PiG:
 
@@ -169,11 +214,15 @@ Add these bindings to Zed's `keymap.json`. They send `Shift+Enter` (new line), `
 }
 ```
 
-### Windows Terminal
+## Windows Terminal
 
-On Windows and in WSL, PiG uses Windows defaults for some keys. For example, `Ctrl+Q` queues a follow-up, because Windows Terminal uses `Alt+Enter` for fullscreen. See [keybindings](/docs/latest/keybindings).
+On Windows and in WSL, PiG uses Windows defaults for some keys. See [keybindings](/docs/latest/keybindings) for the complete list.
 
-To send `Shift+Enter`, open Windows Terminal's `settings.json` (**Settings > Open JSON file**) and add this object to the `actions` array:
+### Forward Shift+Enter
+
+When PiG runs natively on Windows, it checks the local Shift key state and treats plain Return or `ESC` + Return as `Shift+Enter` while Shift is held. This fallback does not work in WSL or over SSH. If `Shift+Enter` still submits, forward it explicitly.
+
+Open Windows Terminal's `settings.json` with `Ctrl+Shift+,` or **Settings > Open JSON file** and add this object to the `actions` array:
 
 ```json
 {
@@ -182,19 +231,31 @@ To send `Shift+Enter`, open Windows Terminal's `settings.json` (**Settings > Ope
 }
 ```
 
-Close every Windows Terminal window and start it again.
+Close every Windows Terminal window and start it again, then verify that `Shift+Enter` inserts a new line in PiG.
 
-To queue follow-ups with `Alt+Enter` instead, make Windows Terminal send the key the same way with `\u001b[13;3u`, then bind `app.message.followUp` to `alt+enter` in `~/.pig/agent/keybindings.json`.
+### Use Alt+Enter for follow-ups
 
-### xfce4-terminal and Terminator
+Windows Terminal binds `Alt+Enter` to fullscreen by default, so PiG uses `Ctrl+Q` for follow-ups on Windows and WSL.
 
-These terminals cannot report modified `Enter` keys. `Shift+Enter` and `Ctrl+Enter` bindings do not work there. Use `Ctrl+J` for a new line, or use a terminal with extended key support such as Kitty, Ghostty, WezTerm, iTerm2 or Windows Terminal.
+To queue follow-ups with `Alt+Enter` instead, make Windows Terminal send the key the same way with `\u001b[13;3u`, then bind `app.message.followUp` to `alt+enter` in `~/.pig/agent/keybindings.json`. See [keybindings](/docs/latest/keybindings).
 
-### IntelliJ IDEA
+## xfce4-terminal and Terminator
 
-The IntelliJ terminal cannot tell `Shift+Enter` from `Enter`. Use `Ctrl+J` for a new line, or run PiG in another terminal.
+These terminals cannot reliably distinguish modified `Enter` keys from plain `Enter`. Custom bindings such as `Shift+Enter` and `Ctrl+Enter` may not work there. Use `Ctrl+J` for a new line, or use a terminal with extended-key support such as Kitty, Ghostty, WezTerm, iTerm2, Windows Terminal, or a compatible Alacritty build.
 
-### herdr
+## IntelliJ IDEA integrated terminal
+
+IntelliJ IDEA's built-in terminal cannot reliably distinguish `Shift+Enter` from plain `Enter`. Use `Ctrl+J` for a new line, or run PiG in a terminal with extended-key support.
+
+If an IME candidate window does not follow the text cursor, show the hardware cursor:
+
+```bash
+PI_HARDWARE_CURSOR=1 pig
+```
+
+See [IME candidate window](#ime-candidate-window).
+
+## herdr
 
 PiG reports its state to [herdr](https://herdr.dev) as its own agent, through herdr's [third-party agent path](https://herdr.dev/docs/add-herdr-support/). Pigpen's herdr extension reports with `pane.report_agent` under the source `pig` and the agent `pig`. It includes the session's path and id, so herdr can resume a PiG session, and it releases the pane when PiG quits. Install it from Pigpen, or use the `herdr` or `pig-with-batteries` Piglet.
 
@@ -215,7 +276,7 @@ pi
 
 `HERDR_AGENT` is herdr's documented hint for wrappers. herdr reads it from the environment of the process you launch, on Linux and macOS, so set it on the command and not inside a running session. Do not export it for the whole shell, because herdr then treats every process in the pane as `pi`.
 
-### IME candidate window
+## IME candidate window
 
 PiG draws its own cursor. Some input methods, for example CJK input in the IntelliJ terminal or in WezTerm under WSL, then place their candidate window in the wrong position. Show the terminal's cursor so the input method can follow it:
 
@@ -233,11 +294,21 @@ Images are off inside `tmux` and `screen`. To see images, run PiG outside the mu
 
 In herdr (`TERM_PROGRAM=herdr`), PiG shows images with the Kitty graphics protocol, as Pi 1.12.0 does. Pi 1.1.0 showed no images there. When a pane sets `HERDR_ENV=1`, PiG shows images only if herdr also sets `HERDR_KITTY_GRAPHICS=1` (D44).
 
-## Capability overrides
+## Override detected capabilities
 
-Set `PI_HYPERLINKS`, `PI_IMAGE_PROTOCOL`, or `PI_TRUE_COLOR` to override capability detection. The matching `terminal.hyperlinks`, `terminal.images`, and `terminal.trueColor` settings take precedence over environment variables. See [settings](/docs/latest/settings).
+PiG automatically detects OSC 8 hyperlinks, inline image protocols, and truecolor support. A terminal proxy or multiplexer can make that detection inaccurate.
 
-Use `terminal.showImages` or `/settings` to hide images without changing protocol detection.
+| Capability | Environment variable | Setting |
+|---|---|---|
+| Hyperlinks | `PI_HYPERLINKS=1\|0\|auto` | `terminal.hyperlinks: true\|false\|"auto"` |
+| Inline images | `PI_IMAGE_PROTOCOL=kitty\|iterm2\|none\|auto` | `terminal.images: "kitty"\|"iterm2"\|false\|"auto"` |
+| Truecolor | `PI_TRUE_COLOR=1\|0\|auto` | `terminal.trueColor: true\|false\|"auto"` |
+
+Settings take precedence over environment variables. An unset value or `auto` preserves automatic detection. Use `terminal.showImages` or `/settings` to hide images without changing protocol detection.
+
+GNU screen forwards truecolor only with `truecolor on` in `~/.screenrc` (screen 4.7 or later), so PiG uses 256 colors when `TERM` starts with `screen`. If you enabled it, set `PI_TRUE_COLOR=1`.
+
+Only force a capability supported by the complete terminal path. Unsupported escape sequences can corrupt rendering. See [environment variables](/docs/latest/environment-variables) and [settings](/docs/latest/settings) for the canonical value definitions.
 
 ## Closing an interactive session
 

@@ -1,7 +1,7 @@
 <h1 align="center">PiG Roam</h1>
 
 <p align="center">
-  Go-native desktop, mobile, and web GUI for PiG in <code>PiG/apps/pig-roam</code>, mirroring upstream Pi Roam (<code>apps/p4</code>) with dynamic harness skins and six-language localization.
+  Desktop, mobile, and web clients for PiG, based on upstream Pi Roam.
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/Go-1.27+-00ADD8" alt="Go: 1.27+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
   <br>
-  <a href="https://github.com/earendil-works/pi"><img src="https://img.shields.io/badge/Upstream-Pi%20Roam%20(apps/p4)-8A2BE2" alt="Upstream: Pi Roam (apps/p4)"></a>
+  <a href="https://github.com/earendil-works/pi/tree/main/apps/roam"><img src="https://img.shields.io/badge/Upstream-Pi%20Roam-8A2BE2" alt="Upstream: Pi Roam"></a>
   <a href="https://pi-in-go.dev"><img src="https://img.shields.io/badge/PiG-pi--in--go.dev-25c99b" alt="PiG: pi-in-go.dev"></a>
 </p>
 
@@ -35,7 +35,7 @@ irm https://raw.githubusercontent.com/Pi-in-Go/PiG/main/apps/pig-roam/install.ps
 
 Or download `pig-roam-<version>-windows-amd64-setup.exe` (or `arm64`) from the [releases page](https://github.com/Pi-in-Go/PiG/releases?q=apps%2Fpig-roam) and run it.
 
-You need nothing else first. PiG Roam runs on Node.js and the `pig` agent. The installer fetches each one only when your computer does not have it. Every download is checked before it is used, and nothing needs administrator rights.
+The server and the built-in PiG agent run in Go. The standard Chord plugin host needs Node.js for the bundled web interface and sign-in. A native plugin does not need Node.js to execute.
 
 ## Start
 
@@ -75,7 +75,7 @@ cmd/pig-roam-desktop/  native desktop & mobile shell (mygo WebView, dev.piingo.p
 internal/              Chord runtime, Durable sessions, Things world, i18n (de/ja/zh/ko/es/fr), HTTP API, @pig-roam/* web entry
 skins/                 dynamic GUI skins (@pig-roam/skin-*: Hermes, OpenCode, DSH)
 scripts/               branding invariant gate (check-branding.py) and parity checker (check-portmap.py)
-docs/parity/           canonical PORT_MAP.md, DIVERGENCES.md, inventory (*.jsonl), and handover
+docs/parity/           plugin inventory, historical file map and recorded differences
 ```
 
 ## Development
@@ -88,4 +88,4 @@ make portmap-check
 
 ## Upstream and license
 
-Mirrors [earendil-works/pi](https://github.com/earendil-works/pi) `apps/p4` (Pi Roam). See [`provenance.json`](provenance.json), [`docs/parity/DIVERGENCES.md`](docs/parity/DIVERGENCES.md), and [`docs/parity/inventory/`](docs/parity/inventory/) for pinned scope and parity status.
+The reference is [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) at the [repository pin](../../.upstream/pin). The [current source map](../../docs/parity/PORT_MAP_ROAM.md) records which files the inventory covers. It does not establish behavioral parity. See [how to compare the applications](docs/parity/README.md), [historical provenance](provenance.json), and [known differences](docs/parity/DIVERGENCES.md).

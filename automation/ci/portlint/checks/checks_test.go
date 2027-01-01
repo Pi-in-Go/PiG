@@ -3,10 +3,16 @@
 package checks
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
@@ -23,6 +29,42 @@ func TestAnalyzers(t *testing.T) {
 			t.Parallel()
 			analysistest.Run(t, testdata, c.Analyzer, name)
 		})
+	}
+}
+
+// Each append reads the old dst. Counting paths through those assignments instead of distinct dependencies doubles the retained state at every line.
+func TestSectionDependenciesStayBoundedAcrossAppends(t *testing.T) {
+	src := `package p
+func render(a, b *struct{ text string }) {
+	dst := []byte(a.text)
+` + strings.Repeat("dst = append(dst, b.text...)\n", 12) + "}"
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "render.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := &types.Info{
+		Defs:       make(map[*ast.Ident]types.Object),
+		Uses:       make(map[*ast.Ident]types.Object),
+		Types:      make(map[ast.Expr]types.TypeAndValue),
+		Selections: make(map[*ast.SelectorExpr]*types.Selection),
+	}
+	if _, err := new(types.Config).Check("p", fset, []*ast.File{file}, info); err != nil {
+		t.Fatal(err)
+	}
+	body := file.Decls[0].(*ast.FuncDecl).Body
+	u := sectionUnit{Pass: &Pass{Pass: &analysis.Pass{TypesInfo: info}}, body: body}
+	u.collectTaint()
+	dst := info.Defs[body.List[0].(*ast.AssignStmt).Lhs[0].(*ast.Ident)]
+	if reads := u.taint[dst]; !slices.Equal(reads, []string{"a.text", "b.text"}) {
+		t.Fatalf("got %d dependencies, want a.text then b.text", len(reads))
+	}
+	seen := map[types.Object]bool{}
+	for _, root := range u.taintRoots[dst] {
+		if seen[root] {
+			t.Fatalf("repeated root %s", root.Name())
+		}
+		seen[root] = true
 	}
 }
 

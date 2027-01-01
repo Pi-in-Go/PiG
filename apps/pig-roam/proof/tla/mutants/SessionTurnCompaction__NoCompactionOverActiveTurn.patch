@@ -1,0 +1,11 @@
+--- SessionTurnCompaction.tla
++++ SessionTurnCompaction.tla
+@@ -129,7 +129,7 @@
+     /\ ~deleted
+     /\ ~compacting
+     /\ cutoff \in convEntries
+-    /\ (turnState = "IDLE" \/ cutoff \notin Descendants(activeTurnHead))
++    /\ TRUE
+     /\ compacting' = TRUE
+     /\ compactCutoff' = cutoff
+     /\ UNCHANGED <<convEntries, entryParent, entryKind, entryAuthority,

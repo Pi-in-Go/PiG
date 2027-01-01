@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -176,7 +177,11 @@ func (b *LoopbackBridge) Forward(w http.ResponseWriter, r *http.Request, id Veri
 	if strings.TrimSpace(forwarded.RemoteAddr) == "" {
 		forwarded.RemoteAddr = "transport:" + strings.TrimSpace(id.Provider)
 	}
-	if fwdHost := hostFromOrigin(id.Origin); fwdHost != "" {
+	verifiedOrigin := strings.TrimSpace(id.Origin)
+	if canon := CanonicalOrigin(verifiedOrigin); canon != "" {
+		verifiedOrigin = canon
+	}
+	if fwdHost := hostFromOrigin(verifiedOrigin); fwdHost != "" {
 		forwarded.Header.Set(HeaderForwardedHost, fwdHost)
 	}
 	forwarded.Header.Set(HeaderRemoteMark, b.encodedMark)
@@ -185,8 +190,8 @@ func (b *LoopbackBridge) Forward(w http.ResponseWriter, r *http.Request, id Veri
 	if id.RoleHint != "" {
 		forwarded.Header.Set(HeaderRoleHint, id.RoleHint)
 	}
-	if id.Origin != "" {
-		forwarded.Header.Set(HeaderOrigin, id.Origin)
+	if verifiedOrigin != "" {
+		forwarded.Header.Set(HeaderOrigin, verifiedOrigin)
 	}
 
 	b.target.ServeHTTP(w, forwarded)
@@ -219,11 +224,15 @@ func (b *LoopbackBridge) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
+		rawOrigin := strings.TrimSpace(r.Header.Get(HeaderOrigin))
+		if canon := CanonicalOrigin(rawOrigin); canon != "" {
+			rawOrigin = canon
+		}
 		id := VerifiedIdentity{
 			Provider: strings.TrimSpace(r.Header.Get(HeaderProvider)),
 			Subject:  strings.TrimSpace(r.Header.Get(HeaderSubject)),
 			RoleHint: strings.TrimSpace(r.Header.Get(HeaderRoleHint)),
-			Origin:   strings.TrimSpace(r.Header.Get(HeaderOrigin)),
+			Origin:   rawOrigin,
 		}
 		if id.Provider == "" || id.Subject == "" {
 			http.Error(w, "incomplete verified transport identity", http.StatusForbidden)
@@ -257,6 +266,63 @@ func HostGuardMiddleware(allowedHosts func() []string, next http.Handler) http.H
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// CanonicalOrigin normalizes a configured http(s) origin to "scheme://host"
+// with lowercase scheme and host and default ports (:80, :443) omitted.
+// Returns "" if raw is not a valid http(s) origin.
+func CanonicalOrigin(raw string) string {
+	return normalizeHTTPOrigin(raw, true)
+}
+
+// MatchesVerifiedOrigin reports whether requestOrigin is a valid browser Origin
+// header matching the authoritative verifiedOrigin. Client-supplied forwarding
+// headers are never consulted.
+func MatchesVerifiedOrigin(requestOrigin, verifiedOrigin string) bool {
+	req := normalizeHTTPOrigin(requestOrigin, false)
+	if req == "" {
+		return false
+	}
+	ver := CanonicalOrigin(verifiedOrigin)
+	if ver == "" {
+		return false
+	}
+	return req == ver
+}
+
+func normalizeHTTPOrigin(raw string, allowTrailingSlash bool) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.EqualFold(s, "null") {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return ""
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	if u.Path != "" && (!allowTrailingSlash || u.Path != "/") {
+		return ""
+	}
+	host := strings.ToLower(u.Host)
+	if h, p, err := net.SplitHostPort(host); err == nil {
+		if p == "" {
+			return ""
+		}
+		if (scheme == "http" && p == "80") || (scheme == "https" && p == "443") {
+			if strings.Contains(h, ":") {
+				host = "[" + h + "]"
+			} else {
+				host = h
+			}
+		}
+	}
+	return scheme + "://" + host
 }
 
 func hostFromOrigin(origin string) string {

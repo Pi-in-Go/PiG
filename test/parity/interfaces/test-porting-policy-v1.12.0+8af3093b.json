@@ -2559,15 +2559,15 @@
       "path": "packages/chord/test/data/errors.test.ts",
       "upstreamTestHash": "sha256:6a32cdbf78c88a5a550acf6295c556c40a697b6110ca786eafe696fa258a7ee9",
       "area": "extensions",
-      "tags": [],
-      "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (errors_test.go, typelevel_test.go) runs in package chord/next/data through exported production functions such as IsChordError, ChordErrorFromJson, NewChordError, Invalid; no export_test seam or test-only stand-in replaces the code under test."
+      "tags": ["hot-path"],
+      "rationale": "PiG Roam serves Chord plugin errors over live links. Go tests exercise the decoder and helpers. The Node host runs the shipped error classes and their declarations are type-checked."
     },
     {
       "path": "packages/chord/test/data/failure.test.ts",
       "upstreamTestHash": "sha256:9fdebcc271f3fafcc46091667df066dbc1ac0dbffae386e6f5972f267539c9ae",
       "area": "extensions",
-      "tags": [],
-      "rationale": "Chord v2 (Pi 93029a0f..e7a0df27) has no PiG product consumer outside chord/next, so it is not on a PiG product hot path."
+      "tags": ["hot-path"],
+      "rationale": "The live Chord host compares causes on object retry and route admission changes. PiG Roam uses this host for plugins and workers."
     },
     {
       "path": "packages/chord/test/data/kept.test.ts",
@@ -2598,8 +2598,8 @@
       "path": "packages/chord/test/data/principal.test.ts",
       "upstreamTestHash": "sha256:cbd14fbe1e0d7f1449822084256ab207d7eda4e55041710bab05e5d457689b2e",
       "area": "extensions",
-      "tags": [],
-      "rationale": "Chord v2 (Pi 93029a0f..c23b9ec1) has no PiG product consumer outside chord/next beyond durable's imports of chord/next/{contracts,data,documents,registries,state,store} and chord/{delta,sqlite,output,telemetrysqlite}; no non-test Go code outside chord imports its package, so it is not on a PiG product hot path. Production-path review (ChordDelta, 2026-11-08): the Go evidence (principal_test.go) runs in package chord/next/data through exported production functions such as PrincipalKey, CanonicalJson, NewPrincipalKeyFunction, SamePrincipal; no export_test seam or test-only stand-in replaces the code under test."
+      "tags": ["hot-path"],
+      "rationale": "PiG Roam's Chord hosts use principal keys for object identity and strict canonical argument keys for shared reads. Both the Go host and the shipped TypeScript run the cases they can represent."
     },
     {
       "path": "packages/chord/test/data/validator.test.ts",

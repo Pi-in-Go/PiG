@@ -92,13 +92,25 @@ class PackageListTests(unittest.TestCase):
 APPS_RECORD = "\nOutside the packages: `apps/roam`, `apps/roam-mac`, and `apps/roam-windows` are tracked outside the packages.\n"
 
 
-def build_apps(root: pathlib.Path, files, record=APPS_RECORD):
+ROAM_MAP = """# PORT_MAP_ROAM
+
+## `apps/roam/src/`
+
+| upstream | pig-roam | status |
+|---|---|---|
+| `apps/roam/src/main.ts` | `apps/pig-roam/internal/base/app.go` | ✅ |
+"""
+
+
+def build_apps(root: pathlib.Path, files, record=APPS_RECORD, roam_map=ROAM_MAP):
     build(root, ["alpha", "beta"])
     for relative in files:
         path = root / "upstream" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x\n")
     (root / "PORT_MAP.md").write_text(PORT_MAP + record)
+    if roam_map is not None:
+        (root / "PORT_MAP_ROAM.md").write_text(roam_map)
 
 
 def run_listing(listing: str):
@@ -200,58 +212,72 @@ class AppsTests(unittest.TestCase):
 
 
 
-class P4PortMapTests(unittest.TestCase):
-    P4_MAP = """# PORT_MAP_P4
+class RoamPortMapTests(unittest.TestCase):
+    ROAM_MAP = ROAM_MAP
 
-## `apps/p4/src/`
-
-| upstream | piggy | status |
-|---|---|---|
-| `apps/p4/src/main.ts` | `apps/piggy/internal/base/app.go` | ✅ |
-"""
-
-    def test_p4_file_missing_row_fails(self):
+    def test_roam_file_missing_row_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            (root / "upstream" / "apps" / "p4" / "src").mkdir(parents=True)
-            (root / "upstream" / "apps" / "p4" / "src" / "main.ts").write_text("x\n")
-            (root / "upstream" / "apps" / "p4" / "src" / "extra.ts").write_text("x\n")
-            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
-            missing, stale, unknown, _ = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
-            self.assertEqual(missing, ["apps/p4/src/extra.ts"])
+            (root / "upstream" / "apps" / "roam" / "src").mkdir(parents=True)
+            (root / "upstream" / "apps" / "roam" / "src" / "main.ts").write_text("x\n")
+            (root / "upstream" / "apps" / "roam" / "src" / "extra.ts").write_text("x\n")
+            (root / "PORT_MAP_ROAM.md").write_text(self.ROAM_MAP)
+            missing, stale, unknown, _ = drift.check_roam_port_map(root / "upstream", root / "PORT_MAP_ROAM.md")
+            self.assertEqual(missing, ["apps/roam/src/extra.ts"])
             self.assertEqual(stale, [])
             self.assertEqual(unknown, [])
 
-    def test_p4_complete_map_passes(self):
+    def test_roam_complete_map_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            (root / "upstream" / "apps" / "p4" / "src").mkdir(parents=True)
-            (root / "upstream" / "apps" / "p4" / "src" / "main.ts").write_text("x\n")
-            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
-            missing, stale, unknown, count = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            (root / "upstream" / "apps" / "roam" / "src").mkdir(parents=True)
+            (root / "upstream" / "apps" / "roam" / "src" / "main.ts").write_text("x\n")
+            (root / "PORT_MAP_ROAM.md").write_text(self.ROAM_MAP)
+            missing, stale, unknown, count = drift.check_roam_port_map(root / "upstream", root / "PORT_MAP_ROAM.md")
             self.assertEqual((missing, stale, unknown, count), ([], [], [], 1))
 
-    def test_p4_stale_row_fails(self):
+    def test_roam_stale_row_and_obsolete_p4_row_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            (root / "upstream" / "apps" / "p4" / "src").mkdir(parents=True)
-            (root / "upstream" / "apps" / "p4" / "src" / "main.ts").write_text("x\n")
-            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP + "| `apps/p4/src/gone.ts` | `apps/piggy/x.go` | ✅ |\n")
-            missing, stale, unknown, _ = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            (root / "upstream" / "apps" / "roam" / "src").mkdir(parents=True)
+            (root / "upstream" / "apps" / "roam" / "src" / "main.ts").write_text("x\n")
+            (root / "PORT_MAP_ROAM.md").write_text(
+                self.ROAM_MAP
+                + "| `apps/roam/src/gone.ts` | `apps/pig-roam/x.go` | ✅ |\n"
+                + "| `apps/p4/src/main.ts` | `apps/pig-roam/x.go` | ✅ |\n"
+            )
+            missing, stale, unknown, _ = drift.check_roam_port_map(root / "upstream", root / "PORT_MAP_ROAM.md")
             self.assertEqual(missing, [])
-            self.assertEqual([r.upstream for r in stale], ["apps/p4/src/gone.ts"])
+            self.assertEqual([r.upstream for r in stale], ["apps/roam/src/gone.ts", "apps/p4/src/main.ts"])
             self.assertEqual(unknown, [])
 
-    def test_p4_stale_row_fails_even_when_apps_p4_has_no_ts_files(self):
+    def test_roam_stale_row_fails_even_when_apps_roam_has_no_ts_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            (root / "upstream" / "apps" / "p4").mkdir(parents=True)
-            (root / "upstream" / "apps" / "p4" / "README.md").write_text("x\n")
-            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
-            missing, stale, unknown, _ = drift.check_p4_port_map(root / "upstream", root / "PORT_MAP_P4.md")
+            (root / "upstream" / "apps" / "roam").mkdir(parents=True)
+            (root / "upstream" / "apps" / "roam" / "README.md").write_text("x\n")
+            (root / "PORT_MAP_ROAM.md").write_text(self.ROAM_MAP)
+            missing, stale, unknown, _ = drift.check_roam_port_map(root / "upstream", root / "PORT_MAP_ROAM.md")
             self.assertEqual(missing, [])
-            self.assertEqual([r.upstream for r in stale], ["apps/p4/src/main.ts"])
+            self.assertEqual([r.upstream for r in stale], ["apps/roam/src/main.ts"])
             self.assertEqual(unknown, [])
+
+    def test_default_cli_checks_roam_port_map_without_explicit_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build_apps(root, [*AppsTests.RECORDED, "apps/roam/src/unmapped.ts"])
+            result = run(root)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("apps/roam source files missing from", result.stderr)
+            self.assertIn("apps/roam/src/unmapped.ts", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build_apps(root, AppsTests.RECORDED, roam_map=self.ROAM_MAP + "| `apps/roam/src/gone.ts` | `apps/pig-roam/x.go` | ✅ |\n")
+            result = run(root)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("rows whose upstream file no longer exists", result.stderr)
+            self.assertIn("apps/roam/src/gone.ts", result.stderr)
 
 if __name__ == "__main__":
     unittest.main()

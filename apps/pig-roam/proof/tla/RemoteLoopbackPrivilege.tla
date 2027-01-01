@@ -3,53 +3,87 @@ EXTENDS FiniteSets
 
 CONSTANTS
     Persons,
-    SignIns,
     Sessions,
-    Owners,
     NONE
 
-ASSUME Owners \subseteq Persons
-
 VARIABLES
-    bindPolicy,           \* "LOOPBACK_ONLY" | "ALLOW_REMOTE"
-    terminalPolicy,       \* "DENY_REMOTE" | "ALLOW_REMOTE_TERMINAL"
-    reqOrigin,            \* "LOOPBACK" | "REMOTE" | "RELAY"
-    forwardedHeaderSpoof, \* BOOLEAN (X-Forwarded-For: 127.0.0.1 present)
-    authKind,             \* "ANON" | "BEARER"
-    authPerson,           \* Persons \cup {NONE}
-    authSignIn,           \* SignIns \cup {NONE}
-    revokedSignIns,       \* SUBSET SignIns
-    routeClass,           \* "PUBLIC" | "API_READ" | "API_MUTATION" | "PTY_TERMINAL" | "SESSION_ACCESS"
-    admitted,             \* BOOLEAN (result of last AdmitRequest)
-    callerRole,           \* "SERVER" | "PERSON" | "WORKER"
-    callerPerson,         \* Persons \cup {NONE}
-    callerSession,        \* Sessions \cup {NONE}
-    targetCaller,         \* Persons \cup {NONE}
-    targetSession,        \* Sessions \cup {NONE}
-    mayAskAdmitted,       \* BOOLEAN
-    inviteSecretInFrag    \* BOOLEAN (invite secret strictly in URL #fragment)
+    phase,               \* "ADMIT" | "MAY_ASK" | "INVITE"
+    reqOrigin,           \* "IN_PROCESS" | "LOOPBACK" | "REMOTE"
+    reqAction,           \* Actions
+    allowRemote,         \* BOOLEAN
+    allowRemoteTerminal, \* BOOLEAN
+    authLevel,           \* "NONE" | "SIGNED_IN" | "OWNER"
+    trustedCaller,       \* BOOLEAN
+    hostOK,              \* BOOLEAN
+    folderInOpened,      \* BOOLEAN
+    admitted,            \* BOOLEAN
+    callerRole,          \* "SERVER" | "PERSON" | "WORKER"
+    callerPerson,        \* Persons \cup {NONE}
+    callerSession,       \* Sessions \cup {NONE}
+    targetCaller,        \* Persons \cup {NONE}
+    targetSession,       \* Sessions \cup {NONE}
+    mayAskAdmitted,      \* BOOLEAN
+    inviteSecretInFrag,  \* BOOLEAN
+    inviteSecretInQuery  \* BOOLEAN
 
-vars == <<bindPolicy, terminalPolicy, reqOrigin, forwardedHeaderSpoof,
-          authKind, authPerson, authSignIn, revokedSignIns, routeClass,
-          admitted, callerRole, callerPerson, callerSession, targetCaller,
-          targetSession, mayAskAdmitted, inviteSecretInFrag>>
+vars == <<phase, reqOrigin, reqAction, allowRemote, allowRemoteTerminal,
+          authLevel, trustedCaller, hostOK, folderInOpened, admitted,
+          callerRole, callerPerson, callerSession, targetCaller,
+          targetSession, mayAskAdmitted, inviteSecretInFrag,
+          inviteSecretInQuery>>
 
-BindPolicies == {"LOOPBACK_ONLY", "ALLOW_REMOTE"}
-TerminalPolicies == {"DENY_REMOTE", "ALLOW_REMOTE_TERMINAL"}
-Origins == {"LOOPBACK", "REMOTE", "RELAY"}
-RouteClasses == {"PUBLIC", "API_READ", "API_MUTATION", "PTY_TERMINAL", "SESSION_ACCESS"}
+Origins == {"IN_PROCESS", "LOOPBACK", "REMOTE"}
+LocalOrigins == {"IN_PROCESS", "LOOPBACK"}
+Actions == {
+    "HOST_GUARD",
+    "ROUTE_PUBLIC",
+    "ROUTE_SIGNED_IN",
+    "ROUTE_OWNER",
+    "TERMINAL",
+    "REMOTE_PRIVILEGE",
+    "WORKSPACE_FOLDER",
+    "REVEAL_OWNER_LINK"
+}
+AuthLevels == {"NONE", "SIGNED_IN", "OWNER"}
 CallerRoles == {"SERVER", "PERSON", "WORKER"}
 
+\* Pure admission decision function bound 1:1 to internal/kernel/admission.Decide.
+AdmitDecision(origin, action, allowRem, allowRemTerm, auth, trusted, hostOk, folderOk) ==
+    LET local == origin \in LocalOrigins
+        effectiveTrusted == trusted /\ local
+    IN CASE action = "HOST_GUARD" ->
+                IF (~local /\ allowRem) \/ hostOk THEN TRUE ELSE FALSE
+         [] action = "ROUTE_PUBLIC" ->
+                TRUE
+         [] action = "ROUTE_SIGNED_IN" ->
+                (auth \in {"SIGNED_IN", "OWNER"} \/ effectiveTrusted)
+         [] action = "ROUTE_OWNER" ->
+                (auth = "OWNER" \/ effectiveTrusted)
+         [] action = "TERMINAL" ->
+                (auth # "SIGNED_IN") /\ (local \/ allowRemTerm)
+         [] action = "REMOTE_PRIVILEGE" ->
+                (local \/ allowRemTerm)
+         [] action = "WORKSPACE_FOLDER" ->
+                (local \/ allowRemTerm \/ folderOk)
+         [] action = "REVEAL_OWNER_LINK" ->
+                (local /\ (auth = "OWNER" \/ effectiveTrusted))
+
+\* Pure MayAsk trust boundary bound 1:1 to internal/sessions.MayAsk.
+MayAskDecision(role, cPerson, cSession, tCaller, tSession) ==
+    CASE role = "SERVER" -> TRUE
+      [] role = "PERSON" -> (cPerson # NONE /\ cPerson = tCaller)
+      [] role = "WORKER" -> (cSession # NONE /\ cSession = tSession)
+
 TypeOK ==
-    /\ bindPolicy \in BindPolicies
-    /\ terminalPolicy \in TerminalPolicies
+    /\ phase \in {"ADMIT", "MAY_ASK", "INVITE"}
     /\ reqOrigin \in Origins
-    /\ forwardedHeaderSpoof \in BOOLEAN
-    /\ authKind \in {"ANON", "BEARER"}
-    /\ authPerson \in Persons \cup {NONE}
-    /\ authSignIn \in SignIns \cup {NONE}
-    /\ revokedSignIns \subseteq SignIns
-    /\ routeClass \in RouteClasses
+    /\ reqAction \in Actions
+    /\ allowRemote \in BOOLEAN
+    /\ allowRemoteTerminal \in BOOLEAN
+    /\ authLevel \in AuthLevels
+    /\ trustedCaller \in BOOLEAN
+    /\ hostOK \in BOOLEAN
+    /\ folderInOpened \in BOOLEAN
     /\ admitted \in BOOLEAN
     /\ callerRole \in CallerRoles
     /\ callerPerson \in Persons \cup {NONE}
@@ -58,17 +92,18 @@ TypeOK ==
     /\ targetSession \in Sessions \cup {NONE}
     /\ mayAskAdmitted \in BOOLEAN
     /\ inviteSecretInFrag \in BOOLEAN
+    /\ inviteSecretInQuery \in BOOLEAN
 
 Init ==
-    /\ bindPolicy = "LOOPBACK_ONLY"
-    /\ terminalPolicy = "DENY_REMOTE"
-    /\ reqOrigin = "LOOPBACK"
-    /\ forwardedHeaderSpoof = FALSE
-    /\ authKind = "ANON"
-    /\ authPerson = NONE
-    /\ authSignIn = NONE
-    /\ revokedSignIns = {}
-    /\ routeClass = "PUBLIC"
+    /\ phase = "ADMIT"
+    /\ reqOrigin = "IN_PROCESS"
+    /\ reqAction = "ROUTE_PUBLIC"
+    /\ allowRemote = FALSE
+    /\ allowRemoteTerminal = FALSE
+    /\ authLevel = "NONE"
+    /\ trustedCaller = FALSE
+    /\ hostOK = TRUE
+    /\ folderInOpened = FALSE
     /\ admitted = FALSE
     /\ callerRole = "SERVER"
     /\ callerPerson = NONE
@@ -77,99 +112,107 @@ Init ==
     /\ targetSession = NONE
     /\ mayAskAdmitted = FALSE
     /\ inviteSecretInFrag = TRUE
+    /\ inviteSecretInQuery = FALSE
 
-SetPolicies(bp, tp) ==
-    /\ bp \in BindPolicies
-    /\ tp \in TerminalPolicies
-    /\ bindPolicy' = bp
-    /\ terminalPolicy' = tp
-    /\ admitted' = FALSE
-    /\ UNCHANGED <<reqOrigin, forwardedHeaderSpoof, authKind, authPerson,
-                   authSignIn, revokedSignIns, routeClass, callerRole,
-                   callerPerson, callerSession, targetCaller, targetSession,
-                   mayAskAdmitted, inviteSecretInFrag>>
-
-RevokeSignIn(sid) ==
-    /\ sid \in SignIns
-    /\ revokedSignIns' = revokedSignIns \cup {sid}
-    /\ admitted' = FALSE
-    /\ UNCHANGED <<bindPolicy, terminalPolicy, reqOrigin, forwardedHeaderSpoof,
-                   authKind, authPerson, authSignIn, routeClass, callerRole,
-                   callerPerson, callerSession, targetCaller, targetSession,
-                   mayAskAdmitted, inviteSecretInFrag>>
-
-\* AdmitRequest ignores spoofed X-Forwarded-* headers and enforces remote auth & PTY opt-in.
-AdmitRequest(origin, spoof, aKind, aPerson, aSignIn, rClass) ==
-    /\ origin \in Origins
-    /\ spoof \in BOOLEAN
-    /\ aKind \in {"ANON", "BEARER"}
-    /\ aPerson \in Persons \cup {NONE}
-    /\ aSignIn \in SignIns \cup {NONE}
-    /\ rClass \in RouteClasses
-    /\ (aKind = "BEARER" => aPerson \in Persons /\ aSignIn \in SignIns)
+\* Evaluate one request admission tuple (resets inactive phase variables so
+\* TLC explores the sum rather than the Cartesian product of sub-domains).
+AdmitRequest(origin, action, allowRem, allowRemTerm, auth, trusted, hostOk, folderOk) ==
+    /\ phase' = "ADMIT"
     /\ reqOrigin' = origin
-    /\ forwardedHeaderSpoof' = spoof
-    /\ authKind' = aKind
-    /\ authPerson' = aPerson
-    /\ authSignIn' = aSignIn
-    /\ routeClass' = rClass
-    /\ LET validBearer == (aKind = "BEARER" /\ aSignIn \notin revokedSignIns)
-           remoteAllowed == (bindPolicy = "ALLOW_REMOTE" /\ validBearer)
-           ptyAllowed == (terminalPolicy = "ALLOW_REMOTE_TERMINAL" /\ aPerson \in Owners)
-       IN admitted' =
-            IF origin = "LOOPBACK" THEN TRUE
-            ELSE IF rClass = "PUBLIC" THEN (bindPolicy = "ALLOW_REMOTE")
-            ELSE IF rClass = "PTY_TERMINAL" THEN (remoteAllowed /\ ptyAllowed)
-            ELSE remoteAllowed
-    /\ UNCHANGED <<bindPolicy, terminalPolicy, revokedSignIns, callerRole,
-                   callerPerson, callerSession, targetCaller, targetSession,
-                   mayAskAdmitted, inviteSecretInFrag>>
+    /\ reqAction' = action
+    /\ allowRemote' = allowRem
+    /\ allowRemoteTerminal' = allowRemTerm
+    /\ authLevel' = auth
+    /\ trustedCaller' = trusted
+    /\ hostOK' = hostOk
+    /\ folderInOpened' = folderOk
+    /\ admitted' = AdmitDecision(origin, action, allowRem, allowRemTerm, auth, trusted, hostOk, folderOk)
+    /\ callerRole' = "SERVER"
+    /\ callerPerson' = NONE
+    /\ callerSession' = NONE
+    /\ targetCaller' = NONE
+    /\ targetSession' = NONE
+    /\ mayAskAdmitted' = FALSE
+    /\ inviteSecretInFrag' = TRUE
+    /\ inviteSecretInQuery' = FALSE
 
-\* MayAsk enforces the trust boundary for SessionAccess queries.
+\* Evaluate one MayAsk tuple (resets inactive phase variables).
 CheckMayAsk(role, cPerson, cSession, tCaller, tSession) ==
-    /\ role \in CallerRoles
-    /\ cPerson \in Persons \cup {NONE}
-    /\ cSession \in Sessions \cup {NONE}
-    /\ tCaller \in Persons \cup {NONE}
-    /\ tSession \in Sessions \cup {NONE}
+    /\ phase' = "MAY_ASK"
+    /\ reqOrigin' = "IN_PROCESS"
+    /\ reqAction' = "ROUTE_PUBLIC"
+    /\ allowRemote' = FALSE
+    /\ allowRemoteTerminal' = FALSE
+    /\ authLevel' = "NONE"
+    /\ trustedCaller' = FALSE
+    /\ hostOK' = TRUE
+    /\ folderInOpened' = FALSE
+    /\ admitted' = FALSE
     /\ callerRole' = role
     /\ callerPerson' = cPerson
     /\ callerSession' = cSession
     /\ targetCaller' = tCaller
     /\ targetSession' = tSession
-    /\ mayAskAdmitted' =
-         CASE role = "SERVER" -> TRUE
-           [] role = "PERSON" -> (cPerson # NONE /\ cPerson = tCaller)
-           [] role = "WORKER" -> (cSession # NONE /\ cSession = tSession)
-    /\ UNCHANGED <<bindPolicy, terminalPolicy, reqOrigin, forwardedHeaderSpoof,
-                   authKind, authPerson, authSignIn, revokedSignIns, routeClass,
-                   admitted, inviteSecretInFrag>>
+    /\ mayAskAdmitted' = MayAskDecision(role, cPerson, cSession, tCaller, tSession)
+    /\ inviteSecretInFrag' = TRUE
+    /\ inviteSecretInQuery' = FALSE
+
+\* Emit an invite/owner link URL: secret must be placed in #fragment and never in ?query.
+EmitInviteURL(inFrag, inQuery) ==
+    /\ inFrag = TRUE
+    /\ inQuery = FALSE
+    /\ phase' = "INVITE"
+    /\ reqOrigin' = "IN_PROCESS"
+    /\ reqAction' = "ROUTE_PUBLIC"
+    /\ allowRemote' = FALSE
+    /\ allowRemoteTerminal' = FALSE
+    /\ authLevel' = "NONE"
+    /\ trustedCaller' = FALSE
+    /\ hostOK' = TRUE
+    /\ folderInOpened' = FALSE
+    /\ admitted' = FALSE
+    /\ callerRole' = "SERVER"
+    /\ callerPerson' = NONE
+    /\ callerSession' = NONE
+    /\ targetCaller' = NONE
+    /\ targetSession' = NONE
+    /\ mayAskAdmitted' = FALSE
+    /\ inviteSecretInFrag' = inFrag
+    /\ inviteSecretInQuery' = inQuery
 
 Next ==
-    \/ \E bp \in BindPolicies, tp \in TerminalPolicies : SetPolicies(bp, tp)
-    \/ \E sid \in SignIns : RevokeSignIn(sid)
-    \/ \E o \in Origins, sp \in BOOLEAN, ak \in {"ANON", "BEARER"},
-          ap \in Persons \cup {NONE}, as \in SignIns \cup {NONE}, rc \in RouteClasses :
-          AdmitRequest(o, sp, ak, ap, as, rc)
+    \/ \E o \in Origins, act \in Actions, ar \in BOOLEAN, art \in BOOLEAN,
+          al \in AuthLevels, tc \in BOOLEAN, hk \in BOOLEAN, fk \in BOOLEAN :
+          AdmitRequest(o, act, ar, art, al, tc, hk, fk)
     \/ \E r \in CallerRoles, cp \in Persons \cup {NONE}, cs \in Sessions \cup {NONE},
           tc \in Persons \cup {NONE}, ts \in Sessions \cup {NONE} :
           CheckMayAsk(r, cp, cs, tc, ts)
+    \/ \E inF \in BOOLEAN, inQ \in BOOLEAN :
+          EmitInviteURL(inF, inQ)
 
 Spec == Init /\ [][Next]_vars
 
 \* --- Safety Invariants ---
 
-NoUnauthenticatedRemoteAccess ==
-    (admitted /\ reqOrigin # "LOOPBACK" /\ routeClass # "PUBLIC") =>
-        (authKind = "BEARER" /\ authSignIn \notin revokedSignIns /\ bindPolicy = "ALLOW_REMOTE")
+NoUnauthenticatedRemoteRoute ==
+    (admitted /\ reqOrigin = "REMOTE" /\ reqAction \in {"ROUTE_SIGNED_IN", "ROUTE_OWNER"}) =>
+        (authLevel # "NONE")
+
+OwnerOnlyRouteEnforced ==
+    (admitted /\ reqAction = "ROUTE_OWNER") =>
+        (authLevel = "OWNER" \/ (trustedCaller /\ reqOrigin \in LocalOrigins))
 
 NoRemoteTerminalWithoutOptIn ==
-    (admitted /\ reqOrigin # "LOOPBACK" /\ routeClass = "PTY_TERMINAL") =>
-        (terminalPolicy = "ALLOW_REMOTE_TERMINAL" /\ authPerson \in Owners)
+    (admitted /\ reqOrigin = "REMOTE" /\ reqAction \in {"TERMINAL", "REMOTE_PRIVILEGE"}) =>
+        allowRemoteTerminal
 
-SpoofedForwardedHeadersIgnored ==
-    (forwardedHeaderSpoof /\ reqOrigin # "LOOPBACK" /\ routeClass # "PUBLIC" /\ authKind = "ANON") =>
-        ~admitted
+NoRemoteOwnerLinkReveal ==
+    (admitted /\ reqAction = "REVEAL_OWNER_LINK") =>
+        (reqOrigin \in LocalOrigins /\ (authLevel = "OWNER" \/ trustedCaller))
+
+LoopbackHostGuardEnforced ==
+    (admitted /\ reqAction = "HOST_GUARD" /\ (reqOrigin \in LocalOrigins \/ ~allowRemote)) =>
+        hostOK
 
 MayAskTrustBoundary ==
     mayAskAdmitted =>
@@ -178,5 +221,5 @@ MayAskTrustBoundary ==
           \/ (callerRole = "WORKER" /\ callerSession = targetSession /\ callerSession # NONE) )
 
 InviteSecretFragmentOnly ==
-    inviteSecretInFrag = TRUE
+    inviteSecretInFrag /\ ~inviteSecretInQuery
 ================================================================================

@@ -270,21 +270,57 @@ def test_rpc_effect_without_blocked_report_and_remote_eof_during_call(host):
     assert host.read(1, "pong")["pong"] == {"nonce": "alive"}
 
 
-def test_bad_publication_is_group_local_and_bad_framing_ends_pending_calls(host):
-    host.admit(1, pig_sdk.Extension("bad page"))
-    live = pig_sdk.Extension("live")
-    host.admit(2, live, group=2)
+def reject_missing_page(host):
     host.send(BROADCAST | 1, type="notify", notify={"method": "state_update", "args": {"state_revision": 1, "members": [{"stream": 1, "page": 1}]}})
     host.read(EOF | 1)
+
+
+def test_bad_publication_before_ready_reports_the_registration_failure(host):
+    ext = pig_sdk.Extension("still registering")
     errors = []
 
-    def call():
+    def register():
         try:
-            pig_sdk.Context(live).call_host("read")
+            ext.run_with_socket(host.address(1))
+        except EOFError as exc:
+            errors.append(str(exc))
+
+    worker = host.start(register)
+    assert host.read(1, "register")["register"]["name"] == "still registering"
+    reject_missing_page(host)
+    worker.join(3)
+    assert errors == ["invalid cell state page"]
+    host.admit(2, pig_sdk.Extension("sibling"), group=2)
+    host.send(2, type="shutdown")
+    host.read(EOF | 2)
+
+
+def test_bad_publication_is_group_local_and_bad_framing_ends_pending_calls(host):
+    bad, live = pig_sdk.Extension("bad page"), pig_sdk.Extension("live")
+    worker = host.admit(1, bad)
+    host.admit(2, live, group=2)
+    # Rejecting a group discards its unread frames, including ready. This case exercises retirement after admission.
+    for member in (bad._sock, live._sock):
+        with member.condition:
+            assert member.condition.wait_for(lambda member=member: member.serving, 3)
+    errors = []
+
+    def call(ext):
+        try:
+            pig_sdk.Context(ext).call_host("read")
         except RuntimeError as exc:
             errors.append(str(exc))
 
-    pending = host.start(call)
+    rejected = host.start(call, bad)
+    assert host.read(1, "call")["call"]["method"] == "read"
+    reject_missing_page(host)
+    worker.join(3)
+    rejected.join(3)
+    assert not worker.is_alive()
+    assert errors == ["extension shut down during host call: invalid cell state page"]
+    errors.clear()
+
+    pending = host.start(call, live)
     assert host.read(2, "call")["call"]["method"] == "read"
     host.wire.sendall(struct.pack(">II", pig_sdk.MAX_FRAME_SIZE + 5, 2))
     pending.join(3)

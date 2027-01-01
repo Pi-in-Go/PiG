@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/Pi-in-Go/PiG/internal/modelgen"
 )
 
 const ModelDataSchemaVersion = 6
@@ -114,7 +116,7 @@ func ReadModelDataStructure(packageRoot string) (ModelDataStructure, error) {
 		for _, api := range groups.keys {
 			group := parseModelDataObject(groups.values[api])
 			if group == nil {
-				return nil, fmt.Errorf("%s API group %s must be an object", path, modelDataQuote(api))
+				return nil, fmt.Errorf("%s API group %s must be an object", path, modelgen.Quote(api))
 			}
 			for _, key := range group.keys {
 				if _, exists := models[key]; exists {
@@ -138,15 +140,15 @@ func ModelDataStructureHash(structure ModelDataStructure) string {
 		if i > 0 {
 			out.WriteByte(',')
 		}
-		out.WriteString(modelDataQuote(provider))
+		out.WriteString(modelgen.Quote(provider))
 		out.WriteString(":{")
 		for j, id := range sortedModelObjectKeys(structure[provider]) {
 			if j > 0 {
 				out.WriteByte(',')
 			}
-			out.WriteString(modelDataQuote(id))
+			out.WriteString(modelgen.Quote(id))
 			out.WriteByte(':')
-			out.WriteString(modelDataQuote(structure[provider][id]))
+			out.WriteString(modelgen.Quote(structure[provider][id]))
 		}
 		out.WriteByte('}')
 	}
@@ -246,7 +248,7 @@ func ValidateModelDataDirectory(structure ModelDataStructure, dataDir string) er
 		for _, api := range groups.keys {
 			group := parseModelDataObject(groups.get(api))
 			if group == nil {
-				errs = append(errs, filename+" API group "+modelDataQuote(api)+" must be an object")
+				errs = append(errs, filename+" API group "+modelgen.Quote(api)+" must be an object")
 				continue
 			}
 			for _, key := range group.keys {
@@ -273,7 +275,7 @@ func ValidateModelDataDirectory(structure ModelDataStructure, dataDir string) er
 		}
 		for _, id := range sortedModelObjectKeys(structure[provider]) {
 			if api, exists := actualModels[id]; exists && api != structure[provider][id] {
-				errs = append(errs, fmt.Sprintf("%s/%s is grouped under API %s, expected %s", provider, id, modelDataQuote(api), modelDataQuote(structure[provider][id])))
+				errs = append(errs, fmt.Sprintf("%s/%s is grouped under API %s, expected %s", provider, id, modelgen.Quote(api), modelgen.Quote(structure[provider][id])))
 			}
 		}
 	}

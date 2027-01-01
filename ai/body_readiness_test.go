@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -384,5 +385,227 @@ func TestObservedBodyReadinessDeliverMayStartTheNextRead(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the read started from inside a delivery never completed")
+	}
+}
+
+type panicReadCloser struct {
+	panicValue any
+	owner      *bodyReadOwner
+	entered    chan struct{}
+	release    <-chan struct{}
+	reads      atomic.Int32
+	closeOnce  sync.Once
+	closed     chan struct{}
+}
+
+func newPanicReadCloser(panicValue any) *panicReadCloser {
+	return &panicReadCloser{panicValue: panicValue, closed: make(chan struct{})}
+}
+
+func (body *panicReadCloser) Read([]byte) (int, error) {
+	body.reads.Add(1)
+	if body.owner != nil {
+		body.owner.pending()
+	}
+	if body.entered != nil {
+		close(body.entered)
+	}
+	if body.release != nil {
+		<-body.release
+	}
+	panic(body.panicValue)
+}
+
+func (body *panicReadCloser) Close() error {
+	body.closeOnce.Do(func() { close(body.closed) })
+	return nil
+}
+
+// A panic inside body.Read becomes an ordinary terminal read error across ready, pending, and opaque readiness sources without escaping background goroutines.
+func TestBodyReadinessPanickingReadBecomesTerminalError(t *testing.T) {
+	boom := errors.New("boom")
+	modes := []struct {
+		name       string
+		makeSource func(body *panicReadCloser) bodyReadiness
+	}{
+		{
+			name: "ready",
+			makeSource: func(body *panicReadCloser) bodyReadiness {
+				return newObservedBodyReadiness(&observedResponseBody{ReadCloser: body, owner: &bodyReadOwner{}})
+			},
+		},
+		{
+			name: "pending-always",
+			makeSource: func(body *panicReadCloser) bodyReadiness {
+				return newObservedBodyReadiness(&observedResponseBody{ReadCloser: body, owner: &bodyReadOwner{}, alwaysPending: true})
+			},
+		},
+		{
+			name: "pending-announced",
+			makeSource: func(body *panicReadCloser) bodyReadiness {
+				owner := &bodyReadOwner{}
+				body.owner = owner
+				return newObservedBodyReadiness(&observedResponseBody{ReadCloser: body, owner: owner})
+			},
+		},
+		{
+			name: "opaque",
+			makeSource: func(body *panicReadCloser) bodyReadiness {
+				return newOpaqueBodyReadiness(body)
+			},
+		},
+	}
+	panics := []struct {
+		name  string
+		value any
+		check func(t *testing.T, err error)
+	}{
+		{
+			name:  "string",
+			value: "body read",
+			check: func(t *testing.T, err error) {
+				t.Helper()
+				if err == nil || !strings.Contains(err.Error(), "body read panicked: body read") {
+					t.Fatalf("err = %v, want panic message", err)
+				}
+			},
+		},
+		{
+			name:  "error",
+			value: boom,
+			check: func(t *testing.T, err error) {
+				t.Helper()
+				if !errors.Is(err, boom) {
+					t.Fatalf("err = %v, want wrapped %v", err, boom)
+				}
+			},
+		},
+		{
+			name:  "eof",
+			value: io.EOF,
+			check: func(t *testing.T, err error) {
+				t.Helper()
+				if err == nil || errors.Is(err, io.EOF) || !strings.Contains(err.Error(), "body read panicked: EOF") {
+					t.Fatalf("err = %v, want non-EOF panic error", err)
+				}
+			},
+		},
+	}
+	for _, mode := range modes {
+		for _, tc := range panics {
+			t.Run(mode.name+"/"+tc.name, func(t *testing.T) {
+				body := newPanicReadCloser(tc.value)
+				readiness := mode.makeSource(body)
+				var failure error
+				var result webReadResult
+				runMicrotaskScript(func(script *microtaskScript) {
+					iterator := mustWebValues(t, newBodyStream(t.Context(), script.executor, readiness, nil))
+					result, failure = scriptSettle(script, iterator.next())
+				})
+				if result.done || len(result.value) != 0 {
+					t.Fatalf("result = %#v, want empty rejected read", result)
+				}
+				tc.check(t, failure)
+				if err := readiness.Close(); err != nil {
+					t.Fatalf("Close() = %v", err)
+				}
+				select {
+				case <-body.closed:
+				default:
+					t.Fatal("Close() did not close underlying body")
+				}
+				if got := body.reads.Load(); got != 1 {
+					t.Fatalf("body.Read called %d times, want 1", got)
+				}
+			})
+		}
+	}
+}
+
+// A ready observedBodyReadiness returns the panic error synchronously from begin and does not call body.Read again on subsequent pulls.
+func TestObservedBodyReadinessReadyPanicDoesNotReRead(t *testing.T) {
+	body := newPanicReadCloser("ready boom")
+	readiness := newObservedBodyReadiness(&observedResponseBody{ReadCloser: body, owner: &bodyReadOwner{}})
+	defer func() { _ = readiness.Close() }()
+	first, ready := readiness.begin(func(bodyReadSignal) { t.Error("a ready read must not call deliver") })
+	if !ready || first.err == nil || !strings.Contains(first.err.Error(), "body read panicked: ready boom") {
+		t.Fatalf("first begin = %#v ready=%t, want ready panic error", first, ready)
+	}
+	second, ready := readiness.begin(func(bodyReadSignal) { t.Error("a failed read must not call deliver") })
+	if !ready || !errors.Is(second.err, first.err) {
+		t.Fatalf("second begin = %#v ready=%t, want same failure %v", second, ready, first.err)
+	}
+	if got := body.reads.Load(); got != 1 {
+		t.Fatalf("body.Read called %d times, want 1", got)
+	}
+}
+
+// Cancellation while waiting for a pending or opaque read still reports context.Canceled when body.Read panics after abort.
+func TestBodyReadinessPanickingReadPreservesCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		makeSource func(body *panicReadCloser) bodyReadiness
+	}{
+		{
+			name: "pending",
+			makeSource: func(body *panicReadCloser) bodyReadiness {
+				return newObservedBodyReadiness(&observedResponseBody{ReadCloser: body, owner: &bodyReadOwner{}, alwaysPending: true})
+			},
+		},
+		{
+			name: "opaque",
+			makeSource: func(body *panicReadCloser) bodyReadiness {
+				return newOpaqueBodyReadiness(body)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			release := make(chan struct{})
+			body := newPanicReadCloser("late panic")
+			body.entered = make(chan struct{})
+			body.release = release
+			readiness := tc.makeSource(body)
+			go func() {
+				<-body.entered
+				cancel()
+				close(release)
+			}()
+			var failure error
+			runMicrotaskScript(func(script *microtaskScript) {
+				iterator := mustWebValues(t, newBodyStream(ctx, script.executor, readiness, nil))
+				_, failure = scriptSettle(script, iterator.next())
+			})
+			if !errors.Is(failure, context.Canceled) {
+				t.Fatalf("failure = %v, want context.Canceled", failure)
+			}
+			if err := readiness.Close(); err != nil {
+				t.Fatalf("Close() = %v", err)
+			}
+			select {
+			case <-body.closed:
+			default:
+				t.Fatal("Close() did not close underlying body")
+			}
+		})
+	}
+}
+
+// Only panics inside body.Read are converted; invariant panics in readiness bookkeeping still propagate.
+func TestBodyReadinessUnrelatedPanicIsNotCaught(t *testing.T) {
+	body := &observedResponseBody{
+		ReadCloser: io.NopCloser(strings.NewReader("ok")),
+		owner:      &bodyReadOwner{},
+		read:       &bodyReadOperation{},
+	}
+	readiness := newObservedBodyReadiness(body)
+	defer func() { _ = readiness.Close() }()
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		_, _ = readiness.begin(func(bodyReadSignal) {})
+	}()
+	if recovered != "HTTP body has overlapping reads" {
+		t.Fatalf("recovered = %#v, want overlapping-reads invariant panic", recovered)
 	}
 }

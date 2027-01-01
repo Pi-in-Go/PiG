@@ -16,16 +16,6 @@ const upstreamDocsDir = "../../.upstream/current/packages/coding-agent/docs"
 // upstreamPageName maps a site page whose file name differs from its Pi page.
 var upstreamPageName = map[string]string{"how-pig-works.md": "how-pi-works.md"}
 
-// intentionalOmissions lists, per adapted-pi page, upstream section headings the PiG page intentionally lacks.
-// Every entry needs a reason; a stale entry (the page has the heading again) fails the test.
-var intentionalOmissions = map[string]map[string]string{
-	"models.md": {
-		"Choose a connection": "PiG connects providers through its own provider catalog and /login flow, so the upstream connection chooser does not apply; the page describes PiG's connections instead.",
-		"Authenticate":        "PiG authentication differs from Pi's (its own credential store and /login flow); the page documents PiG's, so the upstream section is intentionally not kept.",
-		"Troubleshooting":     "PiG's page names this section \"Common errors\" and lists PiG's own failure cases.",
-	},
-}
-
 var markdownHeading = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
 
 // normalizeHeading folds the PiG/Pi name difference and formatting so only the wording is compared.
@@ -59,15 +49,33 @@ func pageHeadings(body string) []string {
 	return out
 }
 
-// TestAdaptedPiPagesKeepUpstreamHeadings requires every page classified adapted-pi to keep each section heading of the
-// pinned upstream Pi page, unless intentionalOmissions says why the PiG page differs.
+// Compare the site and its shipped counterparts independently. Some offline topics combine more than one site page.
 func TestAdaptedPiPagesKeepUpstreamHeadings(t *testing.T) {
 	if _, err := os.Stat(upstreamDocsDir); err != nil {
 		pioracle.Missing(t, "the Pi source mirror ("+upstreamDocsDir+")", err)
 	}
 	manifest := readSiteDocsManifest(t)
 	pages := readSiteDocPages(t)
-	used := map[string]map[string]bool{}
+	bundle := readBundleManifest(t)
+	topics := bundle.SlugMap
+	for _, page := range bundle.Pages {
+		topics[page.Site] = page.Bundle
+	}
+	for _, name := range bundle.DeferredPairs {
+		topics[name] = name
+	}
+	check := func(path, body string, want []string) {
+		t.Helper()
+		have := map[string]bool{}
+		for _, h := range pageHeadings(body) {
+			have[normalizeHeading(h)] = true
+		}
+		for _, h := range want {
+			if !have[normalizeHeading(h)] {
+				t.Errorf("%s lacks the upstream Pi section %q", path, h)
+			}
+		}
+	}
 	for name, class := range manifest.Provenance {
 		if class != "adapted-pi" {
 			continue
@@ -81,32 +89,17 @@ func TestAdaptedPiPagesKeepUpstreamHeadings(t *testing.T) {
 			t.Errorf("%s is adapted-pi but the pinned Pi has no docs/%s (%v); reclassify it as pig-authored or map its upstream name", name, upName, err)
 			continue
 		}
-		have := map[string]bool{}
-		for _, h := range pageHeadings(pages[name]) {
-			have[normalizeHeading(h)] = true
+		want := pageHeadings(string(upstream))
+		check(filepath.Join(siteDocsDir, name), pages[name], want)
+		topic, shipped := topics[name]
+		if !shipped {
+			continue
 		}
-		for _, h := range pageHeadings(string(upstream)) {
-			if have[normalizeHeading(h)] {
-				if _, ok := intentionalOmissions[name][h]; ok {
-					t.Errorf("%s keeps %q, so its intentionalOmissions entry is stale", name, h)
-				}
-				continue
-			}
-			if reason, ok := intentionalOmissions[name][h]; ok && strings.TrimSpace(reason) != "" {
-				if used[name] == nil {
-					used[name] = map[string]bool{}
-				}
-				used[name][h] = true
-				continue
-			}
-			t.Errorf("%s lacks the upstream Pi heading %q: restore the section, or list it in intentionalOmissions with the reason", name, h)
+		path := filepath.Join(repoRoot, bundleDirRel, topic)
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	for name, heads := range intentionalOmissions {
-		for h := range heads {
-			if !used[name][h] && manifest.Provenance[name] != "adapted-pi" {
-				t.Errorf("intentionalOmissions names %s %q, but that page is not adapted-pi", name, h)
-			}
-		}
+		check(path, string(body), want)
 	}
 }

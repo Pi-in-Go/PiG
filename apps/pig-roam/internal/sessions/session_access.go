@@ -39,12 +39,12 @@ func MayAsk(principal data.Principal, session SessionID, callerKey base.CallerKe
 	case "server":
 		return nil
 	case "person":
-		if callerKey == base.CallerKeyOf(principal) {
+		if parsed.Person != "" && callerKey == base.CallerKeyOf(principal) {
 			return nil
 		}
 		return forbiddenErr("sessions: a person asks only about themselves")
 	case "worker":
-		if parsed.Session == session {
+		if parsed.Session != "" && parsed.Session == session {
 			return nil
 		}
 		return forbiddenErr("sessions: a session's worker asks only about its own session")

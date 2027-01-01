@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
+	"github.com/Pi-in-Go/PiG/internal/modelgen"
 )
 
 // hydrationGeneratedAt is the manifest stamp of hydrated data. Public catalogs have no generation timestamp, so a fixed
@@ -43,7 +43,7 @@ func GroupProviderModelData(providerID string, models []ModelCatalogEntry) (stri
 		if i > 0 {
 			out.WriteByte(',')
 		}
-		out.WriteString(modelDataQuote(api) + ":{")
+		out.WriteString(modelgen.Quote(api) + ":{")
 		seen := map[string]bool{}
 		first := true
 		for _, model := range models {
@@ -60,7 +60,7 @@ func GroupProviderModelData(providerID string, models []ModelCatalogEntry) (stri
 				out.WriteByte(',')
 			}
 			first = false
-			out.WriteString(modelDataQuote(identity) + ":")
+			out.WriteString(modelgen.Quote(identity) + ":")
 			out.Write(model.JSON)
 		}
 		out.WriteByte('}')
@@ -76,24 +76,19 @@ func isJSONKind(raw json.RawMessage, open byte) bool {
 
 // catalogEntry is isCatalogEntry: an object with string type and id and a non-empty string api.
 func catalogEntry(raw json.RawMessage) (ModelCatalogEntry, bool) {
-	if !isJSONKind(raw, '{') {
-		return ModelCatalogEntry{}, false
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil {
-		return ModelCatalogEntry{}, false
-	}
-	typ, typeOK := modelDataString(fields["type"])
-	id, idOK := modelDataString(fields["id"])
-	api, apiOK := modelDataString(fields["api"])
-	if !typeOK || !idOK || !apiOK || api == "" {
-		return ModelCatalogEntry{}, false
-	}
-	canonical, err := jsonstringify.Canonicalize(raw)
+	model, err := modelgen.ParseCatalogObject(raw)
 	if err != nil {
 		return ModelCatalogEntry{}, false
 	}
-	return ModelCatalogEntry{Type: typ, ID: id, API: api, JSON: canonical}, true
+	rawType, _ := model.Get("type")
+	rawID, _ := model.Get("id")
+	typ, typeOK := rawType.(string)
+	id, idOK := rawID.(string)
+	api := model.Str("api")
+	if !typeOK || !idOK || api == "" {
+		return ModelCatalogEntry{}, false
+	}
+	return ModelCatalogEntry{Type: typ, ID: id, API: api, JSON: modelgen.Stringify(model, "")}, true
 }
 
 // HydrateModelCatalog hydrates the package's provider data files from a published typed catalog (`models.all.json`)

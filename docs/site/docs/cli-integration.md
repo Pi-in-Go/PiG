@@ -21,13 +21,15 @@ PiG selects print mode on its own when standard input or standard output is not 
 git diff | pig "Write a commit message for this diff" > message.txt
 ```
 
-## Print mode
+## Print to stdout
 
 Print mode runs the prompt, writes the text of the final assistant message to standard output, and exits:
 
 ```bash
 pig -p "Summarize the changes in this repository"
 ```
+
+Use print mode when only the final text is needed, including command substitution, pipelines and one-shot jobs. Intermediate events are not exposed.
 
 `--print` (`-p`) takes no value. PiG builds the prompt from piped standard input, `@file` arguments and the first message argument, in that order. It sends each further message argument as a separate prompt after the first one finishes.
 
@@ -39,12 +41,13 @@ When standard output is not a terminal, PiG keeps it for the answer and redirect
 |---|---|
 | The final assistant message completes | `0` |
 | The final assistant message has stop reason `error` or `aborted` | `1`, with the error on standard error |
+| The final assistant message stops at the output token limit (`length`) | `1`, after writing the partial text to standard output and a truncation warning to standard error |
 | PiG cannot start the run, for example because no model is configured | `1` |
 | `SIGINT`, `SIGTERM` or `SIGHUP` stops the run | `128` plus the signal number: `130`, `143` or `129` |
 
 On `SIGTERM` or `SIGHUP`, PiG kills the tools' child processes, stops writing to standard output, sends `session_shutdown` to extensions, and exits with 143 or 129 once every `session_shutdown` handler has finished, as Pi does. Standard output ends at the signal. The interrupted run stops where it is while the `session_shutdown` handlers run, as long as they finish without waiting. Once a handler waits on a timer or I/O, the run continues, as it does in Pi: its tool result and next turn can still reach the session file and the provider, and in text mode a run that finishes before the handlers are done prints its result.
 
-## JSON mode
+## Stream JSON events
 
 JSON mode writes one JSON object per line. The first line is the session header. Agent and session events follow:
 
@@ -64,7 +67,7 @@ A `message_update` event carries one delta, not the whole message so far. Build 
 
 Standard output carries only JSON Lines. PiG writes diagnostics and logs to standard error. See [JSON event stream mode](/docs/latest/json) for event shapes.
 
-## RPC mode
+## Control PiG with RPC
 
 RPC mode keeps PiG running while another program sends commands:
 
@@ -125,18 +128,19 @@ func main() {
 
 Programs in other languages use the JSON Lines protocol directly. [RPC mode](/docs/latest/rpc) includes a minimal Python client.
 
-## Build your own agent on PiG
+## Fork and rebrand PiG
 
 Pi lets a source fork rename its command and configuration directory through a `piConfig` block in `package.json`. PiG has no such block. The command name `pig` and the `~/.pig` directory are part of the binary (D2).
 
 To ship an agent with its own name, extensions and defaults, write a [Piglet](/docs/latest/piglets). Run it with `pig --piglet <name|path>`, or build it into a native executable with `pig piglet build --format binary`. See [Choose how to customize PiG](/docs/latest/quickstart#choose-how-to-customize-pig). [Derivative harnesses](/docs/latest/derivative-harnesses) covers what belongs in a product built on PiG.
 
-## Related
+## Examples and references
 
-- [Command line](/docs/latest/cli) lists the command-line options.
+- [Command line](/docs/latest/cli) lists the command-line options and mode selection.
 - [JSON event stream mode](/docs/latest/json) describes the event records.
-- [RPC mode](/docs/latest/rpc) describes the RPC protocol.
+- [RPC mode](/docs/latest/rpc) describes the RPC protocol, framing, errors and shutdown.
 - [RPC commands](/docs/latest/rpc-commands) lists every RPC command.
+- [RPC extension UI](/docs/latest/rpc-extension-ui) describes the extension interaction subprotocol.
 - [Go SDK](/docs/latest/sdk) runs sessions inside a Go program.
 - [Message types](/docs/latest/message-types) defines the messages inside events.
 - [Upstream Pi's CLI integration documentation](https://pi.dev/docs/latest/cli-integration) describes the reference implementation.

@@ -75,6 +75,30 @@ class ImpactPlanTest(unittest.TestCase):
         self.assertEqual(plan["windows_pkgs"], ["github.com/Pi-in-Go/PiG/internal/nativeplatform"])
         self.assertEqual(plan["macos_pkgs"], ["github.com/Pi-in-Go/PiG/internal/nativeplatform"])
 
+    def test_native_impact_partitions_target_packages_not_linux_packages(self):
+        mod = "github.com/Pi-in-Go/PiG/"
+        host = mod + "coding/extension/host/subprocess"
+        common = [mod + f"pkg{i:02d}" for i in range(63)]
+        runtimecell = mod + "coding/extension/host/runtimecell"
+        native = {os: common + [host, runtimecell, mod + "env", mod + os] for os in ("windows", "darwin")}
+        plan = impact_plan.compute_plan(
+            event="pull_request", branch="topic", draft=True,
+            changed_files=["internal/nativeplatform/shared.go"],
+            affected_packages=common + [mod + "bench/sessionscale/cmd/pigprobe"],
+            native_packages=native.__getitem__,
+        )
+        output = dict(line.split("=", 1) for line in impact_plan.format_github_output(plan).splitlines())
+        for target, key in (("windows", "windows-impact"), ("darwin", "macos-impact")):
+            rows = json.loads(output[key])
+            self.assertCountEqual([p for row in rows for p in row["packages"].split()], native[target])
+            self.assertEqual(len({row["shard"] for row in rows}), len(rows))
+            self.assertTrue(all(len(row["packages"].split()) <= 30 for row in rows))
+            host_row, = [row for row in rows if row["packages"] == host]
+            self.assertGreater(host_row["shards"], 1)
+            for row in rows:
+                needed = {host: "subprocess", runtimecell: "runtimecell", mod + "env": "env-oracle"}
+                self.assertCountEqual(row["cargo"].split(), [needed[p] for p in row["packages"].split() if p in needed])
+
     def test_auto_shards_when_exceeding_30_packages(self):
         pkgs = [f"github.com/Pi-in-Go/PiG/pkg{i:02d}" for i in range(65)]
         plan = impact_plan.compute_plan(

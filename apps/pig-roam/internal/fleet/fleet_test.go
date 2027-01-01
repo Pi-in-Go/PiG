@@ -323,8 +323,8 @@ func TestDiscoverModelsParsesTableAndCaches(t *testing.T) {
 
 	const table = `provider        model               context  max-out  thinking  images
 github-copilot  claude-sonnet-5.5   1M       128K     yes       yes
-mainstai        qwen3.8-27b         256.8K   32.8K    yes       no
-mainstai        claude-opus-4.8     264K     32.8K    no        no
+enterprise      qwen3.8-27b         256.8K   32.8K    yes       no
+enterprise      claude-opus-4.8     264K     32.8K    no        no
 `
 
 	var invocations atomic.Int32
@@ -355,10 +355,10 @@ mainstai        claude-opus-4.8     264K     32.8K    no        no
 		!models[0].Thinking || !models[0].Images {
 		t.Errorf("unexpected first model: %+v", models[0])
 	}
-	if models[1].ID != "mainstai/qwen3.8-27b" || !models[1].Thinking || models[1].Images {
+	if models[1].ID != "enterprise/qwen3.8-27b" || !models[1].Thinking || models[1].Images {
 		t.Errorf("unexpected second model: %+v", models[1])
 	}
-	if models[2].ID != "mainstai/claude-opus-4.8" || models[2].Thinking || models[2].Images {
+	if models[2].ID != "enterprise/claude-opus-4.8" || models[2].Thinking || models[2].Images {
 		t.Errorf("unexpected third model: %+v", models[2])
 	}
 

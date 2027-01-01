@@ -14,11 +14,15 @@ import (
 
 // Ports packages/chord/test/data/errors.test.ts.
 //
-// Designed out (type level): the
-// expectTypeOf assertions of "narrowing on code narrows reason" and "invalid builds an invalid error ...". Go's
-// ChordErrorInit does not reject a wrong code/reason pairing at compile time; data.ChordErrorFromJson checks the
-// pairing at runtime, as upstream's runtime does; "a wrong pairing is a type error" is ported as a runtime test in
-// typelevel_test.go (unenforced by the Go compiler).
+// Go checks code/reason pairs when decoding. The Node declaration test compiles the tagged union and its narrowing against the shipped TypeScript.
+
+func TestStacklessReleasedError(t *testing.T) {
+	err := data.Stackless(data.ChordErrorInit{Code: data.CodeReleased, Reason: data.ReasonEnded, Message: "a thing: ended"}, nil)
+	if _, ok := data.IsChordErrorCode(err, data.CodeReleased); !ok || err.Reason != data.ReasonEnded || err.Message != "a thing: ended" {
+		t.Fatalf("stackless result: %+v", err)
+	}
+	nexttest.RequireJSONEqual(t, err.ToJSON(), delta.JsonObjectOf("code", "released", "reason", "ended", "message", "a thing: ended"))
+}
 
 func TestChordError(t *testing.T) {
 	t.Run("is a tagged union: constructing the valid pairings", func(t *testing.T) {

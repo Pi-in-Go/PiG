@@ -193,11 +193,55 @@ func TestLoopbackBridgeMarkAndHeaderScrubbing(t *testing.T) {
 			t.Fatalf("okCount = %d, want 24", okCount.Load())
 		}
 	})
+
+	t.Run("preserves canonical verified browser origin across Forward and Middleware", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "https://roam.studio.internal/api/workspace/select", nil)
+		req.Host = "roam.studio.internal"
+		req.RemoteAddr = "127.0.0.1:54321"
+		req.Header.Set("Origin", "https://roam.studio.internal")
+		req.Header.Set("X-Forwarded-Host", "evil.example")
+		req.Header.Set("X-PiG-Transport-Origin", "https://evil.example")
+
+		rec := httptest.NewRecorder()
+		bridge.Forward(rec, req, VerifiedIdentity{
+			Provider: "iroh",
+			Subject:  "peer-ed25519-nav",
+			RoleHint: "owner",
+			Origin:   "HTTPS://Roam.Studio.Internal:443/",
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Forward status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if !gotHasID {
+			t.Fatalf("expected VerifiedIdentity in context")
+		}
+		if gotID.Origin != "https://roam.studio.internal" {
+			t.Fatalf("gotID.Origin = %q, want https://roam.studio.internal", gotID.Origin)
+		}
+		if gotHeaders.Get("Origin") != "https://roam.studio.internal" {
+			t.Fatalf("downstream Origin header = %q, want https://roam.studio.internal", gotHeaders.Get("Origin"))
+		}
+		if !MatchesVerifiedOrigin(gotHeaders.Get("Origin"), gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to accept same-origin navigation")
+		}
+		if MatchesVerifiedOrigin("https://evil.example", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject cross-origin host")
+		}
+		if MatchesVerifiedOrigin("http://roam.studio.internal", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject downgraded scheme")
+		}
+		if MatchesVerifiedOrigin("http://127.0.0.1", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject loopback origin when configured origin is remote")
+		}
+		if MatchesVerifiedOrigin("https://roam.studio.internal/path", gotID.Origin) {
+			t.Fatalf("expected MatchesVerifiedOrigin to reject path in Origin header")
+		}
+	})
 }
 
 func TestFourLanePolicyEnforcement(t *testing.T) {
 	// Verify all four canonical lanes parse cleanly.
-	for _, raw := range []string{"personal", "mainstai", "game-ade", "secure-micro"} {
+	for _, raw := range []string{"personal", "enterprise", "sandbox", "sovereign"} {
 		lane, err := ParseLane(raw)
 		if err != nil || string(lane) != raw {
 			t.Fatalf("ParseLane(%q) = (%q, %v)", raw, lane, err)
@@ -207,89 +251,89 @@ func TestFourLanePolicyEnforcement(t *testing.T) {
 		t.Fatalf("expected invalid lane to fail")
 	}
 
-	// Secure Micro hard locks.
-	sm := DefaultLanePolicy(LaneSecureMicro)
+	// Sovereign hard locks.
+	sm := DefaultLanePolicy(LaneSovereign)
 	if !sm.Locked {
-		t.Fatalf("secure-micro policy must be locked by default")
+		t.Fatalf("sovereign policy must be locked by default")
 	}
-	if err := sm.ValidateBackend(BackendPortal, BackendConfig{Lane: LaneSecureMicro}); err == nil {
-		t.Fatalf("secure-micro must hard-block portal backend")
+	if err := sm.ValidateBackend(BackendPortal, BackendConfig{Lane: LaneSovereign}); err == nil {
+		t.Fatalf("sovereign must hard-block portal backend")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeDefault,
 	}); err == nil {
-		t.Fatalf("secure-micro must hard-block iroh public default relays")
+		t.Fatalf("sovereign must hard-block iroh public default relays")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeCustom,
 		RelayURLs: []string{"https://use1-1.relay.iroh.network"},
 		Discovery: DiscoveryNone,
 	}); err == nil {
-		t.Fatalf("secure-micro must hard-block public n0 relay hostnames even in custom mode")
+		t.Fatalf("sovereign must hard-block public n0 relay hostnames even in custom mode")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeNone,
 		Discovery: DiscoveryPkarr,
 	}); err == nil {
-		t.Fatalf("secure-micro must hard-block public pkarr discovery")
+		t.Fatalf("sovereign must hard-block public pkarr discovery")
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeCustom,
 		RelayURLs: []string{"https://relay.sovereign.internal"},
 		Discovery: DiscoveryMDNS,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow internal custom relay + mdns: %v", err)
+		t.Fatalf("sovereign should allow internal custom relay + mdns: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendIroh, BackendConfig{
-		Lane:      LaneSecureMicro,
+		Lane:      LaneSovereign,
 		RelayMode: RelayModeNone,
 		Discovery: DiscoveryNone,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow relay_mode=none + discovery=none: %v", err)
+		t.Fatalf("sovereign should allow relay_mode=none + discovery=none: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendLAN, BackendConfig{
-		Lane:        LaneSecureMicro,
+		Lane:        LaneSovereign,
 		TrustedLAN:  true,
 		TLSRequired: false,
 	}); err == nil {
-		t.Fatalf("secure-micro must refuse plaintext trusted_lan")
+		t.Fatalf("sovereign must refuse plaintext trusted_lan")
 	}
 	if err := sm.ValidateBackend(BackendLAN, BackendConfig{
-		Lane:        LaneSecureMicro,
+		Lane:        LaneSovereign,
 		TLSRequired: true,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow TLS LAN: %v", err)
+		t.Fatalf("sovereign should allow TLS LAN: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendTSNet, BackendConfig{
-		Lane:       LaneSecureMicro,
+		Lane:       LaneSovereign,
 		ControlURL: "",
 	}); err == nil {
-		t.Fatalf("secure-micro must refuse tsnet without Headscale control_url")
+		t.Fatalf("sovereign must refuse tsnet without Headscale control_url")
 	}
 	if err := sm.ValidateBackend(BackendTSNet, BackendConfig{
-		Lane:       LaneSecureMicro,
+		Lane:       LaneSovereign,
 		ControlURL: "https://controlplane.tailscale.com",
 	}); err == nil {
-		t.Fatalf("secure-micro must refuse public tailscale.com control plane")
+		t.Fatalf("sovereign must refuse public tailscale.com control plane")
 	}
 	if err := sm.ValidateBackend(BackendTSNet, BackendConfig{
-		Lane:       LaneSecureMicro,
+		Lane:       LaneSovereign,
 		ControlURL: "https://headscale.sovereign.internal",
 	}); err != nil {
-		t.Fatalf("secure-micro should allow self-hosted Headscale control_url: %v", err)
+		t.Fatalf("sovereign should allow self-hosted Headscale control_url: %v", err)
 	}
 	if err := sm.ValidateBackend(BackendProxy, BackendConfig{
-		Lane: LaneSecureMicro,
+		Lane: LaneSovereign,
 	}); err != nil {
-		t.Fatalf("secure-micro should allow proxy backend: %v", err)
+		t.Fatalf("sovereign should allow proxy backend: %v", err)
 	}
 
 	// Non-sovereign lanes allow public relays and portal.
-	for _, lane := range []Lane{LanePersonal, LaneMainstAI, LaneGameADE} {
+	for _, lane := range []Lane{LanePersonal, LaneEnterprise, LaneSandbox} {
 		p := DefaultLanePolicy(lane)
 		if err := p.ValidateBackend(BackendPortal, BackendConfig{Lane: lane}); err != nil {
 			t.Errorf("lane %q should allow portal: %v", lane, err)
@@ -353,6 +397,130 @@ func TestPublicAddressesRankingAndHostsMax(t *testing.T) {
 			t.Errorf("ValidateHost(%q) should fail", bad)
 		}
 	}
+}
+
+func TestPublicAddressAndPublicBaseJSON(t *testing.T) {
+	t.Run("PublicAddress full camelCase keys including joinUrl", func(t *testing.T) {
+		raw, err := json.Marshal(PublicAddress{
+			Kind:    PublicAddressKindRelay,
+			Origin:  "https://node.tailnet.ts.net",
+			Base:    "https://node.tailnet.ts.net",
+			JoinURL: "https://node.tailnet.ts.net/join",
+			Source:  "iroh",
+		})
+		if err != nil {
+			t.Fatalf("json.Marshal(PublicAddress): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		want := map[string]string{
+			"kind":    "relay",
+			"origin":  "https://node.tailnet.ts.net",
+			"base":    "https://node.tailnet.ts.net",
+			"joinUrl": "https://node.tailnet.ts.net/join",
+			"source":  "iroh",
+		}
+		if len(got) != len(want) {
+			t.Fatalf("PublicAddress JSON keys = %v, want exact keys %v", got, want)
+		}
+		for k, w := range want {
+			if got[k] != w {
+				t.Errorf("PublicAddress[%q] = %#v, want %q", k, got[k], w)
+			}
+		}
+	})
+
+	t.Run("PublicAddress omits empty optional fields", func(t *testing.T) {
+		raw, err := json.Marshal(PublicAddress{
+			Kind:   PublicAddressKindHost,
+			Origin: "https://roam.lan.internal",
+		})
+		if err != nil {
+			t.Fatalf("json.Marshal(PublicAddress): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(got) != 2 || got["kind"] != "host" || got["origin"] != "https://roam.lan.internal" {
+			t.Fatalf("PublicAddress with empty optionals = %v, want only kind and origin", got)
+		}
+		for _, omitted := range []string{"base", "joinUrl", "source", "Kind", "Origin", "Base", "JoinURL", "Source"} {
+			if _, ok := got[omitted]; ok {
+				t.Errorf("unexpected key %q in PublicAddress JSON: %v", omitted, got)
+			}
+		}
+	})
+
+	t.Run("PublicBase full camelCase keys with duplicates and joinUrl", func(t *testing.T) {
+		resolved := ResolvePublicAddresses([]PublicAddress{
+			{Kind: PublicAddressKindHost, Origin: "https://roam.lan.internal"},
+			{Kind: PublicAddressKindRelay, Origin: "https://node.tailnet.ts.net", JoinURL: "https://node.tailnet.ts.net/join"},
+			{Kind: PublicAddressKindHost, Origin: "https://duplicate.lan.internal"},
+		})
+		raw, err := json.Marshal(resolved)
+		if err != nil {
+			t.Fatalf("json.Marshal(PublicBase): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(got) != 5 {
+			t.Fatalf("PublicBase JSON = %v, want 5 camelCase keys", got)
+		}
+		if got["base"] != "https://node.tailnet.ts.net" {
+			t.Errorf("base = %#v, want relay origin", got["base"])
+		}
+		if got["host"] != "https://roam.lan.internal" {
+			t.Errorf("host = %#v, want host origin", got["host"])
+		}
+		if got["relay"] != "https://node.tailnet.ts.net" {
+			t.Errorf("relay = %#v, want relay origin", got["relay"])
+		}
+		if got["joinUrl"] != "https://node.tailnet.ts.net/join" {
+			t.Errorf("joinUrl = %#v, want join URL", got["joinUrl"])
+		}
+		dups, ok := got["duplicates"].([]any)
+		if !ok || len(dups) != 1 || dups[0] != "host:https://duplicate.lan.internal (kept https://roam.lan.internal)" {
+			t.Errorf("duplicates = %#v, want 1 host duplicate entry", got["duplicates"])
+		}
+		for _, forbidden := range []string{"Base", "Host", "Relay", "JoinURL", "joinURL", "Duplicates"} {
+			if _, ok := got[forbidden]; ok {
+				t.Errorf("unexpected key %q in PublicBase JSON: %v", forbidden, got)
+			}
+		}
+	})
+
+	t.Run("PublicBase omits empty fields and nil duplicates", func(t *testing.T) {
+		raw, err := json.Marshal(ResolvePublicAddresses(nil))
+		if err != nil {
+			t.Fatalf("json.Marshal(empty PublicBase): %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("empty PublicBase JSON = %v, want {}", got)
+		}
+
+		hostOnlyRaw, err := json.Marshal(ResolvePublicAddresses([]PublicAddress{
+			{Kind: PublicAddressKindHost, Origin: "https://roam.lan.internal"},
+		}))
+		if err != nil {
+			t.Fatalf("json.Marshal(host-only PublicBase): %v", err)
+		}
+		var hostOnly map[string]any
+		if err := json.Unmarshal(hostOnlyRaw, &hostOnly); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if len(hostOnly) != 2 || hostOnly["base"] != "https://roam.lan.internal" || hostOnly["host"] != "https://roam.lan.internal" {
+			t.Fatalf("host-only PublicBase JSON = %v, want only base and host", hostOnly)
+		}
+	})
 }
 
 func TestLANIPSelectionPriority(t *testing.T) {
@@ -432,13 +600,32 @@ func TestLANIPSelectionPriority(t *testing.T) {
 		if st.Kind != StatusOnline || st.PublicURL != "https://100.77.1.2:8799" || st.RelayKind != PublicAddressKindHost {
 			t.Fatalf("unexpected LAN status: %+v", st)
 		}
+
+		// Pair returns the reachable LAN URL for ordinary sign-in with no faux token or role grant.
+		art, err := b.Pair(context.Background(), PairOptions{RoleHint: "admin", TTL: time.Minute})
+		if err != nil {
+			t.Fatalf("LANBackend.Pair: %v", err)
+		}
+		if art.Provider != string(BackendLAN) || art.URL != "https://100.77.1.2:8799/" {
+			t.Fatalf("unexpected LAN pair artifact provider/url: %+v", art)
+		}
+		if art.Token != "" || art.Ticket != "" || art.RoleHint != "" || !art.ExpiresAt.IsZero() {
+			t.Fatalf("LANBackend.Pair must not mint faux tokens, tickets, roles, or expiry: %+v", art)
+		}
+
+		if err := b.Stop(context.Background()); err != nil {
+			t.Fatalf("LANBackend.Stop: %v", err)
+		}
+		if _, err := b.Pair(context.Background(), PairOptions{RoleHint: "viewer"}); err == nil {
+			t.Fatalf("expected offline LANBackend.Pair to fail")
+		}
 	})
 }
 
 func TestProxyBackendValidationAndLock(t *testing.T) {
 	p := NewProxyBackend()
 	if err := p.Start(context.Background(), BackendConfig{
-		Lane:              LaneSecureMicro,
+		Lane:              LaneSovereign,
 		AuthEnabled:       true,
 		HasOwner:          true,
 		Hosts:             []string{"roam.sovereign.internal"},
@@ -447,7 +634,7 @@ func TestProxyBackendValidationAndLock(t *testing.T) {
 		t.Fatalf("ProxyBackend.Start: %v", err)
 	}
 
-	// Secure Micro locks host mutations.
+	// Sovereign locks host mutations.
 	if _, err := p.UpdateHosts([]string{"other.sovereign.internal"}, nil); err == nil {
 		t.Fatalf("expected locked ProxyBackend to refuse UpdateHosts")
 	}
@@ -527,7 +714,7 @@ func TestTailscaleExternalLocalAPIClient(t *testing.T) {
 	client := NewTailscaleHTTPClient(tsAPI.URL, "https://headscale.sovereign.internal", tsAPI.Client())
 	tb := NewTailscaleBackend(client)
 	if err := tb.Start(context.Background(), BackendConfig{
-		Lane:        LaneSecureMicro,
+		Lane:        LaneSovereign,
 		AuthEnabled: true,
 		HasOwner:    true,
 		ControlURL:  "https://headscale.sovereign.internal",
@@ -537,6 +724,10 @@ func TestTailscaleExternalLocalAPIClient(t *testing.T) {
 	st := tb.Status()
 	if st.Kind != StatusOnline || st.PublicURL != "https://roam-node.sovereign.internal" || st.RelayKind != PublicAddressKindRelay {
 		t.Fatalf("unexpected tailscale status: %+v", st)
+	}
+	link, err := tb.Pair(t.Context(), PairOptions{RoleHint: "admin", TTL: time.Minute})
+	if err != nil || link.URL != st.PublicURL || link.RoleHint != "" || link.Token != "" || link.Ticket != "" || !link.ExpiresAt.IsZero() {
+		t.Fatalf("tailnet sharing should provide the sign-in URL without a grant: %+v, %v", link, err)
 	}
 	if tb.ControlURL() != "https://headscale.sovereign.internal" {
 		t.Fatalf("ControlURL = %q, want headscale URL", tb.ControlURL())
@@ -594,7 +785,7 @@ func TestIrohPairingSingleUseAndImmediateRevocation(t *testing.T) {
 	}
 
 	if err := ib.Start(context.Background(), BackendConfig{
-		Lane:        LaneGameADE,
+		Lane:        LaneSandbox,
 		AuthEnabled: true,
 		HasOwner:    true,
 		RelayMode:   RelayModeCustom,

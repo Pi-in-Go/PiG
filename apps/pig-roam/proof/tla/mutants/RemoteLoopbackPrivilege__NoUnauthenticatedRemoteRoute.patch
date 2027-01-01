@@ -1,0 +1,11 @@
+--- RemoteLoopbackPrivilege.tla
++++ RemoteLoopbackPrivilege.tla
+@@ -50,7 +50,7 @@
+ \* Pure admission decision function bound 1:1 to internal/kernel/admission.Decide.
+ AdmitDecision(origin, action, allowRem, allowRemTerm, auth, trusted, hostOk, folderOk) ==
+     LET local == origin \in LocalOrigins
+-        effectiveTrusted == trusted /\ local
++        effectiveTrusted == trusted
+     IN CASE action = "HOST_GUARD" ->
+                 IF (~local /\ allowRem) \/ hostOk THEN TRUE ELSE FALSE
+          [] action = "ROUTE_PUBLIC" ->

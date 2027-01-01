@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +143,175 @@ func TestMessageUpdatePayloadIsSharedPerPublication(t *testing.T) {
 		if want := decodeOrdered(t, delivery.whole); !reflect.DeepEqual(held[index], want) {
 			t.Fatalf("delivery %d: extension %d holds\n%s\nwant\n%s", step, index, dumpOrdered(held[index]), dumpOrdered(want))
 		}
+	}
+}
+
+// TestMessageUpdateShareMixedHistoryProperty checks that independently reconstructed per-subscriber frames match direct JSON across mixed live publication-backed streams and unshareable synthetic frozen events, with diverging subscribers, failed sends, connection changes, invalidations, length resets, Unicode, and long strings.
+func TestMessageUpdateShareMixedHistoryProperty(t *testing.T) {
+	const numSubs = 4
+	errSend := errors.New("simulated send failure")
+	scripts := streamScripts()
+	var synthetic []updateStep
+	for _, name := range slices.Sorted(maps.Keys(scripts)) {
+		synthetic = append(synthetic, scripts[name]...)
+	}
+
+	type subState struct {
+		stream       messageUpdateStream
+		conn         *Conn
+		held         any
+		heldSeq      uint64
+		needKeyframe bool
+	}
+
+	var keyframes, patches, appends, wholeFrames, failedSends, connChanges, invalidations int
+	for seed := range uint64(3) {
+		rng := rand.New(rand.NewPCG(seed+1, 429))
+		share := &messageUpdateShare{}
+		subs := make([]subState, numSubs)
+		for i := range subs {
+			subs[i].conn = &Conn{}
+			subs[i].needKeyframe = true
+		}
+
+		deliver := func(event extension.MessageUpdateEvent) {
+			var targets []int
+			switch roll := rng.IntN(10); {
+			case roll < 4:
+				targets = []int{0, 1, 2, 3}
+			case roll < 8:
+				for i := range numSubs {
+					if rng.IntN(2) == 0 {
+						targets = append(targets, i)
+					}
+				}
+			default:
+				targets = []int{rng.IntN(numSubs)}
+			}
+			if len(targets) == 0 {
+				targets = []int{rng.IntN(numSubs)}
+			}
+
+			for _, i := range targets {
+				sub := &subs[i]
+				switch rng.IntN(16) {
+				case 0:
+					sub.stream.invalidate()
+					sub.needKeyframe = true
+					invalidations++
+				case 1:
+					sub.conn = &Conn{}
+					sub.held, sub.heldSeq, sub.needKeyframe = nil, 0, true
+					connChanges++
+				}
+
+				whole, err := json.Marshal(event)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := RequestPayload{Method: "event", Event: "message_update"}
+				order := sendOrder{
+					msgStream:   &sub.stream,
+					msgShare:    share,
+					msgConn:     sub.conn,
+					msgUpdate:   event,
+					msgRequest:  &req,
+					msgOriginal: event,
+				}
+				if err := order.prepareMessageUpdate(); err != nil {
+					t.Fatal(err)
+				}
+				if req.Stream == nil {
+					if order.msgPrepared.stream != nil || len(req.Args) == 0 {
+						t.Fatalf("seed %d ext %d: whole-event fallback returned invalid frame (stream=%v args=%d)", seed, i, order.msgPrepared.stream != nil, len(req.Args))
+					}
+					if got, want := decodeOrdered(t, req.Args), decodeOrdered(t, whole); !reflect.DeepEqual(got, want) {
+						t.Fatalf("seed %d ext %d: whole-event fallback differs from direct JSON\ngot: %s\nwant: %s", seed, i, dumpOrdered(got), dumpOrdered(want))
+					}
+					wholeFrames++
+					continue
+				}
+				if rng.IntN(10) == 0 {
+					sub.stream.sent(sub.conn, order.msgPrepared, errSend)
+					sub.needKeyframe = true
+					failedSends++
+					continue
+				}
+				sub.stream.sent(sub.conn, order.msgPrepared, nil)
+				if sub.needKeyframe && (len(req.Args) == 0 || req.Stream.Base != 0) {
+					t.Fatalf("seed %d ext %d: expected keyframe, got args=%v base=%d", seed, i, len(req.Args) != 0, req.Stream.Base)
+				}
+				if len(req.Args) != 0 {
+					if req.Stream.Base != 0 || len(req.Stream.Ops) != 0 {
+						t.Fatalf("seed %d ext %d: keyframe has base=%d ops=%d, want 0", seed, i, req.Stream.Base, len(req.Stream.Ops))
+					}
+					sub.held = decodeOrdered(t, req.Args)
+					keyframes++
+				} else {
+					if req.Stream.Base != sub.heldSeq {
+						t.Fatalf("seed %d ext %d: patch base %d, subscriber holds %d", seed, i, req.Stream.Base, sub.heldSeq)
+					}
+					if bytes.Contains(req.Stream.Ops, []byte(`"op":"append"`)) {
+						appends++
+					}
+					sub.held = applyOps(t, sub.held, req.Stream.Ops)
+					patches++
+				}
+				sub.heldSeq = req.Stream.Seq
+				sub.needKeyframe = false
+				if want := decodeOrdered(t, whole); !reflect.DeepEqual(sub.held, want) {
+					t.Fatalf("seed %d ext %d: reconstructed payload differs from direct JSON\nops: %s\nheld: %s\nwant: %s", seed, i, req.Stream.Ops, dumpOrdered(sub.held), dumpOrdered(want))
+				}
+			}
+		}
+
+		synthIdx := 0
+		runTurn := func(blocks []ai.FauxContentBlock) {
+			provider := ai.NewFauxProvider(ai.FauxConfig{TokenSize: &ai.FauxTokenSize{Min: new(4), Max: new(4)}})
+			provider.SetResponses([]ai.FauxResponseStep{ai.FauxStaticStep(ai.FauxResponse{Content: blocks})})
+			a, err := agent.NewAgent(agent.AgentOptions{
+				Model: &ai.Model{ID: "faux-1", Provider: provider, ProviderMeta: ai.ProviderMetadata{API: "faux", ProviderID: "faux"}},
+				DefaultStreamFn: func(ctx context.Context, model *ai.Model, transcript ai.TranscriptContext, options ai.StreamOptions) (*ai.AssistantMessageEventStream, error) {
+					return model.Provider.Stream(ctx, transcript, options)
+				},
+				OnEvent: func(ev agent.AgentEvent) {
+					update, ok := ev.(agent.MessageUpdateEvent)
+					if !ok {
+						return
+					}
+					deliver(extension.MessageUpdateEvent{Type: "message_update", Message: update.Message, AssistantMessageEvent: update.AssistantMessageEvent})
+					if synthIdx < len(synthetic) && rng.IntN(2) == 0 {
+						step := synthetic[synthIdx]
+						synthIdx++
+						deliver(assistantEvent(step.message, step.event))
+					}
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := a.Prompt(t.Context(), "go"); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		runTurn([]ai.FauxContentBlock{
+			ai.FauxThinking(strings.Repeat("thinking 漢字 é <>& ", 6)),
+			ai.FauxText(strings.Repeat("streamed response ö✓ 🙂 <>&\u2028\u2029\n", 8)),
+			ai.FauxToolCall("write", map[string]any{"path": "a.txt", "content": strings.Repeat("tool-arg-漢字-", 8)}, &ai.FauxToolCallOptions{ID: "call_1"}),
+		})
+		runTurn([]ai.FauxContentBlock{
+			ai.FauxText("short reset é " + strings.Repeat("second turn 🙂 漢字 ", 6)),
+		})
+		for ; synthIdx < len(synthetic); synthIdx++ {
+			step := synthetic[synthIdx]
+			deliver(assistantEvent(step.message, step.event))
+		}
+	}
+
+	if keyframes == 0 || patches == 0 || appends == 0 || wholeFrames == 0 || failedSends == 0 || connChanges == 0 || invalidations == 0 {
+		t.Fatalf("property run missed scenarios: keyframes=%d patches=%d appends=%d whole=%d failedSend=%d connChange=%d invalidation=%d",
+			keyframes, patches, appends, wholeFrames, failedSends, connChanges, invalidations)
 	}
 }
 

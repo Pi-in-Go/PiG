@@ -1,0 +1,11 @@
+--- ChordSyncApplyOrdering.tla
++++ ChordSyncApplyOrdering.tla
+@@ -63,7 +63,7 @@
+     /\ LET seq == nextSeq
+        IN /\ nextSeq' = nextSeq + 1
+           /\ publishedSeq' = seq
+-          /\ pendingWrite' = seq
++          /\ pendingWrite' = IF pendingWrite = NONE THEN seq ELSE pendingWrite
+     /\ UNCHANGED <<diskSeq, reporterEpoch, serverEpoch, reporterState,
+                    holdingState, lastPublishState>>
+ 

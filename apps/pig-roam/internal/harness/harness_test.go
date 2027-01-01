@@ -178,20 +178,76 @@ func TestSendersAndInstalledTool(t *testing.T) {
 		t.Fatalf("non-direct tool should be deferred+callers:[tools]: %+v", hidden)
 	}
 
-	// Direct tool -> Deferred=false, Callers=nil.
-	direct := InstalledTool(HarnessTool{
+	noopExec := func(context.Context, any, durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+		return durable.ToolExecutionResult{}, nil
+	}
+
+	// Direct tool with omitted Callers -> Deferred=false, Callers=nil.
+	directDefault := InstalledTool(HarnessTool{
 		ToolRegistration: &durable.ToolRegistration{
 			ToolSchema: ai.ToolSchema{Name: "read"},
 			Deferred:   true,
-			Callers:    []durable.ToolCaller{durable.CallerTools},
-			Execute: func(context.Context, any, durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
-				return durable.ToolExecutionResult{}, nil
-			},
+			Execute:    noopExec,
 		},
 		Direct: true,
 	})
-	if direct.Deferred || len(direct.Callers) != 0 {
-		t.Fatalf("direct tool should clear deferred/callers: %+v", direct)
+	if directDefault.Deferred || directDefault.Callers != nil {
+		t.Fatalf("direct tool with nil callers should clear deferred and keep nil callers: %+v", directDefault)
+	}
+
+	// Direct tool preserves custom Callers per pinned installed-tool.ts:37 (model-only and tools-only).
+	modelOnly := InstalledTool(HarnessTool{
+		ToolRegistration: &durable.ToolRegistration{
+			ToolSchema: ai.ToolSchema{Name: "handoff"},
+			Deferred:   true,
+			Callers:    []durable.ToolCaller{durable.CallerModel},
+			Execute:    noopExec,
+		},
+		Direct: true,
+	})
+	if modelOnly.Deferred || len(modelOnly.Callers) != 1 || modelOnly.Callers[0] != durable.CallerModel {
+		t.Fatalf("direct model-only tool should clear deferred and keep [model] callers: %+v", modelOnly)
+	}
+
+	toolsOnly := InstalledTool(HarnessTool{
+		ToolRegistration: &durable.ToolRegistration{
+			ToolSchema: ai.ToolSchema{Name: "script_only"},
+			Deferred:   true,
+			Callers:    []durable.ToolCaller{durable.CallerTools},
+			Execute:    noopExec,
+		},
+		Direct: true,
+	})
+	if toolsOnly.Deferred || len(toolsOnly.Callers) != 1 || toolsOnly.Callers[0] != durable.CallerTools {
+		t.Fatalf("direct tools-only tool should clear deferred and keep [tools] callers: %+v", toolsOnly)
+	}
+
+	// Scope="main" metadata tracks exact registration identity across in-place registry replacement.
+	reg := durableharness.CreateRegistry()
+	mainTool := InstalledTool(HarnessTool{
+		ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "op"}, Execute: noopExec},
+		Direct:           true,
+		Scope:            "main",
+	})
+	if err := reg.Install(&durable.Extension{Name: "ext.op", Tools: []*durable.ToolRegistration{mainTool}}); err != nil {
+		t.Fatalf("install mainTool: %v", err)
+	}
+	snap1 := reg.Snapshot()
+
+	sharedTool := InstalledTool(HarnessTool{
+		ToolRegistration: &durable.ToolRegistration{ToolSchema: ai.ToolSchema{Name: "op"}, Execute: noopExec},
+		Direct:           true,
+	})
+	if err := reg.Install(&durable.Extension{Name: "ext.op", Tools: []*durable.ToolRegistration{sharedTool}}); err != nil {
+		t.Fatalf("replace with sharedTool: %v", err)
+	}
+	snap2 := reg.Snapshot()
+
+	if !IsMainOnlyTool(snap1.Tools()[0].Tool) {
+		t.Fatal("snap1 must retain Scope=main identity after replacement")
+	}
+	if IsMainOnlyTool(snap2.Tools()[0].Tool) {
+		t.Fatal("snap2 replaced tool must not inherit Scope=main identity")
 	}
 }
 

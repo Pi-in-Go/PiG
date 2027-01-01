@@ -1067,7 +1067,7 @@ func TestGroupedTestsDoNotRunWhenTheAgentDirectoriesCannotBeSeeded(t *testing.T)
 
 func TestHostedJobsInstallPinnedNpmBeforeOracle(t *testing.T) {
 	for name, job := range verificationJobs(t) {
-		if name != "linux" && name != "windows" && name != "macos" {
+		if name != "linux" && name != "windows" && name != "macos" && name != "windows-impact" && name != "macos-impact" {
 			continue
 		}
 		installed := false

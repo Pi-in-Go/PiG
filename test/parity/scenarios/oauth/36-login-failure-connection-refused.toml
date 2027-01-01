@@ -9,8 +9,9 @@ driver = "interactive-tmux"
 [tmux]
 width = 160
 height = 40
-ready_pattern_pig = "(auto)"
-ready_pattern_pi = "(auto)"
+# Pi 8af3093b can draw the footer before the provider has registered.
+ready_pattern_pig = "Warning: No models available."
+ready_pattern_pi = "Warning: No models available."
 ready_timeout_seconds = 60
 capture_start = "Error: Failed to login to Refused Endpoint"
 capture_end = "typed-after-failure"
@@ -18,7 +19,17 @@ settle_seconds = 1
 cwd = "../selectors/testdata/login-empty-project"
 
 [[tmux.steps]]
-keys = ["/login login-refused", "Escape", "Enter"]
+# Enter applies an active argument completion instead of submitting the command. Observe its dismissal first.
+keys = ["/login login-refused"]
+wait_visible_contains = ["Refused Endpoint · account"]
+
+[[tmux.steps]]
+keys = ["Escape"]
+wait_visible_contains = ["/login login-refused"]
+wait_not_contains = ["Refused Endpoint · account"]
+
+[[tmux.steps]]
+keys = ["Enter"]
 wait_contains = ["Paste the sign-in code"]
 
 [[tmux.steps]]

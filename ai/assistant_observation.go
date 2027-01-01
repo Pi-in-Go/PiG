@@ -57,13 +57,15 @@ func (cell *assistantMessageCell) publishSharing(message *AssistantMessage, repl
 	cell.mu.RLock()
 	previous, previousUsage := cell.current.Content, cell.current.Usage
 	cell.mu.RUnlock()
-	// The snapshot's optional usage counters are copied by value, and an unchanged one keeps the previous snapshot's copy, which nothing writes through.
+	// The snapshot's optional usage counters and flags are copied by value, and an unchanged one keeps the previous snapshot's copy, which nothing writes through.
 	snapshot := *message
 	snapshot.Usage.CacheWrite1h, snapshot.Usage.Reasoning, snapshot.Usage.ImageOutput = nil, nil, nil
+	snapshot.Usage.Cost.TotalFromProvider = nil
 	next := cloneAssistantMessageSharing(snapshot, previous, streamed)
 	next.Usage.CacheWrite1h = sharedCounter(message.Usage.CacheWrite1h, previousUsage.CacheWrite1h)
 	next.Usage.Reasoning = sharedCounter(message.Usage.Reasoning, previousUsage.Reasoning)
 	next.Usage.ImageOutput = sharedCounter(message.Usage.ImageOutput, previousUsage.ImageOutput)
+	next.Usage.Cost.TotalFromProvider = sharedCounter(message.Usage.Cost.TotalFromProvider, previousUsage.Cost.TotalFromProvider)
 	cell.mu.Lock()
 	defer cell.mu.Unlock()
 	// Absent optional properties are not object references; adding or removing one is an assignment even without an explicit replacement flag.
@@ -289,41 +291,54 @@ type deliveredMessage struct {
 	blocks      [deliveredInlineBlocks]AssistantContentBlock
 }
 
-// deliveredMessageWithCounters extends deliveredMessage with inline copies of Usage's optional counters when any is set.
+// Each snapshot owns all its optional usage values in one allocation. They cannot be shared between mutable views.
+type usageCounters struct {
+	cacheWrite1h, reasoning, imageOutput int
+	totalFromProvider                    bool
+}
+
+func hasUsageCounters(u Usage) bool {
+	return u.CacheWrite1h != nil || u.Reasoning != nil || u.ImageOutput != nil || u.Cost.TotalFromProvider != nil
+}
+
+func (c *usageCounters) copyOf(u Usage) Usage {
+	if u.CacheWrite1h != nil {
+		c.cacheWrite1h = *u.CacheWrite1h
+		u.CacheWrite1h = &c.cacheWrite1h
+	}
+	if u.Reasoning != nil {
+		c.reasoning = *u.Reasoning
+		u.Reasoning = &c.reasoning
+	}
+	if u.ImageOutput != nil {
+		c.imageOutput = *u.ImageOutput
+		u.ImageOutput = &c.imageOutput
+	}
+	if u.Cost.TotalFromProvider != nil {
+		c.totalFromProvider = *u.Cost.TotalFromProvider
+		u.Cost.TotalFromProvider = &c.totalFromProvider
+	}
+	return u
+}
+
 type deliveredMessageWithCounters struct {
 	deliveredMessage
-	cacheWrite1h, reasoning, imageOutput int
+	counters usageCounters
 }
 
 // newDeliveredMessage is the independently owned copy of the cell publication current, at publication seq, that keeps its link to cell.
 func newDeliveredMessage(current AssistantMessage, cell *assistantMessageCell, shallow *assistantMessageReferences, seq uint64) *AssistantMessage {
-	content, usage := current.Content, current.Usage
+	content := current.Content
 	var holder *deliveredMessage
-	var withCounters *deliveredMessageWithCounters
-	if usage.CacheWrite1h != nil || usage.Reasoning != nil || usage.ImageOutput != nil {
-		withCounters = new(deliveredMessageWithCounters)
-		holder = &withCounters.deliveredMessage
+	var counters *usageCounters
+	if hasUsageCounters(current.Usage) {
+		withCounters := new(deliveredMessageWithCounters)
+		holder, counters = &withCounters.deliveredMessage, &withCounters.counters
 	} else {
 		holder = new(deliveredMessage)
 	}
 	current.Content = nil
-	current.Usage.CacheWrite1h, current.Usage.Reasoning, current.Usage.ImageOutput = nil, nil, nil
-	holder.message = cloneAssistantMessageWith(current, clonePublishedJSONValue)
-	holder.message.Usage = usage
-	if withCounters != nil {
-		if usage.CacheWrite1h != nil {
-			withCounters.cacheWrite1h = *usage.CacheWrite1h
-			holder.message.Usage.CacheWrite1h = &withCounters.cacheWrite1h
-		}
-		if usage.Reasoning != nil {
-			withCounters.reasoning = *usage.Reasoning
-			holder.message.Usage.Reasoning = &withCounters.reasoning
-		}
-		if usage.ImageOutput != nil {
-			withCounters.imageOutput = *usage.ImageOutput
-			holder.message.Usage.ImageOutput = &withCounters.imageOutput
-		}
-	}
+	holder.message = cloneAssistantMessageInto(current, clonePublishedJSONValue, counters)
 	switch {
 	case content == nil:
 	case len(content) <= len(holder.blocks):

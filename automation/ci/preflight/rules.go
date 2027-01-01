@@ -488,8 +488,6 @@ func removedLines(patch string) []string {
 var (
 	expectRE   = regexp.MustCompile(`(?i)(?:\bwant\w*\b|\bexpect\w*\b|\bgot\b|!=|==|Equal|\bgolden\b|Contains)`)
 	literalRE  = regexp.MustCompile("(?:\"[^\"]{2,}\"|`[^`]{2,}`|\\b\\d{2,}\\b)")
-	piCiteRE   = regexp.MustCompile(`(?m)^Pi-Behavior-Change:[ \t]*(\S+\.ts):\d+`)
-	piPathRE   = regexp.MustCompile(`packages/[A-Za-z0-9_./-]+\.ts\b`)
 	nilCheckRE = regexp.MustCompile(`[!=]= nil\b`)
 	reportRE   = regexp.MustCompile(`^\s*t\.(?:Fatal|Fatalf|Error|Errorf|Log|Logf|Skip|Skipf)\(`)
 	quotedRE   = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
@@ -600,7 +598,7 @@ func ledgerCommits(d *data, ledger []reviewed.Entry) []string {
 // applying row that fails the ledger's validation, whose prefix names several commits of the PR, or whose commit does
 // not change the file (the line lint requires it too) is a problem: the file is not admitted. Each admission has a
 // notice naming the row.
-func admitByLedger(d *data, ledger []reviewed.Entry, known map[string]bool, recorded func(string) bool, edited []editedTest) (open []editedTest, notices, problems []string) {
+func admitByLedger(d *data, ledger []reviewed.Entry, known *reviewed.Sources, recorded func(string) bool, edited []editedTest) (open []editedTest, notices, problems []string) {
 	for _, e := range edited {
 		admitted := false
 		for _, r := range ledger {
@@ -685,11 +683,9 @@ func ruleTestExpectation(d *data, p params, env *ruleEnv) outcome {
 		o.notices = tooling
 		return o
 	}
-	known := map[string]bool{}
+	known := reviewed.NewSources()
 	for _, glob := range p.strs("inventories") {
-		for _, m := range piPathRE.FindAllString(env.mainFiles(glob), -1) {
-			known[path.Base(m)] = true
-		}
+		known.AddInventory(glob, env.mainFiles(glob))
 	}
 	pinChanged := false
 	for _, f := range d.Files {
@@ -700,10 +696,8 @@ func ruleTestExpectation(d *data, p params, env *ruleEnv) outcome {
 	}
 	if pinChanged {
 		for _, f := range d.Files {
-			if f.Filename == "docs/parity/PORT_MAP.md" || (strings.HasPrefix(f.Filename, "test/parity/upstream-sync/") && strings.HasSuffix(f.Filename, ".toml")) {
-				for _, m := range piPathRE.FindAllString(f.Patch, -1) {
-					known[path.Base(m)] = true
-				}
+			if f.Filename == reviewed.PortMap || f.Filename == reviewed.PortMapRoam || (strings.HasPrefix(f.Filename, "test/parity/upstream-sync/") && strings.HasSuffix(f.Filename, ".toml")) {
+				known.AddInventory(f.Filename, strings.Join(addedLines(f.Patch), "\n"))
 			}
 		}
 	}
@@ -757,32 +751,31 @@ func editedTests(d *data) []editedTest {
 
 // citedExpectation decides the edited test files no ledger row admits: the Pi behavior that changed is cited in the PR
 // body and in a commit trailer, and the cited Pi file is one a main inventory names.
-func citedExpectation(d *data, edited []editedTest, known map[string]bool) outcome {
-	cited := map[string]bool{}
-	inBody := false
-	for _, m := range piCiteRE.FindAllStringSubmatch(d.Pull.Body, -1) {
-		inBody, cited[m[1]] = true, true
-	}
-	inCommit := false
+func citedExpectation(d *data, edited []editedTest, known *reviewed.Sources) outcome {
+	bodyCites := reviewed.ExtractTrailerCites(d.Pull.Body)
+	var commitCites []string
 	for _, c := range d.Commits {
-		for _, m := range piCiteRE.FindAllStringSubmatch(c.Commit.Message, -1) {
-			inCommit, cited[m[1]] = true, true
-		}
+		commitCites = append(commitCites, reviewed.ExtractTrailerCites(c.Commit.Message)...)
 	}
 	var missing []string
-	if !inBody {
+	if len(bodyCites) == 0 {
 		missing = append(missing, "the PR body")
 	}
-	if !inCommit {
+	if len(commitCites) == 0 {
 		missing = append(missing, "a commit trailer")
 	}
 	if len(missing) > 0 {
 		return fail("%s change expected values together with production code; cite the Pi behavior that changed as `Pi-Behavior-Change: <pi file.ts:line>` in %s, or add a row for the commit and the file to %s in a later commit of the PR", joinEdited(edited), strings.Join(missing, " and "), reviewed.File)
 	}
 	var unknown []string
-	for name := range cited {
-		if !known[path.Base(name)] {
-			unknown = append(unknown, name)
+	seen := map[string]bool{}
+	for _, raw := range slices.Concat(bodyCites, commitCites) {
+		if seen[raw] {
+			continue
+		}
+		seen[raw] = true
+		if !known.ValidCite(raw) {
+			unknown = append(unknown, raw)
 		}
 	}
 	slices.Sort(unknown)

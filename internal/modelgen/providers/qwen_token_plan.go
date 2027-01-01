@@ -32,7 +32,7 @@ func qwenTokenPlanFallbackThinkingLevels() *Obj {
 	)
 }
 
-var qwenTokenPlanReasoningEffortFallbackModelIDs = map[string]bool{"glm-5": true, "glm-5.1": true}
+var qwenTokenPlanReasoningEffortFallbackModelIDs = map[string]bool{"glm-5.1": true}
 
 // qwenTokenPlanModels maps one models.dev token plan provider. A nil modelIds keeps every model.
 func qwenTokenPlanModels(ctx *ProviderContext, source, baseURL string, modelIds map[string]bool) ([]ChatModel, error) {

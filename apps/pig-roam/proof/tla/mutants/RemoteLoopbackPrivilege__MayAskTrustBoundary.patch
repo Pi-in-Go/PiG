@@ -1,0 +1,11 @@
+--- RemoteLoopbackPrivilege.tla
++++ RemoteLoopbackPrivilege.tla
+@@ -71,7 +71,7 @@
+ \* Pure MayAsk trust boundary bound 1:1 to internal/sessions.MayAsk.
+ MayAskDecision(role, cPerson, cSession, tCaller, tSession) ==
+     CASE role = "SERVER" -> TRUE
+-      [] role = "PERSON" -> (cPerson # NONE /\ cPerson = tCaller)
++      [] role = "PERSON" -> (cPerson # NONE)
+       [] role = "WORKER" -> (cSession # NONE /\ cSession = tSession)
+ 
+ TypeOK ==

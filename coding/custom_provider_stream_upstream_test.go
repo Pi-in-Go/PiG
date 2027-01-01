@@ -133,6 +133,13 @@ func TestRegisteredProviderCallbackServesOnlyItsAPI(t *testing.T) {
 				}
 				return stream.Result()
 			},
+			"getProvider streamSimple": func(model *ai.Model) *ai.AssistantMessage {
+				stream, err := runtime.GetProvider("mixed").StreamSimple(t.Context(), model, ai.NormalizeContext(request), ai.StreamOptions{APIKey: "key"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return stream.Result()
+			},
 			"built model": func(model *ai.Model) *ai.AssistantMessage {
 				built, err := BuildModel("mixed/"+model.ID, services)
 				if err != nil {

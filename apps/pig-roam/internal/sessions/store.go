@@ -420,8 +420,16 @@ func ServeStore(h host.FacetHost, deps StoreDeps) error {
 						answeredAt = n
 					}
 				}
+				// A task such as compaction can run without a foreground turn or a timer (apps/roam/plugins/sessions/store.ts:722-732).
+				active := rowInt64(row, "active")
+				if v, ok := repObj.Get("active"); ok {
+					active = 0
+					if v == true {
+						active = 1
+					}
+				}
 				pending := int64(0)
-				if busy > 0 || wakeAt > 0 {
+				if busy > 0 || wakeAt > 0 || active == 1 {
 					pending = 1
 				}
 				return tx.Update(agents, map[string]any{"agentThing": agentThing}, map[string]any{
@@ -429,6 +437,7 @@ func ServeStore(h host.FacetHost, deps StoreDeps) error {
 					"seq":           jsonInt64(repObj, "seq"),
 					"run":           runVal,
 					"busy":          busy,
+					"active":        active,
 					"pending":       pending,
 					"lastMessageAt": lastMsg,
 					"answeredAt":    answeredAt,
@@ -662,6 +671,7 @@ func ServeStore(h host.FacetHost, deps StoreDeps) error {
 								"seq":           int64(0),
 								"run":           RunState{Kind: "idle"}.toJSON(),
 								"busy":          int64(0),
+								"active":        int64(0),
 								"pending":       int64(0),
 								"lastMessageAt": int64(NoTime),
 								"answeredAt":    int64(NoTime),

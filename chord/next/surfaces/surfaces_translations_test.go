@@ -2,6 +2,7 @@ package surfaces
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -115,5 +116,107 @@ func TestTranslationsFacetServesTheRegistryComposingItsPluginsContributions(t *t
 	index := value.Value().(*TranslationIndex)
 	if want := []string{"fr"}; !reflect.DeepEqual(index.Locales, want) {
 		t.Errorf("locales = %v, want %v", index.Locales, want)
+	}
+}
+
+func notesEnFr(t testing.TB) *Messages {
+	t.Helper()
+	return mustMessages(t, "notes",
+		LocaleCatalog{"en", Catalog{"newNote": "New note"}},
+		LocaleCatalog{"fr", Catalog{"newNote": "Nouvelle note"}})
+}
+
+func TestDeclarationRidesOnFirstEntryAndIsKeptWhateverPluginSortsFirst(t *testing.T) {
+	notes := notesEnFr(t)
+	declaration := notes.Translations[0].Declaration
+	if notes.Translations[0].Locale != "en" || declaration == nil || notes.Translations[1].Locale != "fr" || notes.Translations[1].Declaration != nil {
+		t.Fatalf("declarations = (%s:%v, %s:%v), want (en:set, fr:nil)",
+			notes.Translations[0].Locale, declaration != nil, notes.Translations[1].Locale, notes.Translations[1].Declaration != nil)
+	}
+	if !sameCatalog(declaration.Own["fr"], notes.Translations[1].Messages) {
+		t.Fatal("declaration.Own[fr] does not reference the fr catalog")
+	}
+	index, conflicts, _ := compose(t,
+		contribution{"@a/pack", []Translation{fr("Note", false)}},
+		contribution{"@b/notes", notes.Translations})
+	if got := index.Own["notes"]; got.Value != declaration || got.Plugin != "@b/notes" {
+		t.Fatalf("own[notes] = %+v, want declaration from @b/notes", got)
+	}
+	if got := index.Catalogs["notes"]["fr"].Plugin; got != "@a/pack" {
+		t.Errorf("catalogs[notes][fr].Plugin = %q, want @a/pack", got)
+	}
+	if len(conflicts) != 1 || conflicts[0].Message != "notes in fr is contributed twice" {
+		t.Errorf("conflicts = %v, want one duplicate fr conflict", conflicts)
+	}
+}
+
+func TestDeclarationIsMarkedOnceWhenOneCatalogServesTwoLocales(t *testing.T) {
+	english := Catalog{"newNote": "New note"}
+	shared := mustMessages(t, "notes",
+		LocaleCatalog{"en", english},
+		LocaleCatalog{"en-GB", english},
+		LocaleCatalog{"de", Catalog{"newNote": "Neue Notiz"}})
+	index, conflicts, _ := compose(t, contribution{"@a/notes", shared.Translations})
+	var declared []string
+	for _, entry := range shared.Translations {
+		if entry.Declaration != nil {
+			declared = append(declared, entry.Locale)
+		}
+	}
+	if !reflect.DeepEqual(declared, []string{"en"}) || !sameCatalog(index.Own["notes"].Value.Own["en-GB"], english) || len(conflicts) != 0 {
+		t.Fatalf("declared=%v same=%v conflicts=%v", declared, sameCatalog(index.Own["notes"].Value.Own["en-GB"], english), conflicts)
+	}
+}
+
+func TestDeclarationStaysThePluginsUnderAnOverrideIncludingInItsOwnContribution(t *testing.T) {
+	notes := notesEnFr(t)
+	declaration := notes.Translations[0].Declaration
+	better := Translation{Namespace: "notes", Locale: "en", Messages: Catalog{"newNote": "A note"}, Override: true}
+	betterFr := better
+	betterFr.Locale = "fr"
+	index, _, _ := compose(t,
+		contribution{"@a/better", []Translation{better}},
+		contribution{"@b/notes", append(append([]Translation(nil), notes.Translations...), betterFr)})
+	if got := index.Catalogs["notes"]["en"]; got.Plugin != "@a/better" || got.Value.Messages["newNote"] != "A note" {
+		t.Errorf("catalogs[notes][en] = %+v, want @a/better override", got)
+	}
+	if got := index.Own["notes"]; got.Value != declaration || got.Plugin != "@b/notes" || !sameCatalog(declaration.Own["fr"], notes.Translations[1].Messages) {
+		t.Errorf("own[notes] = %+v, want unchanged @b/notes declaration", got)
+	}
+}
+
+func TestDeclarationTakesFirstByPluginNameAndReportsDuplicate(t *testing.T) {
+	notes := notesEnFr(t)
+	again := mustMessages(t, "notes", LocaleCatalog{"de", Catalog{"newNote": "Neue Notiz"}})
+	index, conflicts, _ := compose(t,
+		contribution{"@a/notes", notes.Translations},
+		contribution{"@b/copy", again.Translations})
+	if got := index.Own["notes"]; got.Plugin != "@a/notes" || got.Value != notes.Translations[0].Declaration {
+		t.Errorf("own[notes] = %+v, want @a/notes declaration", got)
+	}
+	want := []registries.RegistryConflict{{Message: "notes's declaration is contributed twice", Plugins: []string{"@a/notes", "@b/copy"}}}
+	if !reflect.DeepEqual(conflicts, want) {
+		t.Errorf("conflicts = %v, want %v", conflicts, want)
+	}
+}
+
+func TestDeclarationIsAbsentWithoutDefineMessagesAndKeptAcrossManyNamespaces(t *testing.T) {
+	pack, _, _ := compose(t, contribution{"@a/pack", []Translation{fr("Note", false)}})
+	if _, has := pack.Own["notes"]; has {
+		t.Fatal("own[notes] should be absent when only translations cover the namespace")
+	}
+	rows := make([]Translation, 64)
+	for n := range rows {
+		m := mustMessages(t, fmt.Sprintf("bundle.%d", n), LocaleCatalog{"en", Catalog{"hi": "hi"}})
+		rows[n] = m.Translations[0]
+	}
+	many, conflicts, _ := compose(t, contribution{"@a/bundle", rows})
+	if len(many.Own) != len(rows) || len(conflicts) != 0 {
+		t.Fatalf("own = %d, conflicts = %v; want %d and none", len(many.Own), conflicts, len(rows))
+	}
+	for _, row := range rows {
+		if many.Own[row.Namespace].Value != row.Declaration {
+			t.Errorf("wrong declaration for %s", row.Namespace)
+		}
 	}
 }

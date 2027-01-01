@@ -322,7 +322,7 @@ func TestNodeTreeIsExtractedOncePerContent(t *testing.T) {
 // id, and `make vendor-chord-carried-check` rebuilds that tree and compares what it vendors with this manifest.
 func TestNodeVendoredFilesAreExactlyTheManifests(t *testing.T) {
 	t.Parallel()
-	text, err := nodeFiles.ReadFile("node/manifest.json")
+	text, err := fs.ReadFile(nodeFiles, "node/manifest.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func TestNodeVendoredFilesAreExactlyTheManifests(t *testing.T) {
 	listed := map[string]bool{}
 	for _, file := range manifest.Files {
 		listed[file.Path] = true
-		content, err := nodeFiles.ReadFile("node/" + file.Path)
+		content, err := fs.ReadFile(nodeFiles, "node/"+file.Path)
 		if err != nil {
 			t.Fatal(err)
 		}

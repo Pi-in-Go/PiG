@@ -202,8 +202,8 @@
  "packages/ai/catalog/providers/google.ts": [
   {
    "file": "internal/modelgen/providers/google.go",
-   "new": "\"gemini-flash-latesZ\"",
-   "old": "\"gemini-flash-latest\""
+   "new": "\"maxRequestBytes\", 10*1024*1024",
+   "old": "\"maxRequestBytes\", 20*1024*1024"
   }
  ],
  "packages/ai/catalog/providers/groq.ts": [
@@ -279,8 +279,8 @@
  "packages/ai/catalog/providers/nvidia.ts": [
   {
    "file": "internal/modelgen/providers/nvidia.go",
-   "new": "\"google/gemma-4-31b-iZ\"",
-   "old": "\"google/gemma-4-31b-it\""
+   "new": "O(\"NVCF-POLL-SECONDS\", \"60\")",
+   "old": "O(\"NVCF-POLL-SECONDS\", \"3600\")"
   }
  ],
  "packages/ai/catalog/providers/openai-codex.ts": [
@@ -307,8 +307,8 @@
  "packages/ai/catalog/providers/opencode.ts": [
   {
    "file": "internal/modelgen/providers/opencode.go",
-   "new": "\"opencode:deepseek-v4-flasZ\"",
-   "old": "\"opencode:deepseek-v4-flash\""
+   "new": "\"opencode:deepseek-v4-flash\"",
+   "old": "\"opencode:deepseek-v4.1-flash\""
   }
  ],
  "packages/ai/catalog/providers/openrouter.ts": [
@@ -377,8 +377,8 @@
  "packages/ai/catalog/providers/xai.ts": [
   {
    "file": "internal/modelgen/providers/xai.go",
-   "new": "\"grok-Z\"",
-   "old": "\"grok-3\""
+   "new": "return xaiExcludedModelIDs[source.ID]",
+   "old": "return !xaiExcludedModelIDs[source.ID]"
   }
  ],
  "packages/ai/catalog/providers/xiaomi-token-plan-ams.ts": [
@@ -419,8 +419,8 @@
  "packages/ai/catalog/providers/zai.ts": [
   {
    "file": "internal/modelgen/providers/zai.go",
-   "new": "\"glm-4.Z\"",
-   "old": "\"glm-4.5\""
+   "new": "compat.Set(\"zaiToolStream\", false)",
+   "old": "compat.Set(\"zaiToolStream\", true)"
   }
  ],
  "packages/ai/catalog/reasoning.ts": [

@@ -38,6 +38,7 @@ type SessionManager struct {
 	agentDir         string
 	current          *Session
 	mu               sync.RWMutex
+	fileHooks        *sessionFileHooks
 }
 
 // NewSessionManager creates a SessionManager for the given working dir using default storage.
@@ -378,44 +379,41 @@ func (sm *SessionManager) ForkFromFile(sourcePath string, idOption ...string) (*
 	if err != nil {
 		return nil, err
 	}
-	if err := MkdirSessionDir(sm.sessionDir); err != nil {
-		return nil, err
-	}
 	header := created.GetHeader()
 	newPath := filepath.Join(sm.sessionDir, fileTimestamp(header.Timestamp)+"_"+header.ID+".jsonl")
+	headerJSON, err := json.Marshal(header)
+	if err != nil {
+		return nil, err
+	}
 
 	// Pi writes the header with writeFileSync(newSessionFile, ..., { flag: "wx" }) (session-manager.ts forkFrom), so a file that already holds this timestamp and id is an EEXIST error and is left as it is.
-	f, err := os.OpenFile(newPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-	if err != nil {
-		return nil, sessionPersistenceError(err, "open", newPath)
-	}
-	defer func() { _ = f.Close() }()
 	// pig additive (D112): Pi writes the header and every entry with writeFileSync on one fd (session-manager.ts forkFrom, Pi 8ddc44ec8); the buffer batches those writes and is flushed before the file is read back, so the file holds the same bytes.
-	w := bufio.NewWriterSize(f, 64<<10)
-	headerJSON, _ := json.Marshal(header)
-	// A bufio.Writer keeps its first error, which Flush returns.
-	_, _ = w.Write(headerJSON)
-	_ = w.WriteByte('\n')
-	// forkFrom (session-manager.ts) writes every non-header entry with JSON.stringify of the parsed record, so the copy is
-	// normalized (escapes decoded, numbers reformatted, duplicate keys merged, integer keys first), not verbatim. Canonicalize of the record
-	// as read is that text: encoding it again first would only respell it (encoding/json escapes <, > and &).
-	for _, record := range records[1:] {
-		line, err := jsonstringify.Canonicalize(record.Raw())
-		if err != nil {
-			return nil, err
+	if err := writeSessionRecordsExclusive(newPath, sessionWriteBuffer, sm.fileHooks, func(emit func(...[]byte) error) error {
+		if err := emit(headerJSON); err != nil {
+			return err
 		}
-		// A record whose type is "session" holds `"type":"session"` in its canonical text; only such a line needs the probe.
-		if bytes.Contains(line, []byte(`"type":"session"`)) {
-			if probe := (struct {
-				Type string `json:"type"`
-			}{}); json.Unmarshal(line, &probe) == nil && probe.Type == "session" {
-				continue
+		// forkFrom (session-manager.ts) writes every non-header entry with JSON.stringify of the parsed record, so the copy is
+		// normalized (escapes decoded, numbers reformatted, duplicate keys merged, integer keys first), not verbatim. Canonicalize of the record
+		// as read is that text: encoding it again first would only respell it (encoding/json escapes <, > and &).
+		for _, record := range records[1:] {
+			line, err := jsonstringify.Canonicalize(record.Raw())
+			if err != nil {
+				return err
+			}
+			// A record whose type is "session" holds `"type":"session"` in its canonical text; only such a line needs the probe.
+			if bytes.Contains(line, []byte(`"type":"session"`)) {
+				if probe := (struct {
+					Type string `json:"type"`
+				}{}); json.Unmarshal(line, &probe) == nil && probe.Type == "session" {
+					continue
+				}
+			}
+			if err := emit(line); err != nil {
+				return err
 			}
 		}
-		_, _ = w.Write(line)
-		_ = w.WriteByte('\n')
-	}
-	if err := w.Flush(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 

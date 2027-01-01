@@ -6,18 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/subagents"
 	"github.com/Pi-in-Go/PiG/durable"
 	durableharness "github.com/Pi-in-Go/PiG/durable/harness"
 	durablesqlite "github.com/Pi-in-Go/PiG/durable/storage/sqlite"
-
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 )
 
 const (
@@ -119,9 +120,70 @@ func (d *DurableSender) Tagged(text string) string {
 	return harness.SenderText(harness.InputAuthor{Kind: harness.InputAuthorAgent, Session: base.SessionId(d.Session), Name: d.Name}) + "\n" + text
 }
 
+var (
+	// ErrDurableSessionUnavailable reports that the current runtime has no active Durable session.
+	ErrDurableSessionUnavailable = errors.New("durable session unavailable")
+	// ErrDurableConversationNotFound reports that a requested Durable conversation ID does not exist.
+	ErrDurableConversationNotFound = errors.New("durable conversation not found")
+	// ErrInvalidDurableConversationID reports that a supplied Durable conversation ID is malformed.
+	ErrInvalidDurableConversationID = errors.New("invalid durable conversation id")
+)
+
+// DurableTaskCallerView summarizes one Durable conversation that owns or invokes tasks.
+type DurableTaskCallerView struct {
+	ConversationID      string `json:"conversationId"`
+	TopLevel            bool   `json:"topLevel"`
+	OwnerTaskID         string `json:"ownerTaskId,omitempty"`
+	OwnerConversationID string `json:"ownerConversationId,omitempty"`
+	ParentID            string `json:"parentId,omitempty"`
+	TaskCount           int    `json:"taskCount"`
+	LiveTaskCount       int    `json:"liveTaskCount"`
+	SubagentTaskCount   int    `json:"subagentTaskCount"`
+}
+
+// DurableTaskView is a read-only view of one persisted Durable task record and its caller metadata.
+type DurableTaskView struct {
+	ID                   string   `json:"id"`
+	Kind                 string   `json:"kind"`
+	Version              int      `json:"version"`
+	ConversationID       string   `json:"conversationId"`
+	CallerTopLevel       bool     `json:"callerTopLevel"`
+	OwnerTaskID          string   `json:"ownerTaskId,omitempty"`
+	OwnedConversations   []string `json:"ownedConversations,omitempty"`
+	Background           bool     `json:"background,omitempty"`
+	AbortRequested       bool     `json:"abortRequested,omitempty"`
+	Status               string   `json:"status"`
+	SchedulerState       string   `json:"schedulerState,omitempty"`
+	BlockedReason        string   `json:"blockedReason,omitempty"`
+	Phase                string   `json:"phase,omitempty"`
+	Outcome              string   `json:"outcome,omitempty"`
+	Subagent             bool     `json:"subagent,omitempty"`
+	AgentName            string   `json:"agentName,omitempty"`
+	TargetConversationID string   `json:"targetConversationId,omitempty"`
+	FromConversationID   string   `json:"fromConversationId,omitempty"`
+	AuthorKind           string   `json:"authorKind,omitempty"`
+	AuthorConversationID string   `json:"authorConversationId,omitempty"`
+	AuthorName           string   `json:"authorName,omitempty"`
+	First                bool     `json:"first,omitempty"`
+}
+
+// DurableSubagentTasksSnapshot aggregates read-only Durable task and caller views from the active session.
+type DurableSubagentTasksSnapshot struct {
+	Scheduling         string                  `json:"scheduling"`
+	SelectedCaller     *DurableTaskCallerView  `json:"selectedCaller,omitempty"`
+	Callers            []DurableTaskCallerView `json:"callers"`
+	Tasks              []DurableTaskView       `json:"tasks"`
+	TaskCount          int                     `json:"taskCount"`
+	LiveTaskCount      int                     `json:"liveTaskCount"`
+	SubagentTaskCount  int                     `json:"subagentTaskCount"`
+	LiveSubagentCount  int                     `json:"liveSubagentCount"`
+	NamedSubagentCount int                     `json:"namedSubagentCount"`
+	UnsettledSubmits   int                     `json:"unsettledSubmissions"`
+}
+
 func (r *Runtime) durableHandles() (durableharness.Harness, *durablesqlite.SqliteStorage, error) {
 	if r == nil {
-		return nil, nil, errors.New("durable runtime not initialized")
+		return nil, nil, fmt.Errorf("%w: durable runtime not initialized", ErrDurableSessionUnavailable)
 	}
 	r.mu.Lock()
 	h := r.durableSession
@@ -129,9 +191,265 @@ func (r *Runtime) durableHandles() (durableharness.Harness, *durablesqlite.Sqlit
 	active := r.durableActive
 	r.mu.Unlock()
 	if !active || h == nil || storage == nil {
-		return nil, nil, errors.New("durable runtime is not active")
+		return nil, nil, fmt.Errorf("%w: durable runtime is not active", ErrDurableSessionUnavailable)
 	}
 	return h, storage, nil
+}
+
+func durableTaskCallerViewFromRecord(rec durable.ConversationRecord) DurableTaskCallerView {
+	view := DurableTaskCallerView{
+		ConversationID: strconv.FormatInt(int64(rec.Id), 10),
+		TopLevel:       rec.Owner == nil,
+	}
+	if rec.Owner != nil {
+		view.OwnerTaskID = strconv.FormatInt(int64(rec.Owner.TaskId), 10)
+		view.OwnerConversationID = strconv.FormatInt(int64(rec.Owner.ConversationId), 10)
+	}
+	if rec.Parent != nil {
+		view.ParentID = strconv.FormatInt(int64(rec.Parent.ConversationId), 10)
+	}
+	return view
+}
+
+// SnapshotDurableSubagentTasks reads Durable tasks and their caller conversations from the
+// active Durable session using independent read queries (harness inspection, conversation reads,
+// and task scans) without cross-query transaction isolation. When callerConversationID is
+// non-empty, queries are scoped to that caller conversation and SelectedCaller is populated.
+func (r *Runtime) SnapshotDurableSubagentTasks(ctx context.Context, callerConversationID string) (DurableSubagentTasksSnapshot, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var filterConvID *durable.ConversationId
+	if trimmed := strings.TrimSpace(callerConversationID); trimmed != "" {
+		parsed, err := parseDurableConversationID(trimmed)
+		if err != nil {
+			return DurableSubagentTasksSnapshot{}, err
+		}
+		filterConvID = &parsed
+	}
+
+	h, storage, err := r.durableHandles()
+	if err != nil {
+		return DurableSubagentTasksSnapshot{}, err
+	}
+
+	inspection, err := h.Inspect(ctx)
+	if err != nil {
+		return DurableSubagentTasksSnapshot{}, fmt.Errorf("inspect durable harness: %w", err)
+	}
+	liveStateByTask := make(map[durable.TaskId]durableharness.TaskInspectionState, len(inspection.Tasks))
+	for _, item := range inspection.Tasks {
+		if filterConvID != nil && item.Record.ConversationId != *filterConvID {
+			continue
+		}
+		liveStateByTask[item.Record.Id] = item.State
+	}
+
+	callers := make([]DurableTaskCallerView, 0)
+	callerIndexByID := make(map[durable.ConversationId]int)
+	ownedConvsByTask := make(map[durable.TaskId][]string)
+
+	if filterConvID != nil {
+		selectedRec, err := storage.Conversation(ctx, *filterConvID)
+		if err != nil {
+			return DurableSubagentTasksSnapshot{}, fmt.Errorf("get durable conversation %d: %w", *filterConvID, err)
+		}
+		if selectedRec == nil {
+			return DurableSubagentTasksSnapshot{}, fmt.Errorf("%w: %d", ErrDurableConversationNotFound, *filterConvID)
+		}
+		callerIndexByID[*filterConvID] = 0
+		callers = append(callers, durableTaskCallerViewFromRecord(*selectedRec))
+
+		var convCursor durable.Cursor
+		for {
+			page, err := storage.ScanConversations(ctx, durable.ConversationQuery{
+				OwnerConversationId: filterConvID,
+			}, 200, convCursor)
+			if err != nil {
+				return DurableSubagentTasksSnapshot{}, fmt.Errorf("scan durable conversations: %w", err)
+			}
+			for _, rec := range page.Items {
+				if rec.Owner != nil {
+					ownedConvsByTask[rec.Owner.TaskId] = append(ownedConvsByTask[rec.Owner.TaskId], strconv.FormatInt(int64(rec.Id), 10))
+				}
+			}
+			if page.Next == nil || len(page.Items) == 0 {
+				break
+			}
+			convCursor = *page.Next
+		}
+	} else {
+		var convCursor durable.Cursor
+		for {
+			page, err := storage.ScanConversations(ctx, durable.ConversationQuery{}, 200, convCursor)
+			if err != nil {
+				return DurableSubagentTasksSnapshot{}, fmt.Errorf("scan durable conversations: %w", err)
+			}
+			for _, rec := range page.Items {
+				view := durableTaskCallerViewFromRecord(rec)
+				callerIndexByID[rec.Id] = len(callers)
+				callers = append(callers, view)
+				if rec.Owner != nil {
+					ownedConvsByTask[rec.Owner.TaskId] = append(ownedConvsByTask[rec.Owner.TaskId], view.ConversationID)
+				}
+			}
+			if page.Next == nil || len(page.Items) == 0 {
+				break
+			}
+			convCursor = *page.Next
+		}
+	}
+
+	anchorKind := subagents.Anchor.Definition.Name
+	carrierKind := subagents.PluginID("reporter")
+	tasks := make([]DurableTaskView, 0)
+	named := make(map[string]struct{})
+	liveTaskCount := 0
+	subagentTaskCount := 0
+	liveSubagentCount := 0
+
+	var taskCursor durable.Cursor
+	taskQuery := durable.TaskQuery{ConversationId: filterConvID}
+	for {
+		page, err := storage.ScanTasks(ctx, taskQuery, 200, taskCursor)
+		if err != nil {
+			return DurableSubagentTasksSnapshot{}, fmt.Errorf("scan durable tasks: %w", err)
+		}
+		for _, rec := range page.Items {
+			isSubagent := rec.Kind == anchorKind || rec.Kind == carrierKind
+			isLive := rec.State.Status != durable.TaskTerminal
+			callerTopLevel := false
+			if idx, ok := callerIndexByID[rec.ConversationId]; ok {
+				callers[idx].TaskCount++
+				if isLive {
+					callers[idx].LiveTaskCount++
+				}
+				if isSubagent {
+					callers[idx].SubagentTaskCount++
+				}
+				callerTopLevel = callers[idx].TopLevel
+			}
+
+			var ci subagents.CarrierInput
+			var hasCarrier bool
+			if rec.Kind == carrierKind && rec.Input != nil {
+				ci, hasCarrier = extractCarrierInput(rec.Input)
+			}
+
+			view := DurableTaskView{
+				ID:                 strconv.FormatInt(int64(rec.Id), 10),
+				Kind:               rec.Kind,
+				Version:            rec.Version,
+				ConversationID:     strconv.FormatInt(int64(rec.ConversationId), 10),
+				CallerTopLevel:     callerTopLevel,
+				OwnedConversations: ownedConvsByTask[rec.Id],
+				Background:         rec.Background,
+				AbortRequested:     rec.AbortRequested,
+				Status:             string(rec.State.Status),
+				Phase:              extractTaskCheckpointPhase(rec.State.Checkpoint),
+				Subagent:           isSubagent,
+			}
+			if rec.Owner != nil {
+				view.OwnerTaskID = strconv.FormatInt(int64(*rec.Owner), 10)
+			}
+			if rec.State.Outcome != nil {
+				view.Outcome = string(rec.State.Outcome.Status)
+			}
+			if st, ok := liveStateByTask[rec.Id]; ok {
+				view.SchedulerState = string(st.Kind)
+				view.BlockedReason = st.Reason
+			}
+			if hasCarrier {
+				view.AgentName = strings.TrimSpace(ci.Name)
+				if ci.To > 0 {
+					view.TargetConversationID = strconv.FormatInt(int64(ci.To), 10)
+				}
+				if ci.From != nil && *ci.From > 0 {
+					view.FromConversationID = strconv.FormatInt(int64(*ci.From), 10)
+				}
+				view.AuthorKind = ci.Author.Kind
+				view.AuthorConversationID = string(ci.Author.Conversation)
+				view.AuthorName = ci.Author.Name
+				view.First = ci.First
+				if view.AgentName != "" {
+					named[view.AgentName] = struct{}{}
+				}
+			}
+
+			tasks = append(tasks, view)
+			if isLive {
+				liveTaskCount++
+			}
+			if isSubagent {
+				subagentTaskCount++
+				if isLive {
+					liveSubagentCount++
+				}
+			}
+		}
+		if page.Next == nil || len(page.Items) == 0 {
+			break
+		}
+		taskCursor = *page.Next
+	}
+
+	var selectedCaller *DurableTaskCallerView
+	if filterConvID != nil {
+		copied := callers[0]
+		selectedCaller = &copied
+	}
+
+	unsettled := 0
+	if filterConvID == nil {
+		unsettled = len(inspection.Submissions)
+	} else {
+		for _, sub := range inspection.Submissions {
+			if sub.ConversationId == *filterConvID {
+				unsettled++
+			}
+		}
+	}
+
+	return DurableSubagentTasksSnapshot{
+		Scheduling:         inspection.Scheduling,
+		SelectedCaller:     selectedCaller,
+		Callers:            callers,
+		Tasks:              tasks,
+		TaskCount:          len(tasks),
+		LiveTaskCount:      liveTaskCount,
+		SubagentTaskCount:  subagentTaskCount,
+		LiveSubagentCount:  liveSubagentCount,
+		NamedSubagentCount: len(named),
+		UnsettledSubmits:   unsettled,
+	}, nil
+}
+
+func extractTaskCheckpointPhase(cp *durable.JsonValue) string {
+	if cp == nil || *cp == nil {
+		return ""
+	}
+	raw, err := json.Marshal(*cp)
+	if err != nil {
+		return ""
+	}
+	var obj struct {
+		Phase string `json:"phase"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(obj.Phase)
+}
+
+func extractCarrierInput(input durable.JsonValue) (subagents.CarrierInput, bool) {
+	if input == nil {
+		return subagents.CarrierInput{}, false
+	}
+	ci, err := durable.FromJsonValue[subagents.CarrierInput](input)
+	if err != nil {
+		return subagents.CarrierInput{}, false
+	}
+	return ci, true
 }
 
 // ListDurableConversations scans all Durable conversations in durable.sqlite,
@@ -286,7 +604,7 @@ func (r *Runtime) DurableConversationDeleted(ctx context.Context, convID string)
 	return err == nil && deleted
 }
 
-// DurableConversationEntries returns the fork-aware chronological transcript entries of a Durable conversation.
+// DurableConversationEntries returns the most recent limit visible entries in chronological order. Metadata does not consume the limit.
 func (r *Runtime) DurableConversationEntries(ctx context.Context, convID string, limit int) ([]DurableEntryView, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -310,24 +628,54 @@ func (r *Runtime) DurableConversationEntries(ctx context.Context, convID string,
 		limit = defaultDurableEntryLimit
 	}
 
-	page, err := conv.Entries(ctx, durable.EntryQuery{}, limit, nil)
-	if err != nil {
-		return nil, fmt.Errorf("read durable entries for conversation %d: %w", id, err)
-	}
+	return visibleEntries(ctx, conv, nil, limit)
+}
 
-	// Entries() returns newest-first by default; reverse to chronological order.
-	items := page.Items
-	views := make([]DurableEntryView, 0, len(items))
-	var prevID string
-	for i := len(items) - 1; i >= 0; i-- {
-		rec := items[i]
-		if rec.Kind == durableMetaEntryKind {
-			continue
-		}
-		view := entryRecordToView(rec, prevID)
-		prevID = view.ID
-		views = append(views, view)
+// visibleEntries reads back from an inclusive cutoff. Only an export requests the entire transcript (limit zero).
+func visibleEntries(ctx context.Context, conv durableharness.Conversation, at *durable.EntryId, limit int) ([]DurableEntryView, error) {
+	var cursor durable.Cursor
+	var views []DurableEntryView
+	size := defaultDurableEntryLimit
+	if limit > 0 {
+		size = min(size, limit)
 	}
+pages:
+	for {
+		page, err := conv.Entries(ctx, durable.EntryQuery{MaxEntryId: at}, size, cursor)
+		if err != nil {
+			return nil, fmt.Errorf("read durable entries for conversation %d: %w", conv.Id(), err)
+		}
+		if views == nil {
+			views = make([]DurableEntryView, 0, len(page.Items))
+		}
+		before := len(views)
+		for _, rec := range page.Items {
+			if rec.Kind == durableMetaEntryKind {
+				continue
+			}
+			view := entryRecordToView(rec, "")
+			if n := len(views); n != 0 {
+				views[n-1].ParentID = view.ID
+			}
+			views = append(views, view)
+			if len(views) == limit {
+				break pages
+			}
+		}
+		if page.Next == nil || len(page.Items) == 0 {
+			break
+		}
+		// Grow through consecutive metadata-only pages, not when one row is missing from a large page.
+		if limit > 0 {
+			if len(views) == before {
+				size = min(2*size, defaultDurableEntryLimit)
+			} else {
+				size = min(limit-len(views), defaultDurableEntryLimit)
+			}
+		}
+		cursor = *page.Next
+	}
+	slices.Reverse(views)
 	return views, nil
 }
 
@@ -640,7 +988,8 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 	if err != nil {
 		return DurableConversationSummary{}, err
 	}
-	if _, err := parseDurableEntryID(entryID); err != nil {
+	at, err := parseDurableEntryID(entryID)
+	if err != nil {
 		return DurableConversationSummary{}, err
 	}
 	conv, err := h.Conversation(ctx, id)
@@ -659,24 +1008,18 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 		return DurableConversationSummary{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 
-	entries, err := r.DurableConversationEntries(ctx, convID, defaultDurableEntryLimit)
+	// The target's predecessor can be outside the window shown by the client.
+	entries, err := visibleEntries(ctx, conv, &at, 2)
 	if err != nil {
 		return DurableConversationSummary{}, err
 	}
-	var target *DurableEntryView
-	for i := range entries {
-		if entries[i].ID == strings.TrimSpace(entryID) {
-			target = &entries[i]
-			break
-		}
-	}
-	if target == nil {
+	if len(entries) == 0 || entries[len(entries)-1].ID != strings.TrimSpace(entryID) {
 		return DurableConversationSummary{}, fmt.Errorf("entry %s not found in durable conversation %d", entryID, id)
 	}
 
 	var rewound DurableConversationSummary
-	if target.ParentID != "" {
-		rewound, err = r.ForkDurableConversation(ctx, convID, target.ParentID)
+	if len(entries) == 2 {
+		rewound, err = r.ForkDurableConversation(ctx, convID, entries[0].ID)
 		if err != nil {
 			return DurableConversationSummary{}, err
 		}
@@ -903,13 +1246,16 @@ func (r *Runtime) CompactDurableConversation(ctx context.Context, convID, summar
 		return DurableEntryView{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 	rec := r.findDurableConversationRecord(ctx, storage, id)
-	if _, deleted, err := r.buildDurableConversationSummary(ctx, h, rec); err == nil && deleted {
+	summary, deleted, err := r.buildDurableConversationSummary(ctx, h, rec)
+	if err != nil {
+		return DurableEntryView{}, err
+	}
+	if deleted {
 		return DurableEntryView{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 	text := strings.TrimSpace(summaryText)
 	if text == "" {
-		entries, _ := r.DurableConversationEntries(ctx, convID, defaultDurableEntryLimit)
-		text = fmt.Sprintf("Compacted %d conversation entries.", len(entries))
+		text = fmt.Sprintf("Compacted %d conversation entries.", summary.EntryCount)
 	}
 	nowMs := time.Now().UnixMilli()
 	entryRec, err := durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
@@ -1004,7 +1350,7 @@ func (r *Runtime) ExportDurableConversation(ctx context.Context, convID, format 
 		return nil, "", fmt.Errorf("durable conversation %d not found", id)
 	}
 
-	entries, err := r.DurableConversationEntries(ctx, convID, defaultDurableEntryLimit)
+	entries, err := visibleEntries(ctx, conv, nil, 0)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1425,11 +1771,11 @@ func extractDurableMeta(data durable.JsonValue) durableMetaPayload {
 func parseDurableConversationID(raw string) (durable.ConversationId, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return 0, errors.New("conversation id is required")
+		return 0, fmt.Errorf("%w: conversation id is required", ErrInvalidDurableConversationID)
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n <= 0 {
-		return 0, fmt.Errorf("invalid conversation id %q", raw)
+		return 0, fmt.Errorf("%w: %q", ErrInvalidDurableConversationID, raw)
 	}
 	return durable.ConversationId(n), nil
 }

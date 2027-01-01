@@ -172,131 +172,86 @@ func TestNestedToolSubjectEvaluation(t *testing.T) {
 	}
 }
 
+// Pi: packages/durable/test/harness-run-end.test.ts:1006-1031; packages/durable/src/harness/types.ts:1297-1315 (RunEndApi).
 func TestRunEndApiCompleteSurface(t *testing.T) {
 	setup := chatSetup(t)
-	var nowMs float64 = 1700000000000
-	var mu sync.Mutex
-	var gotConvId durable.ConversationId
-	var gotNow float64
-	var gotHasModels bool
-	var gotEntryKind string
-	var gotTypedAssistant bool
-	var gotMismatchedNil bool
-	var gotEntriesCount int
-	var gotSnapshotModels int
-	var gotSnapshotAsOfOK bool
-	var hookErr error
-	done := make(chan struct{}, 2)
-
-	setup.SetNow(func() float64 { return nowMs })
-	if err := setup.Registry.Install(&durable.Extension{
-		Name: "run-end-surface",
-		Hooks: []durable.HookRegistration{
-			Hook(GenerationTask, &GenerationHooks{
-				OnRunEnd: func(ctx context.Context, end RunEnd, api RunEndApi) error {
-					mu.Lock()
-					defer mu.Unlock()
-					defer func() { done <- struct{}{} }()
-					gotConvId = api.ConversationId()
-					gotNow = api.Now()
-					gotHasModels = api.Models() != nil
-					if end.Answer != nil {
-						entry, err := api.Entry(ctx, *end.Answer)
-						if err != nil {
-							hookErr = err
-							return err
-						}
-						if entry != nil {
-							gotEntryKind = entry.Kind
-						}
-						typed, err := RunEndEntry(ctx, api, durable.AssistantEntry, *end.Answer)
-						if err != nil {
-							hookErr = err
-							return err
-						}
-						gotTypedAssistant = typed != nil && typed.Kind == durable.AssistantEntry.Kind
-						mismatch, err := RunEndEntry(ctx, api, durable.UserEntry, *end.Answer)
-						if err != nil {
-							hookErr = err
-							return err
-						}
-						gotMismatchedNil = mismatch == nil
-					}
-					page, err := api.Entries(ctx, durable.EntryQuery{}, 10, durable.Cursor{})
-					if err != nil {
-						hookErr = err
-						return err
-					}
-					gotEntriesCount = len(page.Items)
-					usageSnap, err := durable.Snapshot(ctx, api, UsageDoc, api.ConversationId())
-					if err != nil {
-						hookErr = err
-						return err
-					}
-					if usageSnap != nil {
-						gotSnapshotModels = len(usageSnap.Models)
-					}
-					if _, err := api.SnapshotErased(ctx, UsageDoc, api.ConversationId()); err != nil {
-						hookErr = err
-						return err
-					}
-					if end.Answer != nil {
-						if _, err := durable.SnapshotAsOf(ctx, api, AgentDoc, *end.Answer, api.ConversationId()); err != nil {
-							hookErr = err
-							return err
-						}
-						if _, err := api.SnapshotAsOfErased(ctx, AgentDoc, *end.Answer, api.ConversationId()); err != nil {
-							hookErr = err
-							return err
-						}
-						gotSnapshotAsOfOK = true
-					}
-					return nil
-				},
-			}),
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	setup.Faux.SetResponses([]ai.FauxResponseStep{
-		ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("surface-ok")}},
-	})
-	h, root := openChat(t, storage.NewMemoryStorage(), setup, openChatOptions{})
+	setup.SetNow(func() float64 { return 1700000000000 })
+	observe := observeRunEnds(t, setup)
+	setup.Faux.SetResponses([]ai.FauxResponseStep{ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("surface-ok")}}})
+	h, root := openChat(t, storage.NewMemoryStorage(), setup)
 	defer closeHarness(t, h)
 	h.Resume()
-
-	settled := must(submitInput(t, root, "check").Wait(testContext))
-	if settled.Status != durable.SubmissionDone {
-		t.Fatalf("settled = %+v", settled)
-	}
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for RunEndApi hook")
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if hookErr != nil {
-		t.Fatalf("onRunEnd hook error: %v", hookErr)
-	}
-	if gotConvId != root.Id() {
-		t.Fatalf("ConversationId = %d, want %d", gotConvId, root.Id())
-	}
-	if gotNow != nowMs {
-		t.Fatalf("Now = %v, want %v", gotNow, nowMs)
-	}
-	if !gotHasModels {
-		t.Fatal("Models() returned nil")
-	}
-	if gotEntryKind != "pi.assistant" || !gotTypedAssistant || !gotMismatchedNil {
-		t.Fatalf("entry checks failed: kind=%q typed=%v mismatchNil=%v", gotEntryKind, gotTypedAssistant, gotMismatchedNil)
-	}
-	if gotEntriesCount < 2 {
-		t.Fatalf("Entries count = %d, want >= 2", gotEntriesCount)
-	}
-	if gotSnapshotModels < 1 || !gotSnapshotAsOfOK {
-		t.Fatalf("snapshot checks failed: usageModels=%d snapshotAsOfOK=%v", gotSnapshotModels, gotSnapshotAsOfOK)
-	}
+	seed := must(durable.Commit(testContext, root, func(tx durable.Tx) (durable.EntryRecord, error) {
+		if err := setNote(tx, root.Id(), "first"); err != nil {
+			return durable.EntryRecord{}, err
+		}
+		return tx.AppendEntry(root.Id(), durable.EntryDraft{Kind: "message", Model: []ai.Message{user("seed")}})
+	}))
+	must(h.Commit(testContext, func(tx durable.Tx) (any, error) { return nil, setNote(tx, root.Id(), "second") }))
+	observe(root, "check", func(ctx context.Context, end RunEnd, api RunEndApi) {
+		id := api.ConversationId()
+		if id != root.Id() || api.Now() != 1700000000000 {
+			t.Fatalf("hook received conversation %d at %v", id, api.Now())
+		}
+		setup.SetNow(func() float64 { return 1700000005000 })
+		if api.Now() != 1700000005000 || api.Models() == nil || api.Models().GetModel("faux", "faux-1") == nil || api.Models().GetModel("faux", "missing") != nil {
+			t.Fatal("hook did not see the live clock and model registry")
+		}
+		answer := *end.Answer
+		raw := must(api.Entry(ctx, answer))
+		typed := must(RunEndEntry(ctx, api, durable.AssistantEntry, answer))
+		if raw == nil || typed == nil || typed.Id != answer || raw.Id != answer || raw.ConversationId != id || raw.Kind != "pi.assistant" || typed.Kind != raw.Kind {
+			t.Fatalf("answer %d: raw %+v, typed %+v", answer, raw, typed)
+		}
+		for _, messages := range [][]ai.Message{raw.Model, typed.Model} {
+			if len(messages) == 0 {
+				t.Fatal("answer has no model messages")
+			}
+			if text, ok := textOf(messages[0]); !ok || text != "surface-ok" {
+				t.Fatalf("answer text %q", text)
+			}
+		}
+		if must(RunEndEntry(ctx, api, durable.UserEntry, answer)) != nil || must(api.Entry(ctx, answer+1)) != nil || must(RunEndEntry(ctx, api, durable.AssistantEntry, answer+1)) != nil {
+			t.Fatal("wrong-kind or missing entry returned a record")
+		}
+		page := must(api.Entries(ctx, durable.EntryQuery{}, 10, nil))
+		if page.Next != nil || len(page.Items) != 3 || page.Items[0].Id != answer || page.Items[1].Kind != "pi.user" || page.Items[2].Id != seed.Id {
+			t.Fatalf("default descending history: %+v", page)
+		}
+		bounds := durable.EntryQuery{MinEntryId: end.First, MaxEntryId: end.Last, Order: new(durable.ScanAscending)}
+		run := must(api.Entries(ctx, bounds, 100, nil))
+		if len(run.Items) != 2 || run.Items[0].Kind != "pi.user" || run.Items[1].Kind != "pi.assistant" || run.Next != nil {
+			t.Fatalf("run history: %+v", run)
+		}
+		if live := must(durable.Snapshot(ctx, api, LiveDoc, id)); live == nil || live.Run != nil {
+			t.Fatalf("ended run state: %+v", live)
+		}
+		usage := must(durable.Snapshot(ctx, api, UsageDoc, id))
+		if usage == nil {
+			t.Fatal("no usage for committed answer")
+		}
+		if _, ok := usage.Models["faux/faux-1"]; !ok {
+			t.Fatalf("recorded usage: %+v", usage)
+		}
+		if got := must(api.SnapshotErased(ctx, UsageDoc, id)); got == nil || !got.Has("models") {
+			t.Fatalf("usage document: %+v", got)
+		}
+		live := must(durable.Snapshot(ctx, api, noteDoc, id))
+		then := must(durable.SnapshotAsOf(ctx, api, noteDoc, seed.Id, id))
+		if live == nil || then == nil || live.Text != "second" || then.Text != "first" {
+			t.Fatalf("current note %+v, historical note %+v", live, then)
+		}
+		if got := must(api.SnapshotAsOfErased(ctx, noteDoc, seed.Id, id)); got == nil || got.Value("text") != "first" {
+			t.Fatalf("historical document: %+v", got)
+		}
+		agent := must(durable.SnapshotAsOf(ctx, api, AgentDoc, answer, id))
+		if agent == nil || agent.Model == nil || agent.Model.Provider != "faux" || agent.Model.ModelId != "faux-1" {
+			t.Fatalf("agent at answer: %+v", agent)
+		}
+		if got := must(api.SnapshotAsOfErased(ctx, AgentDoc, answer, id)); got == nil || !got.Has("model") {
+			t.Fatalf("agent document: %+v", got)
+		}
+	})
 }
 
 func TestConversationHandleAbortAndAbortWithResult(t *testing.T) {

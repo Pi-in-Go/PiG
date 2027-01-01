@@ -13,11 +13,11 @@ var (
 	claudePrefix           = regexp.MustCompile(`^~?anthropic/`)
 	claudeVariantSuffix    = regexp.MustCompile(`[-:](?:batch|fast)$`)
 	claudeDottedVersion    = regexp.MustCompile(`(\d)\.(\d)`)
-	claudeOpus5            = regexp.MustCompile(`^claude-opus-(?:5|5[.-]5)(?:-\d{8})?$`)
-	claudeSonnetHaiku55    = regexp.MustCompile(`^claude-(?:sonnet|haiku)-5[.-]5(?:-\d{8})?$`)
+	claudeOpus5            = regexp.MustCompile(`^claude-opus-5(?:[.-][56])?(?:-\d{8})?$`)
+	claudeSonnet           = regexp.MustCompile(`^claude-sonnet-5[.-][56](?:-\d{8})?$`)
+	claudeHaiku            = regexp.MustCompile(`^claude-haiku-5[.-]5(?:-\d{8})?$`)
 	claudeFableMythos51    = regexp.MustCompile(`^claude-(?:fable|mythos)-5[.-][12](?:-\d{8})?$`)
-	claudeSystemOpus       = regexp.MustCompile(`^claude-opus-(?:4[.-]8|5(?:[.-]5)?)(?:-\d{8})?$`)
-	claudeSystemSonnet     = regexp.MustCompile(`^claude-(?:sonnet|haiku)-5[.-]5(?:-\d{8})?$`)
+	claudeSystemOpus       = regexp.MustCompile(`^claude-opus-(?:4[.-]8|5(?:[.-][56])?)(?:-\d{8})?$`)
 	claudeSystemFableMyth  = regexp.MustCompile(`^claude-(?:fable|mythos)-5(?:[.-][12])?(?:-\d{8})?$`)
 	claudeLatestAliasRegex = regexp.MustCompile(`^~anthropic/claude-[a-z]+-latest$`)
 )
@@ -29,12 +29,12 @@ func stripClaudePrefix(modelID string) string {
 // SupportsClaudeMidConvoEffort reports models that accept per-message `output_config` effort changes.
 func SupportsClaudeMidConvoEffort(modelID string) bool {
 	id := stripClaudePrefix(modelID)
-	return claudeOpus5.MatchString(id) || claudeSonnetHaiku55.MatchString(id) || claudeFableMythos51.MatchString(id)
+	return claudeOpus5.MatchString(id) || claudeSonnet.MatchString(id) || claudeHaiku.MatchString(id) || claudeFableMythos51.MatchString(id)
 }
 
 // SupportsClaudeMidConvoChanges reports models that accept system messages and tool changes after the conversation starts.
 func SupportsClaudeMidConvoChanges(modelID string) bool {
-	return claudeSystemOpus.MatchString(modelID) || claudeSystemSonnet.MatchString(modelID) || claudeSystemFableMyth.MatchString(modelID)
+	return claudeSystemOpus.MatchString(modelID) || claudeSonnet.MatchString(modelID) || claudeHaiku.MatchString(modelID) || claudeSystemFableMyth.MatchString(modelID)
 }
 
 // EnableClaudeMidConvoEffort enables per-message effort changes.

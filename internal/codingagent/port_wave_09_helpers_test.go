@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/nodeurl"
 )
 
 // isolatePathTestHome keeps path expansion and all effective agent/session roots inside this test's temporary directory.
@@ -62,9 +64,9 @@ func realPathForTest(t *testing.T, path string) string {
 
 // fileURLForTest constructs the node:pathToFileURL fixture for an absolute native temporary path, including the leading slash before a Windows drive.
 func fileURLForTest(path string) *url.URL {
-	pathname := filepath.ToSlash(path)
-	if runtime.GOOS == "windows" {
-		pathname = "/" + pathname
+	u, err := url.Parse(nodeurl.PathToFileURL(path, runtime.GOOS == "windows"))
+	if err != nil {
+		panic(err)
 	}
-	return &url.URL{Scheme: "file", Path: pathname}
+	return u
 }

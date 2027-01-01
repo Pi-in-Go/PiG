@@ -279,3 +279,122 @@ path = "apps/pig-roam/internal/server/server_m3_test.go"
 class = "CITE"
 cite = "packages/durable/src/harness/index.ts:1"
 reason = "discoverHarnesses now always includes the built-in in-process pig harness alongside external stubs, so TestM3HealthAndFleetDiscovery expects 3 harnesses (1 built-in with empty BinaryPath plus 2 external stubs)."
+
+[[entry]]
+commit = "b5edbc0ff0"
+path = "apps/pig-roam/cmd/pig-roam-desktop/desktop_flags_test.go"
+class = "NOBEHAVIOR"
+reason = "Product-neutral rename of transport lane profile strings (personal/enterprise/sandbox/sovereign); no Pi behavior or test contract weakened."
+
+[[entry]]
+commit = "b5edbc0ff0"
+path = "apps/pig-roam/internal/kernel/transport/kernel_test.go"
+class = "NOBEHAVIOR"
+reason = "Product-neutral rename of transport lane profile strings and reach checkpoints to sovereign; no Pi behavior or test contract weakened."
+
+[[entry]]
+commit = "b5edbc0ff0"
+path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
+class = "NOBEHAVIOR"
+reason = "Product-neutral rename of locked transport lane profile string to sovereign alongside new locked-lane relay enforcement tests; no Pi behavior or test contract weakened."
+
+[[entry]]
+commit = "0acca0ef41"
+path = "apps/pig-roam/scripts/closure/closure_test.go"
+class = "NOBEHAVIOR"
+reason = "The inventory checker distinguishes unassessed declarations from documented differences. The synthetic sample/view with an unknown reason still fails, now requiring the more specific diagnostic 'undocumented or unapproved divergence'. The extracted sample interface list and the PiG runtime are unchanged."
+
+[[entry]]
+commit = "801ee8dd93"
+path = "apps/pig-roam/internal/roamharness/compose_names_allowlist_reply_test.go"
+class = "CITE"
+cite = "packages/durable/src/harness/agent.ts:339"
+reason = "Durable treats an omitted tool filter as every tool and an array as an ordered selection. Pi Roam's apps/roam/plugins/harness/tool-allowlist.ts:33 and :68 therefore return an explicit selection excluding main-only tools even for a null allowlist. The test now checks the granted tools rather than expecting a cleared filter. Caller restrictions follow packages/durable/src/harness/types.ts:510."
+
+[[entry]]
+commit = "1d5c0516ab"
+path = "apps/pig-roam/internal/runner/process_windows_test.go"
+class = "NOBEHAVIOR"
+reason = "The three existing helper constants retain their values; adding the failed-close mode changed their alignment. Both existing stop cases still require ExitClean, and normal stop still requires two zero exit codes. The new assertions also verify both forced exit codes and a failed close, following apps/roam/plugins/runner/worker-process.ts:273-275."
+
+[[entry]]
+commit = "1ba2d3ea8d"
+path = "chord/nextnode/workers/workers_lock_test.go"
+class = "message-only"
+reason = "TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt still fails at elapsed >= 100 ms from before the first release through the second release. The failure message breaks that same interval into first release, waiter handoff and second release. Neither the assertion nor its threshold changed."
+
+[[entry]]
+commit = "7cb614a735"
+path = "chord/next/data/errors_test.go"
+class = "CITE"
+cite = "packages/chord/test/data/errors.test.ts:18"
+reason = "TestStacklessReleasedError adds the pinned stackless released/ended pairing and message, including the JSON seen by consumers. No previous expected value changed; the removed lines described compile-time assertions now exercised by the declaration test."
+
+[[entry]]
+commit = "d3594878eb"
+path = "coding/extension/host/subprocess/node_provider_cell_test.go"
+class = "message-only"
+reason = "expectProviderCellFrame still compares the entire wire buffer with bytes.Equal and fails on any read error. The diagnostic now prints the lengths and at most 128 bytes from each side instead of dumping a 256 KiB pressure frame. TestNodeProviderCellWriteCredit is a new case; no existing expected frame changed."
+
+[[entry]]
+commit = "b079d3e3ea"
+path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
+class = "CITE"
+cite = "packages/chord/src/node/http/admission.ts:142"
+reason = "A contributed relay verifies its own requests. The test replaces a fixed HTTPS relay string and a server-created token with the active backend's own endpoint and redemption path. The replay and oversized lifetime checks remain. Pairing itself is Roam-specific."
+
+[[entry]]
+commit = "cbc44adf6a"
+path = "apps/pig-roam/internal/server/roam_v2_wiring_test.go"
+class = "CITE"
+cite = "packages/chord/src/node/http/admission.ts:173"
+reason = "Chord accepts HTTP and HTTPS origins, not iroh:// endpoint identities. Check that status keeps the Iroh endpoint while browser links select LAN. TestTransportPublicAddressValidationAndPrecedence separately checks an HTTPS relay alongside a host."
+
+[[entry]]
+commit = "326edd7523"
+path = "apps/pig-roam/internal/base/apply_records_files_test.go"
+class = "CITE"
+cite = "apps/roam/src/files.ts:179"
+reason = "keepPickedPort writes port.json, not pi.json. Check the persisted choice and require the entire owner configuration to remain byte-identical, including host, lane and transport settings."
+
+[[entry]]
+commit = "326edd7523"
+path = "apps/pig-roam/internal/cli/cli_test.go"
+class = "CITE"
+cite = "apps/roam/src/files.ts:188"
+reason = "undeclaredPort uses the picked file only if no port was declared (apps/roam/src/bin.ts:692-703,1811). Exercise both configured and picked ports in the CLI and verify the running supervisor reports the real listener, not a proxy's advertised port."
+
+[[entry]]
+commit = "ac454231bc"
+path = "internal/modelgen/providers/google_ai_ultra_test.go"
+class = "CITE"
+cite = "packages/ai/src/providers/google-ai-ultra.models.ts:7-8"
+reason = "The chat catalog flattens the provider data from packages/ai/catalog/providers/google-ai-ultra.ts:45-51. Check all five model IDs, names and nullable thinking levels in that order, not just the old length and API."
+
+[[entry]]
+commit = "a08b78510b"
+path = "env/daemon/forwards_test.go"
+class = "CITE"
+cite = "packages/env/src/file-search.ts:34"
+reason = "OpenFileSearch requires the hello search feature. The daemon includes search after fsyncdir and appends forwards when configured (packages/env/daemon/src/main.rs:48-55,202). The ordered comparison still requires forwards last."
+
+[[entry]]
+commit = "a08b78510b"
+path = "env/daemon/list_test.go"
+class = "CITE"
+cite = "packages/env/src/file-search.ts:34"
+reason = "File search checks the hello feature before asking for searchOpen. Require the new search feature after fsyncdir even without forwards, in the order of packages/env/daemon/src/main.rs:48-55,203."
+
+[[entry]]
+commit = "701d35af77"
+path = "apps/pig-roam/internal/server/slice8_api_test.go"
+class = "CITE"
+cite = "apps/roam/plugins/sign-in/contract.ts:78-88"
+reason = "PeopleSignIns counts live rows and omits people with no sign-ins. With no active session, require unavailable status, empty task and caller lists and zero counts instead of an example agent. Keep the main sender from apps/roam/plugins/subagents/tasks.ts:104 and reject invalid conversation IDs."
+
+[[entry]]
+commit = "87d67ab3db"
+path = "internal/codingagent/keybindings_docs_test.go"
+class = "CITE"
+cite = "packages/coding-agent/src/core/keybindings.ts:30-90"
+reason = "The first table includes the platform exceptions inline. Check every key and its order, including Windows-only suspend, the Windows and WSL alternatives for follow-up, dequeue, cycle and paste, and the alternate tree shortcut ordering off macOS."

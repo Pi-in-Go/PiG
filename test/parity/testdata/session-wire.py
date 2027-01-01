@@ -175,8 +175,9 @@ def command_ready_fixture(root, env, busy=False, record_shutdown=False):
     stops it, because a tick after a graceful shutdown touches a disposed context and Pi would exit 1. An idle Pi
     that loses its terminal has nothing left in its event loop: Node ends the stdin handle at EOF, drops the
     unreferenced SIGHUP listener and exits 0 without touching the terminal. Pi exits 129 only when something
-    writes after the hangup (interactive-mode.ts emergencyTerminalExit on the write's EIO), so without a
-    ticker the outcome depends on whether a throttled render happens to be pending at that moment.
+    writes after the hangup before SIGHUP starts graceful shutdown (interactive-mode.ts handleTerminalLost on the
+    write's dead-terminal error), so without a ticker the outcome depends on whether a throttled render happens to be
+    pending at that moment.
 
     With record_shutdown, the session_shutdown handler appends the event's reason to the file WIRE_SHUTDOWN names, awaits
     a timer and appends "settled": what an extension sees of the shutdown, and whether the exit waited for it."""
@@ -208,20 +209,42 @@ def wait_command_ready(master, proc, ready):
     return output
 
 
+def wait_terminal_quiet(master, proc, quiet_seconds=0.5, timeout=10):
+    output = bytearray()
+    now = time.monotonic()
+    deadline = now + timeout
+    quiet = now + quiet_seconds
+    while now < quiet:
+        assert proc.poll() is None, ("terminal exited before becoming quiet", proc.poll(), bytes(output))
+        assert now < deadline, ("terminal did not become quiet", bytes(output))
+        wait = min(0.05, quiet - now, deadline - now)
+        if select.select([master], [], [], wait)[0]:
+            chunk = os.read(master, 65536)
+            assert chunk, ("terminal closed before becoming quiet", bytes(output))
+            output.extend(chunk)
+            now = time.monotonic()
+            quiet = now + quiet_seconds
+        else:
+            now = time.monotonic()
+    assert proc.poll() is None, ("terminal exited before becoming quiet", proc.poll(), bytes(output))
+    return output
+
+
 def terminal_probe(binary, root, case):
-    """A terminal that goes away (disconnect, disconnect-repo) or a live SIGHUP (live-hup) under an interactive session.
+    """A terminal that goes away (disconnect, disconnect-repo, disconnect-repo-shutdown) or a live SIGHUP (live-hup) under an interactive session.
 
     disconnect and live-hup keep the session working with a ticker (command_ready_fixture). disconnect-repo leaves it
     idle in a git repository with the PTY as the session's controlling terminal, as a login terminal is: Pi's footer
-    watches .git/HEAD, so its event loop stays alive, the kernel's SIGHUP at the hangup runs its graceful shutdown,
-    and the shutdown's terminal writes meet EIO (interactive-mode.ts shutdown fromSignal, then emergencyTerminalExit):
-    129 without any pending render. Without a controlling terminal no SIGHUP arrives, and an idle Pi in a repository
-    stays alive until some write fails. In a plain directory an idle Pi has nothing left in its loop, so it can exit
-    0 before the handler runs (D186; D102 states the live-terminal half of this).
+    watches .git/HEAD, so its event loop stays alive and the kernel's SIGHUP at the hangup runs its graceful shutdown
+    (interactive-mode.ts shutdown fromSignal), exiting 0. Both idle repo fixtures drain the PTY until quiet before
+    closing the master so a pending startup render after /wire-ready does not write to the dead terminal first and
+    trigger handleTerminalLost (exit 129) ahead of SIGHUP. Without a controlling terminal no SIGHUP arrives, and an
+    idle Pi in a repository stays alive until some write fails. In a plain directory an idle Pi has nothing left in its
+    loop, so it can exit 0 before the handler runs (D186; D102 states the live-terminal half of this).
 
     disconnect-repo-shutdown is disconnect-repo with an extension that records its session_shutdown: Pi's SIGHUP handler
-    awaits runtimeHost.dispose(), which emits the event with the reason "quit", before the terminal writes that fail
-    (interactive-mode.ts shutdown fromSignal), so the handler's awaited write lands before the exit 129."""
+    awaits runtimeHost.dispose(), which emits the event with the reason "quit", before restoring the terminal
+    (interactive-mode.ts shutdown fromSignal), so the handler's awaited write lands before the exit 0."""
     action = "live-hup" if case == "live-hup" else "disconnect"
     cwd, env, args = setup(root, "http://127.0.0.1:1/v1")
     spawn = {}
@@ -237,15 +260,10 @@ def terminal_probe(binary, root, case):
         with child([*binary, *args, "-e", str(extension), "/wire-ready"], cwd=cwd, env=env,
                    stdin=slave, stdout=slave, stderr=slave, **spawn) as proc:
             wait_command_ready(master, proc, ready)
-            if case == "disconnect-repo-shutdown":
-                # Let the startup renders finish. A write to the dead terminal during the handler's await ends Pi under
-                # it (emergencyTerminalExit on the write's EIO), and the handler's second line is then never written:
-                # Pi recorded ["quit"] alone when the terminal closed right after the readiness marker.
-                quiet = time.monotonic() + 0.5
-                while time.monotonic() < quiet:
-                    if select.select([master], [], [], 0.05)[0]:
-                        os.read(master, 65536)
-                        quiet = time.monotonic() + 0.5
+            if repo:
+                # /wire-ready writes before pending startup renders finish; drain to an idle PTY so SIGHUP wins
+                # (shutdown fromSignal -> exit 0) instead of a late render hitting handleTerminalLost (-> exit 129).
+                wait_terminal_quiet(master, proc)
             if action == "disconnect":
                 os.close(master)
                 master = None

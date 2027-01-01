@@ -621,16 +621,21 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			// Read at tool-call time: the file appears once the session first persists.
 			SessionFile: sessionFile,
 			// sdk.ts:394 createAgent: initialState carries the model and thinking level.
-			InitialState:               &agent.AgentInitialState{Model: opts.Model, ThinkingLevel: ai.ModelThinkingLevel(thinkingLevel)},
-			ThinkingBudgets:            thinkingBudgets,
-			SteeringMode:               agent.QueueMode(svcs.SettingsManager().GetSteeringMode()),
-			FollowUpMode:               agent.QueueMode(svcs.SettingsManager().GetFollowUpMode()),
-			BeforeToolCallHooks:        opts.BeforeToolCall,
-			AfterToolCallHooks:         append([]agent.AfterToolCallHook(nil), opts.AfterToolCall...),
-			Transport:                  transport,
-			PreparePrompt:              preparePrompt,
-			PrepareToolResult:          prepareToolResult,
-			DefaultStreamFn:            cacheWarmingStreamFn(func() *Session { return sess }),
+			InitialState:        &agent.AgentInitialState{Model: opts.Model, ThinkingLevel: ai.ModelThinkingLevel(thinkingLevel)},
+			ThinkingBudgets:     thinkingBudgets,
+			SteeringMode:        agent.QueueMode(svcs.SettingsManager().GetSteeringMode()),
+			FollowUpMode:        agent.QueueMode(svcs.SettingsManager().GetFollowUpMode()),
+			BeforeToolCallHooks: opts.BeforeToolCall,
+			AfterToolCallHooks:  append([]agent.AfterToolCallHook(nil), opts.AfterToolCall...),
+			Transport:           transport,
+			PreparePrompt:       preparePrompt,
+			PrepareToolResult:   prepareToolResult,
+			DefaultStreamFn:     cacheWarmingStreamFn(func() *Session { return sess }),
+			// sdk.ts:381-419: only the extension observer can skip events when no extension is listening.
+			OnProviderStreamEvent: func(ctx context.Context, data any, model *ai.Model) error {
+				return sess.extensionProviderStreamEventHook(ctx, data, model)
+			},
+			ProviderStreamEventWanted:  func() bool { return sess.extensionProviderStreamEventWanted() },
 			PrepareNextTurnWithContext: prepareNextTurn,
 			PrepareRequest:             prepareRequest,
 			// Read per request so a mid-session change applies (sdk.ts convertToLlmWithBlockImages).

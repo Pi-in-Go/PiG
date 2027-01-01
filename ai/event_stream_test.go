@@ -169,6 +169,38 @@ func TestAssistantStreamBuilderUnmanagedProducerPublishesEmissionSnapshots(t *te
 	}
 }
 
+func TestAssistantStreamBuilderUnmanagedUsageBelongsToEachEmission(t *testing.T) {
+	for _, flag := range []*bool{nil, new(false), new(true)} {
+		builder := newAssistantStreamBuilder(t.Context(), APIAnthropicMessages, "test", "model")
+		usage := Usage{Input: 7, CacheWrite1h: new(2), Reasoning: new(3), ImageOutput: new(4), Cost: UsageCost{TotalFromProvider: flag}}
+		builder.partial.Usage = usage
+		builder.start()
+		builder.textDelta("one")
+		builder.textDelta(" two")
+		builder.done(StopReasonStop, nil, "")
+		deltas := make([]Usage, 0, 2)
+		for event := range builder.stream.Events(t.Context()) {
+			if delta, ok := event.(TextDeltaEvent); ok {
+				deltas = append(deltas, delta.Partial.Usage)
+			}
+		}
+		if len(deltas) != 2 || !reflect.DeepEqual(deltas[0], usage) || !reflect.DeepEqual(deltas[1], usage) {
+			t.Fatalf("emitted usage = %+v, want two copies of %+v", deltas, usage)
+		}
+		first := deltas[0]
+		*first.CacheWrite1h, *first.Reasoning, *first.ImageOutput = 12, 13, 14
+		if flag != nil {
+			*first.Cost.TotalFromProvider = !*flag
+			if *first.Cost.TotalFromProvider == *flag {
+				t.Fatal("emission changed the producer's billing source")
+			}
+		}
+		if *usage.CacheWrite1h != 2 || *usage.Reasoning != 3 || *usage.ImageOutput != 4 || !reflect.DeepEqual(deltas[1], usage) {
+			t.Fatal("mutating the first emission changed the producer or second emission")
+		}
+	}
+}
+
 func TestAssistantMessageEventStreamResultIsTerminalMessagePointerWithoutIteration(t *testing.T) {
 	stream := NewAssistantMessageEventStream()
 	partial := pushTestStart(t, stream)

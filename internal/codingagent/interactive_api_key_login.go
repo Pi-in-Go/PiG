@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
@@ -36,18 +35,12 @@ func (m *InteractiveMode) runAPIKeyLogin(provider tui.OAuthProvider) error {
 	if method == nil {
 		return fmt.Errorf("%s does not support api_key login", provider.Name)
 	}
-	defer m.reportLoginBlocked(provider.Name)()
-	previousModel := m.opts.Model
-	registry := m.opts.ModelRegistry
-	ctx, cancel := context.WithCancelCause(m.loginContext())
-	defer cancel(nil)
-	dialog := m.newLoginDialog(provider.Name, func() { cancel(errLoginAborted) })
-	requests := make(chan authPromptRequest)
-	notifications := make(chan ai.AuthEvent)
-	done := make(chan error, 1)
-	authPath := filepath.Join(m.opts.AgentDir, "auth.json")
 	if method.Login == nil {
-		dialog = m.newLoginDialog(provider.Name, func() { cancel(errLoginAborted) }, provider.Name+" setup")
+		defer m.reportLoginBlocked(provider.Name)()
+		ctx, cancel := context.WithCancelCause(m.loginContext())
+		defer cancel(nil)
+		done := make(chan error, 1)
+		dialog := m.newLoginDialog(provider.Name, func() { cancel(errLoginAborted) }, provider.Name+" setup")
 		dialog.ShowInfo(method.Name+" is configured outside pig.", nil, true)
 		go func() { <-ctx.Done(); done <- nil }()
 		if err := m.runAuthDialog(ctx, cancel, dialog, nil, nil, done); err != nil {
@@ -59,8 +52,29 @@ func (m *InteractiveMode) runAPIKeyLogin(provider tui.OAuthProvider) error {
 		}
 		return nil
 	}
+	return m.runProviderLogin(m.loginContext(), provider, ai.CredentialAPIKey, "")
+}
+
+// The session registry owns the provider method, credential queue, write and local refresh. Keep servicing the modal UI until the operation settles, including a write that already started when Escape was pressed.
+func (m *InteractiveMode) runProviderLogin(parent context.Context, provider tui.OAuthProvider, kind ai.AuthType, title string) error {
+	defer m.reportLoginBlocked(provider.Name)()
+	previousModel := m.opts.Model
+	registry := m.modelRegistryOrDefault()
+	if m.opts.ModelRegistry == nil {
+		defer registry.CloseModelTasks()
+	}
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	var titles []string
+	if title != "" {
+		titles = []string{title}
+	}
+	dialog := m.newLoginDialog(provider.Name, func() { cancel(errLoginAborted) }, titles...)
+	requests := make(chan authPromptRequest)
+	notifications := make(chan ai.AuthEvent)
+	done := make(chan error, 1)
 	// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:showApiKeyLoginDialog
-	if provider.ID == "amazon-bedrock" {
+	if kind == ai.CredentialAPIKey && provider.ID == "amazon-bedrock" { //portlint:allow providerliteral interactive-mode.ts:6627 shows the AWS profile hint for this provider only
 		theme := tui.ActiveTheme()
 		details := []string{theme.Fg("text", "You can also use an AWS profile, IAM keys, or role-based credentials.")}
 		// pig additive (D92): no docs path when the process strips the docs bundle.
@@ -95,42 +109,33 @@ func (m *InteractiveMode) runAPIKeyLogin(provider tui.OAuthProvider) error {
 				}
 			},
 		}
-		credential, err := method.Login(ctx, interaction)
-		if ctx.Err() != nil {
-			err = context.Cause(ctx)
-		}
-		if err == nil {
-			auth, openErr := ai.NewAuthStorage(authPath)
-			err = openErr
-			if err == nil {
-				var credentials ai.CredentialStore = auth
-				if registry != nil {
-					credentials = registryCredentials{registry}
-				}
-				_, err = credentials.Modify(ctx, provider.ID, func(*ai.Credential) (*ai.Credential, error) { return &credential, nil })
-			}
-			if err == nil && registry != nil {
-				registry.Refresh()
-			}
-		}
-		if err != nil && ctx.Err() != nil {
-			err = context.Cause(ctx)
-		}
+		_, err := registry.LoginNativeProvider(ctx, provider.ID, kind, interaction, ai.LoginOptions{GetDeviceID: m.loginDeviceID})
 		done <- err
 	}()
 	loginErr := m.runAuthDialog(ctx, cancel, dialog, requests, notifications, done)
 	if loginErr != nil {
+		if _, committed := errors.AsType[*CredentialSynchronizationError](loginErr); committed {
+			m.showLoginSyncError(provider.ID, provider.Name, kind, dialog.Redact, loginErr)
+			return nil
+		}
 		// A cancelled login prompt reopens the menu the login was started from (interactive-mode.ts:6160-6162).
-		if loginErr.Error() == errLoginCancelled.Error() {
+		if loginErr.Error() == errLoginCancelled.Error() { //portlint:allow erroridentity interactive-mode.ts:6658,6796 compares the provider's message, not error identity
 			return errLoginCancelled
 		}
-		m.showError(dialog.Redact(fmt.Sprintf("Failed to save API key for %s: %v", provider.Name, loginErr)))
+		if kind == ai.CredentialOAuth {
+			m.showError(dialog.Redact(fmt.Sprintf("Failed to login to %s: %v", provider.Name, loginErr)))
+		} else {
+			m.showError(dialog.Redact(fmt.Sprintf("Failed to save API key for %s: %v", provider.Name, loginErr)))
+		}
 		return nil
 	}
-	if m.synchronizeLoginCredential(ctx, provider.ID, provider.Name, ai.CredentialAPIKey, dialog.Redact) {
+	if m.synchronizeLoginCredential(ctx, provider.ID, provider.Name, kind, dialog.Redact) {
 		return nil
 	}
-	m.completeProviderAuthentication(provider.ID, provider.Name, ai.CredentialAPIKey, previousModel, authPath, dialog.Redact)
+	m.completeProviderAuthentication(provider.ID, provider.Name, kind, previousModel, "", dialog.Redact)
+	if kind == ai.CredentialOAuth && provider.ID == RadiusProviderID {
+		m.offerRadiusMcpServer(provider.ID, provider.Name)
+	}
 	return nil
 }
 
@@ -185,6 +190,7 @@ func (m *InteractiveMode) runAuthDialog(ctx context.Context, cancel context.Canc
 			case ai.AuthManualCodePrompt:
 				answer = dialog.ShowManualInput(prompt.Message)
 			}
+			extension.CallInitiated(next.ctx)
 		case event := <-notifications:
 			notifyAuthDialog(dialog, event)
 		case value, ok := <-answer:

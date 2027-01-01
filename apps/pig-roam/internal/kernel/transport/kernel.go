@@ -27,10 +27,10 @@ const MaxPairingTTLMs int64 = 5 * 60 * 1000
 type LaneID string
 
 const (
-	LanePersonal    LaneID = "personal"
-	LaneMainstAI    LaneID = "mainstai"
-	LaneGameADE     LaneID = "game-ade"
-	LaneSecureMicro LaneID = "secure-micro"
+	LanePersonal   LaneID = "personal"
+	LaneEnterprise LaneID = "enterprise"
+	LaneSandbox    LaneID = "sandbox"
+	LaneSovereign  LaneID = "sovereign"
 )
 
 // BackendKind identifies a pluggable transport backend.
@@ -48,7 +48,7 @@ const (
 type RelayMode string
 
 const (
-	RelayDefault RelayMode = "default" // Public default relays (hard-blocked in secure-micro)
+	RelayDefault RelayMode = "default" // Public default relays (hard-blocked in sovereign)
 	RelayCustom  RelayMode = "custom"  // Self-hosted relay URLs only
 	RelayNone    RelayMode = "none"    // Direct UDP/LAN only
 )
@@ -57,7 +57,7 @@ const (
 type DiscoveryMode string
 
 const (
-	DiscoveryPkarr DiscoveryMode = "pkarr" // Public DNS/pkarr (hard-blocked in secure-micro)
+	DiscoveryPkarr DiscoveryMode = "pkarr" // Public DNS/pkarr (hard-blocked in sovereign)
 	DiscoveryMDNS  DiscoveryMode = "mdns"
 	DiscoveryNone  DiscoveryMode = "none"
 )
@@ -92,7 +92,7 @@ type Env struct {
 type BackendConfig struct {
 	Kind          BackendKind
 	NonLoopback   bool
-	TrustedLAN    bool          // Plaintext LAN opt-in (forbidden in secure-micro)
+	TrustedLAN    bool          // Plaintext LAN opt-in (forbidden in sovereign)
 	ControlURL    string        // Self-hosted Headscale URL for tsnet
 	RelayMode     RelayMode     // For iroh
 	RelayURLs     []string      // Custom self-hosted relay URLs for iroh
@@ -298,34 +298,34 @@ func stepConfigureBackend(state State, cfg BackendConfig) (State, []Effect, *Ker
 		return state, nil, kernelErr("ERR_NON_LOOPBACK_REQUIRES_AUTH", "remote or non-loopback transport requires auth and an owner")
 	}
 
-	// Hard-coded sovereign invariants for LaneSecureMicro (cannot be bypassed).
-	if state.Lane == LaneSecureMicro {
+	// Hard-coded sovereign invariants for LaneSovereign (cannot be bypassed).
+	if state.Lane == LaneSovereign {
 		switch cfg.Kind {
 		case BackendPortal:
-			reach.Sometimes("transport.secure_micro.portal_hard_block")
-			return state, nil, kernelErr("ERR_POLICY_LOCKED", "portal backend is hard-blocked in secure-micro lane")
+			reach.Sometimes("transport.sovereign.portal_hard_block")
+			return state, nil, kernelErr("ERR_POLICY_LOCKED", "portal backend is hard-blocked in sovereign lane")
 		case BackendIroh:
 			if cfg.RelayMode == "" || cfg.RelayMode == RelayDefault {
-				reach.Sometimes("transport.secure_micro.public_relay_hard_block")
-				return state, nil, kernelErr("ERR_SECURE_MICRO_PUBLIC_RELAY", "public default relays are hard-blocked in secure-micro lane")
+				reach.Sometimes("transport.sovereign.public_relay_hard_block")
+				return state, nil, kernelErr("ERR_SOVEREIGN_PUBLIC_RELAY", "public default relays are hard-blocked in sovereign lane")
 			}
 			if cfg.RelayMode == RelayCustom && len(cfg.RelayURLs) == 0 {
-				reach.Sometimes("transport.secure_micro.empty_custom_relay_deny")
-				return state, nil, kernelErr("ERR_SECURE_MICRO_PUBLIC_RELAY", "custom relay mode requires explicit self-hosted relay URLs")
+				reach.Sometimes("transport.sovereign.empty_custom_relay_deny")
+				return state, nil, kernelErr("ERR_SOVEREIGN_PUBLIC_RELAY", "custom relay mode requires explicit self-hosted relay URLs")
 			}
 			if cfg.DiscoveryMode == DiscoveryPkarr {
-				reach.Sometimes("transport.secure_micro.pkarr_hard_block")
-				return state, nil, kernelErr("ERR_SECURE_MICRO_PUBLIC_RELAY", "public pkarr discovery is hard-blocked in secure-micro lane")
+				reach.Sometimes("transport.sovereign.pkarr_hard_block")
+				return state, nil, kernelErr("ERR_SOVEREIGN_PUBLIC_RELAY", "public pkarr discovery is hard-blocked in sovereign lane")
 			}
 		case BackendLAN:
 			if cfg.TrustedLAN {
-				reach.Sometimes("transport.secure_micro.plaintext_lan_hard_block")
-				return state, nil, kernelErr("ERR_SECURE_MICRO_PLAINTEXT_LAN", "plaintext trusted_lan is forbidden in secure-micro lane")
+				reach.Sometimes("transport.sovereign.plaintext_lan_hard_block")
+				return state, nil, kernelErr("ERR_SOVEREIGN_PLAINTEXT_LAN", "plaintext trusted_lan is forbidden in sovereign lane")
 			}
 		case BackendTSNet:
 			if strings.TrimSpace(cfg.ControlURL) == "" {
-				reach.Sometimes("transport.secure_micro.saas_tsnet_hard_block")
-				return state, nil, kernelErr("ERR_SECURE_MICRO_SAAS_TSNET", "tsnet in secure-micro requires a self-hosted Headscale control_url")
+				reach.Sometimes("transport.sovereign.saas_tsnet_hard_block")
+				return state, nil, kernelErr("ERR_SOVEREIGN_SAAS_TSNET", "tsnet in sovereign requires a self-hosted Headscale control_url")
 			}
 		}
 	}

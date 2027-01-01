@@ -1,0 +1,4 @@
+### Fixed
+
+- PiG Roam reports model counts from the current provider catalog. Changing or disconnecting a provider updates the results. <!-- fix: 405a9214c3 --> <!-- cause: The offers endpoint searched two fixed example models instead of the models available to the session. --> <!-- tests: TestP4ProvidersOffersRealCatalogSetupLifecycleAndRedaction, TestSlice8AllWave8PackagesWiredAndHardened -->
+- The PiG Roam vault panel distinguishes an open vault, a missing key file and unavailable metadata. Refreshing the panel clears a stale vault name. <!-- fix: 405a9214c3 --> <!-- cause: The selection endpoint reported an invented primary even when no vault was open, and the panel requested metadata before inventory loading finished. --> <!-- tests: TestP4SecretsVaultSelectionRealVaultStatus, TestSlice8AllWave8PackagesWiredAndHardened -->

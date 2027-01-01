@@ -50,6 +50,7 @@ var versionLiteralAllowlist = []allowedVersionLiteral{
 	{"automation/make/ci.mk", "26.5.1", "the oldest Node whose sandbox the terminal surface tests need; a requirement of that test, not a Node pin"},
 	{".github/workflows/pig-roam-ci.yml", "0.0.1", "made-up older version the Windows installer test installs and then updates; no release has it"},
 	{".github/workflows/pig-roam-ci.yml", "0.0.2", "made-up newer version the Windows installer test updates to unless the dispatch names a release"},
+	{".github/workflows/pig-roam-ci.yml", "1.8.0", "checksum-pinned tla2tools.jar release verified by apps/pig-roam/proof/tla/verify.sh"},
 	// Pins that live in a script of their own.
 	{"automation/ci/build-libxcb.sh", "1.16.1", "the libxcb release the script builds for the X11 display oracle; the sha256 beside it fixes the bytes"},
 

@@ -4,11 +4,10 @@ package modelgen
 
 import (
 	"math"
+	"math/big"
 	"slices"
+	"strconv"
 	"strings"
-
-	"github.com/Pi-in-Go/PiG/internal/jsnumber"
-	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
 // The models.dev v2 catalog. The schema is published as experimental, so everything the catalog reads goes through
@@ -302,10 +301,15 @@ func contains(values []string, value string) bool {
 
 // RoundCost is Number(value.toFixed(6)).
 func RoundCost(value float64) float64 {
-	if math.IsNaN(value) || math.IsInf(value, 0) {
+	if value == 0 {
+		return 0
+	}
+	if math.IsNaN(value) || math.Abs(value) >= 1e21 {
 		return value
 	}
-	return jsnumber.Parse(jsstring.ToFixed(value, 6))
+	// FloatString rounds the exact binary value to six decimal places, ties away from zero, as toFixed does.
+	rounded, _ := strconv.ParseFloat(new(big.Rat).SetFloat64(value).FloatString(6), 64)
+	return rounded
 }
 
 func orZero(value *float64) float64 {

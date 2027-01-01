@@ -34,10 +34,11 @@ type bundleManifest struct {
 			File string `json:"file"`
 		} `json:"targets"`
 	} `json:"blocks"`
-	AgentOnly       []string `json:"agent_only"`
-	DeferredPairs   []string `json:"deferred_pairs"`
-	OtherGenerators []string `json:"other_generators"`
-	SiteOnly        []string `json:"site_only"`
+	SlugMap         map[string]string `json:"slug_map"`
+	AgentOnly       []string          `json:"agent_only"`
+	DeferredPairs   []string          `json:"deferred_pairs"`
+	OtherGenerators []string          `json:"other_generators"`
+	SiteOnly        []string          `json:"site_only"`
 }
 
 func readBundleManifest(t *testing.T) bundleManifest {

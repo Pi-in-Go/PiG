@@ -153,7 +153,7 @@ paths = [
 
 [[record]]
 version = "1.1.0"
-reason = "Pages that state a behaviour Pi 1.2.0 changed next to what Pi 1.1.0 did, so a reader coming from 1.1.0 sees the change: truncated print output (cli), thinking in summaries (compaction), symlinked worktree AGENTS.md (configuration), triggerTurn before_agent_start and run start (extensions, rpc-commands), shifted-symbol keys (keybindings), the iss check (mcp), the strict-tool and Mistral timeout fixes (providers), the drawn cursor (settings, settings-examples), ~ in patterns (packages, settings, skills), herdr images and split replies (terminal-setup), strict theme files (themes), wheel routing (tui)."
+reason = "Pages that state a behaviour Pi 1.2.0 changed next to what Pi 1.1.0 did, so a reader coming from 1.1.0 sees the change: truncated print output (cli), thinking in summaries (compaction), symlinked worktree AGENTS.md (configuration), triggerTurn before_agent_start and run start (extensions), shifted-symbol keys (keybindings), the iss check (mcp), the strict-tool and Mistral timeout fixes (providers), the drawn cursor (settings, settings-examples), ~ in patterns (packages, settings, skills), herdr images and split replies (terminal-setup), strict theme files (themes), wheel routing (tui)."
 paths = [
   "docs/site/docs/cli.md",
   "docs/site/docs/compaction.md",
@@ -161,13 +161,11 @@ paths = [
   "internal/pigdocs/content/compaction.md",
   "internal/pigdocs/content/json.md",
   "internal/pigdocs/content/mcp.md",
-  "internal/pigdocs/content/rpc-commands.md",
   "docs/site/docs/extensions.md",
   "docs/site/docs/keybindings.md",
   "docs/site/docs/mcp.md",
   "docs/site/docs/packages.md",
   "docs/site/docs/providers.md",
-  "docs/site/docs/rpc-commands.md",
   "docs/site/docs/settings-examples.md",
   "docs/site/docs/settings.md",
   "docs/site/docs/skills.md",
@@ -227,9 +225,7 @@ paths = [
   "docs/plan/durable-core/CONTRACT.md",
   "docs/plan/progress/xd-coding-harness/PROGRESS.md",
   "docs/release/0.5.0-release-notes-draft.md",
-  "docs/site/docs/rpc-commands.md",
   "docs/site/docs/slash-commands.md",
-  "internal/pigdocs/content/rpc-commands.md",
 ]
 
 [[record]]
@@ -258,10 +254,9 @@ paths = [
 
 [[record]]
 version = "1.2.0"
-reason = "Pages that date a feature to the Pi release that added it. Pi's CHANGELOG puts the -p truncation warning, the keybindings $schema and the strict theme schema in [1.2.0]; the pages are checked for any other release number against the pin."
+reason = "Pages that date a feature to the Pi release that added it. Pi's CHANGELOG puts the -p truncation warning and the strict theme schema in [1.2.0]; the pages are checked for any other release number against the pin."
 paths = [
   "docs/site/docs/cli.md",
-  "docs/site/docs/keybindings.md",
   "docs/site/docs/themes.md",
 ]
 

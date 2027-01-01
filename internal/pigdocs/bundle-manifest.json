@@ -31,6 +31,14 @@
       "bundle": "cli-integration.md"
     },
     {
+      "site": "shell-aliases.md",
+      "bundle": "shell-aliases.md"
+    },
+    {
+      "site": "tmux.md",
+      "bundle": "tmux.md"
+    },
+    {
       "site": "message-types.md",
       "bundle": "message-types.md"
     },
@@ -254,6 +262,7 @@
     "containerization",
     "extensions",
     "nvidia-rtx-llama-cpp",
-    "piglet-binaries"
+    "piglet-binaries",
+    "windows"
   ]
 }

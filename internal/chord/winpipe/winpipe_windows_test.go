@@ -22,7 +22,7 @@ func pipeName(t *testing.T) string {
 // closed, so the name is free again.
 func TestCloseEndsAWaitingAcceptAndFreesTheName(t *testing.T) {
 	name := pipeName(t)
-	l, err := Listen(name, &winio.PipeConfig{})
+	l, err := Listen(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCloseEndsAWaitingAcceptAndFreesTheName(t *testing.T) {
 	if err := <-accepted; !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("Accept = %v, want net.ErrClosed", err)
 	}
-	again, err := Listen(name, &winio.PipeConfig{})
+	again, err := Listen(name)
 	if err != nil {
 		t.Fatalf("the name is not free after Close: %v", err)
 	}
@@ -50,13 +50,12 @@ func TestCloseEndsAWaitingAcceptAndFreesTheName(t *testing.T) {
 	}
 }
 
-// A Close that races a client dialing and giving up returns, every time: the lock's waiter that aborts while its holder
-// releases (go-winio's own Close waited forever for one in a few hundred of these).
+// Closing the listener must finish even if its pending connection ends at the same time.
 func TestCloseReturnsWhileAClientDialsAndGivesUp(t *testing.T) {
 	const rounds = 500
 	for round := range rounds {
 		name := pipeName(t)
-		l, err := Listen(name, &winio.PipeConfig{})
+		l, err := Listen(name)
 		if err != nil {
 			t.Fatal(err)
 		}

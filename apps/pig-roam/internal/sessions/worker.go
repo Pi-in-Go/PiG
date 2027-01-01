@@ -567,7 +567,8 @@ type reporterSnapshot struct {
 	conversations map[ConversationKey]ConversationInfo
 	lastMessageAt EpochMs
 	answeredAt    EpochMs
-	wakeAt        *EpochMs
+	wakeAt        delta.JsonValue // nil or an int64 copied from the observation
+	active        bool
 }
 
 // ReporterObservation is the current state snapshot collected from Durable + harness.
@@ -575,6 +576,7 @@ type ReporterObservation struct {
 	Conversations []ConversationInfo
 	TopLevel      map[ConversationKey]bool
 	WakeAt        *EpochMs
+	Active        bool // Durable has runnable work, independently of foreground conversations.
 }
 
 // NewReporter creates a Reporter that dispatches reports via sendFn.
@@ -731,13 +733,18 @@ func snapshotOf(obs ReporterObservation) *reporterSnapshot {
 			}
 		}
 	}
+	var wakeAt delta.JsonValue
+	if obs.WakeAt != nil {
+		wakeAt = int64(*obs.WakeAt)
+	}
 	return &reporterSnapshot{
 		run:           mainRun,
 		busy:          busy,
 		conversations: convs,
 		lastMessageAt: lastMsg,
 		answeredAt:    answeredAt,
-		wakeAt:        obs.WakeAt,
+		wakeAt:        wakeAt,
+		active:        obs.Active,
 	}
 }
 
@@ -748,10 +755,6 @@ func (r *Reporter) buildReportLocked(now *reporterSnapshot) *delta.JsonObject {
 		for _, c := range now.conversations {
 			convArr = append(convArr, c.toJSON())
 		}
-		var wakeVal any
-		if now.wakeAt != nil {
-			wakeVal = int64(*now.wakeAt)
-		}
 		return delta.JsonObjectOf(
 			"kind", "whole",
 			"seq", r.seq,
@@ -760,7 +763,8 @@ func (r *Reporter) buildReportLocked(now *reporterSnapshot) *delta.JsonObject {
 			"conversations", convArr,
 			"lastMessageAt", int64(now.lastMessageAt),
 			"answeredAt", int64(now.answeredAt),
-			"wakeAt", wakeVal,
+			"wakeAt", now.wakeAt,
+			"active", now.active,
 		)
 	}
 
@@ -805,12 +809,12 @@ func (r *Reporter) buildReportLocked(now *reporterSnapshot) *delta.JsonObject {
 		obj.Set("answeredAt", int64(now.answeredAt))
 		changed = true
 	}
-	if !sameOptEpochMs(applied.wakeAt, now.wakeAt) {
-		var wakeVal any
-		if now.wakeAt != nil {
-			wakeVal = int64(*now.wakeAt)
-		}
-		obj.Set("wakeAt", wakeVal)
+	if applied.wakeAt != now.wakeAt {
+		obj.Set("wakeAt", now.wakeAt)
+		changed = true
+	}
+	if applied.active != now.active {
+		obj.Set("active", now.active)
 		changed = true
 	}
 	if !changed {
@@ -819,13 +823,6 @@ func (r *Reporter) buildReportLocked(now *reporterSnapshot) *delta.JsonObject {
 	r.seq++
 	obj.Set("seq", r.seq)
 	return obj
-}
-
-func sameOptEpochMs(a, b *EpochMs) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 func sameRunState(a, b RunState) bool {

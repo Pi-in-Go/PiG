@@ -1,11 +1,18 @@
 # Keybindings
 
-PiG reads keybindings from `~/.pig/agent/keybindings.json`. The file is optional. If it is absent, PiG uses the defaults in this page. The action names and defaults are those of Pi 1.12.0 ([Pi's keybindings reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/keybindings.md)).
+PiG exposes named actions, such as `app.session.new`, that can be assigned keybindings. The action names and defaults are those of Pi 1.12.0 ([Pi's keybindings reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/keybindings.md)).
 
-Each entry maps one action to one key or a list of keys. To change a binding, write the action name and the keys you want:
+Use `/hotkeys` to list the keys that are active in the current session.
+
+## Assign keybindings
+
+Create `~/.pig/agent/keybindings.json` (under `<agent-dir>`, which defaults to `~/.pig/agent`; see [Agent directory](/docs/latest/configuration#agent-directory)). The file is optional. If it is absent, PiG uses the defaults in this page.
+
+Each entry maps one action to one key or a list of keys. Add `"$schema": "https://pi.dev/schemas/keybindings.schema.json"` for validation and completion in your editor; PiG ignores the `$schema` key when it loads the bindings.
 
 ```json
 {
+  "$schema": "https://pi.dev/schemas/keybindings.schema.json",
   "app.tools.expand": "alt+o",
   "app.session.tree": ["ctrl+shift+t", "alt+shift+t"]
 }
@@ -13,17 +20,13 @@ Each entry maps one action to one key or a list of keys. To change a binding, wr
 
 A binding in the file replaces the default for that action. It does not add to it. Bindings you do not name keep their defaults. Set an action to `[]` to leave the action with no key.
 
-For validation and completion in your editor, add `"$schema": "https://pi.dev/schemas/keybindings.schema.json"` to the file. PiG ignores the `$schema` key when it loads the bindings. Pi 1.2.0 added this schema.
-
-Set `PIG_CODING_AGENT_DIR` to read the file from a different directory. After you edit the file, run `/reload` to apply the change to the running session.
-
-Use `/hotkeys` to list the keys that are active in the current session.
+Set `PIG_CODING_AGENT_DIR` or pass `--agent-dir` to read the file from a different directory. After you edit the file, run `/reload` to apply the change to the running session.
 
 A custom `tui.input.submit` binding submits messages and slash commands through the normal interactive handler. Enabling `PIG_DEBUG_KEYS` does not change that binding.
 
 If two actions claim the same key, PiG records the conflict and keeps both bindings. Both actions then answer that key, so give one of them a different key.
 
-## Worked example: move the tool-output key
+### Worked example: move the tool-output key
 
 Tool output longer than a few lines folds, and a hint names the key that expands it. Take this request, whose command prints 30 lines. PiG shows the last five and a hint with the key (checked on PiG; `ctrl+o` is the default):
 
@@ -56,7 +59,7 @@ Pressing `alt+o` expands all 30 lines and prints `Tool output: expanded`. Pressi
 
 Choose a key that no other action uses. The key `ctrl+e` is the editor's "End of line", so a binding of `app.tools.expand` to `ctrl+e` leaves both actions on the key (checked: `/hotkeys` listed `End/Ctrl+E` and `Ctrl+E | Toggle tool output expansion`). PiG keeps both bindings and answers with both, which is rarely what you want. Pick an unused key, and check `/hotkeys` after every change.
 
-## Defaults
+## Actions
 
 The keys below are the macOS defaults. Platform differences are listed after the tables.
 
@@ -139,11 +142,11 @@ Clipboard image helper commands reject stdout larger than 50 MiB. PiG cancels an
 
 Several actions share a key, such as `ctrl+s` for `app.session.toggleSort`, `app.models.save` and `app.thinking.save`. Each one applies only in its own selector, so they do not conflict.
 
-## Terminal UI actions
+### Terminal UI actions
 
 Actions named `tui.*` control the editor, lists, and the fullscreen transcript. Rebind them in `keybindings.json` the same way as `app.*` actions.
 
-### Cursor movement
+#### Cursor movement
 
 | Action | Default key | Effect |
 |---|---|---|
@@ -164,12 +167,12 @@ Actions named `tui.*` control the editor, lists, and the fullscreen transcript. 
 
 The dedicated history actions browse prompt history wherever the cursor is, and they take precedence over application actions on the same key.
 
-### Text editing
+#### Text editing
 
 | Action | Default key | Effect |
 |---|---|---|
-| `tui.editor.deleteCharBackward` | `backspace` | Delete character backward |
-| `tui.editor.deleteCharForward` | `delete`, `ctrl+d` | Delete character forward |
+| `tui.editor.deleteCharBackward` | `backspace`, `shift+backspace` | Delete character backward |
+| `tui.editor.deleteCharForward` | `delete`, `shift+delete`, `ctrl+d` | Delete character forward |
 | `tui.editor.deleteWordBackward` | `ctrl+w`, `alt+backspace` | Delete word backward |
 | `tui.editor.deleteWordForward` | `alt+d`, `alt+delete` | Delete word forward |
 | `tui.editor.deleteToLineStart` | `ctrl+u` | Delete to line start |
@@ -182,7 +185,7 @@ Undo groups consecutive word characters. A space starts a new group, and each ne
 
 Consecutive word or line deletions accumulate in the kill ring. Typing or replacing the editor text ends that accumulation. Yank-pop replaces the last yank, including multiline text, and keeps the ring's rotated order.
 
-### Input and selection
+#### Input and selection
 
 During initial theme detection and managed-tool setup, submitting keeps the text in the editor and shows `Startup is still in progress`. Submit again after startup completes.
 
@@ -201,7 +204,7 @@ During initial theme detection and managed-tool setup, submitting keeps the text
 
 PiG pages like Pi 1.12.0: PageUp and PageDown move the selection by one visible page in the select and settings lists, the open autocomplete list, and the model, session, tree, user-message, OAuth, scoped-models, llama.cpp and `/mcp` selectors, and the fullscreen transcript behind such a list does not scroll. The config selector also pages, but, as in Pi, it does not keep the fullscreen transcript from scrolling on those keys. The extension selector, the trust selector and the first-time setup dialog have no page keys and ignore them ([Pi #7629](https://github.com/earendil-works/pi/issues/7629)).
 
-### Fullscreen transcript
+#### Fullscreen transcript
 
 These actions apply when `tuiMode` is `fullscreen`. They take precedence over editor actions that use the same key. While an overlay or a scrollable list such as autocomplete, `/settings`, or the model selector has focus, the scrolling and prompt-jump actions go to it instead of the transcript, so `tui.select.pageUp` and `tui.select.pageDown` move the list selection. Transcript search actions keep working.
 
@@ -222,7 +225,7 @@ These actions apply when `tuiMode` is `fullscreen`. They take precedence over ed
 | `tui.altScreen.top` | `ctrl+home` | Scroll to the start of the transcript |
 | `tui.altScreen.bottom` | `ctrl+end` | Scroll to the end of the transcript and follow new output |
 
-## Platform differences
+### Platform differences
 
 Some actions use a different key on each platform, because the terminal or the operating system reserves the macOS key. WSL uses the Windows keys, except that `ctrl+z` still suspends and `alt+z` undoes. PiG detects WSL from `WSL_DISTRO_NAME` or `WSL_INTEROP`.
 
@@ -244,7 +247,7 @@ On native Windows, `app.suspend` has no default because Windows terminals do not
 
 After `ctrl+z`, `bg` leaves the session stopped: PiG does not take the terminal back from the shell, and `fg` returns to it. Pi restarts its UI on `bg` and stops when its first terminal call fails (divergence D227).
 
-## Actions with no default key
+### Actions with no default key
 
 These actions exist but have no key until you assign one. Reach them with their slash command, or bind them in `keybindings.json`.
 
@@ -255,7 +258,7 @@ These actions exist but have no key until you assign one. Reach them with their 
 | `app.session.resume` | `/resume` |
 | `app.session.tree` | `/tree` |
 
-## Key names
+## Key syntax
 
 Write a key as its name, or as modifiers joined to the name with `+`. The modifiers are `ctrl`, `alt`, `shift` and `super`, and you can combine them. Examples: `ctrl+o`, `shift+ctrl+p`, `alt+enter`, `escape`, `ctrl+backspace`, `super+k`.
 

@@ -94,7 +94,7 @@ Tool-result usage counts toward session statistics. It is not part of the usage 
 
 Go type: `ai.Usage`.
 
-## Model messages
+## Base messages
 
 These four roles are the messages a provider understands.
 
@@ -139,7 +139,7 @@ Go type: `agent.UserMessage`, or `ai.UserMessage` for a provider request.
 | `api` | string | The provider API that produced the message. |
 | `provider` | string | The provider name. |
 | `model` | string | The requested model ID. |
-| `responseModel` | string, optional | The model the provider reports, when it differs from `model`. |
+| `responseModel` | string, optional | The concrete model the provider reports, when it reports one. It may equal `model`. |
 | `responseId` | string, optional | The provider's response ID. |
 | `thinkingLevel` | string, optional | The thinking level that the agent loop requested for this response. Absent outside the agent loop and in older messages. |
 | `providerThinkingLevel` | string, optional | The thinking level the provider applied. |
@@ -164,6 +164,8 @@ Go type: `agent.UserMessage`, or `ai.UserMessage` for a provider request.
 | `aborted` | The run was stopped. |
 | `deferred` | The provider will finish the response later. |
 
+`"pending"` is used only while a partial assistant message streams. The completed message in `message_end` has a terminal stop reason, and PiG does not persist `"pending"` assistant messages in session JSONL.
+
 A `deferred` handle has `provider`, `modelId`, `api` and `id`, and optionally `expiresAt`, `pollAfterMs` and `data`.
 
 Go type: `agent.AssistantMessage`, or `ai.AssistantMessage` for a provider request.
@@ -187,7 +189,7 @@ Go type: `agent.AssistantMessage`, or `ai.AssistantMessage` for a provider reque
 
 Go type: `agent.ToolResultMessage`.
 
-## Coding agent messages
+## Coding-agent messages
 
 PiG adds four roles for the coding agent. Before a model request, PiG turns each of them into user-role text, with the exceptions that this section names.
 
@@ -203,7 +205,7 @@ PiG records a shell command that you run with `!` or `!!`, or through the RPC `b
 |---|---|---|
 | `command` | string | The command as typed. |
 | `output` | string | The combined output. |
-| `exitCode` | number | The exit status. |
+| `exitCode` | number, optional | The exit status, omitted when the command did not produce one. |
 | `cancelled` | boolean | Whether the command was stopped. |
 | `truncated` | boolean | Whether PiG shortened the output. |
 | `fullOutputPath` | string, optional | The file that holds the full output when PiG shortened it. |
@@ -243,9 +245,11 @@ PiG builds this message from a `branch_summary` session entry. `fromId` is the e
 
 PiG builds this message from a `compaction` session entry. `tokensBefore` is the context size before compaction. See [compaction](compaction.md).
 
-## AgentMessage in Go
+## AgentMessage union
 
-`agent.AgentMessage` holds exactly one message. It has one pointer field per model role and a map for every other role:
+In the coding agent, `AgentMessage` is the union of the four base roles (`system`, `user`, `assistant`, `toolResult`) and the four coding-agent roles (`bashExecution`, `custom`, `branchSummary`, `compactionSummary`).
+
+In Go, `agent.AgentMessage` holds exactly one message. It has one pointer field per base role and a map for every other role:
 
 | Field | Role |
 |---|---|

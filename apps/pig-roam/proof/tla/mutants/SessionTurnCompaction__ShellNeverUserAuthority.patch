@@ -1,0 +1,11 @@
+--- SessionTurnCompaction.tla
++++ SessionTurnCompaction.tla
+@@ -95,7 +95,7 @@
+     /\ convEntries' = convEntries \cup {eid}
+     /\ entryParent' = [e \in convEntries' |-> IF e = eid THEN parent ELSE entryParent[e]]
+     /\ entryKind' = [e \in convEntries' |-> IF e = eid THEN "SHELL" ELSE entryKind[e]]
+-    /\ entryAuthority' = [e \in convEntries' |-> IF e = eid THEN "NON_USER_AUTH" ELSE entryAuthority[e]]
++    /\ entryAuthority' = [e \in convEntries' |-> IF e = eid THEN "USER_AUTH" ELSE entryAuthority[e]]
+     /\ UNCHANGED <<turnState, activeTurnHead, queue, compacting, compactCutoff, deleted>>
+ 
+ \* Complete the active turn and dequeue the next pending turn if idle.

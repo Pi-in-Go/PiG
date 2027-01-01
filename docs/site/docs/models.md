@@ -4,6 +4,24 @@ A model in PiG is identified by a **provider-qualified spec**: `provider/modelID
 
 `--model` and `/model` resolve a bare model ID across all providers, as Pi does. The Go function `coding.BuildModel` is different: it reads a spec without a `/` as `openai/<id>`. Always pass `provider/id` to `BuildModel`.
 
+## Choose a connection
+
+| What you have | Where to start |
+|---|---|
+| A supported account or subscription | Run `/login`, then `/model`. |
+| A provider API key | Save it with `/login`, or set the [provider’s environment variable](providers.md) in the process that starts PiG. |
+| Local GGUF files | Start the [llama.cpp router](llama-cpp.md), then select a loaded model. |
+| An endpoint compatible with an existing API | [Configure the endpoint](#configure-a-compatible-endpoint) in `models.json`. |
+| A different protocol or sign-in flow | [Register a provider](custom-provider.md) through an extension. |
+
+Use `pig --list-models` to check the catalog. Run `pig update --models` to refresh model data without replacing the executable.
+
+## Authenticate
+
+Run `/login` and choose a provider. PiG saves the credential in `auth.json` in the [agent directory](configuration.md#agent-directory). Run `/logout` to remove that stored credential. It does not unset an environment variable.
+
+For a request, `--api-key` takes precedence over a stored credential. PiG then checks the provider’s configured key and environment or ambient credentials. An extension can supply its own authentication flow. Keep `auth.json` private and review any credential command before you run it.
+
 ## Select a model
 
 | Mechanism | Effect |
@@ -202,7 +220,13 @@ New built-in models are generated into `ai/models_generated.go` from Pi's catalo
 
 An extension's registered model can include `cost.tiers`. Each tier supplies `inputTokensAbove` and the `input`, `output`, `cacheRead`, and `cacheWrite` rates per million tokens. PiG retains these thresholds and rates through Provider registration and model lookup. The cost calculation selects the applicable tier from total input usage.
 
-## Common errors
+## Troubleshooting
+
+If a model appears in only one shell, check which environment starts PiG and which agent directory it uses. If your remote machine opens a browser you cannot reach, use the provider’s headless sign-in option when available. Paste the final redirect URL or code only into the provider’s login prompt.
+
+If a compatible server rejects a request, check `baseUrl`, `api` and `compat` in [Models configuration](models-configuration.md). A successful model listing does not establish that the server accepts the requested fields.
+
+### Common errors
 
 Model configuration read, JSON parse, and schema errors include a `File:` line that identifies the selected `models.json` path. Check that file's contents and permissions. A missing file is allowed. PiG leaves invalid files unchanged.
 
@@ -213,6 +237,6 @@ Model configuration read, JSON parse, and schema errors include a `File:` line t
 | A model routed to `openai` from Go code | Bare ID passed to `coding.BuildModel()` | Pass `provider/id`. |
 | A custom model is missing from `/model` | Its provider has no usable credential. | Configure `apiKey` or sign in. For llama.cpp, load the model first. |
 | Thinking cycle has no effect | The active model does not support reasoning. | Switch to a reasoning model. |
-| Model selector empty after `/login` | Credentials were written to another configuration root. | Check `PIG_HOME` against `~/.pig`. |
+| Model selector empty after `/login` | The processes use different agent directories. | Check `PIG_CODING_AGENT_DIR`, `PIG_HOME` and whether you selected Pi’s directories. |
 
 See [upstream Pi's model documentation](https://pi.dev/docs/latest/models) for the reference implementation.

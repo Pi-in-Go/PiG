@@ -53,12 +53,21 @@ type fakeManagedProc struct {
 	killed atomic.Bool
 	ended  atomic.Bool
 	onSend func(msg ToWorker)
+	onKill func()
 }
 
 func (f *fakeManagedProc) PID() int        { return f.pid }
 func (f *fakeManagedProc) Link() link.Link { return nil }
 func (f *fakeManagedProc) EndLink()        { f.ended.Store(true) }
-func (f *fakeManagedProc) KillGroup()      { f.killed.Store(true) }
+func (f *fakeManagedProc) KillGroup() {
+	f.killed.Store(true)
+	f.mu.Lock()
+	cb := f.onKill
+	f.mu.Unlock()
+	if cb != nil {
+		cb()
+	}
+}
 func (f *fakeManagedProc) Send(msg ToWorker) error {
 	f.mu.Lock()
 	f.sent = append(f.sent, msg)
@@ -436,5 +445,85 @@ func TestIdleWatcherRespectsActivityBusyAndEnding(t *testing.T) {
 	case <-closed:
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("expected IdleWatcher to close worker once idle")
+	}
+}
+
+func TestWorkerProcessStopExitClassification(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		onShutdown func(p *fakeManagedProc)
+		onKill     func(p *fakeManagedProc)
+		wantKind   ExitKind
+		wantReason string
+	}{
+		{
+			name: "acknowledged_stop",
+			onShutdown: func(p *fakeManagedProc) {
+				go p.hooks.OnExit(0, "", nil)
+			},
+			wantKind: ExitClean,
+		},
+		{
+			name: "forced_stop_sigkill",
+			onKill: func(p *fakeManagedProc) {
+				go p.hooks.OnExit(-1, "SIGKILL", nil)
+			},
+			wantKind: ExitClean,
+		},
+		{
+			name: "graceful_shutdown_failure_exit_code_1",
+			onShutdown: func(p *fakeManagedProc) {
+				go p.hooks.OnExit(1, "", nil)
+			},
+			wantKind:   ExitCrash,
+			wantReason: "exited (code 1)",
+		},
+		{
+			name: "grace_kill_race_with_own_exit_code_1",
+			onKill: func(p *fakeManagedProc) {
+				// KillGroup raced with the worker's own exit code 1; status normalization preserves (1, "").
+				go p.hooks.OnExit(1, "", nil)
+			},
+			wantKind:   ExitCrash,
+			wantReason: "exited (code 1)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var proc *fakeManagedProc
+				rt := RunnerRuntime{
+					SpawnProcess: func(_ context.Context, _ ToWorker, hooks SpawnHooks) (ManagedProcess, error) {
+						proc = &fakeManagedProc{pid: 42, hooks: hooks}
+						if tc.onShutdown != nil {
+							proc.onSend = func(msg ToWorker) {
+								if msg.Kind == ToWorkerShutdown {
+									tc.onShutdown(proc)
+								}
+							}
+						}
+						if tc.onKill != nil {
+							proc.onKill = func() {
+								tc.onKill(proc)
+							}
+						}
+						return proc, nil
+					},
+				}
+
+				wp := NewWorkerProcess(t.Context(), rt, ToWorker{
+					Kind:    ToWorkerStart,
+					Session: "sess-stop-exit",
+				}, START_MS, GRACE_MS)
+				proc.hooks.OnControl(FromWorker{Kind: FromWorkerReady})
+
+				ex := wp.Stop()
+				if ex.Kind != tc.wantKind {
+					t.Fatalf("Stop() exit = %+v, want kind %q", ex, tc.wantKind)
+				}
+				if tc.wantReason != "" && ex.Reason != tc.wantReason {
+					t.Fatalf("Stop() exit reason = %q, want %q (exit=%+v)", ex.Reason, tc.wantReason, ex)
+				}
+			})
+		})
 	}
 }

@@ -168,10 +168,16 @@ func TestMatchLocaleMatchesSameScriptOnly(t *testing.T) {
 		ok                 bool
 	}{
 		{[]string{"zh-TW"}, []string{"zh-Hans", "zh-Hant"}, "zh-Hant", true},
+		{[]string{"zh-TW"}, []string{"en", "zh-Hans", "zh-Hant"}, "zh-Hant", true},
+		{[]string{"zh-CN"}, []string{"en", "zh-Hans", "zh-Hant"}, "zh-Hans", true},
+		{[]string{"zh-TW"}, []string{"en", "zh-Hans"}, "", false},
+		{[]string{"zh-HK"}, []string{"en", "zh-Hans", "zh-Hant"}, "zh-Hant", true},
 		{[]string{"zh-TW"}, []string{"zh-Hans", "en"}, "", false},
 		{[]string{"zh-CN"}, []string{"zh-Hant", "zh-Hans"}, "zh-Hans", true},
+		{[]string{"zh"}, []string{"en", "zh-Hant", "zh-Hans"}, "zh-Hans", true},
 		{[]string{"zh-CN"}, []string{"zh-Hant", "en"}, "", false},
 		{[]string{"sr-ME"}, []string{"sr-Cyrl", "sr-Latn"}, "sr-Latn", true},
+		{[]string{"sr-Latn-RS"}, []string{"sr-Cyrl"}, "", false},
 		{[]string{"de-AT"}, []string{"de-DE", "en"}, "de-DE", true},
 	} {
 		got, ok := MatchLocale(c.preferred, c.offered)
@@ -188,8 +194,14 @@ func TestFormatLocalePicksDevicesTagOfSameLanguageAndScript(t *testing.T) {
 		want      string
 	}{
 		{"en", []string{"en-IN", "de"}, "en-IN"},
+		{"en", []string{"en-IN", "hi"}, "en-IN"},
+		{"en", []string{"de-AT", "en-GB"}, "en-GB"},
+		{"de", []string{"de-CH"}, "de-CH"},
+		{"en", []string{"fr-FR", "not a tag"}, "en"},
 		{"de", []string{"en-US", "de-CH"}, "de-CH"},
 		{"zh-Hant", []string{"zh-CN", "zh-TW"}, "zh-TW"},
+		{"zh-Hant", []string{"zh-HK"}, "zh-HK"},
+		{"zh-Hans", []string{"zh-TW"}, "zh-Hans"},
 		{"en", []string{"fr-FR", "de-DE"}, "en"},
 		{"en", []string{"not a tag", "en-gb"}, "en-GB"},
 	} {
@@ -213,5 +225,36 @@ func TestCreateLanguageFormatsWithFormatsLocale(t *testing.T) {
 	}
 	if formatted != "1,23,456" {
 		t.Fatalf("FormatNumber(en/en-IN, 123456) = %q, want 1,23,456", formatted)
+	}
+	if got := newLanguage(t, "de").Formats; got != "de" {
+		t.Fatalf("default Formats = %q, want de", got)
+	}
+}
+
+func TestInLanguageKeepsOuterScopeAcrossNestedPanicAndNilScope(t *testing.T) {
+	de, fr := newLanguage(t, "de"), newLanguage(t, "fr")
+	root := context.Background()
+	InLanguage(root, de, func(outer context.Context) struct{} {
+		func() {
+			defer func() {
+				if recovered := recover(); recovered != "nested failed" {
+					t.Fatalf("recovered %v, want nested panic", recovered)
+				}
+			}()
+			InLanguage(outer, fr, func(context.Context) struct{} { panic("nested failed") })
+		}()
+		if got := CurrentLanguage(outer); got != de {
+			t.Fatalf("after nested panic outer language = %v, want de", got)
+		}
+		if got := InLanguage(outer, nil, CurrentLanguage); got != nil {
+			t.Fatalf("nested nil scope saw %v, want nil", got)
+		}
+		if got := CurrentLanguage(outer); got != de {
+			t.Fatalf("after nested nil scope outer language = %v, want de", got)
+		}
+		return struct{}{}
+	})
+	if got := CurrentLanguage(root); got != nil {
+		t.Fatalf("root language after render = %v, want nil", got)
 	}
 }

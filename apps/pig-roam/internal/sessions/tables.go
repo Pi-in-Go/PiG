@@ -67,6 +67,7 @@ var AgentsTable = mustDefineTable(
 			store.Col("lastMessageAt", store.Int()),
 			store.Col("answeredAt", store.Int()),
 			store.Col("wakeAt", store.Int()),
+			store.Col("active", store.Int(contracts.Default(0))),
 		},
 		Key: []string{"agentThing"},
 		Indexes: store.IndexRecords{

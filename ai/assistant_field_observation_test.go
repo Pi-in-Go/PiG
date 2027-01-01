@@ -130,3 +130,46 @@ func TestAssistantFieldProjectionsRaceWithPublication(t *testing.T) {
 	}
 	work.Wait()
 }
+
+func TestAssistantUsageTotalFromProviderOwnershipAndObservation(t *testing.T) {
+	t.Parallel()
+	for _, initial := range []bool{false, true} {
+		producer := &AssistantMessage{Usage: Usage{Cost: UsageCost{TotalFromProvider: new(initial)}}}
+		cell := newAssistantMessageCell(producer)
+		full := cell.view()
+		shallow := full.ShallowCopy()
+		check := func(view *AssistantMessage, want *bool) {
+			t.Helper()
+			for _, flag := range []*bool{view.Observe().Usage.Cost.TotalFromProvider, view.ObserveUsage().Cost.TotalFromProvider} {
+				if !reflect.DeepEqual(flag, want) {
+					t.Fatalf("billing source changed before publication: got %v, want %v", flag, want)
+				}
+				if flag != nil {
+					*flag = !*flag
+					if !reflect.DeepEqual(view.ObserveUsage().Cost.TotalFromProvider, want) {
+						t.Fatal("mutating a detached billing flag reached the original usage")
+					}
+				}
+			}
+		}
+		check(producer, &initial)
+		*producer.Usage.Cost.TotalFromProvider = !initial
+		check(full, &initial)
+		check(shallow, &initial)
+		cell.publish(producer, assistantMessageReplacements{})
+		check(full, new(!initial))
+		check(shallow, new(!initial))
+
+		// A shallow view follows mutations of its original usage object, not a replacement.
+		producer.Usage = Usage{Cost: UsageCost{TotalFromProvider: new(initial)}}
+		cell.publish(producer, assistantMessageReplacements{Usage: true})
+		check(full, &initial)
+		check(shallow, new(!initial))
+		fresh := full.ShallowCopy()
+		producer.Usage.Cost.TotalFromProvider = nil
+		cell.publish(producer, assistantMessageReplacements{})
+		check(full, nil)
+		check(fresh, nil)
+		check(shallow, new(!initial))
+	}
+}

@@ -12,9 +12,7 @@ import (
 	"sync"
 )
 
-// ProxyBackend implements the sovereign on-premises HTTPS reverse proxy transport
-// (e.g. Caddy, nginx, Envoy in Secure Micro). It enforces a strict Host allowlist
-// (HOSTS_MAX = 32) and drops/rejects forwarded headers from untrusted peer IPs.
+// ProxyBackend accepts configured HTTPS hosts and trusts forwarded headers only from configured peers.
 type ProxyBackend struct {
 	mu           sync.RWMutex
 	locked       bool
@@ -178,9 +176,12 @@ func (b *ProxyBackend) ValidateRequest(r *http.Request) error {
 	return nil
 }
 
+// ErrPairingUnsupported indicates that a transport backend does not support pairing ticket minting.
+var ErrPairingUnsupported = fmt.Errorf("pairing %w", errors.ErrUnsupported)
+
 // Pair is not supported on reverse-proxy backends (handled by enterprise IdP / Roam sign-in).
 func (b *ProxyBackend) Pair(_ context.Context, _ PairOptions) (PairArtifact, error) {
-	return PairArtifact{}, errors.New("proxy backend does not mint pairing tickets")
+	return PairArtifact{}, fmt.Errorf("proxy backend does not mint pairing tickets: %w", ErrPairingUnsupported)
 }
 
 // Revoke records subject revocation for proxy-bridged identities.

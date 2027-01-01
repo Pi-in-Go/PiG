@@ -12,7 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
-// pi: packages/chord/src/data/plain-json.ts
+// pi: packages/chord/src/data/failure.ts
 // Ports packages/chord/test/data/failure.test.ts.
 
 func TestFailureCauses(t *testing.T) {
@@ -48,6 +48,20 @@ func TestFailureCauses(t *testing.T) {
 			t.Fatalf("OpenFailure(broken(chord)) = %v %p", got.Kind, got.Error)
 		}
 	})
+}
+
+// packages/chord/src/data/failure.ts:94 uses JSON.stringify, unlike a named query's canonical key.
+func TestSameCauseKeepsDetailOrderAndPresence(t *testing.T) {
+	cause := func(details ...any) data.FailureCause {
+		return data.FailureCause{Kind: data.FailureDenied, Error: data.Forbidden("not allowed", details...)}
+	}
+	if data.SameCause(cause(), cause(nil)) {
+		t.Fatal("an explicit null detail disappeared")
+	}
+	a := cause(delta.JsonObjectOf("a", 1.0, "b", 2.0))
+	if !data.SameCause(a, cause(delta.JsonObjectOf("a", 1.0, "b", 2.0))) || data.SameCause(a, cause(delta.JsonObjectOf("b", 2.0, "a", 1.0))) {
+		t.Fatal("failure details must compare in serialization order")
+	}
 }
 
 func TestWaitingCause(t *testing.T) {

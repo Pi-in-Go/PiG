@@ -4,7 +4,6 @@ package history
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 )
 
@@ -42,7 +41,6 @@ type derived struct {
 	contrib    []mref
 	sys        []mref   // the system messages of contrib, in order
 	settled    []mref   // ordered messages before open
-	open       []mref   // contributed messages from the last assistant message on, before tool result ordering
 	openFrom   int      // index in contrib where open starts
 	synth      [][]byte // messages synthesized into settled (mref.ch == -1)
 	openSynth  [][]byte // messages synthesized into the open part (mref.ch == -2)
@@ -348,61 +346,63 @@ func (st *Store) noteSystem(dst, added []mref) []mref {
 	return dst
 }
 
-// scanEdits records the newest edit per target among the edits of the entries in refs (the newest wins; within an
-// entry the later edit wins).
-func (st *Store) scanEdits(m map[int64]editRef, refs []eref) {
-	for _, e := range refs {
-		c := st.chainRef(e)
-		if c.ents[e.idx].flags&flagEdits == 0 {
-			continue
-		}
-		from, to := c.editsOf(e.idx, 0)
-		for k := from; k < to; k++ {
-			m[c.edits[k].target] = editRef{e.ch, int32(k)}
-		}
-	}
-}
-
 func hasHeadFlags(f uint8) bool { return f&(flagHead|flagHeadNull) != 0 }
 
 // build derives the context of range refs under head marker head (hasHead false: none).
 func (st *Store) build(conv, tail int64, hasHead bool, headRef eref, refs []eref) *derived {
 	st.lineages++
-	d := &derived{conv: conv, tail: tail, hasHead: hasHead, headEntry: headRef, edits: map[int64]editRef{}, lineage: st.lineages}
-	if hasHead {
-		d.headID = st.ent(headRef).id
-	}
-	st.scanEdits(d.edits, refs)
+	d := &derived{conv: conv, tail: tail, hasHead: hasHead, headEntry: headRef, lineage: st.lineages}
 	if no, ok := st.chainNo[conv]; ok {
 		st.noteRead(d, no)
 	}
+	activeCap := len(refs)
+	contribCap := 0
 	if hasHead {
+		d.headID = st.ent(headRef).id
 		st.noteRead(d, headRef.ch)
+		activeCap++
+		from, to := st.chainRef(headRef).modelMessages(int(headRef.idx))
+		contribCap += int(to - from)
 	}
-	for i, e := range refs {
-		if i == 0 || e.ch != refs[i-1].ch {
-			st.noteRead(d, e.ch)
-		}
-	}
-	for _, e := range d.edits {
-		st.noteRead(d, e.ch)
-	}
-	d.active = make([]eref, 0, len(refs)+1)
+	d.active = make([]eref, 0, activeCap)
 	if hasHead {
 		d.active = append(d.active, headRef)
 	}
-	for _, e := range refs {
-		if hasHead && hasHeadFlags(st.ent(e).flags) {
+	editCur := 0
+	for i, e := range refs {
+		if i == 0 || e.ch != refs[i-1].ch {
+			st.noteRead(d, e.ch)
+			editCur = 0
+		}
+		c := st.chainRef(e)
+		en := &c.ents[e.idx]
+		if en.flags&flagEdits != 0 {
+			from, to := c.editsOf(e.idx, editCur)
+			editCur = to
+			for k := from; k < to; k++ {
+				if d.edits == nil {
+					d.edits = map[int64]editRef{}
+				}
+				d.edits[c.edits[k].target] = editRef{e.ch, int32(k)}
+				if c.edits[k].replace {
+					contribCap += int(c.edits[k].nMsg)
+				}
+			}
+		}
+		if hasHead && hasHeadFlags(en.flags) {
 			continue
 		}
 		d.active = append(d.active, e)
+		from, to := c.modelMessages(int(e.idx))
+		contribCap += int(to - from)
 	}
 	d.cOff = make([]int32, 0, len(d.active)+1)
-	d.contrib = make([]mref, 0, len(d.active)+len(d.active)/8)
+	d.contrib = make([]mref, 0, contribCap)
 	for _, e := range d.active {
 		d.cOff = append(d.cOff, int32(len(d.contrib)))
+		id := st.ent(e).id
 		var ed *editRef
-		if r, ok := d.edits[st.ent(e).id]; ok {
+		if r, ok := d.edits[id]; ok {
 			ed = &r
 		}
 		from := len(d.contrib)
@@ -410,30 +410,33 @@ func (st *Store) build(conv, tail int64, hasHead bool, headRef eref, refs []eref
 		st.noteBaseline(d, e)
 		d.sys = st.noteSystem(d.sys, d.contrib[from:])
 		if d.firstSysEnt == 0 && len(d.sys) > 0 {
-			d.firstSysEnt = st.ent(e).id
+			d.firstSysEnt = id
 		}
 	}
 	d.cOff = append(d.cOff, int32(len(d.contrib)))
 	d.openFrom = 0
-	st.settle(d, 0)
+	st.settle(d)
 	return d
 }
 
-// settle moves the messages of contrib[from-of-open:] before the last assistant message into settled, ordered.
-// d.open must hold contrib[d.openFrom:]; the caller keeps it so.
-func (st *Store) settle(d *derived, _ int) {
-	d.open = append(d.open[:0], d.contrib[d.openFrom:]...)
-	last := -1
-	for i, v := range slices.Backward(d.open) {
-		if st.role(v) == roleAssistant {
-			last = i
-			break
-		}
+// settle moves the messages of contrib[d.openFrom:] before the last assistant message into settled, ordered.
+func (st *Store) settle(d *derived) {
+	open := d.contrib[d.openFrom:]
+	last := len(open) - 1
+	for last >= 0 && st.role(open[last]) != roleAssistant {
+		last--
 	}
 	if last > 0 {
-		d.settled = st.orderToolResults(d, room(d.settled, last), d.open[:last], synthSettled)
+		if need := st.orderedLen(open[:last]); need > 0 {
+			dst := d.settled
+			if dst == nil {
+				dst = make([]mref, 0, need)
+			} else {
+				dst = room(dst, need)
+			}
+			d.settled = st.orderToolResults(d, dst, open[:last], synthSettled)
+		}
 		d.openFrom += last
-		d.open = append(d.open[:0], d.contrib[d.openFrom:]...)
 	}
 	for d.userPrefix < len(d.settled) && st.role(d.settled[d.userPrefix]) == roleUser {
 		d.userPrefix++
@@ -515,7 +518,7 @@ func (st *Store) leadSettled(d *derived, idx int) {
 	if idx <= 0 || (d.userPrefix != idx && !d.leadsBaseline()) {
 		return
 	}
-	led := append(make([]mref, 0, len(d.settled)+cap(d.settled)-len(d.settled)), d.settled[idx])
+	led := append(make([]mref, 0, cap(d.settled)), d.settled[idx])
 	led = append(led, d.settled[:idx]...)
 	led = append(led, d.settled[idx+1:]...)
 	d.settled = led
@@ -533,7 +536,11 @@ func (st *Store) leadSettled(d *derived, idx int) {
 // built, led and held as the open part.
 func (st *Store) assemble(d *derived) {
 	d.openSynth = d.openSynth[:0]
-	ordered := st.orderToolResults(d, make([]mref, 0, len(d.open)), d.open, synthOpen)
+	open := d.contrib[d.openFrom:]
+	var ordered []mref
+	if need := st.orderedLen(open); need > 0 {
+		ordered = st.orderToolResults(d, make([]mref, 0, need), open, synthOpen)
+	}
 	if !d.leadDone && len(d.sys) > 0 {
 		at := -1
 		for i, m := range ordered {
@@ -563,11 +570,30 @@ func (st *Store) assemble(d *derived) {
 			return
 		}
 	}
-	if !d.leadDone && d.userPrefix == len(d.settled) {
-		d.settledOut, d.openOut = nil, append(make([]mref, 0, len(d.settled)+len(ordered)), append(append([]mref(nil), d.settled...), ordered...)...)
+	if !d.leadDone && d.userPrefix == len(d.settled) && len(d.settled) > 0 {
+		full := make([]mref, 0, len(d.settled)+len(ordered))
+		full = append(full, d.settled...)
+		full = append(full, ordered...)
+		d.settledOut, d.openOut = nil, full
 		return
 	}
 	d.settledOut, d.openOut = d.settled, ordered
+}
+
+// orderedLen returns the exact number of messages orderToolResults emits for msgs.
+func (st *Store) orderedLen(msgs []mref) int {
+	n := 0
+	for _, m := range msgs {
+		info := st.msgInfo(m)
+		if info == nil || info.role == roleToolResult {
+			continue
+		}
+		n++
+		if info.role == roleAssistant {
+			n += int(info.nCalls)
+		}
+	}
+	return n
 }
 
 // orderToolResults appends to dst the messages placed so each assistant message's tool results directly follow it in
@@ -677,8 +703,25 @@ func (st *Store) synthesize(d *derived, m mref, k int, synth int32) mref {
 			}
 		}
 	}
-	var b []byte
-	b = append(b, `{"role":"toolResult"`...)
+	const (
+		synthHead  = `{"role":"toolResult"`
+		synthMid   = `,"content":[{"type":"text","text":"` + missingResultText + `"}],"isError":true,"details":{"reason":"missing_result"}`
+		synthIDKey = `,"toolCallId":""`
+		synthNmKey = `,"toolName":""`
+		synthTSKey = `,"timestamp":`
+	)
+	need := len(synthHead) + len(synthMid) + 1
+	if hasID {
+		need += len(synthIDKey) + len(id)
+	}
+	if hasName {
+		need += len(synthNmKey) + len(name)
+	}
+	if hasTS {
+		need += len(synthTSKey) + len(ts)
+	}
+	b := make([]byte, 0, need)
+	b = append(b, synthHead...)
 	if hasID {
 		b = append(b, `,"toolCallId":`...)
 		b = appendRawString(b, id)
@@ -687,11 +730,9 @@ func (st *Store) synthesize(d *derived, m mref, k int, synth int32) mref {
 		b = append(b, `,"toolName":`...)
 		b = appendRawString(b, name)
 	}
-	b = append(b, `,"content":[{"type":"text","text":`...)
-	b = appendString(b, []byte(missingResultText))
-	b = append(b, `}],"isError":true,"details":{"reason":"missing_result"}`...)
+	b = append(b, synthMid...)
 	if hasTS {
-		b = append(b, `,"timestamp":`...)
+		b = append(b, synthTSKey...)
 		b = appendNumberText(b, ts)
 	}
 	b = append(b, '}')
@@ -711,17 +752,24 @@ func emptyDerived(conv int64) *derived {
 // extend appends entries added after d's tail under the same head marker. It reports false when an added entry
 // carries edits or a head, or targets an edited entry: the whole range must then be derived again.
 func (st *Store) extend(d *derived, tail int64, added []eref) bool {
+	addMsgs := 0
 	for _, e := range added {
-		en := st.ent(e)
+		c := st.chainRef(e)
+		en := &c.ents[e.idx]
 		if en.flags&flagEdits != 0 || hasHeadFlags(en.flags) {
 			return false
 		}
 		if _, ok := d.edits[en.id]; ok {
 			return false
 		}
+		from, to := c.modelMessages(int(e.idx))
+		addMsgs += int(to - from)
 	}
+	d.active = room(d.active, len(added))
+	d.cOff = room(d.cOff, len(added))
+	d.contrib = room(d.contrib, addMsgs)
 	for _, e := range added {
-		d.active = push(d.active, e)
+		d.active = append(d.active, e)
 		from := len(d.contrib)
 		d.contrib = st.contribute(d.contrib, e, nil)
 		st.noteBaseline(d, e)
@@ -729,10 +777,10 @@ func (st *Store) extend(d *derived, tail int64, added []eref) bool {
 		if d.firstSysEnt == 0 && len(d.sys) > 0 {
 			d.firstSysEnt = st.ent(e).id
 		}
-		d.cOff = push(d.cOff, int32(len(d.contrib)))
+		d.cOff = append(d.cOff, int32(len(d.contrib)))
 	}
 	d.tail = tail
-	st.settle(d, 0)
+	st.settle(d)
 	return true
 }
 

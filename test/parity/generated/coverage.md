@@ -1,14 +1,14 @@
 # PORT_MAP coverage report
 
-Generated from `1260` PORT_MAP entries and `1035` parity scenarios.
+Generated from `1261` PORT_MAP entries and `1035` parity scenarios.
 
 ## Status
 
-- **Porting:** 1020 / 1135 intended-portable entries ✅ (89.9%).
+- **Porting:** 1020 / 1136 intended-portable entries ✅ (89.8%).
 - **Behavior verification:** 790 / 1020 ported entries (77.5%); 0 weak-only, 230 untested.
-- **Upstream test porting:** 1022 ported / 0 partial / 117 pending (10 other dispositions; [file mapping](../interfaces/test-mapping-v1.12.0+8af3093b.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.12.0+8af3093b.json) (`deferred-0.3.x`).
+- **Upstream test porting:** 1042 ported / 0 partial / 97 pending (10 other dispositions; [file mapping](../interfaces/test-mapping-v1.12.0+8af3093b.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.12.0+8af3093b.json) (`deferred-0.3.x`).
 
-Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 115 🟡 partial. See docs/parity/DIVERGENCES.md for the documented exceptions.
+Raw PORT_MAP rows: 1261. Breakdown: 125 n/a (designed out) · 116 🟡 partial. See docs/parity/DIVERGENCES.md for the documented exceptions.
 
 ## Packages
 
@@ -20,7 +20,7 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 115 🟡 partial. 
 | `codemode` | 19 | 4 | 15 | 14 | 1 | 0 | 93.3% | 85.7% |
 | `coding-agent` | 271 | 28 | 243 | 234 | 9 | 0 | 96.3% | 94.4% |
 | `durable` | 116 | 12 | 104 | 89 | 15 | 0 | 85.6% | 79.8% |
-| `env` | 28 | 3 | 25 | 21 | 4 | 0 | 84.0% | 81.0% |
+| `env` | 29 | 3 | 26 | 21 | 5 | 0 | 80.8% | 81.0% |
 | `evals` | 6 | 0 | 6 | 6 | 0 | 0 | 100.0% | 100.0% |
 | `mcp` | 33 | 3 | 30 | 23 | 7 | 0 | 76.7% | 47.8% |
 | `schema` | 43 | 3 | 40 | 40 | 0 | 0 | 100.0% | 0.0% |
@@ -29,8 +29,8 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 115 🟡 partial. 
 
 - **Four core packages (agent, ai, coding-agent, tui):** 545 / 561 intended-portable files ✅ (97.1%) from 618 rows; 508 behavioral (93.2%), 0 weak-only, 37 untested.
 - **Shipped surface (agent, ai, codemode, coding-agent, mcp, schema, telemetry, tui; coding-agent without ):** 629 / 653 intended-portable files ✅ (96.3%) from 721 rows; 538 behavioral (85.5%), 0 weak-only, 91 untested.
-- **Whole monorepo (12 packages):** 1020 / 1135 intended-portable files ✅ (89.9%) from 1260 rows; 790 behavioral (77.5%), 0 weak-only, 230 untested.
-- **Interface closure:** 16195 of 16533 semantic interface IDs closed (587 designed-out, 338 pending, 15608 ported). A file-level ✅ does not close an interface ID.
+- **Whole monorepo (12 packages):** 1020 / 1136 intended-portable files ✅ (89.8%) from 1261 rows; 790 behavioral (77.5%), 0 weak-only, 230 untested.
+- **Interface closure:** 16215 of 16533 semantic interface IDs closed (587 designed-out, 318 pending, 15628 ported). A file-level ✅ does not close an interface ID.
 
 Behavioral evidence includes paired scenarios and reviewed mutation-proven Go unit tests. Unit tests are listed separately; last run refers only to paired scenarios, not unit execution or exhaustive parity.
 
@@ -1234,6 +1234,7 @@ Behavioral evidence includes paired scenarios and reviewed mutation-proven Go un
 | `packages/env/daemon/src/output.rs` | ✅ | 0 | 3 (unit:./env:TestDaemonExecMatchesPisDaemon, unit:./env:TestDaemonRepliesBeforeBulkOutputLikePisDaemon, unit:./env:TestDaemonRepliesBeforeBulkOutputLikePisDaemon) | not run | ./env:TestDaemonExecMatchesPisDaemon, ./env:TestDaemonRepliesBeforeBulkOutputLikePisDaemon, ./env:TestDaemonRepliesBeforeBulkOutputLikePisDaemon |
 | `packages/env/daemon/src/process.rs` | 🟡 | 0 | 0 | not run |  |
 | `packages/env/daemon/src/scan.rs` | ✅ | 0 | 3 (unit:./env/daemon:TestScanLocatesAndMeasuresLinesLikeWholeFileDecoding, unit:./env/daemon:TestScanLocatesAndMeasuresLinesLikeWholeFileDecoding, unit:./env/daemon:TestScanLocatesAndMeasuresLinesLikeWholeFileDecoding) | not run | ./env/daemon:TestScanLocatesAndMeasuresLinesLikeWholeFileDecoding, ./env/daemon:TestScanLocatesAndMeasuresLinesLikeWholeFileDecoding, ./env/daemon:TestScanLocatesAndMeasuresLinesLikeWholeFileDecoding |
+| `packages/env/daemon/src/search.rs` | 🟡 | 0 | 0 | not run |  |
 | `packages/env/daemon/src/sys/mod.rs` | n/a | 0 | 0 | not run |  |
 | `packages/env/daemon/src/sys/unix.rs` | ✅ | 0 | 11 (unit:./durable/env/node:TestShellCommandRunsAsTheLeaderOfANewSession, unit:./env:TestDaemonExecMatchesPisDaemon, unit:./env:TestDaemonFileOperationsMatchPisDaemon, unit:./env:TestDaemonFileOperationsMatchPisDaemon, unit:./env:TestDaemonFileOperationsMatchPisDaemon, unit:./env:TestDaemonHelloMatchesPisDaemon, unit:./env:TestDaemonHelloMatchesPisDaemon, unit:./env:TestDaemonHelloMatchesPisDaemon, unit:./env:TestDaemonHelloMatchesPisDaemon, unit:./env:TestDaemonOpensASocketLikePisDaemon, unit:./env:TestDaemonStatReportsTheFilesIdentityLikePisDaemon) | not run | ./durable/env/node:TestShellCommandRunsAsTheLeaderOfANewSession, ./env:TestDaemonExecMatchesPisDaemon, ./env:TestDaemonFileOperationsMatchPisDaemon, ./env:TestDaemonFileOperationsMatchPisDaemon, ./env:TestDaemonFileOperationsMatchPisDaemon, ./env:TestDaemonHelloMatchesPisDaemon, ./env:TestDaemonHelloMatchesPisDaemon, ./env:TestDaemonHelloMatchesPisDaemon, ./env:TestDaemonHelloMatchesPisDaemon, ./env:TestDaemonOpensASocketLikePisDaemon, ./env:TestDaemonStatReportsTheFilesIdentityLikePisDaemon |
 | `packages/env/daemon/src/sys/windows.rs` | 🟡 | 0 | 6 (unit:./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, unit:./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, unit:./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, unit:./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, unit:./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, unit:./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath) | not run | ./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, ./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, ./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, ./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, ./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath, ./env/daemon:TestExecDeliversPiQuoteArgumentVectorsThroughTheSpawnPath |

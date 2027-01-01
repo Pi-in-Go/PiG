@@ -20,7 +20,7 @@ func (r *Runtime) listeningOrigin() (string, bool) {
 	if u := strings.TrimRight(strings.TrimSpace(r.url), "/"); u != "" {
 		return u, true
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", r.port), r.port > 0
+	return fmt.Sprintf("http://127.0.0.1:%d", r.listening.Port), r.listening.Port > 0
 }
 
 // NewOwnerLink makes a link that signs its browser in as the owner: once, within ten minutes. The one before it ends.

@@ -7,6 +7,15 @@ package providers
 import . "github.com/Pi-in-Go/PiG/internal/modelgen" //nolint:staticcheck // ST1001: provider files mirror packages/ai/catalog/providers; the dot import keeps the definition helpers (O, Spread, MergeCompat, ...) as unqualified as the TypeScript imports of ../define.ts
 
 func googleAiUltra() ProviderDefinition {
+	minimalToXHigh := O(
+		"off", nil,
+		"minimal", "minimal",
+		"low", "low",
+		"medium", "medium",
+		"high", "high",
+		"xhigh", "xhigh",
+		"max", nil,
+	)
 	gemini4XHigh := O(
 		"off", nil,
 		"minimal", nil,
@@ -40,9 +49,10 @@ func googleAiUltra() ProviderDefinition {
 		name             string
 		thinkingLevelMap *Obj
 	}{
-		{"gemini-4-hydrogen", "Gemini 4 Hydrogen", gemini4XHigh},
-		{"gemini-4-neon", "Gemini 4 Neon", gemini4XHigh},
-		{"gemini-4-carbon", "Gemini 4 Carbon", gemini4},
+		{"gemini-helium", "Gemini Helium", minimalToXHigh},
+		{"gemini-4-hydrogen", "Gemini Hydrogen", gemini4XHigh},
+		{"gemini-4-neon", "Gemini Neon", gemini4XHigh},
+		{"gemini-4-carbon", "Gemini Carbon", gemini4},
 		{"gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", flashLite},
 	}
 

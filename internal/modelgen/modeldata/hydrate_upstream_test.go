@@ -42,6 +42,16 @@ func with(model map[string]any, key string, value any) map[string]any {
 	return out
 }
 
+// Hydration writes JSON.stringify(JSON.parse(entry)), including key order, UTF-16 code units and IEEE-754 conversions.
+func TestCatalogEntryRetainsJavaScriptValues(t *testing.T) {
+	raw := `{"id":"old","type":"chat","api":"messages","id":"actual","extra":{"z":-0,"2":1e400,"1":1e-7,"\ud800":["\udc01","\ud83d\ude00",9007199254740993]}}`
+	want := `{"id":"actual","type":"chat","api":"messages","extra":{"1":1e-7,"2":null,"z":0,"\ud800":["\udc01","` + "\U0001f600" + `",9007199254740992]}}`
+	entry, ok := catalogEntry(json.RawMessage(raw))
+	if !ok || entry.Type != "chat" || entry.ID != "actual" || entry.API != "messages" || string(entry.JSON) != want {
+		t.Fatalf("catalog entry %q (%v): %s, want %s", entry.ID, ok, entry.JSON, want)
+	}
+}
+
 func TestHydrateModelCatalogUpstream(t *testing.T) {
 	t.Run("hydrates a clean checkout deterministically without changing generated TypeScript", func(t *testing.T) {
 		f := newModelDataFixture(t)

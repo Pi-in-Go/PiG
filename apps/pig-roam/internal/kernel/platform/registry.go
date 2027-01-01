@@ -94,11 +94,10 @@ func cloneRelay(r Relay) Relay {
 
 // RelayPolicy configures fail-closed admission rules for RelayRegistry.
 //
-// When PolicyLocked is true, only relays whose normalized Kind and ProviderPlugin
-// appear in the configured allowlists are admitted. If PolicyLocked is true and
-// both allowlists are empty, all relay registrations are rejected fail-closed.
+// A locked policy requires a match in each configured dimension. A nonempty map with no enabled names permits nothing. An omitted dimension imposes no constraint unless both are omitted, in which case no relay is allowed.
 type RelayPolicy struct {
 	PolicyLocked     bool
+	DenyAll          bool
 	AllowedKinds     map[string]bool
 	AllowedProviders map[string]bool
 }
@@ -117,9 +116,6 @@ func cloneNormalizedAllowlist(in map[string]bool) map[string]bool {
 			out[norm] = true
 		}
 	}
-	if len(out) == 0 {
-		return nil
-	}
 	return out
 }
 
@@ -127,6 +123,7 @@ func cloneNormalizedAllowlist(in map[string]bool) map[string]bool {
 type RelayRegistry struct {
 	mu               chan struct{}
 	policyLocked     bool
+	denyAll          bool
 	allowedKinds     map[string]bool
 	allowedProviders map[string]bool
 	relays           map[string]Relay
@@ -137,6 +134,7 @@ func NewRelayRegistry(policy RelayPolicy) *RelayRegistry {
 	return &RelayRegistry{
 		mu:               make(chan struct{}, 1),
 		policyLocked:     policy.PolicyLocked,
+		denyAll:          policy.DenyAll,
 		allowedKinds:     cloneNormalizedAllowlist(policy.AllowedKinds),
 		allowedProviders: cloneNormalizedAllowlist(policy.AllowedProviders),
 		relays:           make(map[string]Relay),
@@ -222,13 +220,16 @@ func (r *RelayRegistry) Register(relay Relay) error {
 	defer r.unlock()
 
 	if r.policyLocked {
+		if r.denyAll {
+			return registryErr(CodePolicyLocked, fmt.Sprintf("policy locked: relay %q (kind=%q) rejected because policy denies all relays", relay.ID, relay.Kind), ErrPolicyLocked)
+		}
 		if len(r.allowedKinds) == 0 && len(r.allowedProviders) == 0 {
 			return registryErr(CodePolicyLocked, fmt.Sprintf("policy locked: relay %q (kind=%q) rejected because no allowlist is configured", relay.ID, relay.Kind), ErrPolicyLocked)
 		}
-		if len(r.allowedKinds) > 0 && !r.allowedKinds[relay.Kind] {
+		if r.allowedKinds != nil && !r.allowedKinds[relay.Kind] {
 			return registryErr(CodePolicyLocked, fmt.Sprintf("policy locked: relay kind %q is not allowlisted", relay.Kind), ErrPolicyLocked)
 		}
-		if len(r.allowedProviders) > 0 {
+		if r.allowedProviders != nil {
 			normProvider := strings.ToLower(relay.ProviderPlugin)
 			if normProvider == "" || !r.allowedProviders[normProvider] {
 				return registryErr(CodePolicyLocked, fmt.Sprintf("policy locked: relay provider %q is not allowlisted", relay.ProviderPlugin), ErrPolicyLocked)

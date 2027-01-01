@@ -66,7 +66,14 @@ func TestServeLeavesNoGoroutineBehindWhenItsConnectionEnds(t *testing.T) {
 	p.request(7, Object{"op": "pty", "cwd": cwd, "argv": []any{"sleep", "60"}, "cols": float64(80), "rows": float64(24)}, nil)
 	awaitEvent(t, p, 7, "started")
 
-	// The connection ends with the watch, the terminal and the handle open.
+	p.request(8, Object{"op": "searchOpen", "path": cwd}, nil)
+	if reply := p.reply(8); reply.Kind != FrameResult {
+		t.Fatalf("search: %+v", reply)
+	}
+	// End the connection with live handles and search work still queued on the frame pool.
+	for id := uint32(9); id < 9+workers; id++ {
+		p.request(id, Object{"op": "searchOpen", "path": cwd}, nil)
+	}
 	_ = p.input.Close()
 	select {
 	case <-served:

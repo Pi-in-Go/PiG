@@ -202,6 +202,7 @@ export interface ProviderOffersResponse {
   readonly builtInKinds: readonly string[];
   readonly tickRungs?: readonly string[];
   readonly filteredRowCount: number;
+  readonly filteredModelCount: number;
   readonly matchingLevelCount: number;
   readonly secretsIncluded: boolean;
 }

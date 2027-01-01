@@ -177,20 +177,29 @@ func TestThenWithContextOrdersAbortAgainstSettlement(t *testing.T) {
 // A wait that its promise settled first keeps no listener on its context (Pi removes it in the reaction): 10,000 of them
 // leave nothing of theirs reachable from the context.
 func TestThenWithContextLeavesNoListenerBehindWhenTheResultComesFirst(t *testing.T) {
-	t.Parallel()
-	h := newMemberHarness(t)
+	// Keep the collection checkpoint separate from parallel tests that force a process-wide GC.
+	loop := &countingSectionLoop{scopeLoop: newScopeLoop()}
+	t.Cleanup(loop.real.Wait)
 	ctx, cancel := chordctx.WithCancel(memberBackground)
 	defer cancel(nil)
 	const waits = 10000
 	promises := make([]weak.Pointer[keyedPromise[int]], 0, waits)
-	h.loop.Run(func() {
+	settled := 0
+	loop.Run(func() {
 		for range waits {
-			promise := newKeyedPromise[int](h.loop)
-			promise.thenWithContext(ctx, func(int, error) {})
+			promise := newKeyedPromise[int](loop)
+			promise.thenWithContext(ctx, func(value int, err error) {
+				if value == 1 && err == nil {
+					settled++
+				}
+			})
 			promise.resolve(1)
 			promises = append(promises, weak.Make(promise))
 		}
 	})
+	if settled != waits {
+		t.Fatalf("%d of %d reactions delivered the result before Run returned", settled, waits)
+	}
 	runtime.GC()
 	kept := 0
 	for _, promise := range promises {
@@ -198,7 +207,14 @@ func TestThenWithContextLeavesNoListenerBehindWhenTheResultComesFirst(t *testing
 			kept++
 		}
 	}
+	runtime.KeepAlive(ctx)
 	if kept != 0 {
-		t.Fatalf("%d of %d promises are still held by the context's listeners", kept, waits)
+		t.Errorf("%d of %d promises remain reachable while the context is live", kept, waits)
+	}
+	// A surviving listener queues work when canceled outside the loop, even if its waiter has already fired.
+	before := loop.count()
+	cancel(errOrderAbort)
+	if queued := loop.count() - before; queued != 0 {
+		t.Errorf("cancel queued %d abort reactions for settled promises, want none", queued)
 	}
 }
