@@ -50,12 +50,12 @@ func (r SignInHTTPRequest) Query() url.Values {
 	return v
 }
 
-// JSON unmarshals Body into dst.
-func (r SignInHTTPRequest) JSON(dst any) error {
+// JSON decodes Body into a Chord JSON value.
+func (r SignInHTTPRequest) JSON() (delta.JsonValue, error) {
 	if len(r.Body) == 0 {
-		return errors.New("empty request body")
+		return nil, errors.New("empty request body")
 	}
-	return json.Unmarshal(r.Body, dst)
+	return delta.DecodeJson(r.Body)
 }
 
 // SignInHTTPResponse is the HTTP response returned by a SignInRoute handler.

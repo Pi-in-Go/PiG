@@ -171,13 +171,8 @@ func sdkWorkerEncode(v any) (delta.JsonValue, error) {
 	return decoded, nil
 }
 
-func sdkWorkerDecode(raw delta.JsonValue, dst any) error {
-	rawJSON, err := json.Marshal(sdkWorkerPlain(raw))
-	if err != nil {
-		return err
-	}
-	//portlint:allow jsonclone decodes dynamic delta.JsonValue bridge payload into typed Go struct
-	return json.Unmarshal(rawJSON, dst) //perf:ok cold worker lifecycle bridge decoding delta.JsonValue to Go struct
+func sdkWorkerMarshalPlain(raw delta.JsonValue) ([]byte, error) {
+	return json.Marshal(sdkWorkerPlain(raw))
 }
 
 func sdkWorkerObjectArg(raw delta.JsonValue) (*delta.JsonObject, error) {
@@ -381,8 +376,12 @@ func (r *sdkInnerWorkerRunner) Stored(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	if err := sdkWorkerDecode(raw, &out); err != nil {
+	if err := json.Unmarshal(rawJSON, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -393,8 +392,12 @@ func (r *sdkInnerWorkerRunner) State() map[string]WorkerState {
 	if err != nil {
 		return nil
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		return nil
+	}
 	var out map[string]WorkerState
-	if err := sdkWorkerDecode(raw, &out); err != nil {
+	if err := json.Unmarshal(rawJSON, &out); err != nil {
 		return nil
 	}
 	return out
@@ -405,8 +408,12 @@ func (r *sdkInnerWorkerRunner) PIDs() []int {
 	if err != nil {
 		return nil
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		return nil
+	}
 	var out []int
-	if err := sdkWorkerDecode(raw, &out); err != nil {
+	if err := json.Unmarshal(rawJSON, &out); err != nil {
 		return nil
 	}
 	return out
@@ -417,8 +424,12 @@ func (r *sdkInnerWorkerRunner) Reload(ctx context.Context) (WorkerReloadResult, 
 	if err != nil {
 		return WorkerReloadResult{}, err
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		return WorkerReloadResult{}, err
+	}
 	var out WorkerReloadResult
-	if err := sdkWorkerDecode(raw, &out); err != nil {
+	if err := json.Unmarshal(rawJSON, &out); err != nil {
 		return WorkerReloadResult{}, err
 	}
 	return out, nil
@@ -687,8 +698,12 @@ func (c *HostBridgeClient) RequestSettled(ctx context.Context, request string) (
 	if err != nil || raw == nil {
 		return nil, err
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		return nil, err
+	}
 	var out RequestSettledValue
-	if err := sdkWorkerDecode(raw, &out); err != nil {
+	if err := json.Unmarshal(rawJSON, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -701,9 +716,9 @@ func (c *HostBridgeClient) SubmissionSettled(ctx context.Context, key string) (m
 	if err != nil || raw == nil {
 		return nil, err
 	}
-	var out map[string]any
-	if err := sdkWorkerDecode(raw, &out); err != nil {
-		return nil, err
+	out, ok := sdkWorkerPlain(raw).(map[string]any)
+	if !ok {
+		return nil, errors.New("worker hooks: expected object for submission settled")
 	}
 	return out, nil
 }
@@ -714,8 +729,12 @@ func (c *HostBridgeClient) WorkerWake(ctx context.Context) (*WakeValue, error) {
 	if err != nil || raw == nil {
 		return nil, err
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		return nil, err
+	}
 	var out WakeValue
-	if err := sdkWorkerDecode(raw, &out); err != nil {
+	if err := json.Unmarshal(rawJSON, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

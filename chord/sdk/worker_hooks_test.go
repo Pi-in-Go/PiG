@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -734,8 +735,12 @@ func TestWorkerHooksSDKHelpersEncodeDecodeAndBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rawJSON, err := sdkWorkerMarshalPlain(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var decoded SessionDeliveryResult
-	if err := sdkWorkerDecode(raw, &decoded); err != nil {
+	if err := json.Unmarshal(rawJSON, &decoded); err != nil {
 		t.Fatal(err)
 	}
 	if decoded.Kind != "delivered" || decoded.Entry != "e1" || len(decoded.Ancestors) != 1 {
