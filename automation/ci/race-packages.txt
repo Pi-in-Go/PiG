@@ -119,7 +119,6 @@ shared  ./automation/ci/gocacheprog
 shared  ./automation/ci/hermeticcheck
 shared  ./automation/portlens
 shared  ./bench/durableperf
-shared  ./bench/k8s
 shared  ./bench/k8s/cmd/k8sbench
 shared  ./bench/sessionscale/cmd/sessionscale
 shared  ./chord/context
