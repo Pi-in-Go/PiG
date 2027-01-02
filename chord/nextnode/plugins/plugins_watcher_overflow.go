@@ -1,5 +1,7 @@
 // Ports packages/chord/src/node/plugins/watcher.ts
 
+// SPDX-License-Identifier: MIT
+
 package plugins
 
 import (
