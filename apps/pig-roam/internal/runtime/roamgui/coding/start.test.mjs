@@ -57,6 +57,13 @@ describe("start screen", () => {
     assert.equal(calls.sent[0].cwd, "/data/scratch/chat-1");
   });
 
+  it("heads the page with PiG's pig, never the letter π", () => {
+    const { node } = start();
+    const mark = node.querySelector(".pgc-start-mark");
+    assert.equal(mark.querySelector("img").getAttribute("src"), "/logo.png");
+    assert.equal(mark.textContent, "");
+  });
+
   it("sends nothing when the page takes the words for itself", async () => {
     const { node, calls, send } = start();
     await settle();

@@ -2,6 +2,7 @@
 // Modal sheets for phone/corner navigation: AppsSheet, AccountSheet, ViewSheet.
 
 import { createConnectionBadge, createPluginsChip } from "./chrome-menu.ts";
+import { homeMark } from "./controls.ts";
 import {
   type ChipState,
   type ConnectionStatus,
@@ -117,9 +118,9 @@ export function createAppsSheet(opts: {
   const homeHref = opts.homePath && isSafeHref(opts.homePath) ? opts.homePath : "/";
   const homeRow = el("a", {
     className: "pg-cs-menu-item",
-    text: `π ${t("home")}`,
     attrs: { href: homeHref, "data-switcher-home": "" },
   });
+  homeRow.append(homeMark(), el("span", { className: "pg-cs-home-label", text: t("home") }));
   homeRow.addEventListener("click", (ev) => {
     if (opts.onNavigate) {
       ev.preventDefault();

@@ -129,6 +129,17 @@ html[data-color-scheme="light"] { color-scheme: light; }
   right: 0;
 }
 
+.pg-cs-home-mark {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.pg-cs-home-label {
+  flex: 1;
+}
+
 .pg-cs-menu-item {
   display: flex;
   align-items: center;
@@ -1492,7 +1503,8 @@ html[data-color-scheme="light"] { color-scheme: light; }
 
 /* Adapt plugin surfaces to their actual pane rather than the outer window. */
 .roam-view .pgc-start-location { overflow-wrap: anywhere; max-width: 100%; }
-.roam-view .pgc-start-mark { font-size: 0; background: url("/logo.png") center / contain no-repeat; image-rendering: pixelated; }
+.roam-view .pgc-start-mark { background: none; }
+.roam-view .pgc-start-mark img { width: 100%; height: 100%; }
 .roam-view .pgc-first-login { flex-wrap: wrap; }
 .roam-view [data-coding-first-login-action], .roam-frame [data-roam-action="connect"] {
   background: var(--accent);

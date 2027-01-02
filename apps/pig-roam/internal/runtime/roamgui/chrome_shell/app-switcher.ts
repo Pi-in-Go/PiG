@@ -1,7 +1,8 @@
 // Port of apps/p4/plugins/chrome/app-switcher.tsx
-// Chrome's switcher: π Home link + current app trigger opening listed apps menu.
+// Chrome's switcher: pig Home link + current app trigger opening listed apps menu.
 
 import { createCompactTip } from "./compact-tip.ts";
+import { homeMark } from "./controls.ts";
 import {
   type ChromeVariant,
   type PageShown,
@@ -50,13 +51,13 @@ export function createAppSwitcher(opts: AppSwitcherOptions): AppSwitcherHandle {
 
   const homeLink = el("a", {
     className: "pg-cs-home-btn",
-    text: "π",
     attrs: {
       href: homeHref,
       "aria-label": t("home"),
-      "data-switcher-pi": "",
+      "data-switcher-home-link": "",
     },
   });
+  homeLink.append(homeMark());
   homeLink.addEventListener("click", (ev) => {
     if (opts.onNavigate) {
       ev.preventDefault();

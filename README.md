@@ -3,7 +3,7 @@ SPDX-License-Identifier: MIT
 -->
 
 <p align="center">
-  <img src="docs/assets/pig-project-banner.png" alt="PiG project banner: There are many agent harnesses, but this one is yours. Meet Pi-in-Go.">
+  <img src="docs/assets/pig-project-banner.png" alt="PiG project banner: the PiG name with its green pixel pig and the Go gopher. A Go port of Pi, in one native binary.">
 </p>
 
 <h1 align="center">PiG</h1>
@@ -109,7 +109,7 @@ Use the upstream project for Pi itself:
 - [Earendil Works](https://github.com/earendil-works)
 - [Pi community](https://discord.com/invite/3cU7Bz4UPx)
 
-PiG is not an official Pi release. The Pi maintainers do not endorse PiG.
+PiG is an independent project inspired by Pi. Pi is a trademark of Earendil Inc. PiG is not affiliated with, endorsed by, or sponsored by Earendil Inc.
 
 ## Origins
 

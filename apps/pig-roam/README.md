@@ -88,4 +88,6 @@ make portmap-check
 
 ## Upstream and license
 
+PiG is an independent project inspired by Pi. Pi is a trademark of Earendil Inc. PiG is not affiliated with, endorsed by, or sponsored by Earendil Inc.
+
 The reference is [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) at the [repository pin](../../.upstream/pin). The [current source map](../../docs/parity/PORT_MAP_ROAM.md) records which files the inventory covers. It does not establish behavioral parity. See [how to compare the applications](docs/parity/README.md), [historical provenance](provenance.json), and [known differences](docs/parity/DIVERGENCES.md).

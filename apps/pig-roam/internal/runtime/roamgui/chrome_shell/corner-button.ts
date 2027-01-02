@@ -1,6 +1,7 @@
 // Port of apps/p4/plugins/chrome/corner-button.tsx
 // Persistent menu button on whole-page views: menu popup on desktop, AppsSheet on phone.
 
+import { homeMark } from "./controls.ts";
 import { createAppsSheet, type SheetFrameHandle } from "./page-sheets.ts";
 import { type PageShown, type SwitcherEntry, type Translator, el, makeTranslator } from "./types.ts";
 
@@ -80,9 +81,9 @@ export function createDesktopCorner(opts: CornerButtonOptions): HTMLElement {
 
     const homeItem = el("button", {
       className: "pg-cs-menu-item",
-      text: `π ${t("home")}`,
       attrs: { type: "button", role: "menuitem", "data-switcher-home": "" },
     });
+    homeItem.append(homeMark(), el("span", { className: "pg-cs-home-label", text: t("home") }));
     homeItem.addEventListener("click", () => {
       open = false;
       renderPopup();
