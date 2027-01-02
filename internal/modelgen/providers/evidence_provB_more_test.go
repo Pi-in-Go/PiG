@@ -426,7 +426,7 @@ func TestProvBXai(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provBIDsEqual(t, provBIDs(catalog), "grok-3", "grok-3-fast", "grok-build-0.1", "grok-code-fast-1", "grok-4", "grok-4-toggle", "grok-plain", "grok-4-fast")
+	provBIDsEqual(t, provBIDs(catalog), "grok-3", "grok-3-fast", "grok-build-0.1", "grok-code-fast-1", "grok-4", "grok-4-toggle", "grok-plain", "grok-4-fast", "grok-5-beta")
 	unverified := `{"off":null,"minimal":null}`
 	provBCheck(t, provBModelsOf(catalog), []provBWant{
 		{"grok-4", "api", `"openai-responses"`},
@@ -436,6 +436,8 @@ func TestProvBXai(t *testing.T) {
 		{"grok-4-toggle", "thinkingLevelMap", unverified},
 		{"grok-plain", "thinkingLevelMap", unverified},
 		{"grok-4-fast", "thinkingLevelMap", `{"off":"none","minimal":"minimal","low":"low","medium":null,"high":"high","xhigh":null,"max":null}`},
+		{"grok-5-beta", "baseUrl", `"https://api.grok.com/v1"`},
+		{"grok-5-beta", "thinkingLevelMap", `{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":"max"}`},
 	})
 }
 

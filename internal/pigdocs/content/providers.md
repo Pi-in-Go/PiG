@@ -46,7 +46,7 @@ PiG ships the same built-in chat providers and classifier models as Pi 1.12.0. `
 | `together` | Together AI | `openai-completions` | `TOGETHER_API_KEY` |
 | `typesafe` | TypeSafe (classifier models) | `typesafe-system-one` | `TYPESAFE_API_KEY` |
 | `vercel-ai-gateway` | Vercel AI Gateway | `anthropic-messages` | `AI_GATEWAY_API_KEY` |
-| `xai` | xAI | `openai-responses` | `XAI_API_KEY` or OAuth |
+| `xai` | xAI | `openai-responses` | `XAI_API_KEY` or OAuth. See [xAI](#xai). |
 | `xiaomi` | Xiaomi MiMo | `openai-completions` | `XIAOMI_API_KEY` |
 | `xiaomi-token-plan-ams` | Xiaomi MiMo Token Plan (Amsterdam) | `openai-completions` | `XIAOMI_TOKEN_PLAN_AMS_API_KEY` |
 | `xiaomi-token-plan-cn` | Xiaomi MiMo Token Plan (China) | `openai-completions` | `XIAOMI_TOKEN_PLAN_CN_API_KEY` |
@@ -212,6 +212,14 @@ Regional endpoints filter models to their region. Set the base URL in `models.js
 ```
 
 If the configured base URL rejects the key at `/models/user` or does not expose that endpoint (such as a proxy), PiG falls back to listing every OpenRouter model.
+
+### xAI
+
+Authenticate with `/login xai` or `XAI_API_KEY`.
+
+Grok 5 Beta (`xai/grok-5-beta`) requires access granted to your enterprise team by xAI. General API access or a Grok/X subscription does not establish beta access. Grok 4.7 remains PiG's default xAI model.
+
+The beta uses the Responses API at `https://api.grok.com/v1`, accepts text and images, and has a 576,000-token context window. Its 128,000-token default output budget includes reasoning and tool calls. Supported thinking levels are `low`, `medium`, `high`, and `max`; reasoning cannot be disabled. Catalog prices include the beta's temporary 50% discount, with higher rates for requests at or above 256,000 prompt tokens. See the [Grok 5 Beta guide](https://docs.grok.com/developers/grok-5-beta).
 
 ### Azure OpenAI
 

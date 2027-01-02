@@ -1,4 +1,4 @@
-version = "1.12.0+8af3093b"
+version = "1.12.0+dda8e30b"
 
 [[files]]
 path = "packages/agent/src/agent-loop.ts"
@@ -2753,10 +2753,10 @@ rationale = "NodeFileWatcher.open (:168-195) awaits the first #sync before it sc
 
 [[files]]
 path = "packages/durable/src/env/node.ts"
-disposition = "pending"
-contracts = []
-evidence = []
-rationale = ""
+disposition = "translated"
+contracts = ["awaited", "cancellable"]
+evidence = ["test:durable/env/node/filesystem_pi_test.go#TestWriteFileFinishesWhenAbortedAfterTruncate", "test:durable/env/node/watch_close_waits_pi_test.go#TestFileWatcherStopWaitsForTheRescanInProgress"]
+rationale = "Every async file method is awaited by its caller and checks the abort signal at its entry and after each awaited step (read/stat/listDir/canonicalize/etc.), returning a FileError aborted rather than rejecting; NodeExecutionEnv.writeWithParents checks abort before mkdir and after it, then writes the full content in one synchronous Node writeFile call without the signal (upstream 7b169fb9): an open with O_TRUNC empties the file, so an abort after starting to write must not leave it cut short; Go's durable/env/node writeWithParents does the same checks and writes without ctx, proven by TestWriteFileFinishesWhenAbortedAfterTruncate. The watcher's stop waits for the rescan in progress, proven by TestFileWatcherStopWaitsForTheRescanInProgress."
 
 [[files]]
 path = "packages/durable/src/harness/agent.ts"

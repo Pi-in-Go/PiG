@@ -363,11 +363,11 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/.manifest.json",
-      "sha256": "2f5b67b288eccfcf8b39aeb21d6d38e6297f1187527700e94ff20463d2654a95"
+      "sha256": "a992c679953ad6bb008a363891d75c7382fd4e3b42b7487998dbdad23d857f90"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/amazon-bedrock.json",
-      "sha256": "7963e1eab3457ab1f596f77d8805da7d32d7294173249ae883ec0e3b980e51e4"
+      "sha256": "3b5523b764925bcfaa2e86fb959b04c17a0807ba2acb8aee5ac20ca3fceaf04b"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/ant-ling.json",
@@ -403,11 +403,11 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/fireworks.json",
-      "sha256": "5286994df06cdd9d58e48f64641951a26a55d4e0d291de7e9a8ffe3a560d4e5e"
+      "sha256": "6f3996e2dc901782a6ac5b92bc8dbf1e7121466920eba0084f1e59f2f1e5e4fd"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/github-copilot.json",
-      "sha256": "32f563c861e5d21ae926449e88dbe0bdb3997b3adac6efba9dd51b5cc8f0b5ce"
+      "sha256": "1aeb9e57be21fad17694d5421a62bdc62ddca8ab40cd818fba3e889af0f7459b"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/google-ai-ultra.json",
@@ -415,7 +415,7 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/google-vertex.json",
-      "sha256": "25a6bc6ebc42f47461c9772db2866e6adfece11f6ac8ac8e2a60090d405339cc"
+      "sha256": "0e92ab946562ad23a9364bf407c03f0468551a25f0dd442ce31d1671b4041218"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/google.json",
@@ -427,7 +427,7 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/huggingface.json",
-      "sha256": "b9f38439d6714abdfdbc4cf63b81039c269a7e47d0f849631cc8192522297d91"
+      "sha256": "8f3edd227be9113254692838860758301468c177de51384b9d69fc66d3be638d"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/kimi-coding.json",
@@ -451,11 +451,11 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/moonshotai-cn.json",
-      "sha256": "88c8343ec62fb19b169f71ed1b1bc9dfb7ab54f14c77b7ed2d230f998de5ab4b"
+      "sha256": "8bfc113e8cef51ecacea1ab5b086c8f09814b50876e5e6d51c4754c8646f81d0"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/moonshotai.json",
-      "sha256": "5485a0e821a48f8a4a6ba88e355d438abc12284332e0f94226f0c2c1b2d1c328"
+      "sha256": "c433d9cb2f2342f09b0c980054fb81deffa4e8a050dabb9a296268bae6869bdd"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/nvidia.json",
@@ -471,15 +471,15 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/opencode-go.json",
-      "sha256": "a2a10bdd1dc7ffe9682425217c09f2d844e7c65228af1a86612e0fdccb0e0079"
+      "sha256": "7affef7f06a31ca931b2b1c54322900749543eae7b9be67da96b6ddbdf27964d"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/opencode.json",
-      "sha256": "e178211aa3d3659077e06b24c12edc26d194d2e0e1be77a405846a448ab34bc3"
+      "sha256": "0907e102674e07e736c5283901240b3868191c13afb98c4d896c260a43c16047"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/openrouter.json",
-      "sha256": "9f02b2677fa46dc285a56724351daeaa2067d04b8992016b18755f8a6f4ddc9a"
+      "sha256": "e80f5904a62d418bd24714b0f58e7a665bf1cb4ff23a46de62523724820071fb"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/qwen-token-plan-cn.json",
@@ -499,11 +499,11 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/radius.json",
-      "sha256": "c19abb552afa57b32782d88762b98cf57216b2cbfa46344629300ad408f01afd"
+      "sha256": "84f305d957963d0da128cab39464975ac0889142009cefdf20859c19a9f8989c"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/together.json",
-      "sha256": "f27c646c85f9fb75e86f8c2ac2371a88f35d7ac81fc17f331aca6bc27064a8d2"
+      "sha256": "3ba110d6b59ab84876d74d4039e7093314757b25887ff00af68b6ee3a80876d2"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/typesafe.json",
@@ -511,11 +511,11 @@
     },
     {
       "path": "pi-dist/pi-ai/providers/data/vercel-ai-gateway.json",
-      "sha256": "6d5d640951e4225e1cd67c9ec1083daf8252cac7a84bb9bcc0f099203571d8ce"
+      "sha256": "534e637173b6da479d485fcac9ca0cc266a096a144a2be5ae8a9ec408ed6a92d"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/xai.json",
-      "sha256": "db408985a02980ba9d30f359b4f394a7d088cc75e26bd4bef30aecb43077771b"
+      "sha256": "3ac0254b85197e0279abbb7e122afa812a38a6de614b49167e789c0ab30832c2"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/xiaomi-token-plan-ams.json",

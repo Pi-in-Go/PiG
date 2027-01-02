@@ -1,6 +1,6 @@
 {
-	"commit": "8af3093bee633776a233e26de5fb3bfd3311e3e6",
-	"version": "1.12.0+8af3093b",
+	"commit": "dda8e30b94d993bdf673a925f1307bd9dc4669b6",
+	"version": "1.12.0+dda8e30b",
 	"package_version": "1.12.0",
 	"license": {
 		"file": "LICENSE",
@@ -19,8 +19,8 @@
 			"name": "@earendil-works/pi-ai",
 			"version": "1.12.0",
 			"license": "MIT",
-			"bytes": 999642,
-			"integrity": "sha512-ksPflk5UZKnfNGcZU5USHPPVHyW0Kz1jF3Rf7oINVHISlNnqVpaCcx3ZxGzoL4IXNfYzyPCNOXosoKkU8p3aNw=="
+			"bytes": 999807,
+			"integrity": "sha512-/v6FW5kQ+XBfUpwz6motvC+juvL7OEjkcGb/3dNTVDp0WWQD4J7J0UiN/VbILp5A5NSnWTUyUf4xu+d4Xtay2Q=="
 		},
 		"earendil-works-pi-codemode-1.12.0.tgz": {
 			"name": "@earendil-works/pi-codemode",
@@ -33,8 +33,8 @@
 			"name": "@earendil-works/pi-durable",
 			"version": "1.12.0",
 			"license": "MIT",
-			"bytes": 1199192,
-			"integrity": "sha512-GfgpbGTANfV+f3WLFy82ubCyC+EkBDKQeTr8dot4VuFV3LCZJeV8GYNWWKBHXWqX8vrybzao42kTaa1uY+iAnQ=="
+			"bytes": 1199409,
+			"integrity": "sha512-kcs/zy0rkQWvfIgDliPnxtl/UvmESnSBqg7WLy1YAF9I7Wu5zop0y8VZFTvrkFGg7tVwbUYXOCY7dJbboyWyFg=="
 		},
 		"earendil-works-pi-schema-1.12.0.tgz": {
 			"name": "@earendil-works/pi-schema",

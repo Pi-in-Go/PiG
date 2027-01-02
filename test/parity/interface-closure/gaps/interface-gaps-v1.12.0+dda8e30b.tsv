@@ -1,0 +1,318 @@
+pkg:ai/.#ApiOptionsMap	ai	child-gap	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:anthropic-messages	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:azure-openai-responses	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:bedrock-converse-stream	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:google-generative-ai	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:google-interactions	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:google-vertex	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:mistral-conversations	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:openai-codex-responses	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:openai-completions	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:openai-responses	ai	member-missing	ai/types.go#API
+pkg:ai/.#ApiOptionsMap::property:pi-messages	ai	member-missing	ai/types.go#API
+pkg:ai/api/google-interactions#stream	ai	child-gap	ai/compat.go#Stream
+pkg:ai/api/google-interactions#stream::call:0	ai	signature-mismatch	ai/compat.go#Stream
+pkg:ai/compat#ApiOptionsMap	ai	child-gap	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:anthropic-messages	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:azure-openai-responses	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:bedrock-converse-stream	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:google-generative-ai	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:google-interactions	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:google-vertex	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:mistral-conversations	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:openai-codex-responses	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:openai-completions	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:openai-responses	ai	member-missing	ai/types.go#API
+pkg:ai/compat#ApiOptionsMap::property:pi-messages	ai	member-missing	ai/types.go#API
+pkg:ai/compat#BuiltinProvider	ai	undecidable	ai/known_provider.go#KnownProvider
+pkg:ai/providers/compat-schema#ProviderCompat	ai	type-mismatch	ai/types.go#ProviderCompat
+pkg:ai/providers/radius-config#RadiusOAuthCredential	ai	type-mismatch	ai/auth.go#Credential
+pkg:chord/.#Brand	chord	no-go-symbol	
+pkg:chord/.#CacheSpec	chord	undecidable	chord/next/store/cache.go#CacheSpec
+pkg:chord/.#CacheValue	chord	not-exercised	chord/next/contracts/cache_forms.go#CacheValue
+pkg:chord/.#CachedFact	chord	not-exercised	chord/next/contracts/cached.go#CachedFact
+pkg:chord/.#CachedFact::property:~fact	chord	member-missing	chord/next/contracts/cached.go#CachedFact
+pkg:chord/.#CachedFact::property:~row	chord	member-missing	chord/next/contracts/cached.go#CachedFact
+pkg:chord/.#CachedFacts	chord	child-gap	chord/next/contracts/cached.go#CachedFacts
+pkg:chord/.#CachedFacts::construct:0	chord	signature-mismatch	chord/next/contracts/cached.go#NewCachedFacts
+pkg:chord/.#CachedIndex	chord	child-gap	chord/next/store/cache.go#CachedIndex
+pkg:chord/.#CachedIndex::property:get	chord	not-exercised	chord/next/store/cache.go#CachedIndex.Get
+pkg:chord/.#CachedIndex::property:get::call:0	chord	not-exercised	chord/next/store/cache.go#CachedIndex.Get
+pkg:chord/.#CachedOrdered	chord	child-gap	chord/next/store/cache.go#CachedOrdered
+pkg:chord/.#CachedOrdered::property:rows	chord	not-exercised	chord/next/store/cache.go#CachedOrdered.Rows
+pkg:chord/.#CachedOrdered::property:rows::call:0	chord	not-exercised	chord/next/store/cache.go#CachedOrdered.Rows
+pkg:chord/.#CachedRead	chord	not-exercised	chord/next/store/cache.go#CachedRead
+pkg:chord/.#CachedRead::property:get	chord	not-exercised	chord/next/store/cache.go#CachedRead.Get
+pkg:chord/.#CachedRead::property:get::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Get
+pkg:chord/.#CachedRead::property:index	chord	not-exercised	chord/next/store/cache.go#CachedRead.Index
+pkg:chord/.#CachedRead::property:index::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Index
+pkg:chord/.#CachedRead::property:ordered	chord	not-exercised	chord/next/store/cache.go#CachedRead.Ordered
+pkg:chord/.#CachedRead::property:ordered::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Ordered
+pkg:chord/.#CachedRead::property:rows	chord	not-exercised	chord/next/store/cache.go#CachedRead.Rows
+pkg:chord/.#CachedRead::property:rows::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Rows
+pkg:chord/.#CachedRead::property:size	chord	not-exercised	chord/next/store/cache.go#CachedRead.Size
+pkg:chord/.#CachedRead::property:~row	chord	member-missing	chord/next/store/cache.go#CachedRead
+pkg:chord/.#CachedRowsOf	chord	not-exercised	chord/next/contracts/cached.go#CachedRowsOf
+pkg:chord/.#CachedRowsOf::property:~row	chord	member-missing	chord/next/contracts/cached.go#CachedRowsOf
+pkg:chord/.#CachedTable	chord	not-exercised	chord/next/store/cache.go#CachedTable
+pkg:chord/.#CachedTable::property:get	chord	not-exercised	chord/next/store/cache.go#CachedRead.Get
+pkg:chord/.#CachedTable::property:get::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Get
+pkg:chord/.#CachedTable::property:index	chord	not-exercised	chord/next/store/cache.go#CachedRead.Index
+pkg:chord/.#CachedTable::property:index::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Index
+pkg:chord/.#CachedTable::property:ordered	chord	not-exercised	chord/next/store/cache.go#CachedRead.Ordered
+pkg:chord/.#CachedTable::property:ordered::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Ordered
+pkg:chord/.#CachedTable::property:rows	chord	not-exercised	chord/next/store/cache.go#CachedRead.Rows
+pkg:chord/.#CachedTable::property:rows::call:0	chord	not-exercised	chord/next/store/cache.go#CachedRead.Rows
+pkg:chord/.#CachedTable::property:size	chord	not-exercised	chord/next/store/cache.go#CachedRead.Size
+pkg:chord/.#CachedTable::property:subscribe	chord	not-exercised	chord/next/store/cache.go#CachedTable.Subscribe
+pkg:chord/.#CachedTable::property:subscribe::call:0	chord	not-exercised	chord/next/store/cache.go#CachedTable.Subscribe
+pkg:chord/.#CachedTable::property:~row	chord	member-missing	chord/next/store/cache.go#CachedTable
+pkg:chord/.#CheckResult	chord	not-exercised	chord/next/store/cache_check.go#CheckResult
+pkg:chord/.#ChordStore	chord	child-gap	chord/next/store/store.go#ChordStore
+pkg:chord/.#ChordStore::property:inLine	chord	child-gap	chord/next/store/store.go#ChordStore.InLine
+pkg:chord/.#ChordStore::property:inLine::call:0	chord	signature-mismatch	chord/next/store/store.go#ChordStore.InLine
+pkg:chord/.#CommitChanges	chord	child-gap	chord/next/store/cache_commit.go#CommitChanges
+pkg:chord/.#CommitChanges::property:changes	chord	not-exercised	chord/next/store/cache_commit.go#CommitChanges.Changes
+pkg:chord/.#CommitChanges::property:changes::call:0	chord	not-exercised	chord/next/store/cache_commit.go#CommitChanges.Changes
+pkg:chord/.#CurrentTicks	chord	no-go-symbol	
+pkg:chord/.#DocumentDefinition	chord	child-gap	chord/next/documents/definition.go#DocumentDefinition
+pkg:chord/.#DocumentDefinition::construct:0	chord	no-go-symbol	chord/next/documents/definition.go#DocumentDefinition
+pkg:chord/.#ExactlyTheSchema	chord	no-go-symbol	
+pkg:chord/.#FactsShape	chord	not-exercised	chord/next/contracts/cached.go#FactsShape
+pkg:chord/.#FitsExactly	chord	no-go-symbol	
+pkg:chord/.#FollowAttachment	chord	type-mismatch	chord/next/host/host_follow.go#FollowAttachment
+pkg:chord/.#Followed	chord	child-gap	chord/next/contracts/schema.go#Followed
+pkg:chord/.#Followed::property:followed	chord	member-missing	chord/next/contracts/schema.go#Followed
+pkg:chord/.#Host	chord	child-gap	chord/next/host/host_host.go#Host
+pkg:chord/.#Host::property:updatePrincipal	chord	not-exercised	chord/next/host/host_host.go#Host.UpdatePrincipal
+pkg:chord/.#Host::property:updatePrincipal::call:0	chord	not-exercised	chord/next/host/host_host.go#Host.UpdatePrincipal
+pkg:chord/.#Host::property:usableRegistry	chord	not-exercised	chord/next/host/host_host.go#Host.UsableRegistry
+pkg:chord/.#Host::property:usableRegistry::call:0	chord	undecidable	chord/next/host/host_host.go#Host.UsableRegistry
+pkg:chord/.#IndexOptions	chord	not-exercised	chord/next/contracts/cache_forms.go#IndexOptions
+pkg:chord/.#ListOf	chord	no-go-symbol	
+pkg:chord/.#MappedSpec	chord	no-go-symbol	
+pkg:chord/.#MappedTableOf	chord	no-go-symbol	
+pkg:chord/.#OrderedOptions	chord	undecidable	chord/next/contracts/ordered.go#OrderedOptions
+pkg:chord/.#OrderedRows	chord	child-gap	chord/next/host/host_ordered_member.go#OrderedRows
+pkg:chord/.#OrderedRows::property:~rows	chord	member-missing	chord/next/host/host_ordered_member.go#OrderedRows
+pkg:chord/.#OrderedValueAttach	chord	not-exercised	chord/next/host/host_ordered_source.go#OrderedValueAttach
+pkg:chord/.#OrderedValueAttach::call:0	chord	not-exercised	chord/next/host/host_ordered_source.go#OrderedValueAttach
+pkg:chord/.#OrderedValueOp	chord	not-exercised	chord/next/host/host_ordered_source.go#OrderedValueOp
+pkg:chord/.#OrderedValueOverAttach	chord	not-exercised	chord/next/host/host_ordered_source.go#OrderedValueOverAttach
+pkg:chord/.#OrderedValueOverAttach::call:0	chord	not-exercised	chord/next/host/host_ordered_source.go#OrderedValueOverAttach
+pkg:chord/.#Self	chord	child-gap	chord/next/host/host_attempt.go#Self
+pkg:chord/.#Self::property:document	chord	child-gap	chord/next/host/host_attempt.go#Self.Document
+pkg:chord/.#Self::property:document::call:0	chord	undecidable	chord/next/host/host_attempt.go#Self.Document
+pkg:chord/.#Self::property:list	chord	child-gap	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#Self::property:list::call:1	chord	undecidable	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#Self::property:list::call:2	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#Self::property:list::call:3	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#Self::property:ordered	chord	not-exercised	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#Self::property:ordered::call:0	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#Self::property:ordered::call:1	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#Self::property:ordered::call:2	chord	not-exercised	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#Self::property:ordered::call:3	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#Step	chord	child-gap	chord/next/store/step.go#Step
+pkg:chord/.#Step::property:changed	chord	type-mismatch	chord/next/store/step.go#Step.Changed
+pkg:chord/.#StoreSelf	chord	child-gap	chord/next/host/host_attempt.go#StoreSelf
+pkg:chord/.#StoreSelf::property:cache	chord	not-exercised	chord/next/host/host_attempt.go#StoreSelf.Cache
+pkg:chord/.#StoreSelf::property:cache::call:0	chord	not-exercised	chord/next/host/host_attempt.go#StoreSelf.Cache
+pkg:chord/.#StoreSelf::property:cache::call:1	chord	undecidable	chord/next/host/host_attempt.go#StoreSelf.Cache
+pkg:chord/.#StoreSelf::property:document	chord	child-gap	chord/next/host/host_attempt.go#Self.Document
+pkg:chord/.#StoreSelf::property:document::call:0	chord	undecidable	chord/next/host/host_attempt.go#Self.Document
+pkg:chord/.#StoreSelf::property:list	chord	child-gap	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#StoreSelf::property:list::call:1	chord	undecidable	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#StoreSelf::property:list::call:2	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#StoreSelf::property:list::call:3	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.List
+pkg:chord/.#StoreSelf::property:ordered	chord	not-exercised	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#StoreSelf::property:ordered::call:0	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#StoreSelf::property:ordered::call:1	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#StoreSelf::property:ordered::call:2	chord	not-exercised	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#StoreSelf::property:ordered::call:3	chord	signature-mismatch	chord/next/host/host_attempt.go#Self.Ordered
+pkg:chord/.#StoreSelf::property:subscribeCommit	chord	not-exercised	chord/next/host/host_attempt.go#StoreSelf.SubscribeCommit
+pkg:chord/.#StoreSelf::property:subscribeCommit::call:0	chord	not-exercised	chord/next/host/host_attempt.go#StoreSelf.SubscribeCommit
+pkg:chord/.#TicksOf	chord	no-go-symbol	
+pkg:chord/.#Tx	chord	child-gap	chord/next/documents/transaction.go#Tx
+pkg:chord/.#Tx::property:check	chord	not-exercised	chord/next/documents/transaction.go#Tx.Check
+pkg:chord/.#Tx::property:check::call:0	chord	signature-mismatch	chord/next/documents/transaction.go#Tx.Check
+pkg:chord/.#byEq	chord	child-gap	chord/next/contracts/cache_forms.go#ByEq
+pkg:chord/.#byEq::call:1	chord	undecidable	chord/next/contracts/cache_forms.go#ByEq
+pkg:chord/.#cachedFacts	chord	no-go-symbol	
+pkg:chord/.#cachedFacts::call:0	chord	child-gap	
+pkg:chord/.#eq	chord	child-gap	chord/next/store/expression.go#Eq
+pkg:chord/.#eq::call:0	chord	undecidable	chord/next/store/expression.go#Eq
+pkg:chord/.#followMembers	chord	child-gap	chord/next/host/host_reference.go#FollowMembers
+pkg:chord/.#followMembers::call:0	chord	undecidable	chord/next/host/host_reference.go#FollowMembers
+pkg:chord/.#gt	chord	child-gap	chord/next/store/expression.go#Gt
+pkg:chord/.#gt::call:0	chord	undecidable	chord/next/store/expression.go#Gt
+pkg:chord/.#gte	chord	child-gap	chord/next/store/expression.go#Gte
+pkg:chord/.#gte::call:0	chord	undecidable	chord/next/store/expression.go#Gte
+pkg:chord/.#int	chord	child-gap	chord/next/store/columns.go#Int
+pkg:chord/.#int::call:2	chord	signature-mismatch	chord/next/store/columns.go#Int
+pkg:chord/.#int::call:3	chord	signature-mismatch	chord/next/store/columns.go#Int
+pkg:chord/.#lt	chord	child-gap	chord/next/store/expression.go#Lt
+pkg:chord/.#lt::call:0	chord	undecidable	chord/next/store/expression.go#Lt
+pkg:chord/.#lte	chord	child-gap	chord/next/store/expression.go#Lte
+pkg:chord/.#lte::call:0	chord	undecidable	chord/next/store/expression.go#Lte
+pkg:chord/.#ne	chord	child-gap	chord/next/store/expression.go#Ne
+pkg:chord/.#ne::call:0	chord	undecidable	chord/next/store/expression.go#Ne
+pkg:chord/.#num	chord	child-gap	chord/next/store/columns.go#Num
+pkg:chord/.#num::call:2	chord	signature-mismatch	chord/next/store/columns.go#Num
+pkg:chord/.#num::call:3	chord	signature-mismatch	chord/next/store/columns.go#Num
+pkg:chord/.#reloadState	chord	no-go-symbol	
+pkg:chord/.#reloadState::call:0	chord	child-gap	
+pkg:chord/.#str	chord	child-gap	chord/next/store/columns.go#Str
+pkg:chord/.#str::call:2	chord	signature-mismatch	chord/next/store/columns.go#Str
+pkg:chord/.#str::call:3	chord	signature-mismatch	chord/next/store/columns.go#Str
+pkg:chord/files#ContentRead	chord	no-go-symbol	
+pkg:chord/files#ContentReads	chord	no-go-symbol	
+pkg:chord/files#ContentReads::construct:0	chord	child-gap	
+pkg:chord/files#ContentReads::property:list	chord	child-gap	
+pkg:chord/files#ContentReads::property:list::call:0	chord	child-gap	
+pkg:chord/files#ContentReads::property:perform	chord	child-gap	
+pkg:chord/files#ContentReads::property:perform::call:0	chord	child-gap	
+pkg:chord/files#ContentReads::property:read	chord	child-gap	
+pkg:chord/files#ContentReads::property:read::call:0	chord	child-gap	
+pkg:chord/files#ContentReads::property:readlink	chord	child-gap	
+pkg:chord/files#ContentReads::property:readlink::call:0	chord	child-gap	
+pkg:chord/files#ContentReads::property:stat	chord	child-gap	
+pkg:chord/files#ContentReads::property:stat::call:0	chord	child-gap	
+pkg:chord/files#FileChanges	chord	no-go-symbol	
+pkg:chord/files#FileState	chord	no-go-symbol	
+pkg:chord/files#FileWatcher	chord	no-go-symbol	
+pkg:chord/files#FileWatcher::construct:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:close	chord	child-gap	
+pkg:chord/files#FileWatcher::property:close::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:layout	chord	child-gap	
+pkg:chord/files#FileWatcher::property:layout::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:listed	chord	child-gap	
+pkg:chord/files#FileWatcher::property:listed::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:reads	chord	child-gap	
+pkg:chord/files#FileWatcher::property:release	chord	child-gap	
+pkg:chord/files#FileWatcher::property:release::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:reread	chord	child-gap	
+pkg:chord/files#FileWatcher::property:reread::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:rescan	chord	child-gap	
+pkg:chord/files#FileWatcher::property:rescan::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:scannedOver	chord	child-gap	
+pkg:chord/files#FileWatcher::property:scannedOver::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:skip	chord	child-gap	
+pkg:chord/files#FileWatcher::property:skip::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:state	chord	child-gap	
+pkg:chord/files#FileWatcher::property:state::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:sweep	chord	child-gap	
+pkg:chord/files#FileWatcher::property:sweep::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:tracked	chord	child-gap	
+pkg:chord/files#FileWatcher::property:unwatchDirectory	chord	child-gap	
+pkg:chord/files#FileWatcher::property:unwatchDirectory::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:unwatchTree	chord	child-gap	
+pkg:chord/files#FileWatcher::property:unwatchTree::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:verify	chord	child-gap	
+pkg:chord/files#FileWatcher::property:verify::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:want	chord	child-gap	
+pkg:chord/files#FileWatcher::property:want::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:watchDirectory	chord	child-gap	
+pkg:chord/files#FileWatcher::property:watchDirectory::call:0	chord	child-gap	
+pkg:chord/files#FileWatcher::property:watchTree	chord	child-gap	
+pkg:chord/files#FileWatcher::property:watchTree::call:0	chord	child-gap	
+pkg:chord/files#FileWatcherOptions	chord	no-go-symbol	
+pkg:chord/files#Layout	chord	no-go-symbol	
+pkg:chord/files#LinkRead	chord	no-go-symbol	
+pkg:chord/files#LinkTarget	chord	no-go-symbol	
+pkg:chord/files#Listing	chord	no-go-symbol	
+pkg:chord/files#ScanTarget	chord	no-go-symbol	
+pkg:chord/files#StatRead	chord	no-go-symbol	
+pkg:chord/http#HttpRequest	chord	child-gap	chord/nextnode/http/request.go#HttpRequest
+pkg:chord/http#HttpRequest::property:framer	chord	not-exercised	chord/nextnode/http/request.go#HttpRequest.Framer
+pkg:chord/plugins#BuildOptions	chord	undecidable	chord/nextnode/plugins/model/model_built.go#BuildOptions
+pkg:chord/plugins#Built	chord	undecidable	chord/nextnode/plugins/plugins_plugins.go#Built
+pkg:chord/plugins#BuiltFacet	chord	type-mismatch	chord/nextnode/plugins/model/model_built.go#BuiltFacet
+pkg:chord/plugins#CachedScript	chord	undecidable	chord/nextnode/plugins/plugins_code_cache.go#CachedScript
+pkg:chord/plugins#HostExports	chord	child-gap	chord/nextnode/plugins/build/build_host_exports.go#HostExports
+pkg:chord/plugins#HostExports::construct:0	chord	undecidable	chord/nextnode/plugins/build/build_host_exports.go#NewHostExports
+pkg:chord/plugins#HostExports::property:names	chord	child-gap	chord/nextnode/plugins/build/build_host_exports.go#HostExports.Names
+pkg:chord/plugins#HostExports::property:names::call:0	chord	undecidable	chord/nextnode/plugins/build/build_host_exports.go#HostExports.Names
+pkg:chord/plugins#Plugin	chord	type-mismatch	chord/nextnode/plugins/model/model_discover.go#Plugin
+pkg:chord/plugins#PluginRuntime	chord	child-gap	chord/nextnode/plugins/plugins_runtime.go#PluginRuntime
+pkg:chord/plugins#PluginRuntime::property:runs	chord	child-gap	chord/nextnode/plugins/plugins_runtime.go#PluginRuntime.Runs
+pkg:chord/plugins#PluginRuntime::property:runs::call:0	chord	signature-mismatch	chord/nextnode/plugins/plugins_runtime.go#PluginRuntime.Runs
+pkg:chord/plugins#Plugins	chord	child-gap	chord/nextnode/plugins/plugins_plugins.go#Plugins
+pkg:chord/plugins#Plugins::property:discovery	chord	type-mismatch	chord/nextnode/plugins/plugins_plugins.go#Plugins.Discovery
+pkg:chord/plugins#PluginsOptions	chord	undecidable	chord/nextnode/plugins/plugins_plugins.go#PluginsOptions
+pkg:chord/plugins#TestPluginOptions	chord	undecidable	chord/nextnode/plugins/plugins_testing.go#TestPluginOptions
+pkg:chord/plugins#installPlugin	chord	child-gap	chord/nextnode/plugins/plugins_install.go#InstallPlugin
+pkg:chord/plugins#installPlugin::call:0	chord	signature-mismatch	chord/nextnode/plugins/plugins_install.go#InstallPlugin
+pkg:chord/plugins/runtime#CachedScript	chord	undecidable	chord/nextnode/plugins/plugins_code_cache.go#CachedScript
+pkg:chord/plugins/runtime#PluginRuntime	chord	child-gap	chord/nextnode/plugins/plugins_runtime.go#PluginRuntime
+pkg:chord/plugins/runtime#PluginRuntime::property:runs	chord	child-gap	chord/nextnode/plugins/plugins_runtime.go#PluginRuntime.Runs
+pkg:chord/plugins/runtime#PluginRuntime::property:runs::call:0	chord	signature-mismatch	chord/nextnode/plugins/plugins_runtime.go#PluginRuntime.Runs
+pkg:chord/react#useSettled	chord	no-go-symbol	
+pkg:chord/react#useSettled::call:0	chord	child-gap	
+pkg:chord/surfaces#buildBase	chord	child-gap	chord/nextnode/surfaces/surfaces_bundle.go#BuildBase
+pkg:chord/surfaces#buildBase::call:0	chord	signature-mismatch	chord/nextnode/surfaces/surfaces_bundle.go#BuildBase
+pkg:chord/surfaces#webSurface	chord	no-go-symbol	
+pkg:chord/surfaces#webSurface::call:0	chord	child-gap	
+pkg:chord/workers#ProcessLockState	chord	no-go-symbol	
+pkg:coding-agent/.#ExtensionAPI	coding-agent	child-gap	coding/extension/api.go#API
+pkg:coding-agent/.#ExtensionAPI::property:registerPendingNamespace	coding-agent	child-gap	coding/extension/api.go#API.RegisterPendingNamespace
+pkg:coding-agent/.#ExtensionAPI::property:registerPendingNamespace::call:0	coding-agent	undecidable	coding/extension/api.go#API.RegisterPendingNamespace
+pkg:coding-agent/.#McpServerConfig	coding-agent	type-mismatch	coding/extension/mcp_servers.go#McpServerConfig
+pkg:coding-agent/.#RpcSessionState	coding-agent	child-gap	coding/rpcclient/types.go#RpcSessionState
+pkg:coding-agent/.#RpcSessionState::property:model	coding-agent	undecidable	coding/cli/rpc_types.go#RPCSessionState.Model
+pkg:durable/.#Conversation	durable	child-gap	durable/harness/types.go#Conversation
+pkg:durable/.#Conversation::property:abort	durable	child-gap	durable/harness/types.go#Conversation.Abort
+pkg:durable/.#Conversation::property:abort::call:0	durable	signature-mismatch	durable/harness/types.go#Conversation.Abort
+pkg:durable/.#ConversationHandle	durable	child-gap	durable/harness_types.go#ConversationHandle
+pkg:durable/.#ConversationHandle::property:abort	durable	child-gap	durable/harness_types.go#ConversationHandle.Abort
+pkg:durable/.#ConversationHandle::property:abort::call:0	durable	signature-mismatch	durable/harness_types.go#ConversationHandle.Abort
+pkg:durable/.#RunEndApi	durable	child-gap	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:entry	durable	child-gap	durable/harness/types.go#RunEndApi.Entry
+pkg:durable/.#RunEndApi::property:entry::call:1	durable	signature-mismatch	durable/harness/types.go#RunEndApi.Entry
+pkg:durable/.#RunEndApi::property:snapshot	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshot::call:0	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshot::call:1	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshot::call:2	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshot::call:3	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshot::call:4	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshot::call:5	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshotAsOf	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshotAsOf::call:0	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#RunEndApi::property:snapshotAsOf::call:1	durable	member-missing	durable/harness/types.go#RunEndApi
+pkg:durable/.#ToolExecutionApi	durable	child-gap	durable/harness_types.go#ToolExecutionApi
+pkg:durable/.#ToolExecutionApi::property:executeTool	durable	child-gap	durable/harness_types.go#ToolExecutionApi.ExecuteTool
+pkg:durable/.#ToolExecutionApi::property:executeTool::call:0	durable	signature-mismatch	durable/harness_types.go#ToolExecutionApi.ExecuteTool
+pkg:durable/.#ToolExecutionApi::property:executeTool::call:1	durable	signature-mismatch	durable/harness_types.go#ToolExecutionApi.ExecuteTool
+pkg:durable/.#recordUsage	durable	child-gap	durable/harness/usage.go#RecordUsage
+pkg:durable/.#recordUsage::call:0	durable	undecidable	durable/harness/usage.go#RecordUsage
+pkg:durable/images/pi-images#createPiImages	durable	child-gap	durable/images/piimages/piimages.go#CreatePiImages
+pkg:durable/images/pi-images#createPiImages::call:0	durable	signature-mismatch	durable/images/piimages/piimages.go#CreatePiImages
+pkg:env/.#ConnectionFetch	env	child-gap	env/http.go#ConnectionFetch
+pkg:env/.#ConnectionFetch::property:fetch	env	child-gap	env/http.go#ConnectionFetch.Fetch
+pkg:env/.#ConnectionFetch::property:fetch::call:0	env	signature-mismatch	env/http.go#ConnectionFetch.Fetch
+pkg:env/.#MachineHttp	env	child-gap	env/http.go#MachineHttp
+pkg:env/.#MachineHttp::property:fetch	env	child-gap	env/http.go#MachineHttp.Fetch
+pkg:env/.#MachineHttp::property:fetch::call:0	env	signature-mismatch	env/http.go#MachineHttp.Fetch
+pkg:mcp/.#McpExtensionResultHandler	mcp	child-gap	mcp/client.go#ExtensionResultHandler
+pkg:mcp/.#McpExtensionResultHandler::call:0	mcp	signature-mismatch	mcp/client.go#ExtensionResultHandler
+pkg:mcp/.#McpHttpServerConfig	mcp	undecidable	coding/extension/mcp_servers.go#McpServerConfig
+pkg:mcp/.#McpProtocolMode	mcp	undecidable	mcp/types.go#McpProtocolMode
+pkg:mcp/.#McpServerConfig	mcp	type-mismatch	coding/extension/mcp_servers.go#McpServerConfig
+pkg:mcp/.#McpStdioServerConfig	mcp	undecidable	coding/extension/mcp_servers.go#McpServerConfig
+pkg:mcp/.#McpSubscription	mcp	child-gap	mcp/client.go#Subscription
+pkg:mcp/.#McpSubscription::property:closed	mcp	not-exercised	mcp/client.go#Subscription.Closed
+pkg:mcp/.#McpTransport	mcp	child-gap	mcp/transport.go#Transport
+pkg:mcp/.#McpTransport::property:send	mcp	child-gap	mcp/transport.go#Transport.Send
+pkg:mcp/.#McpTransport::property:send::call:0	mcp	signature-mismatch	mcp/transport.go#Transport.Send
+pkg:mcp/.#McpTransport::property:sendsHeaders	mcp	member-missing	mcp/transport.go#Transport
+pkg:mcp/.#ServerCapabilities	mcp	child-gap	mcp/types.go#ServerCapabilities
+pkg:mcp/.#ServerCapabilities::property:extensions	mcp	not-exercised	mcp/types.go#ServerCapabilities.Extensions
+pkg:mcp/.#StreamableHttpTransport	mcp	child-gap	mcp/streamable_http.go#StreamableHTTPTransport
+pkg:mcp/.#StreamableHttpTransport::property:send	mcp	child-gap	mcp/streamable_http.go#StreamableHTTPTransport.Send
+pkg:mcp/.#StreamableHttpTransport::property:send::call:0	mcp	signature-mismatch	mcp/streamable_http.go#StreamableHTTPTransport.Send
+pkg:mcp/config-schema#McpHttpServerConfig	mcp	undecidable	coding/extension/mcp_servers.go#McpServerConfig
+pkg:mcp/config-schema#McpServerConfig	mcp	type-mismatch	coding/extension/mcp_servers.go#McpServerConfig
+pkg:mcp/config-schema#McpStdioServerConfig	mcp	undecidable	coding/extension/mcp_servers.go#McpServerConfig
+pkg:mcp/config-schema#mcpHttpServerProperties	mcp	undecidable	mcp/config_schema.go#McpHttpServerProperties
+pkg:mcp/config-schema#mcpOAuthProperties	mcp	undecidable	mcp/config_schema.go#McpOAuthProperties
+pkg:mcp/config-schema#mcpServerBaseProperties	mcp	undecidable	mcp/config_schema.go#McpServerBaseProperties
+pkg:mcp/config-schema#mcpStdioServerProperties	mcp	undecidable	mcp/config_schema.go#McpStdioServerProperties

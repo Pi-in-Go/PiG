@@ -1,5 +1,5 @@
 {
-  "upstreamVersion": "1.12.0+8af3093b",
+  "upstreamVersion": "1.12.0+dda8e30b",
   "mappings": [
     {
       "id": "pkg:agent/.#AfterToolCallContext",
@@ -11048,8 +11048,8 @@
       ],
       "evidence": [
         "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostNilModelsAndUsage"
+        "test:ai/xai_responses_upstream_test.go#TestXAIResponsesGrok5BetaLongContextPricing",
+        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType"
       ]
     },
     {
@@ -11070,8 +11070,8 @@
       ],
       "evidence": [
         "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostNilModelsAndUsage"
+        "test:ai/xai_responses_upstream_test.go#TestXAIResponsesGrok5BetaLongContextPricing",
+        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType"
       ]
     },
     {
@@ -45969,7 +45969,7 @@
       "id": "pkg:ai/api/json-request#JsonHttpError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "ai/json_request.go#JsonHttpError"
       ]
@@ -53181,7 +53181,7 @@
       "id": "pkg:ai/api/pi-messages#PiMessagesResponseError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "ai/pi_messages.go#PiMessagesResponseError"
       ]
@@ -60497,8 +60497,8 @@
       ],
       "evidence": [
         "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostNilModelsAndUsage"
+        "test:ai/xai_responses_upstream_test.go#TestXAIResponsesGrok5BetaLongContextPricing",
+        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType"
       ]
     },
     {
@@ -60519,8 +60519,8 @@
       ],
       "evidence": [
         "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostNilModelsAndUsage"
+        "test:ai/xai_responses_upstream_test.go#TestXAIResponsesGrok5BetaLongContextPricing",
+        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType"
       ]
     },
     {
@@ -90449,8 +90449,8 @@
       ],
       "evidence": [
         "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostNilModelsAndUsage"
+        "test:ai/xai_responses_upstream_test.go#TestXAIResponsesGrok5BetaLongContextPricing",
+        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType"
       ]
     },
     {
@@ -90471,8 +90471,8 @@
       ],
       "evidence": [
         "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType",
-        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostNilModelsAndUsage"
+        "test:ai/xai_responses_upstream_test.go#TestXAIResponsesGrok5BetaLongContextPricing",
+        "test:ai/calculate_cost_any_model_test.go#TestCalculateCostAcceptsAnyModelType"
       ]
     },
     {
@@ -127349,7 +127349,7 @@
       "id": "pkg:chord/.#PluginError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/next/data/errors.go#PluginError"
       ]
@@ -137754,7 +137754,7 @@
       "id": "pkg:chord/delta#PathError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/delta/delta.go#PathError"
       ]
@@ -138492,7 +138492,7 @@
       "id": "pkg:chord/delta#UnsafePathError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/delta/delta.go#UnsafePathError"
       ]
@@ -139529,7 +139529,7 @@
       "id": "pkg:chord/http#HttpFailure::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/nextnode/http/request.go#HttpFailure"
       ]
@@ -141435,7 +141435,7 @@
       "id": "pkg:chord/plugins/runtime#PluginError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/nextnode/plugins/plugins_runtime.go#PluginError"
       ]
@@ -142497,7 +142497,7 @@
       "id": "pkg:chord/plugins#FetchRefused::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/nextnode/plugins/plugins_install.go#FetchRefused"
       ]
@@ -142913,7 +142913,7 @@
       "id": "pkg:chord/plugins#PluginError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/nextnode/plugins/plugins_runtime.go#PluginError"
       ]
@@ -148125,7 +148125,7 @@
       "id": "pkg:chord/sync#HistoryUnavailableError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/sync/remote.go#HistoryUnavailableError"
       ]
@@ -148398,7 +148398,7 @@
       "id": "pkg:chord/sync#OutboxUnavailableError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/sync/client.go#OutboxUnavailableError"
       ]
@@ -150485,7 +150485,7 @@
       "id": "pkg:chord/sync#UnsyncedCommitsError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "chord/sync/client.go#UnsyncedCommitsError"
       ]
@@ -157908,7 +157908,7 @@
       "id": "pkg:codemode/.#CodemodeSourceError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "codemode/source.go#SourceError"
       ]
@@ -168550,7 +168550,7 @@
       "id": "pkg:codemode/source#CodemodeSourceError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "codemode/source.go#SourceError"
       ]
@@ -251883,7 +251883,7 @@
       "id": "pkg:durable/.#ConversationBusy::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/errors.go#ConversationBusy"
       ]
@@ -252260,7 +252260,7 @@
       "id": "pkg:durable/.#ConversationIdle::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/errors.go#ConversationIdle"
       ]
@@ -257463,7 +257463,7 @@
       "id": "pkg:durable/.#ReadAfterWrite::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/errors.go#ReadAfterWrite"
       ]
@@ -257569,7 +257569,7 @@
       "id": "pkg:durable/.#ReadOnlySession::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/errors.go#ReadOnlySession"
       ]
@@ -260957,7 +260957,7 @@
       "id": "pkg:durable/.#StorageRequestError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/errors.go#StorageRequestError"
       ]
@@ -275454,7 +275454,7 @@
       "id": "pkg:durable/storage/jsonl/node#JsonlStorageReadOnlyError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/storage/jsonl/storage.go#JsonlStorageReadOnlyError"
       ]
@@ -276639,7 +276639,7 @@
       "id": "pkg:durable/storage/jsonl#JsonlStorageReadOnlyError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "durable/storage/jsonl/storage.go#JsonlStorageReadOnlyError"
       ]
@@ -288323,7 +288323,7 @@
       "id": "pkg:env/.#RemoteError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "env/connection.go#RemoteError"
       ]
@@ -291793,7 +291793,7 @@
       "id": "pkg:env/.#SshError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "env/ssh.go#SshError"
       ]
@@ -295313,7 +295313,7 @@
       "id": "pkg:mcp/.#McpAbortError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "ER: mcp/jsonrpc.go#McpAbortError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
+      "rationale": "ER: mcp/jsonrpc.go#McpAbortError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
       "pigTargets": [
         "mcp/jsonrpc.go#McpAbortError.Cause"
       ]
@@ -296735,7 +296735,7 @@
       "id": "pkg:mcp/.#McpConnectionClosedError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "ER: mcp/jsonrpc.go#McpConnectionClosedError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
+      "rationale": "ER: mcp/jsonrpc.go#McpConnectionClosedError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
       "pigTargets": [
         "mcp/jsonrpc.go#McpConnectionClosedError.Cause"
       ]
@@ -296837,7 +296837,7 @@
       "id": "pkg:mcp/.#McpError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "ER: mcp/jsonrpc.go#McpError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
+      "rationale": "ER: mcp/jsonrpc.go#McpError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
       "pigTargets": [
         "mcp/jsonrpc.go#McpError.Cause"
       ]
@@ -298260,7 +298260,7 @@
       "id": "pkg:mcp/.#McpTimeoutError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "ER: mcp/jsonrpc.go#McpTimeoutError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
+      "rationale": "ER: mcp/jsonrpc.go#McpTimeoutError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
       "pigTargets": [
         "mcp/jsonrpc.go#McpTimeoutError.Cause"
       ]
@@ -303661,7 +303661,7 @@
       "id": "pkg:mcp/oauth#McpOAuthAuthorizationRequiredError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "mcp/oauth/errors.go#McpOAuthAuthorizationRequiredError"
       ]
@@ -305344,7 +305344,7 @@
       "id": "pkg:mcp/oauth#McpRefreshLockBusyError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "mcp/oauth/errors.go#McpRefreshLockBusyError"
       ]
@@ -305448,7 +305448,7 @@
       "id": "pkg:mcp/oauth#McpSignInCancelledError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "mcp/oauth/sign_in.go#McpSignInCancelledError"
       ]
@@ -307701,7 +307701,7 @@
       "id": "pkg:mcp/oauth#OAuthError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "mcp/oauth/errors.go#OAuthError"
       ]
@@ -308140,7 +308140,7 @@
       "id": "pkg:mcp/oauth#OAuthInsecureEndpointError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "mcp/oauth/errors.go#OAuthInsecureEndpointError"
       ]
@@ -308263,7 +308263,7 @@
       "id": "pkg:mcp/oauth#OAuthIssuerMismatchError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap().",
+      "rationale": "Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap().",
       "pigTargets": [
         "mcp/oauth/errors.go#OAuthIssuerMismatchError"
       ]
@@ -308516,7 +308516,7 @@
       "id": "pkg:mcp/oauth#OAuthRegistrationError::property:cause",
       "disposition": "designed-out",
       "upstreamShapeHash": "sha256:0ded3a5da484c0bd945c74e50b05b90f5fca69d849d99b4d1caa17e429415054",
-      "rationale": "ER: mcp/oauth/errors.go#OAuthRegistrationError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+8af3093b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+8af3093b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
+      "rationale": "ER: mcp/oauth/errors.go#OAuthRegistrationError.Cause returns only a constant, the value Pi's runtime leaves unset. Error.cause is unset: no constructor of the class passes ErrorOptions, so Pi's .cause is always undefined (Pi 1.12.0+dda8e30b) and no Pi reader sees a value; the Go error wraps nothing, and callers match the error by its Go type with errors.As. Designed out as reason class a of the design-out audit (no Pi reader, proven by a probe of the 1.12.0+dda8e30b source); D103 maps a cause that a Go error does carry to Unwrap(). Applied to a constant Go stand-in by LEAD-RULINGS-1520 (lg-imla-2 census 4: inherited Error members as D103).",
       "pigTargets": [
         "mcp/oauth/errors.go#OAuthRegistrationError.Cause"
       ]

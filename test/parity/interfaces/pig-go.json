@@ -35813,9 +35813,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[1769]catalogBaseline"
+        "type": "[1773]catalogBaseline"
       },
-      "shapeHash": "sha256:c4b775ffe5ccdcdd74c174956c82cf3fce8adcf0eb1f2c0ace4c80878b6da93d"
+      "shapeHash": "sha256:7ffc009bbe3f3f7c2f2bcbdc4dc0779c5782835c8178eb1169e598abaed48744"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#catalogRecordChunk",
@@ -45350,9 +45350,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[45]generatedMapRef"
+        "type": "[44]generatedMapRef"
       },
-      "shapeHash": "sha256:5398e1cb659b4abec3739a19693931ecd118cf3a245513e8f894abb5b7f8bf24"
+      "shapeHash": "sha256:338d321da93775308e862ae71c260f79224959fb46d1c6653710e6e347cfa841"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#generatedImageOutputRates",
@@ -45361,9 +45361,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[44]float64"
+        "type": "[42]float64"
       },
-      "shapeHash": "sha256:f18e51dba6d51e33aa984a4be79c00722934e3a551adc2ecfbbb70b5b33f44bc"
+      "shapeHash": "sha256:6d36d9a9c4c63c9c51371a11c65640dd9c9c8a60845f57139389395c66bdf6b2"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#generatedInputLimits",
@@ -45438,9 +45438,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[1769]GeneratedModel"
+        "type": "[1773]GeneratedModel"
       },
-      "shapeHash": "sha256:6bf1cb4fe10b2509275e3abf5344e2e6ee1f86ac1d724723d4254fb5af521e66"
+      "shapeHash": "sha256:48f69e3821e4d45463f0dd9c0214b904079dab6d88981e8bdfb933c67f4d2758"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#generatedStrings",
@@ -45460,9 +45460,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[57]map[ModelThinkingLevel]*string"
+        "type": "[58]map[ModelThinkingLevel]*string"
       },
-      "shapeHash": "sha256:a8a3470014b13b775e7a9f811b32e9fc42da1ae75c27951881519ef7040ce262"
+      "shapeHash": "sha256:4fda5769169c743da539774d6d6ab831f9c6d68b66ea59ac53191e9875bac9ef"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#generatedThinkingLevelMapsPairs",
@@ -45471,9 +45471,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[57][]generatedPair[ModelThinkingLevel, *string]"
+        "type": "[58][]generatedPair[ModelThinkingLevel, *string]"
       },
-      "shapeHash": "sha256:9a773eb173236122c7280910c93d87acede00e60efbaf6a499c0fde32bf91676"
+      "shapeHash": "sha256:bce66d23eb648fdbf0c5273215ad99576d96d8c6635a7cc4bc5d6b5d221e8e52"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#generatedThinkingLevelMapsRefs",
@@ -45482,9 +45482,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "[1115]generatedMapRef"
+        "type": "[1121]generatedMapRef"
       },
-      "shapeHash": "sha256:8f3e8d78678eab6ff7ea42c5c23477af34f0d6638ba1800096b24957d3203bd3"
+      "shapeHash": "sha256:33c9430f75a490867ebea7f018f3627a82eb9e5db692f0647f1b7c87661e89cd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#generatedToolCallID",

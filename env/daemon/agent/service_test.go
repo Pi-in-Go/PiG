@@ -11,7 +11,8 @@ func TestRenderServiceDefinitionsAndNotes(t *testing.T) {
 	plist := RenderLaunchdPlist(st, "dev.pi.env")
 	if !strings.Contains(plist, "<string>dev.pi.env</string>") ||
 		!strings.Contains(plist, "<key>KeepAlive</key>") ||
-		!strings.Contains(plist, "<string>agent</string>") {
+		!strings.Contains(plist, "<string>agent</string>") ||
+		!strings.Contains(plist, "<key>ProcessType</key>\n\t<string>Interactive</string>") {
 		t.Fatalf("unexpected plist:\n%s", plist)
 	}
 

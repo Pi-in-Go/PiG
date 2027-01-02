@@ -1,7 +1,7 @@
 {
-  "piVersion": "1.12.0+8af3093b",
+  "piVersion": "1.12.0+dda8e30b",
   "awsSdkClientBedrockRuntime": "3.1127.0",
-  "smithyCore": "3.43.3",
+  "smithyCore": "3.44.0",
   "smithyNodeHttpHandler": "4.12.1",
   "axes": {
     "api": "bedrock-converse-stream",

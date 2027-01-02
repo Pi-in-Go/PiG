@@ -1,8 +1,8 @@
 {
-  "upstreamVersion": "1.12.0+8af3093b",
+  "upstreamVersion": "1.12.0+dda8e30b",
   "status": "internal-draft",
   "compatibilityClaim": "none; this draft shapes the private seam and does not assert public source compatibility",
-  "source": "test/parity/interfaces/upstream-v1.12.0+8af3093b.json",
+  "source": "test/parity/interfaces/upstream-v1.12.0+dda8e30b.json",
   "pinnedSources": [
     "packages/tui/src/tui.ts",
     "packages/tui/src/terminal.ts",

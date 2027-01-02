@@ -1,9 +1,0 @@
-{
-  "upstreamVersion": "1.12.0+8af3093b",
-  "owners": [
-    {
-      "id": "render:packages/coding-agent/src/modes/interactive/interactive-mode.ts#InteractiveMode.renderKeptEntriesBelowNotice",
-      "ownerFamily": "compaction"
-    }
-  ]
-}

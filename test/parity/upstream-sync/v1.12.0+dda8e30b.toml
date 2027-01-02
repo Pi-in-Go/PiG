@@ -1,0 +1,9 @@
+from = "1.12.0+8af3093b"
+to = "1.12.0+dda8e30b"
+
+[[files]]
+path = "packages/durable/src/env/node.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/env/node/filesystem_pi_test.go#TestWriteFileFinishesWhenAbortedAfterTruncate"]
+rationale = "[v1.12.0+dda8e30b] Ported upstream 7b169fb9: writeFile without the abort signal while writing after truncate, so a cancelled write finishes instead of leaving the file empty or cut short; durable/env/node already writes without ctx after OpenFile and TestWriteFileFinishesWhenAbortedAfterTruncate proves the abort-after-truncate case."

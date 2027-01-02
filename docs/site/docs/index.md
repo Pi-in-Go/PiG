@@ -79,7 +79,7 @@ PiG Standard requires every selected extension to be compiled into its Piglet Bi
 | Module | `github.com/Pi-in-Go/PiG` |
 | User configuration root | `~/.pig` or `PIG_HOME` |
 | Agent directory | `~/.pig/agent` or `PIG_CODING_AGENT_DIR` |
-| Pinned Pi release (behavior oracle) | Pi 1.12.0+8af3093b |
+| Pinned Pi release (behavior oracle) | Pi 1.12.0+dda8e30b |
 | License | MIT |
 
 ## Upstream Pi

@@ -1,5 +1,5 @@
-89f1ffddc03c4e5b550e5d1118cedd849d96becf7a36ffc9cf1d0d5b776d1493  ./catalog/models.all.json
-7db3a2588497756784fd3432f3da94c72444af9d15c81a1439ccd25480ee813c  ./catalog/models.json
+7410166cb699483eaaa2e1eebb9e748807e563e44832b7106cca8af30eb5a3b2  ./catalog/models.all.json
+81501e16a0cb9109ffd3876ff547674e80114bcefe84890eb62fe5a7ae8a2c13  ./catalog/models.json
 57e884d5a5ab99f60ced11b8aa12265148d9430a8af097b268716e4ddef16b2b  ./catalog/providers.json
 0739e99847beef682fde91bbe84f84f8d374bc7af1d65f468960dadd16b23d35  ./catalog/providers/amazon-bedrock.all.json
 21e62bfbdce3495c2a131549521127010fd0dff329b5a9723d4ce9534d11cf4a  ./catalog/providers/amazon-bedrock.json
@@ -75,8 +75,8 @@ e5e7d425eb0c3e5abbd4f853c8984a33250429cac126ec49f6092da08ffbe580  ./catalog/prov
 ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356  ./catalog/providers/typesafe.json
 422a268ccdbf87a31ae64702851fd20d8b30962d65c5b5d7c2a07da70b7d7d71  ./catalog/providers/vercel-ai-gateway.all.json
 aa8fcdecda635c8f3b574572d77e597e11a6582535bfe36b4fc23444c9f5a3a4  ./catalog/providers/vercel-ai-gateway.json
-b639df17fb0713cfd8e93670faf82da0389c1be5f9ce8ee5e61d838dd395edbe  ./catalog/providers/xai.all.json
-951bda5ac7ee4e3f7c241f96edd00bc06eb38e078ca342b52a3abb9d013009d4  ./catalog/providers/xai.json
+bc20b01bfb4f489278f87edc240c8316193cf7c137532c00fd2c920f8102b1aa  ./catalog/providers/xai.all.json
+936263cc952fdcc476e4c8713c09ff9eec4f98d0b57939ce9b7066628d91d109  ./catalog/providers/xai.json
 631f3d38ac87a1ce97c736cabb8dc1ec8835a4dc44f29616490915532c40cc4d  ./catalog/providers/xiaomi-token-plan-ams.all.json
 ccea2b259b122b114102d0f3640cf5295683339bb8113b72326c4a987ad755ec  ./catalog/providers/xiaomi-token-plan-ams.json
 c683362f82b84c0d65edf217aac2eca4f1c682fd1319417650e533b90b2d793d  ./catalog/providers/xiaomi-token-plan-sgp.all.json
@@ -122,7 +122,7 @@ d6036cb05f85bcbf2c522d82daa39c1962000d822884fea7f99797dafb2323f7  ./data/qwen-to
 214b1765ab9e5e6823a9b0b8cc08976788a8dce57bb7085290ee71c25d4315f3  ./data/together.json
 631b03f70597ad656e8f45a393ab46bd4137459b9b499708ac3d5d9d9decd3f2  ./data/typesafe.json
 bbe9f8a52a8f870330d6ca0f9c6bbc46ee6faee7bc1c09f9604cb1c785c6351a  ./data/vercel-ai-gateway.json
-308d8020988841e9258408e9804d8963117fea87e19d8159e5cecf53e9804340  ./data/xai.json
+8c3027a81668964798046976957ed504c2c92a84130e272a052fce0b4c1b8057  ./data/xai.json
 34fe47b0a79fec7843a01d542cb64b736e651a3e6691cc851183e5ce3eae0118  ./data/xiaomi-token-plan-ams.json
 fd28cc293208617127ff888873772b7b52160538caa07ca3af641f3208d3ad20  ./data/xiaomi-token-plan-sgp.json
 207d0a6da1a56d099933a4f74243f921eb914eb709c0b224f1b4c71c54caec7b  ./data/zai-coding-cn.json

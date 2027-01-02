@@ -1,8 +1,8 @@
 {
-  "upstreamVersion": "1.12.0+8af3093b",
+  "upstreamVersion": "1.12.0+dda8e30b",
   "generator": "extract-test-inventory.mjs",
   "fileCount": 1149,
-  "caseCount": 14476,
+  "caseCount": 14483,
   "dynamicCaseSiteCount": 9,
   "files": [
     {
@@ -7254,7 +7254,7 @@
     {
       "path": "packages/ai/test/model-catalog-types.test.ts",
       "package": "ai",
-      "sha256": "sha256:c47f1953bc68f6af093ead5618100f2cb6e20feda121f891c3fbfd3c303ecdb5",
+      "sha256": "sha256:64124a42fbbc0e3b396b4d30f5738fff2186ad30beb318d6dec2d50855df78f3",
       "caseCount": 3,
       "cases": [
         {
@@ -7264,16 +7264,16 @@
           "line": 5
         },
         {
-          "id": "routes GitHub Copilot Grok 4.5 through the Responses API",
+          "id": "routes GitHub Copilot Grok 4.7 through the Responses API",
           "kind": "it",
           "modifiers": [],
-          "line": 16
+          "line": 19
         },
         {
           "id": "routes all GitHub Copilot GPT models through the Responses API",
           "kind": "it",
           "modifiers": [],
-          "line": 22
+          "line": 25
         }
       ]
     },
@@ -16107,74 +16107,108 @@
     {
       "path": "packages/ai/test/xai-responses.test.ts",
       "package": "ai",
-      "sha256": "sha256:141432735926ef0fd59378175c06f1ee58c6c6085ae08fb874964423d4922df8",
-      "caseCount": 11,
+      "sha256": "sha256:58a08b1e87d4a1aba71c713653c1532eebddbb73e6576ceffaac2c0361a99b9b",
+      "caseCount": 16,
       "cases": [
         {
           "id": "xAI Responses provider › excludes redundant models from the built-in catalog",
           "kind": "it",
           "modifiers": [],
-          "line": 116
+          "line": 121
         },
         {
           "id": "xAI Responses provider › routes every built-in xAI model through Responses",
           "kind": "it",
           "modifiers": [],
-          "line": 122
+          "line": 127
         },
         {
           "id": "xAI Responses provider › includes Grok 4.7 capabilities and long-context pricing",
           "kind": "it",
           "modifiers": [],
-          "line": 132
+          "line": 138
+        },
+        {
+          "id": "xAI Responses provider › includes Grok 5 Beta capabilities and promotional pricing",
+          "kind": "it",
+          "modifiers": [],
+          "line": 163
+        },
+        {
+          "id": "xAI Responses provider › prices all Grok 5 Beta tokens at the right tier for $promptTokens prompt tokens",
+          "kind": "it",
+          "modifiers": [
+            "each"
+          ],
+          "line": 183
+        },
+        {
+          "id": "xAI Responses provider › sends Grok 5 Beta effort $requested as $sent with its full output budget",
+          "kind": "it",
+          "modifiers": [
+            "each"
+          ],
+          "line": 207
+        },
+        {
+          "id": "xAI Responses provider › preserves Grok 5 Beta image input and leaves unspecified effort to the server",
+          "kind": "it",
+          "modifiers": [],
+          "line": 246
+        },
+        {
+          "id": "xAI Responses provider › replays Grok 5 Beta encrypted reasoning through a streamed tool-call round trip",
+          "kind": "it",
+          "modifiers": [],
+          "line": 276
         },
         {
           "id": "xAI Responses provider › uses /responses with bearer auth and xAI-compatible request fields",
           "kind": "it",
           "modifiers": [],
-          "line": 157
+          "line": 360
         },
         {
           "id": "xAI Responses provider › requests encrypted reasoning without an effort override",
           "kind": "it",
           "modifiers": [],
-          "line": 196
+          "line": 399
         },
         {
           "id": "xAI Responses provider › uses /responses for Grok 4.7 with xhigh effort and encrypted reasoning",
           "kind": "it",
           "modifiers": [],
-          "line": 211
+          "line": 414
         },
         {
           "id": "xAI Responses provider › uses /responses for Grok 4.3",
           "kind": "it",
           "modifiers": [],
-          "line": 234
+          "line": 437
         },
         {
           "id": "xAI Responses provider › uses pi's User-Agent by default for Responses requests",
           "kind": "it",
           "modifiers": [],
-          "line": 255
+          "line": 458
         },
         {
           "id": "xAI Responses provider › lets explicit headers override the default Responses User-Agent",
           "kind": "it",
           "modifiers": [],
-          "line": 277
+          "line": 480
         },
         {
           "id": "xAI Responses provider › uses pi's User-Agent by default for Completions requests",
           "kind": "it",
           "modifiers": [],
-          "line": 287
+          "line": 490
         },
         {
           "id": "xAI Responses provider › lets explicit headers override the default Completions User-Agent",
           "kind": "it",
           "modifiers": [],
-          "line": 291
+          "line": 494
         }
       ]
     },
@@ -74255,8 +74289,8 @@
     {
       "path": "packages/durable/test/env-node.test.ts",
       "package": "durable",
-      "sha256": "sha256:b678a04633b195b0d265e867994a963ea8e61ad191001cffeda4104b45392fdb",
-      "caseCount": 51,
+      "sha256": "sha256:d2a5c84de6d5c058543ff77ca11203f44eddb8c7de90f11dd1bfb30c27836f4a",
+      "caseCount": 52,
       "cases": [
         {
           "id": "NodeExecutionEnv filesystem › reads, writes, lists, and removes files and directories",
@@ -74337,28 +74371,34 @@
           "line": 347
         },
         {
+          "id": "NodeExecutionEnv filesystem › finishes a write aborted after it emptied the file",
+          "kind": "it",
+          "modifiers": [],
+          "line": 381
+        },
+        {
           "id": "NodeExecutionEnv filesystem › truncates and extends files to exact byte sizes",
           "kind": "it",
           "modifiers": [],
-          "line": 380
+          "line": 401
         },
         {
           "id": "NodeExecutionEnv filesystem › rejects invalid truncation sizes and never creates missing files",
           "kind": "it",
           "modifiers": [],
-          "line": 397
+          "line": 418
         },
         {
           "id": "NodeExecutionEnv filesystem › flushes existing files without changing content and reports missing paths",
           "kind": "it",
           "modifiers": [],
-          "line": 416
+          "line": 437
         },
         {
           "id": "NodeExecutionEnv filesystem › flushes a directory, and refuses a file and a missing path",
           "kind": "it",
           "modifiers": [],
-          "line": 436
+          "line": 457
         },
         {
           "id": "NodeExecutionEnv filesystem › refuses a FIFO in flushDir at once instead of blocking on it",
@@ -74366,61 +74406,61 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 468
+          "line": 489
         },
         {
           "id": "NodeExecutionEnv filesystem › syncs through an opened handle, returns sync failures, and always closes the handle",
           "kind": "it",
           "modifiers": [],
-          "line": 479
+          "line": 500
         },
         {
           "id": "NodeExecutionEnv filesystem › cleanup is best-effort",
           "kind": "it",
           "modifiers": [],
-          "line": 507
+          "line": 528
         },
         {
           "id": "NodeExecutionEnv text line reader › reports whether each line was newline-terminated and preserves carriage returns",
           "kind": "it",
           "modifiers": [],
-          "line": 515
+          "line": 536
         },
         {
           "id": "NodeExecutionEnv text line reader › returns no lines for an empty file and one terminated empty line for a lone newline",
           "kind": "it",
           "modifiers": [],
-          "line": 538
+          "line": 559
         },
         {
           "id": "NodeExecutionEnv text line reader › decodes multi-byte characters split across read chunks and lines longer than one chunk",
           "kind": "it",
           "modifiers": [],
-          "line": 554
+          "line": 575
         },
         {
           "id": "NodeExecutionEnv text line reader › rejects a read cancelled while pending without consuming its bytes",
           "kind": "it",
           "modifiers": [],
-          "line": 571
+          "line": 592
         },
         {
           "id": "NodeExecutionEnv text line reader › rejects reads after close and closes idempotently",
           "kind": "it",
           "modifiers": [],
-          "line": 607
+          "line": 628
         },
         {
           "id": "NodeExecutionEnv text line reader › reports missing files when opening a reader",
           "kind": "it",
           "modifiers": [],
-          "line": 620
+          "line": 641
         },
         {
           "id": "NodeExecutionEnv shell › executes commands in cwd with env overrides",
           "kind": "it",
           "modifiers": [],
-          "line": 631
+          "line": 652
         },
         {
           "id": "NodeExecutionEnv shell › applies string shell environment overrides when %s",
@@ -74428,13 +74468,13 @@
           "modifiers": [
             "each"
           ],
-          "line": 647
+          "line": 668
         },
         {
           "id": "NodeExecutionEnv shell › can replace rather than inherit the default shell environment",
           "kind": "it",
           "modifiers": [],
-          "line": 678
+          "line": 699
         },
         {
           "id": "NodeExecutionEnv shell › selects command transport for %s (SystemRoot=%j)",
@@ -74442,7 +74482,7 @@
           "modifiers": [
             "each"
           ],
-          "line": 702
+          "line": 723
         },
         {
           "id": "NodeExecutionEnv shell › passes Windows bash commands in an environment variable",
@@ -74450,7 +74490,7 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 756
+          "line": 777
         },
         {
           "id": "NodeExecutionEnv shell › settles after the shell exits when a detached descendant retains inherited stdio",
@@ -74458,37 +74498,37 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 787
+          "line": 808
         },
         {
           "id": "NodeExecutionEnv shell › cleanup terminates active shell processes",
           "kind": "it",
           "modifiers": [],
-          "line": 814
+          "line": 835
         },
         {
           "id": "NodeExecutionEnv shell › streams combined stdout and stderr",
           "kind": "it",
           "modifiers": [],
-          "line": 826
+          "line": 847
         },
         {
           "id": "NodeExecutionEnv shell › decodes UTF-8 split across raw process chunks",
           "kind": "it",
           "modifiers": [],
-          "line": 835
+          "line": 856
         },
         {
           "id": "NodeExecutionEnv shell › reports a missing working directory before spawning",
           "kind": "it",
           "modifiers": [],
-          "line": 849
+          "line": 870
         },
         {
           "id": "NodeExecutionEnv shell › returns non-zero command exit codes as successful execution results",
           "kind": "it",
           "modifiers": [],
-          "line": 860
+          "line": 881
         },
         {
           "id": "NodeExecutionEnv shell › maps signal-killed processes to a non-zero exit code",
@@ -74496,13 +74536,13 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 868
+          "line": 889
         },
         {
           "id": "NodeExecutionEnv shell › returns timeout errors for commands exceeding the timeout",
           "kind": "it",
           "modifiers": [],
-          "line": 875
+          "line": 896
         },
         {
           "id": "NodeExecutionEnv shell › gives the exit code and run time of a process that exited before a timeout its background output reached",
@@ -74510,31 +74550,31 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 888
+          "line": 909
         },
         {
           "id": "NodeExecutionEnv shell › rejects invalid timeouts before spawning",
           "kind": "it",
           "modifiers": [],
-          "line": 901
+          "line": 923
         },
         {
           "id": "NodeExecutionEnv shell › returns callback errors from exec stream handlers",
           "kind": "it",
           "modifiers": [],
-          "line": 913
+          "line": 935
         },
         {
           "id": "NodeExecutionEnv shell › returns shell unavailable and spawn errors",
           "kind": "it",
           "modifiers": [],
-          "line": 929
+          "line": 951
         },
         {
           "id": "NodeExecutionEnv shell › returns an aborted result for pre-aborted and aborted commands",
           "kind": "it",
           "modifiers": [],
-          "line": 945
+          "line": 967
         },
         {
           "id": "NodeExecutionEnv shell › ignores asynchronous taskkill spawn errors during abort",
@@ -74542,43 +74582,43 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 962
+          "line": 984
         },
         {
           "id": "NodeExecutionEnv shell › does not create a spill before output crosses its thresholds",
           "kind": "it",
           "modifiers": [],
-          "line": 1006
+          "line": 1028
         },
         {
           "id": "NodeExecutionEnv shell › preserves exact raw bytes in the spill while streaming decoded text",
           "kind": "it",
           "modifiers": [],
-          "line": 1021
+          "line": 1043
         },
         {
           "id": "NodeExecutionEnv shell › reports the spill of a command that times out",
           "kind": "it",
           "modifiers": [],
-          "line": 1039
+          "line": 1061
         },
         {
           "id": "NodeExecutionEnv shell › fails rather than silently losing a requested spill",
           "kind": "it",
           "modifiers": [],
-          "line": 1053
+          "line": 1075
         },
         {
           "id": "NodeExecutionEnv shell › preserves complete large output in the spill",
           "kind": "it",
           "modifiers": [],
-          "line": 1069
+          "line": 1091
         },
         {
           "id": "NodeExecutionEnv shell › streams every line and spills them all once output crosses its line threshold",
           "kind": "it",
           "modifiers": [],
-          "line": 1087
+          "line": 1109
         }
       ]
     },
@@ -84933,20 +84973,26 @@
     {
       "path": "packages/env/test/agent-launchd.test.ts",
       "package": "env",
-      "sha256": "sha256:553fcb778b594c15ea53a9e3def8078c05e0cdf0a56c9c7bd03caef83b26d21a",
-      "caseCount": 2,
+      "sha256": "sha256:2c9bf4ebc85a822b79431a87cc5363b3b171116a05fe6f741c422f47ded4f95f",
+      "caseCount": 3,
       "cases": [
         {
           "id": "pi-env install (launchd) › installs a LaunchAgent that connects, and uninstalls it",
           "kind": "it",
           "modifiers": [],
-          "line": 68
+          "line": 84
+        },
+        {
+          "id": "pi-env install (launchd) › an update rewrites a LaunchAgent from before ProcessType, and launchd runs the new one",
+          "kind": "it",
+          "modifiers": [],
+          "line": 110
         },
         {
           "id": "pi-env install (launchd) › starts the agent through the Pi Roam app",
           "kind": "it",
           "modifiers": [],
-          "line": 94
+          "line": 150
         }
       ]
     },
@@ -84974,7 +85020,7 @@
     {
       "path": "packages/env/test/agent.test.ts",
       "package": "env",
-      "sha256": "sha256:061cee1f422f5236bbff4b70bf44320d9e8096c8cb9ed7af902525f03d75553b",
+      "sha256": "sha256:f10aabdbe139785de103d81af775b42bf087e04567ecd2fbce4db033e81c777a",
       "caseCount": 38,
       "cases": [
         {
@@ -85143,67 +85189,67 @@
           "id": "pi-env agent › connection lifecycle › refreshes a token the gateway refuses, and one about to expire",
           "kind": "it",
           "modifiers": [],
-          "line": 868
+          "line": 875
         },
         {
           "id": "pi-env agent › connection lifecycle › reports a revoked machine",
           "kind": "it",
           "modifiers": [],
-          "line": 892
+          "line": 899
         },
         {
           "id": "pi-env agent › enrolling while an agent runs › refuses enroll, and install stops the agent and says so",
           "kind": "it",
           "modifiers": [],
-          "line": 928
+          "line": 935
         },
         {
           "id": "pi-env agent › enrolling while an agent runs › never writes its old grant over a new enrollment",
           "kind": "it",
           "modifiers": [],
-          "line": 947
+          "line": 954
         },
         {
           "id": "pi-env agent › installing again › records who installed it and the binary's version, and keeps both",
           "kind": "it",
           "modifiers": [],
-          "line": 991
+          "line": 998
         },
         {
           "id": "pi-env agent › installing again › changes nothing while the agent runs and nothing would change",
           "kind": "it",
           "modifiers": [],
-          "line": 1011
+          "line": 1018
         },
         {
           "id": "pi-env agent › installing again › replaces the binary only with a newer version, or with --force",
           "kind": "it",
           "modifiers": [],
-          "line": 1032
+          "line": 1039
         },
         {
           "id": "pi-env agent › uninstalling › unregisters the machine by revoking its grant",
           "kind": "it",
           "modifiers": [],
-          "line": 1067
+          "line": 1074
         },
         {
           "id": "pi-env agent › uninstalling › keeps the registration with --keep-registration",
           "kind": "it",
           "modifiers": [],
-          "line": 1082
+          "line": 1089
         },
         {
           "id": "pi-env agent › uninstalling › removes nothing when the gateway cannot unregister it, unless --force",
           "kind": "it",
           "modifiers": [],
-          "line": 1090
+          "line": 1097
         },
         {
           "id": "pi-env agent › uninstalls, removing its state",
           "kind": "it",
           "modifiers": [],
-          "line": 1123
+          "line": 1130
         }
       ]
     },
@@ -85789,7 +85835,7 @@
     {
       "path": "packages/env/test/remote.test.ts",
       "package": "env",
-      "sha256": "sha256:7dc2a4bc929814446272e174afbeb72ba27ddf12905b35650347dff82d441e0a",
+      "sha256": "sha256:ffa42ac6aba3dc40678f23707946f2014862385672c50c74aec7527bb5ad32f1",
       "caseCount": 19,
       "cases": [
         {
@@ -85860,7 +85906,7 @@
           "id": "RemoteExecutionEnv › runs shell commands in full that Git Bash would cut or split as an argument",
           "kind": "it",
           "modifiers": [],
-          "line": 167
+          "line": 168
         },
         {
           "id": "RemoteExecutionEnv › kills running commands when the connection closes",
@@ -85868,49 +85914,49 @@
           "modifiers": [
             "skipIf"
           ],
-          "line": 181
+          "line": 182
         },
         {
           "id": "RemoteExecutionEnv › fails requests on handles of a lost connection instead of reaching the new daemon",
           "kind": "it",
           "modifiers": [],
-          "line": 205
+          "line": 206
         },
         {
           "id": "RemoteExecutionEnv › computes the command at each start and retries a start that failed",
           "kind": "it",
           "modifiers": [],
-          "line": 223
+          "line": 224
         },
         {
           "id": "RemoteExecutionEnv › writes and reads files larger than one transfer chunk in order",
           "kind": "it",
           "modifiers": [],
-          "line": 246
+          "line": 247
         },
         {
           "id": "RemoteExecutionEnv staged writes › leaves the file as it was when the connection is lost midway",
           "kind": "it",
           "modifiers": [],
-          "line": 284
+          "line": 285
         },
         {
           "id": "RemoteExecutionEnv staged writes › leaves the file as it was when the write is aborted midway",
           "kind": "it",
           "modifiers": [],
-          "line": 293
+          "line": 294
         },
         {
           "id": "RemoteExecutionEnv staged writes › writes over the open file on a daemon without stagedWrite",
           "kind": "it",
           "modifiers": [],
-          "line": 301
+          "line": 302
         },
         {
           "id": "RemoteExecutionEnv staged writes › refuses to commit an incomplete staged write and leaves the file as it was",
           "kind": "it",
           "modifiers": [],
-          "line": 315
+          "line": 316
         }
       ]
     },

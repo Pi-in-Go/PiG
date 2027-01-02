@@ -6507,7 +6507,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.d.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/index.d.ts",
@@ -6518,62 +6518,62 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.d.ts.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/index.d.ts.map",
-      "sourceSha256": "6309a9334b36ff70023e78702ad8ffd23f11f00dcad63a2a6211a7e4a244cd97",
-      "sha256": "6309a9334b36ff70023e78702ad8ffd23f11f00dcad63a2a6211a7e4a244cd97"
+      "sourceSha256": "41acdf24832f4d0aa36805c5faf5cd5b2b66aca9ff62d6ddfdc3db207c2f3c70",
+      "sha256": "41acdf24832f4d0aa36805c5faf5cd5b2b66aca9ff62d6ddfdc3db207c2f3c70"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/index.js",
-      "sourceSha256": "e66f7e1c789b8e9084272f81df4182a40ad0f8b2d70d0818cbe5e0ea0e5ab13f",
-      "sha256": "e66f7e1c789b8e9084272f81df4182a40ad0f8b2d70d0818cbe5e0ea0e5ab13f"
+      "sourceSha256": "d3e459c574d97f8a62d7201df96ae2f36c4614c64088a06104ea27c53edcd474",
+      "sha256": "d3e459c574d97f8a62d7201df96ae2f36c4614c64088a06104ea27c53edcd474"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/index.js.map",
-      "sourceSha256": "d5222e2463744629074e40b336dbe0d5c724214bd039ddb2267a2ffca4ebf4c7",
-      "sha256": "d5222e2463744629074e40b336dbe0d5c724214bd039ddb2267a2ffca4ebf4c7"
+      "sourceSha256": "757d785fbce6deff6adf2eb4a39828af237b7064f0a41c549e13b6e6bc95a425",
+      "sha256": "757d785fbce6deff6adf2eb4a39828af237b7064f0a41c549e13b6e6bc95a425"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.min.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/index.min.js",
-      "sourceSha256": "5c61be33ef90fe5aadf5b53258b9501e67f721e211fda7ceb57c3f3ef560a21b",
-      "sha256": "5c61be33ef90fe5aadf5b53258b9501e67f721e211fda7ceb57c3f3ef560a21b"
+      "sourceSha256": "2c4be24c6e31613813526e2e90d17199ba870618e3f7a371a39c35fef9a65e8c",
+      "sha256": "2c4be24c6e31613813526e2e90d17199ba870618e3f7a371a39c35fef9a65e8c"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.min.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/index.min.js.map",
-      "sourceSha256": "f888676e47bc8f3db01da27d33b0ca9b09c14976b2988b5fb246266fe17a2429",
-      "sha256": "f888676e47bc8f3db01da27d33b0ca9b09c14976b2988b5fb246266fe17a2429"
+      "sourceSha256": "d011101beba775276dde91a1f4edd749900ecaaa17cc1a6c4dde163292870cc0",
+      "sha256": "d011101beba775276dde91a1f4edd749900ecaaa17cc1a6c4dde163292870cc0"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/numeric-range.d.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/numeric-range.d.ts",
@@ -6584,7 +6584,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/numeric-range.d.ts.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/numeric-range.d.ts.map",
@@ -6595,7 +6595,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/numeric-range.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/numeric-range.js",
@@ -6606,7 +6606,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/numeric-range.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/numeric-range.js.map",
@@ -6617,7 +6617,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/package.json",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/package.json",
@@ -6628,51 +6628,51 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/parse-class.d.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/parse-class.d.ts",
-      "sourceSha256": "6023be2defc749e6ec7b3b3a9b7dd38e3ec82e6672f18ab708688fe1c28649d8",
-      "sha256": "6023be2defc749e6ec7b3b3a9b7dd38e3ec82e6672f18ab708688fe1c28649d8"
+      "sourceSha256": "fdaa3dba1ededa367780f2aac287e0904fea839984d0840b348433789dd94c42",
+      "sha256": "fdaa3dba1ededa367780f2aac287e0904fea839984d0840b348433789dd94c42"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/parse-class.d.ts.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/parse-class.d.ts.map",
-      "sourceSha256": "df690d6062b0f6fc86acbc2123ef3159c21c34eec819407450d8b299fd9d93ee",
-      "sha256": "df690d6062b0f6fc86acbc2123ef3159c21c34eec819407450d8b299fd9d93ee"
+      "sourceSha256": "e4f28aa5fab7030144bf53b932b84fdf33999d2089d4f28a34340423e6439fc4",
+      "sha256": "e4f28aa5fab7030144bf53b932b84fdf33999d2089d4f28a34340423e6439fc4"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/parse-class.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/parse-class.js",
-      "sourceSha256": "4faa88f3b2d25a64dbec0deace2caa5f0b3e649e50d2ab6e0ca83fa47a376a5d",
-      "sha256": "4faa88f3b2d25a64dbec0deace2caa5f0b3e649e50d2ab6e0ca83fa47a376a5d"
+      "sourceSha256": "95da0e1824898ce7179262963a739455f7ec70c86f9ddf6be995321f2d7d4371",
+      "sha256": "95da0e1824898ce7179262963a739455f7ec70c86f9ddf6be995321f2d7d4371"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/parse-class.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/commonjs/parse-class.js.map",
-      "sourceSha256": "bcb4cf9d486973d5a5ca98ea34b9c4e910db4b28633b89c68f972f8c5cb6531c",
-      "sha256": "bcb4cf9d486973d5a5ca98ea34b9c4e910db4b28633b89c68f972f8c5cb6531c"
+      "sourceSha256": "fd0119e3820453463bf9cbc74706b6e16b06e6dc1b17393f9d12396fbfd0c78b",
+      "sha256": "fd0119e3820453463bf9cbc74706b6e16b06e6dc1b17393f9d12396fbfd0c78b"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.d.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/index.d.ts",
@@ -6683,62 +6683,62 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.d.ts.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/index.d.ts.map",
-      "sourceSha256": "6309a9334b36ff70023e78702ad8ffd23f11f00dcad63a2a6211a7e4a244cd97",
-      "sha256": "6309a9334b36ff70023e78702ad8ffd23f11f00dcad63a2a6211a7e4a244cd97"
+      "sourceSha256": "41acdf24832f4d0aa36805c5faf5cd5b2b66aca9ff62d6ddfdc3db207c2f3c70",
+      "sha256": "41acdf24832f4d0aa36805c5faf5cd5b2b66aca9ff62d6ddfdc3db207c2f3c70"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/index.js",
-      "sourceSha256": "7e9694d7d387d9968e820c1da203cd0d7807716b3957e5a0fa606b3b255e8642",
-      "sha256": "7e9694d7d387d9968e820c1da203cd0d7807716b3957e5a0fa606b3b255e8642"
+      "sourceSha256": "54af4e0c4b2816caab86ea07ebf0593a4ed9ecb5834ab9a91e215c0e8c4cbb5c",
+      "sha256": "54af4e0c4b2816caab86ea07ebf0593a4ed9ecb5834ab9a91e215c0e8c4cbb5c"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/index.js.map",
-      "sourceSha256": "d7452e1b1c8112edcbbf016f7ad2b453d4d0c0531cccfb4b2b8d719a74786191",
-      "sha256": "d7452e1b1c8112edcbbf016f7ad2b453d4d0c0531cccfb4b2b8d719a74786191"
+      "sourceSha256": "30edff8dc7f34d7182d2d904db39bcbad171c00a4f41c3209138328d9eee7afd",
+      "sha256": "30edff8dc7f34d7182d2d904db39bcbad171c00a4f41c3209138328d9eee7afd"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.min.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/index.min.js",
-      "sourceSha256": "8de1d1d57ed433d5286f8dc32fea2793d70945631aaf6c18141d45a81f2f2ee8",
-      "sha256": "8de1d1d57ed433d5286f8dc32fea2793d70945631aaf6c18141d45a81f2f2ee8"
+      "sourceSha256": "2a05c70ca7b5cf4c3ad5c8cfd6ebe937dd3357bfa4d1cdaa63eade181b7576d0",
+      "sha256": "2a05c70ca7b5cf4c3ad5c8cfd6ebe937dd3357bfa4d1cdaa63eade181b7576d0"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.min.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/index.min.js.map",
-      "sourceSha256": "2c1ab09608c6a8918c0cd3a3a742eea42e45d722f4d210a2988590db632a3fd6",
-      "sha256": "2c1ab09608c6a8918c0cd3a3a742eea42e45d722f4d210a2988590db632a3fd6"
+      "sourceSha256": "a7ef5f880e359e4ee57aa478fed761d6a4c6ab704c5d339311817f86fa46af58",
+      "sha256": "a7ef5f880e359e4ee57aa478fed761d6a4c6ab704c5d339311817f86fa46af58"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/numeric-range.d.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/numeric-range.d.ts",
@@ -6749,7 +6749,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/numeric-range.d.ts.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/numeric-range.d.ts.map",
@@ -6760,7 +6760,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/numeric-range.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/numeric-range.js",
@@ -6771,7 +6771,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/numeric-range.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/numeric-range.js.map",
@@ -6782,7 +6782,7 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/package.json",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/package.json",
@@ -6793,51 +6793,51 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/parse-class.d.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/parse-class.d.ts",
-      "sourceSha256": "6023be2defc749e6ec7b3b3a9b7dd38e3ec82e6672f18ab708688fe1c28649d8",
-      "sha256": "6023be2defc749e6ec7b3b3a9b7dd38e3ec82e6672f18ab708688fe1c28649d8"
+      "sourceSha256": "fdaa3dba1ededa367780f2aac287e0904fea839984d0840b348433789dd94c42",
+      "sha256": "fdaa3dba1ededa367780f2aac287e0904fea839984d0840b348433789dd94c42"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/parse-class.d.ts.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/parse-class.d.ts.map",
-      "sourceSha256": "df690d6062b0f6fc86acbc2123ef3159c21c34eec819407450d8b299fd9d93ee",
-      "sha256": "df690d6062b0f6fc86acbc2123ef3159c21c34eec819407450d8b299fd9d93ee"
+      "sourceSha256": "e4f28aa5fab7030144bf53b932b84fdf33999d2089d4f28a34340423e6439fc4",
+      "sha256": "e4f28aa5fab7030144bf53b932b84fdf33999d2089d4f28a34340423e6439fc4"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/parse-class.js",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/parse-class.js",
-      "sourceSha256": "5ce7d72d72b8e9f2cfebf4c8bab2dbff99c01ac297acef6b71bef15941317962",
-      "sha256": "5ce7d72d72b8e9f2cfebf4c8bab2dbff99c01ac297acef6b71bef15941317962"
+      "sourceSha256": "bb391a74a27a04e4533a80dd97ed25f67469eec6c5978d626d3886c2b1ea2bc0",
+      "sha256": "bb391a74a27a04e4533a80dd97ed25f67469eec6c5978d626d3886c2b1ea2bc0"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/dist/esm/parse-class.js.map",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "dist/esm/parse-class.js.map",
-      "sourceSha256": "4f0d0c88a03b1549ab470782af89729260a221ac7749d9c87987fe4efc9b3819",
-      "sha256": "4f0d0c88a03b1549ab470782af89729260a221ac7749d9c87987fe4efc9b3819"
+      "sourceSha256": "7fb6cd498a0c4fce66c81c2f6faf8a6373017c081d90cc13595ec2fa976ad001",
+      "sha256": "7fb6cd498a0c4fce66c81c2f6faf8a6373017c081d90cc13595ec2fa976ad001"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/LICENSE.md",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "LICENSE.md",
@@ -6848,18 +6848,18 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/package.json",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "package.json",
-      "sourceSha256": "caa425becf2115fd34f37809a3c810b2acb1b5bf6d76df2a34c664f3c67ad9c7",
-      "sha256": "caa425becf2115fd34f37809a3c810b2acb1b5bf6d76df2a34c664f3c67ad9c7"
+      "sourceSha256": "01b9e13feaf83790fde91648fc068569a3d775ca5218ba7f366d8b7790de6af0",
+      "sha256": "01b9e13feaf83790fde91648fc068569a3d775ca5218ba7f366d8b7790de6af0"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/README.md",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "README.md",
@@ -6870,18 +6870,18 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/src/index.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "src/index.ts",
-      "sourceSha256": "b9a3685d9a7188e304893787c4e80367de33231eb96eb0af868c182620929bb6",
-      "sha256": "b9a3685d9a7188e304893787c4e80367de33231eb96eb0af868c182620929bb6"
+      "sourceSha256": "47d1e04491cb01670bcf8390c44baf506cd3f85bd7787776115cf01edd968503",
+      "sha256": "47d1e04491cb01670bcf8390c44baf506cd3f85bd7787776115cf01edd968503"
     },
     {
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/src/numeric-range.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "src/numeric-range.ts",
@@ -6892,12 +6892,12 @@
       "path": "minimatch/node_modules/@isaacs/nonrecursive-glob-match/src/parse-class.ts",
       "package": {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.13",
+        "version": "1.1.15",
         "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
       },
       "source": "src/parse-class.ts",
-      "sourceSha256": "022190610c8ef408fa601861fee7044469256403bad7bc1b602f0a6faebc6f93",
-      "sha256": "022190610c8ef408fa601861fee7044469256403bad7bc1b602f0a6faebc6f93"
+      "sourceSha256": "1bff21e6a3a6d3b0f107309dfb677d6c190deac035fc893821b14ae82190c8fd",
+      "sha256": "1bff21e6a3a6d3b0f107309dfb677d6c190deac035fc893821b14ae82190c8fd"
     },
     {
       "path": "minimatch/node_modules/brace-expansion/dist/commonjs/index.d.ts",
@@ -8836,8 +8836,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/.manifest.json",
-      "sourceSha256": "2f5b67b288eccfcf8b39aeb21d6d38e6297f1187527700e94ff20463d2654a95",
-      "sha256": "2f5b67b288eccfcf8b39aeb21d6d38e6297f1187527700e94ff20463d2654a95"
+      "sourceSha256": "a992c679953ad6bb008a363891d75c7382fd4e3b42b7487998dbdad23d857f90",
+      "sha256": "a992c679953ad6bb008a363891d75c7382fd4e3b42b7487998dbdad23d857f90"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/amazon-bedrock.json",
@@ -8847,8 +8847,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/amazon-bedrock.json",
-      "sourceSha256": "7963e1eab3457ab1f596f77d8805da7d32d7294173249ae883ec0e3b980e51e4",
-      "sha256": "7963e1eab3457ab1f596f77d8805da7d32d7294173249ae883ec0e3b980e51e4"
+      "sourceSha256": "3b5523b764925bcfaa2e86fb959b04c17a0807ba2acb8aee5ac20ca3fceaf04b",
+      "sha256": "3b5523b764925bcfaa2e86fb959b04c17a0807ba2acb8aee5ac20ca3fceaf04b"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/ant-ling.json",
@@ -8946,8 +8946,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/fireworks.json",
-      "sourceSha256": "5286994df06cdd9d58e48f64641951a26a55d4e0d291de7e9a8ffe3a560d4e5e",
-      "sha256": "5286994df06cdd9d58e48f64641951a26a55d4e0d291de7e9a8ffe3a560d4e5e"
+      "sourceSha256": "6f3996e2dc901782a6ac5b92bc8dbf1e7121466920eba0084f1e59f2f1e5e4fd",
+      "sha256": "6f3996e2dc901782a6ac5b92bc8dbf1e7121466920eba0084f1e59f2f1e5e4fd"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/github-copilot.json",
@@ -8957,8 +8957,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/github-copilot.json",
-      "sourceSha256": "32f563c861e5d21ae926449e88dbe0bdb3997b3adac6efba9dd51b5cc8f0b5ce",
-      "sha256": "32f563c861e5d21ae926449e88dbe0bdb3997b3adac6efba9dd51b5cc8f0b5ce"
+      "sourceSha256": "1aeb9e57be21fad17694d5421a62bdc62ddca8ab40cd818fba3e889af0f7459b",
+      "sha256": "1aeb9e57be21fad17694d5421a62bdc62ddca8ab40cd818fba3e889af0f7459b"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/google-ai-ultra.json",
@@ -8979,8 +8979,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/google-vertex.json",
-      "sourceSha256": "25a6bc6ebc42f47461c9772db2866e6adfece11f6ac8ac8e2a60090d405339cc",
-      "sha256": "25a6bc6ebc42f47461c9772db2866e6adfece11f6ac8ac8e2a60090d405339cc"
+      "sourceSha256": "0e92ab946562ad23a9364bf407c03f0468551a25f0dd442ce31d1671b4041218",
+      "sha256": "0e92ab946562ad23a9364bf407c03f0468551a25f0dd442ce31d1671b4041218"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/google.json",
@@ -9012,8 +9012,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/huggingface.json",
-      "sourceSha256": "b9f38439d6714abdfdbc4cf63b81039c269a7e47d0f849631cc8192522297d91",
-      "sha256": "b9f38439d6714abdfdbc4cf63b81039c269a7e47d0f849631cc8192522297d91"
+      "sourceSha256": "8f3edd227be9113254692838860758301468c177de51384b9d69fc66d3be638d",
+      "sha256": "8f3edd227be9113254692838860758301468c177de51384b9d69fc66d3be638d"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/kimi-coding.json",
@@ -9078,8 +9078,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/moonshotai-cn.json",
-      "sourceSha256": "88c8343ec62fb19b169f71ed1b1bc9dfb7ab54f14c77b7ed2d230f998de5ab4b",
-      "sha256": "88c8343ec62fb19b169f71ed1b1bc9dfb7ab54f14c77b7ed2d230f998de5ab4b"
+      "sourceSha256": "8bfc113e8cef51ecacea1ab5b086c8f09814b50876e5e6d51c4754c8646f81d0",
+      "sha256": "8bfc113e8cef51ecacea1ab5b086c8f09814b50876e5e6d51c4754c8646f81d0"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/moonshotai.json",
@@ -9089,8 +9089,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/moonshotai.json",
-      "sourceSha256": "5485a0e821a48f8a4a6ba88e355d438abc12284332e0f94226f0c2c1b2d1c328",
-      "sha256": "5485a0e821a48f8a4a6ba88e355d438abc12284332e0f94226f0c2c1b2d1c328"
+      "sourceSha256": "c433d9cb2f2342f09b0c980054fb81deffa4e8a050dabb9a296268bae6869bdd",
+      "sha256": "c433d9cb2f2342f09b0c980054fb81deffa4e8a050dabb9a296268bae6869bdd"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/nvidia.json",
@@ -9133,8 +9133,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/opencode-go.json",
-      "sourceSha256": "a2a10bdd1dc7ffe9682425217c09f2d844e7c65228af1a86612e0fdccb0e0079",
-      "sha256": "a2a10bdd1dc7ffe9682425217c09f2d844e7c65228af1a86612e0fdccb0e0079"
+      "sourceSha256": "7affef7f06a31ca931b2b1c54322900749543eae7b9be67da96b6ddbdf27964d",
+      "sha256": "7affef7f06a31ca931b2b1c54322900749543eae7b9be67da96b6ddbdf27964d"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/opencode.json",
@@ -9144,8 +9144,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/opencode.json",
-      "sourceSha256": "e178211aa3d3659077e06b24c12edc26d194d2e0e1be77a405846a448ab34bc3",
-      "sha256": "e178211aa3d3659077e06b24c12edc26d194d2e0e1be77a405846a448ab34bc3"
+      "sourceSha256": "0907e102674e07e736c5283901240b3868191c13afb98c4d896c260a43c16047",
+      "sha256": "0907e102674e07e736c5283901240b3868191c13afb98c4d896c260a43c16047"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/openrouter.json",
@@ -9155,8 +9155,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/openrouter.json",
-      "sourceSha256": "9f02b2677fa46dc285a56724351daeaa2067d04b8992016b18755f8a6f4ddc9a",
-      "sha256": "9f02b2677fa46dc285a56724351daeaa2067d04b8992016b18755f8a6f4ddc9a"
+      "sourceSha256": "e80f5904a62d418bd24714b0f58e7a665bf1cb4ff23a46de62523724820071fb",
+      "sha256": "e80f5904a62d418bd24714b0f58e7a665bf1cb4ff23a46de62523724820071fb"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/qwen-token-plan-cn.json",
@@ -9210,8 +9210,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/radius.json",
-      "sourceSha256": "c19abb552afa57b32782d88762b98cf57216b2cbfa46344629300ad408f01afd",
-      "sha256": "c19abb552afa57b32782d88762b98cf57216b2cbfa46344629300ad408f01afd"
+      "sourceSha256": "84f305d957963d0da128cab39464975ac0889142009cefdf20859c19a9f8989c",
+      "sha256": "84f305d957963d0da128cab39464975ac0889142009cefdf20859c19a9f8989c"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/together.json",
@@ -9221,8 +9221,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/together.json",
-      "sourceSha256": "f27c646c85f9fb75e86f8c2ac2371a88f35d7ac81fc17f331aca6bc27064a8d2",
-      "sha256": "f27c646c85f9fb75e86f8c2ac2371a88f35d7ac81fc17f331aca6bc27064a8d2"
+      "sourceSha256": "3ba110d6b59ab84876d74d4039e7093314757b25887ff00af68b6ee3a80876d2",
+      "sha256": "3ba110d6b59ab84876d74d4039e7093314757b25887ff00af68b6ee3a80876d2"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/typesafe.json",
@@ -9243,8 +9243,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/vercel-ai-gateway.json",
-      "sourceSha256": "6d5d640951e4225e1cd67c9ec1083daf8252cac7a84bb9bcc0f099203571d8ce",
-      "sha256": "6d5d640951e4225e1cd67c9ec1083daf8252cac7a84bb9bcc0f099203571d8ce"
+      "sourceSha256": "534e637173b6da479d485fcac9ca0cc266a096a144a2be5ae8a9ec408ed6a92d",
+      "sha256": "534e637173b6da479d485fcac9ca0cc266a096a144a2be5ae8a9ec408ed6a92d"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/xai.json",
@@ -9254,8 +9254,8 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "source": "dist/providers/data/xai.json",
-      "sourceSha256": "db408985a02980ba9d30f359b4f394a7d088cc75e26bd4bef30aecb43077771b",
-      "sha256": "db408985a02980ba9d30f359b4f394a7d088cc75e26bd4bef30aecb43077771b"
+      "sourceSha256": "3ac0254b85197e0279abbb7e122afa812a38a6de614b49167e789c0ab30832c2",
+      "sha256": "3ac0254b85197e0279abbb7e122afa812a38a6de614b49167e789c0ab30832c2"
     },
     {
       "path": "pi-dist/pi-ai/providers/data/xiaomi-token-plan-ams.json",
@@ -10228,6 +10228,16 @@
       "sha256": "2f802c6cfc18ebb275f18e136bafc345d5522e8d1e72f9a41c5df501d5d645ee"
     },
     {
+      "path": "pi-dist/pi-ai/sdk-bundle/chunk-2NLOPJA3.js",
+      "package": {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.12.0",
+        "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
+      },
+      "sha256": "495aa71f0f148b23d35a8637eb1ec71a14a74c223a21d5a4848df11e8ab24fab",
+      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
+    },
+    {
       "path": "pi-dist/pi-ai/sdk-bundle/chunk-2OHJL7HF.js",
       "package": {
         "name": "@earendil-works/pi-ai",
@@ -10508,6 +10518,16 @@
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
+      "path": "pi-dist/pi-ai/sdk-bundle/chunk-RK3YVUCD.js",
+      "package": {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.12.0",
+        "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
+      },
+      "sha256": "014e4b07d58656c7802770b278ff1211f1a85266f93a4a8a0dcf37fb61f77f77",
+      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
+    },
+    {
       "path": "pi-dist/pi-ai/sdk-bundle/chunk-SHUYVCID.js",
       "package": {
         "name": "@earendil-works/pi-ai",
@@ -10525,16 +10545,6 @@
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
       "sha256": "01b8682a5eca0aac1a777baa62bee98203209594775da61b344095c319dec7a3",
-      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
-    },
-    {
-      "path": "pi-dist/pi-ai/sdk-bundle/chunk-SSL7IYRX.js",
-      "package": {
-        "name": "@earendil-works/pi-ai",
-        "version": "1.12.0",
-        "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
-      },
-      "sha256": "b21c49cb5722aeaf7a41c43f9907e5d779ff4c409a417290a8846bca2954412f",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10588,23 +10598,13 @@
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
-      "path": "pi-dist/pi-ai/sdk-bundle/chunk-YCJYKVXN.js",
-      "package": {
-        "name": "@earendil-works/pi-ai",
-        "version": "1.12.0",
-        "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
-      },
-      "sha256": "1d283cd29ffef4582d7f9bd526da4df84112002eabc3f1d747c8a01ea34f8b17",
-      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
-    },
-    {
       "path": "pi-dist/pi-ai/sdk-bundle/compat.js",
       "package": {
         "name": "@earendil-works/pi-ai",
         "version": "1.12.0",
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
-      "sha256": "be987067413fdec5e31d13f63f98f07fd6425c987b1dc1065580acdc80efd9b4",
+      "sha256": "e6f7e9f0e5d66c56e9ce6e2b3f32904723d82591e4a351e5bb733e08d88a522c",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10624,7 +10624,7 @@
         "version": "1.12.0",
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
-      "sha256": "56f9ba13de38afbc058231ec321bdc1134f9659a06f88db746affe920f5601c4",
+      "sha256": "00588d7c22efdf02c1b3767fa9f50d433b180e5420a5d40f8b9089158120ab93",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10644,7 +10644,7 @@
         "version": "1.12.0",
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
-      "sha256": "8ad0eadaf5fa9011c9aef15d1f58eed10ee345b32084d890540b77154110301a",
+      "sha256": "06f69c4b8c01439e59d03dad20f01b91a3eb5511259f6b0f26161bcb76a8192a",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10654,7 +10654,7 @@
         "version": "1.12.0",
         "integrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw=="
       },
-      "sha256": "c202523084d8d273c1008b85cb1fb54102ff52971f3b247153e17f0288bfbf8c",
+      "sha256": "e93a5fbe6af45c360f29bc06701f7d553b35fa6b90ca2ef68761487e5402970c",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -12867,8 +12867,8 @@
         "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ=="
       },
       "source": "docs/providers.md",
-      "sourceSha256": "30da58ca5f770bbbfce8b9444f6fa7c456d39f5a89d43a0da37cc8dc4ae12970",
-      "sha256": "30da58ca5f770bbbfce8b9444f6fa7c456d39f5a89d43a0da37cc8dc4ae12970"
+      "sourceSha256": "51ca43f7699414727d664190a3099bfbcdde0bec811553198170ce0ec301644c",
+      "sha256": "51ca43f7699414727d664190a3099bfbcdde0bec811553198170ce0ec301644c"
     },
     {
       "path": "pi-dist/pi-coding-agent/docs/quickstart.md",
