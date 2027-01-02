@@ -10096,6 +10096,51 @@
       "tests": []
     },
     {
+      "id": "BF-29b90ed",
+      "title": "Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a…",
+      "symptom": "Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a `tool_call` turn before delivering `tool_result`",
+      "rootCause": "awaitEventLoopTurn only took one event-loop turn, so an input handler triggered during that turn raced its setImmediate callback against tool_result",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a `tool_call` turn before delivering `tool_result`",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "29b90eda1c",
+          "date": "2027-01-01"
+        }
+      ],
+      "tests": [
+        "coding/cli/print_prompt_end_binary_test.go::TestPrintMidRunInputCallbackRunsBeforeTheRunsNextEvent",
+        "coding/extension/host/subprocess/event_loop_turn_input_test.go::TestEventLoopTurnWaitsForAnInputHandlersImmediate"
+      ]
+    },
+    {
+      "id": "BF-29b90ed-2",
+      "title": "Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows…",
+      "symptom": "Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows `ERROR_NOTIFY_ENUM_DIR`) by re-arming directory watches and running a full rescan instead of shutting down the watcher",
+      "rootCause": "plugins_watcher treated fsnotify overflow errors as fatal and exited the watch loop",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows `ERROR_NOTIFY_ENUM_DIR`) by re-arming directory watches and running a full rescan instead of shutting down the watcher",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "29b90eda1c",
+          "date": "2027-01-01"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/plugins/plugins_watcher_overflow_test.go::TestALostEventNoticeKeepsWatchingAndMarksWhatChanged"
+      ]
+    },
+    {
       "id": "BF-2a055a7",
       "title": "An extension dialog (`select`, `confirm`, `input`, `editor`) opened while a focused `ctx.ui.custom` component…",
       "symptom": "A subprocess extension's dialog waited until the custom component closed.",

@@ -396,6 +396,8 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-28f8b3b](#bf-28f8b3b) | fix(tui): editor wrap of a one-grapheme segment wider than the width no longer overflows the stack (D158) | PiG's own defect | All platforms | Unreleased |
 | [BF-2921bea](#bf-2921bea) | fix(delta-nonchord): cite the platform-default test for keybindings.ts, test the microsecond rounding of span… | PiG's own defect | All platforms | Unreleased |
 | [BF-296ad4d](#bf-296ad4d) | A Chord worker rollout no longer lists a retried failed worker twice or sends it a duplicate reload for the… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-29b90ed](#bf-29b90ed) | Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a… | PiG's own defect | All platforms | Unreleased |
+| [BF-29b90ed-2](#bf-29b90ed-2) | Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows… | PiG's own defect | Windows | Unreleased |
 | [BF-2a055a7](#bf-2a055a7) | An extension dialog (`select`, `confirm`, `input`, `editor`) opened while a focused `ctx.ui.custom` component… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-2a0a44d](#bf-2a0a44d) | Installing a Chord plugin works with npm 12: `npm pack --json` prints an object keyed by package name there… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2a0b22d](#bf-2a0b22d) | LaTeX math that holds a lone UTF-16 surrogate (`$x\ud83d$`, a script, fraction, root, accent, `\text{}`… | PiG's own defect | All platforms | 0.8.0 |
@@ -7998,6 +8000,34 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `1adf8da8a4` (2026-11-23), `296ad4db9c` (2026-11-23)
 - **Tests:** None recorded.
 - **Release note:** A Chord worker rollout no longer lists a retried failed worker twice or sends it a duplicate reload for the scripts it just started with, and no longer sends a duplicate reload to a starting worker waiting on a stale lock when a rollout ships the same script set (since v0.7.0).
+
+### BF-29b90ed
+
+**Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a `tool_call` turn before delivering `tool_result`
+- **Root cause:** awaitEventLoopTurn only took one event-loop turn, so an input handler triggered during that turn raced its setImmediate callback against tool_result
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `29b90eda1c` (2027-01-01)
+- **Tests:** `coding/cli/print_prompt_end_binary_test.go::TestPrintMidRunInputCallbackRunsBeforeTheRunsNextEvent`, `coding/extension/host/subprocess/event_loop_turn_input_test.go::TestEventLoopTurnWaitsForAnInputHandlersImmediate`
+- **Release note:** Extension subprocess host: wait for `setImmediate` callbacks scheduled by an `input` handler invoked during a `tool_call` turn before delivering `tool_result`
+
+### BF-29b90ed-2
+
+**Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows `ERROR_NOTIFY_ENUM_DIR`) by re-arming directory watches and running a full rescan instead of shutting down the watcher
+- **Root cause:** plugins_watcher treated fsnotify overflow errors as fatal and exited the watch loop
+- **User impact:** Wrong output or ordering
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `29b90eda1c` (2027-01-01)
+- **Tests:** `chord/nextnode/plugins/plugins_watcher_overflow_test.go::TestALostEventNoticeKeepsWatchingAndMarksWhatChanged`
+- **Release note:** Chord plugin watcher: recover from `fsnotify` queue overflow (`ErrEventOverflow` / Windows `ERROR_NOTIFY_ENUM_DIR`) by re-arming directory watches and running a full rescan instead of shutting down the watcher
 
 ### BF-2a055a7
 
