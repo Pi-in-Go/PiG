@@ -29,7 +29,7 @@ func prepareProviderToolFlow(transcript TranscriptContext) TranscriptContext {
 			clear(existing)
 		}
 		result = append(result, held...)
-		held = nil
+		held = held[:0]
 	}
 	// Messages are appended as the interface values they arrived as: converting the type-switch copy back to Message would box every message again. Only an assistant message that lost unreplayable tool calls (D120) is the edited copy.
 	for _, original := range transcript.messages {

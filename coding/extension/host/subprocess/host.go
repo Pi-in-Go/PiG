@@ -5312,6 +5312,10 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		if err != nil {
 			return nil, me.dispatchError(fmt.Errorf("event %s: %w", event, me.host.invocationError(err)))
 		}
+		if event == "input" {
+			// pig additive (D19): the immediates this handler queued run on the runtime's next loop turn, which awaitEventLoopTurn takes before a tool's result reaches the runtime.
+			conn.lastEventLoopTurn.Add(1 << 32)
+		}
 
 		if resp.Response != nil {
 			if event == "before_agent_start" && len(args) > 0 && len(resp.Response.Result) > 0 && strings.TrimSpace(string(resp.Response.Result)) != "null" {

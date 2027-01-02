@@ -281,9 +281,9 @@ type Conn struct {
 	suspensionsSettled chan struct{}
 	// callerSettlements holds, by request, the work a call's handler left for the settlement of the request that awaits the call (afterCallerSettles).
 	callerSettlements map[string][]func()
-	// eventLoopTurns holds the channel of each RequestEventLoopTurn awaiting its NotifyEventLoopTurned, by turn number; lastEventLoopTurn numbers them.
+	// eventLoopTurns holds the channel of each RequestEventLoopTurn awaiting its NotifyEventLoopTurned, by turn number. lastEventLoopTurn numbers them in its low 32 bits and counts the "input" handlers the host dispatched to this runtime in its high 32 bits: a tool_call turn that applied a call which ran one (a sendUserMessage and the input it started) has not run the immediates that handler queued, so awaitEventLoopTurn takes another turn for them.
 	eventLoopTurns    map[uint64]chan struct{}
-	lastEventLoopTurn uint64
+	lastEventLoopTurn atomic.Uint64
 
 	hostCallMu      sync.Mutex
 	hostCalls       map[string]map[string]context.CancelFunc
@@ -1786,12 +1786,12 @@ func (c *Conn) awaitSuspensions(ctx context.Context, requestID string) {
 	}
 }
 
-// awaitEventLoopTurn asks the Node runtime for one turn of its event loop (RequestEventLoopTurn) and returns once the runtime took it and the host applied the calls the connection sent before NotifyEventLoopTurned. A closed connection takes no turn and is not waited for; a failed request is returned.
+// awaitEventLoopTurn asks the Node runtime for turns of its event loop (RequestEventLoopTurn) and returns once a turn ran with no input handler dispatched to this runtime. Pi runs the tool on the event loop its extensions share, so the callbacks a tool_call handler queued run before tool_result, and so do the callbacks queued by the input handlers a sendUserMessage among them started: those handlers are other processes here, run while the turn's calls apply, and the immediates they queue only run on the next turn of the loop. A closed connection takes no turn and is not waited for; a failed request is returned.
 func (c *Conn) awaitEventLoopTurn(ctx context.Context) error {
+	dispatched := c.lastEventLoopTurn.Load() >> 32
 	taken := make(chan struct{})
 	c.stateMu.Lock()
-	c.lastEventLoopTurn++
-	turn := c.lastEventLoopTurn
+	turn := c.lastEventLoopTurn.Add(1) & 0xffffffff
 	if c.eventLoopTurns == nil {
 		c.eventLoopTurns = make(map[uint64]chan struct{})
 	}
@@ -1816,12 +1816,15 @@ func (c *Conn) awaitEventLoopTurn(ctx context.Context) error {
 	}
 	select {
 	case <-taken:
-		return nil
 	case <-c.done:
 		return nil
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}
+	if c.lastEventLoopTurn.Load()>>32 != dispatched {
+		return c.awaitEventLoopTurn(ctx)
+	}
+	return nil
 }
 
 // settleEventLoopTurn records that the host applied the calls the connection sent before the NotifyEventLoopTurned that carries raw.

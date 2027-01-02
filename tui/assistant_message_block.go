@@ -36,7 +36,11 @@ type AssistantMessageComponent struct {
 	asyncText         *AsyncMarkdownTransform
 	asyncThinking     *AsyncMarkdownTransform
 	// content retains untrimmed blocks so later deltas preserve boundary whitespace.
-	content                     []AssistantSegment
+	content []AssistantSegment
+	// deltaBuf holds the current segment's text across streamed deltas so a delta appends to it
+	// instead of concatenating the whole text again. String() shares the buffer and an append only
+	// writes past the previous length, so a string a Markdown holds does not change.
+	deltaBuf                    strings.Builder
 	segments                    []assistantSegment
 	thinkingVisibilityOverrides map[int]bool
 	markdownTheme               *MarkdownTheme
@@ -277,10 +281,26 @@ func (b *AssistantMessageComponent) SetTextDelta(delta string) {
 
 func (b *AssistantMessageComponent) appendDelta(thinking bool, delta string) {
 	if len(b.content) == 0 || b.content[len(b.content)-1].Thinking != thinking {
-		b.content = append(b.content, AssistantSegment{Thinking: thinking})
+		b.content = append(b.content, AssistantSegment{Thinking: thinking, Text: delta})
+		b.deltaBuf.Reset()
+		b.deltaBuf.WriteString(delta)
+		b.SetContent(b.content)
+		return
 	}
 	last := &b.content[len(b.content)-1]
-	last.Text = jsstring.Concat(last.Text, delta) // a high half ending one delta and a low half starting the next are one character, as in JavaScript
+	if b.deltaBuf.String() != last.Text {
+		b.deltaBuf.Reset()
+		b.deltaBuf.WriteString(last.Text)
+	}
+	if jsstring.JoinsSurrogates(last.Text, delta) {
+		// a high half ending one delta and a low half starting the next are one character, as in JavaScript.
+		joined := jsstring.Concat(last.Text, delta)
+		b.deltaBuf.Reset()
+		b.deltaBuf.WriteString(joined)
+	} else {
+		b.deltaBuf.WriteString(delta)
+	}
+	last.Text = b.deltaBuf.String()
 	b.SetContent(b.content)
 }
 

@@ -53,6 +53,9 @@ func benchMessageEnd(b *testing.B, source string) {
 	handler := loadNodeBenchExtension(b, "message_end", source)
 	message := agent.AgentMessage{User: &agent.UserMessage{Role: "user", Content: ai.UserText("hello"), Timestamp: 1}}
 	ctx := extension.WithMessageSequences(context.Background(), func() []uint64 { return []uint64{9001} })
+	if _, err := handler(extension.MessageEndEvent{Type: "message_end", Message: message}, ctx); err != nil {
+		b.Fatal(err)
+	}
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := handler(extension.MessageEndEvent{Type: "message_end", Message: message}, ctx); err != nil {
