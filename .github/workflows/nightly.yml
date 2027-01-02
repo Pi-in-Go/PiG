@@ -5,7 +5,7 @@ name: Nightly race, fuzz, allocation ratchet and Piglet strip matrix
 # target for 30 seconds, and the full products of the oracle sweeps whose covering subsets the fast tier runs (make test-oracle-sweeps-nightly).
 # Pull requests run only the narrow race regressions of make test-race; these runs are too long
 # for every change. The allocation job runs every benchmark of the hot packages once and compares allocs/op with
-# automation/ci/allocbase/baseline.toml (make alloc-baseline).
+# automation/ci/allocbase/baseline/baseline.toml (make alloc-baseline).
 # The strip matrix job runs make piglet-strip-matrix in its default mode (automation/ci/stripmatrix): 2610 s at 8 CPUs, so pull requests
 # run only its go vet of ./ai/... (make piglet-strip-guard, in ci-contracts).
 # The strip tests jobs run make piglet-strip-tests, the tests of ./coding/... and ./internal/codingagent/... under each strip tag

@@ -681,6 +681,11 @@ func Execute(ctx context.Context, toolCallID string, params json.RawMessage, onU
 	// Show the script as running before its first nested call, so the row's timer starts.
 	run.publish()
 
+	// Pending namespaces are snapshotted before tools: a server registers its tools before its pending namespace
+	// settles, so a namespace missing from the pending snapshot has its tools in the later tools snapshot. The reverse
+	// order misses both when a registration lands between the two calls.
+	pending := createPendingCalls(tc, options, run)
+
 	var callable []extension.AgentTool
 	if tc != nil {
 		tools, err := tc.Tools()
@@ -705,7 +710,6 @@ func Execute(ctx context.Context, toolCallID string, params json.RawMessage, onU
 	for i, tool := range callable {
 		sandboxTools[i] = sandbox.Tool{Name: tool.Name, Description: samples[tool.Name], Execute: run.nestedCall(tool), AwaitsInitiation: true}
 	}
-	pending := createPendingCalls(tc, options, run)
 	deadline := math.Inf(1)
 	if parsed.Options.TimeoutMs != nil {
 		deadline = float64(*parsed.Options.TimeoutMs)

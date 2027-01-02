@@ -20,6 +20,8 @@ import (
 
 const harnessScanPageSize = 256
 
+var harnessSessionSeq atomic.Uint64
+
 type createTargetKind uint8
 
 const (
@@ -589,6 +591,9 @@ func withSignal(ctx context.Context, signal context.Context) context.Context {
 func OpenHarness(ctx context.Context, storage durable.Storage, options HarnessOptions) (Harness, error) {
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
+	}
+	if _, ok := durable.SessionIDFromContext(ctx); !ok {
+		ctx = durable.WithSessionID(ctx, fmt.Sprintf("harness-%d", harnessSessionSeq.Add(1)))
 	}
 	snapshot := options.Registry.Snapshot()
 	var missing []string

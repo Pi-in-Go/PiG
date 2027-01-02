@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -221,4 +222,54 @@ func TestContextFastChecksRandomizedEquivalence(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A resumed session builds its kept context projection before its first turn. That projection has already decoded the active context's
+// entries, so the turn's ContextSettingsBranch (the compaction decision) takes them from the projection instead of reading and decoding the
+// whole branch from the session file again.
+func TestContextSettingsBranchReusesKeptProjection(t *testing.T) {
+	dir := t.TempDir()
+	live, err := NewSessionManagerWithDir(dir, dir).Create("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, 800)
+	for i := range 400 {
+		id, err := live.AppendMessage(mkUserMsg(fmt.Sprintf("question %d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+		id, err = live.AppendMessage(mkAssistantMsg(fmt.Sprintf("answer %d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	check := func(label string) {
+		t.Helper()
+		path := live.Path()
+		reopened, err := NewSessionManagerWithDir(dir, dir).Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = BuildSessionContextProjectionView(reopened)
+		before := reopened.EntryReads()
+		branch := ContextSettingsBranch(reopened)
+		if delta := reopened.EntryReads() - before; delta != 0 {
+			t.Fatalf("%s: ContextSettingsBranch after the projection read %d records; want 0", label, delta)
+		}
+		fresh, err := NewSessionManagerWithDir(dir, dir).Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := ContextSettingsBranch(fresh); !reflect.DeepEqual(branch, want) {
+			t.Fatalf("%s: ContextSettingsBranch after a projection differs from a branch read without one", label)
+		}
+	}
+	check("history")
+	if _, err := live.AppendCompactionEntry(CompactionEntry{Summary: "summary", FirstKeptEntryID: ids[0], TokensBefore: 1}); err != nil {
+		t.Fatal(err)
+	}
+	check("compaction")
 }

@@ -1927,9 +1927,25 @@ func (s *Session) getContextBranchLocked(materializeCustom bool) []SessionEntry 
 	return entries
 }
 
+// projectedContextEntriesLocked returns the entries of the kept context projection and the number of ctxPath slots it projects, or nil when
+// the projection does not project the current context path. The caller holds s.mu for writing, which excludes the read lock the projection
+// is built and extended under.
+func (s *Session) projectedContextEntriesLocked() ([]ProjectedSessionEntry, int) {
+	if s.projView == nil || s.projGen != s.ctxGen || s.projCovered <= 0 || s.projCovered > len(s.ctxPath) {
+		return nil, 0
+	}
+	entries := s.projView.projection.Entries
+	if len(entries) == 0 {
+		return nil, 0
+	}
+	return entries, s.projCovered
+}
+
 // currentContextEntriesLocked maintains the resident prefix of ctxPath in s.ctxEntries. Eagerly retained entries (messages, custom_messages)
 // and control entries, including branch summaries, are decoded once and cached; non-resident plain custom entries are left nil and
-// recorded in s.ctxOnDemand so they are read on demand without pinning unbounded payloads on the heap. The caller holds s.mu for writing.
+// recorded in s.ctxOnDemand so they are read on demand without pinning unbounded payloads on the heap. Entries the kept context projection
+// already decoded for this path fill the cache without reading their records again: a resumed session builds that projection before its
+// first turn, and the turn's compaction decision reads the same context path. The caller holds s.mu for writing.
 func (s *Session) currentContextEntriesLocked() []SessionEntry {
 	if s.ctxEntriesGen != s.ctxGen || len(s.ctxEntries) > len(s.ctxPath) {
 		s.ctxEntries, s.ctxOnDemand, s.ctxEntriesGen = nil, nil, s.ctxGen
@@ -1939,9 +1955,38 @@ func (s *Session) currentContextEntriesLocked() []SessionEntry {
 		return s.ctxEntries
 	}
 	indexes := s.ctxPath[covered:]
+	// The projection's entries are in buildContextEntries order, which is ctxPath's order without a compaction and the compaction's
+	// order otherwise. Take the shared prefix in path order, and match the rest by id when the orders differ.
+	projected, projectedCovered := s.projectedContextEntriesLocked()
+	ordered := 0
+	if len(projected) >= projectedCovered {
+		ordered = projectedCovered
+		for k := covered; k < ordered; k++ {
+			if projected[k].SourceEntry.Base().ID != s.idAt(int(s.ctxPath[k])) {
+				ordered = k
+				break
+			}
+		}
+	}
+	var byID map[string]SessionEntry
+	if ordered < projectedCovered {
+		byID = make(map[string]SessionEntry, len(projected))
+		for i := range projected {
+			entry := projected[i].SourceEntry
+			id := entry.Base().ID
+			if _, duplicate := byID[id]; duplicate {
+				// An id the log repeats names two records; read each slot's own record instead.
+				byID, ordered = nil, 0
+				break
+			}
+			byID[id] = entry
+		}
+	}
 	added := make([]SessionEntry, len(indexes))
 	var eagerPos []int
 	var eagerIdx []int32
+	var eagerEntries []SessionEntry
+	var readIdx []int32
 	for k, idx := range indexes {
 		if resident := s.resident.get(int(idx)); resident != nil {
 			added[k] = resident
@@ -1954,15 +1999,37 @@ func (s *Session) currentContextEntriesLocked() []SessionEntry {
 		}
 		eagerPos = append(eagerPos, k)
 		eagerIdx = append(eagerIdx, idx)
+		id := s.idAt(int(idx))
+		var entry SessionEntry
+		if pos := covered + k; pos < ordered {
+			entry = projected[pos].SourceEntry
+		} else if byID != nil {
+			entry = byID[id]
+		}
+		if entry != nil && entry.Base().ID == id && entry.Base().Type == slot.typ() {
+			eagerEntries = append(eagerEntries, entry)
+		} else {
+			eagerEntries = append(eagerEntries, nil)
+			readIdx = append(readIdx, idx)
+		}
+	}
+	if len(readIdx) > 0 {
+		entries := s.entriesAtLocked(readIdx)
+		j := 0
+		for i := range eagerEntries {
+			if eagerEntries[i] == nil {
+				eagerEntries[i] = entries[j]
+				j++
+			}
+		}
 	}
 	if len(eagerIdx) > 0 {
-		entries := s.entriesAtLocked(eagerIdx)
-		s.retainReadLocked(eagerIdx, entries)
+		s.retainReadLocked(eagerIdx, eagerEntries)
 		for j, k := range eagerPos {
 			if resident := s.resident.get(int(eagerIdx[j])); resident != nil {
 				added[k] = resident
 			} else {
-				added[k] = entries[j]
+				added[k] = eagerEntries[j]
 			}
 		}
 	}

@@ -71,3 +71,4 @@ D663: `pig mcp add` accepts `--oauth-auth-server-metadata-url <url>` and `--oaut
 D664: recursive child sessions (DefaultMaxChildSessionDepth = 8), additive MCP resource SDK host calls, and additive prompt-only token accounting (see docs/additive-features.md); owner approved 2026-11-29 for 0.9.0.
 D665: opt-in tool argument hooks (PrepareArguments order/details, LenientValidation, IntentField, OnPartialArgs) and Piglet manifest settings/themes/keybindings defaults + ShortcutDecl.{Action,Global} (see docs/additive-features.md); owner approved 2026-11-29 for 0.9.0.
 D670: per-session pi executable selection for extensions and tools (additive; see docs/additive-features.md); owner sign-off pending.
+D666: resized source PNG, WebP or GIF images with hidden RGB under fully transparent pixels stay PNG instead of Pi's smaller JPEG (see docs/parity/divergences/D666.md); owner sign-off pending.

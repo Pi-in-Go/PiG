@@ -21,6 +21,7 @@ func newPostLoginTestMode(t *testing.T) *InteractiveMode {
 	t.Setenv("PI_OFFLINE", "1")
 	dir := t.TempDir()
 	registry := NewModelRegistry(dir)
+	t.Cleanup(registry.CloseModelTasks)
 	auth, err := ai.NewAuthStorage(filepath.Join(dir, "auth.json"))
 	if err != nil {
 		t.Fatal(err)
