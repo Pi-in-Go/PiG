@@ -119,6 +119,21 @@ describe("@pig-roam/gui-chrome-shell", () => {
     expect(tipWrap).not.toBeNull();
   });
 
+  test("every Home link shows PiG's pig and never the letter π", () => {
+    const entries = [{ id: "coding", title: "Coding", path: "/?app=coding" }];
+    const page = { kind: "home" };
+    const switcher = createAppSwitcher({ page, entries }).element.querySelector("[data-switcher-home-link]");
+    const corner = createDesktopCorner({ page, entries });
+    corner.querySelector('[data-corner-button="desktop"]').click();
+    const sheet = createAppsSheet({ page, entries, onClose: () => {} }).element;
+    for (const home of [switcher, corner.querySelector("[data-switcher-home]"), sheet.querySelector("[data-switcher-home]")]) {
+      expect(home.querySelector("img").getAttribute("src")).toBe("/logo.png");
+      expect(home.textContent).not.toContain("π");
+    }
+    expect(switcher.getAttribute("aria-label")).toBe("Home");
+    expect(corner.querySelector("[data-switcher-home]").textContent).toBe("Home");
+  });
+
   test("ChromeMenu renders only when OwnBar is present and shows compact chip", () => {
     expect(createChromeMenu({})).toBeNull();
     let opened = false;

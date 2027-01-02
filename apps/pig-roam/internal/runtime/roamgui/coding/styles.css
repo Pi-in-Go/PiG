@@ -407,9 +407,13 @@
   height: 56px;
   border-radius: 14px;
   background: var(--accent-soft, rgba(37, 201, 155, 0.16));
-  color: var(--accent, #25c99b);
-  font-size: 28px;
-  font-weight: 700;
+}
+
+.pgc-start-mark img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .pgc-start-heading {

@@ -223,6 +223,9 @@ out; reinstall without that flag.
 
 Other install methods, documentation and source: {HOMEPAGE} and
 https://github.com/Pi-in-Go/PiG.
+
+PiG is an independent project inspired by Pi. Pi is a trademark of Earendil Inc.
+PiG is not affiliated with, endorsed by, or sponsored by Earendil Inc.
 """
 
 

@@ -95,6 +95,15 @@ export function modelWords(model: StartModel): { readonly name: string; readonly
   return { name: model.name && model.name !== model.id ? model.name : rest, provider: model.providerName || provider };
 }
 
+/** PiG's pig above the start heading, in the sprite the user chose. */
+function renderStartMark(): HTMLElement {
+  return el("div", {
+    className: "pgc-start-mark",
+    attrs: { "aria-hidden": "true" },
+    children: [el("img", { attrs: { src: "/logo.png", alt: "" } })],
+  });
+}
+
 /** The start screen of somebody whose role makes no session (upstream start-composer.tsx `NoStart`): why, and what to do. */
 export function renderNoStart(): HTMLElement {
   return el("div", {
@@ -104,7 +113,7 @@ export function renderNoStart(): HTMLElement {
       el("div", {
         className: "pgc-start-head",
         children: [
-          el("div", { className: "pgc-start-mark", attrs: { "aria-hidden": "true" }, text: "π" }),
+          renderStartMark(),
           el("h2", { className: "pgc-start-heading", text: MSG.cantStartTitle }),
           el("p", { className: "pgc-start-why", text: MSG.cantStartWhy }),
         ],
@@ -139,11 +148,7 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
   });
 
   const head = el("div", { className: "pgc-start-head" });
-  const mark = el("div", {
-    className: "pgc-start-mark",
-    attrs: { "aria-hidden": "true" },
-    text: "π",
-  });
+  const mark = renderStartMark();
   const heading = el("h2", { className: "pgc-start-heading", text: MSG.whatToDo });
 
   // "Work without a project", or "Work on <place>", as upstream's one sentence with the picker in it.

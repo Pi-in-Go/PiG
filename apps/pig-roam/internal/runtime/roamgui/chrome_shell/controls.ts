@@ -48,6 +48,11 @@ export function icon(name: Glyph) {
   return svg;
 }
 
+/** PiG's pig, in the sprite the user chose: the mark on every link to Home. */
+export function homeMark(): HTMLElement {
+  return el("img", { className: "pg-cs-home-mark", attrs: { src: "/logo.png", alt: "" } });
+}
+
 export function button(action: string, label: string, run: () => void, glyph?: Glyph | "brand", compact = false) {
   const b = el("button", {
     className: compact ? "roam-button roam-icon" : "roam-button",
