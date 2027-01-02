@@ -1,5 +1,5 @@
 {
- "pin": "1.12.0+8af3093b",
+ "pin": "1.12.0+dda8e30b",
  "package": "pi-tui@1.12.0",
  "module": "pi-tui",
  "export": "foregroundAnsi",

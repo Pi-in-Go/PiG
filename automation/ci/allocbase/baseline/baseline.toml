@@ -66,17 +66,17 @@ allocs = 0
 [[benchmark]]
 package = "./agent"
 benchmark = "BenchmarkNormalizeAndConvertScaling/turns=50"
-allocs = 776
+allocs = 626
 
 [[benchmark]]
 package = "./agent"
 benchmark = "BenchmarkNormalizeAndConvertScaling/turns=500"
-allocs = 7535
+allocs = 6035
 
 [[benchmark]]
 package = "./agent"
 benchmark = "BenchmarkNormalizeAndConvertScaling/turns=5000"
-allocs = 75151
+allocs = 60153
 
 [[benchmark]]
 package = "./agent"
@@ -196,7 +196,7 @@ allocs = 1347
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkAnthropicSetupFailureWithHistory"
-allocs = 728
+allocs = 664
 
 [[benchmark]]
 package = "./ai"
@@ -921,7 +921,7 @@ allocs = 9
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkProviderRequestLongHistory/anthropic-text"
-allocs = 3364
+allocs = 3145
 
 [[benchmark]]
 package = "./ai"
@@ -941,17 +941,17 @@ allocs = 2788
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkProviderRequestLongHistory/openai-completions-text"
-allocs = 1823
+allocs = 1698
 
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkProviderRequestLongHistory/openai-responses-text"
-allocs = 2734
+allocs = 2521
 
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkProviderRequestShape/anthropic-environment-cache"
-allocs = 1081
+allocs = 954
 
 [[benchmark]]
 package = "./ai"
@@ -1346,7 +1346,7 @@ allocs = 43
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkTransformMessagesHistory"
-allocs = 4098
+allocs = 2051
 
 [[benchmark]]
 package = "./ai"
@@ -2711,12 +2711,12 @@ allocs = 29
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageEndEvent"
-allocs = 28
+allocs = 13
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageEndEventEdit"
-allocs = 50
+allocs = 38
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"

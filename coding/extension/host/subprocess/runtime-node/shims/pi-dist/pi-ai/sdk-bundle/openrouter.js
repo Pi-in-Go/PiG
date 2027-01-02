@@ -1,7 +1,7 @@
 import {
   openrouterProvider,
   personalizeOpenRouterCatalog
-} from "./chunk-SSL7IYRX.js";
+} from "./chunk-2NLOPJA3.js";
 import "./chunk-DJJ5RKET.js";
 import "./chunk-NWW6PXBR.js";
 import "./chunk-Q7UULJQ6.js";

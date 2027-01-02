@@ -1,5 +1,5 @@
 {
-  "upstreamVersion": "1.12.0+8af3093b",
+  "upstreamVersion": "1.12.0+dda8e30b",
   "baselineCommit": "0e6ed0048282a15531ea1652a5833de4da4dd1a7",
   "baselinePorted": [
     "packages/agent/test/agent-loop.test.ts",
@@ -1470,7 +1470,7 @@
     },
     {
       "path": "packages/ai/test/model-catalog-types.test.ts",
-      "upstreamTestHash": "sha256:c47f1953bc68f6af093ead5618100f2cb6e20feda121f891c3fbfd3c303ecdb5",
+      "upstreamTestHash": "sha256:64124a42fbbc0e3b396b4d30f5738fff2186ad30beb318d6dec2d50855df78f3",
       "area": "providers",
       "tags": [
         "hot-path"
@@ -2364,7 +2364,7 @@
     },
     {
       "path": "packages/ai/test/xai-responses.test.ts",
-      "upstreamTestHash": "sha256:141432735926ef0fd59378175c06f1ee58c6c6085ae08fb874964423d4922df8",
+      "upstreamTestHash": "sha256:58a08b1e87d4a1aba71c713653c1532eebddbb73e6576ceffaac2c0361a99b9b",
       "area": "providers",
       "tags": [
         "hot-path"
@@ -2559,14 +2559,18 @@
       "path": "packages/chord/test/data/errors.test.ts",
       "upstreamTestHash": "sha256:6a32cdbf78c88a5a550acf6295c556c40a697b6110ca786eafe696fa258a7ee9",
       "area": "extensions",
-      "tags": ["hot-path"],
+      "tags": [
+        "hot-path"
+      ],
       "rationale": "PiG Roam serves Chord plugin errors over live links. Go tests exercise the decoder and helpers. The Node host runs the shipped error classes and their declarations are type-checked."
     },
     {
       "path": "packages/chord/test/data/failure.test.ts",
       "upstreamTestHash": "sha256:9fdebcc271f3fafcc46091667df066dbc1ac0dbffae386e6f5972f267539c9ae",
       "area": "extensions",
-      "tags": ["hot-path"],
+      "tags": [
+        "hot-path"
+      ],
       "rationale": "The live Chord host compares causes on object retry and route admission changes. PiG Roam uses this host for plugins and workers."
     },
     {
@@ -2598,7 +2602,9 @@
       "path": "packages/chord/test/data/principal.test.ts",
       "upstreamTestHash": "sha256:cbd14fbe1e0d7f1449822084256ab207d7eda4e55041710bab05e5d457689b2e",
       "area": "extensions",
-      "tags": ["hot-path"],
+      "tags": [
+        "hot-path"
+      ],
       "rationale": "PiG Roam's Chord hosts use principal keys for object identity and strict canonical argument keys for shared reads. Both the Go host and the shipped TypeScript run the cases they can represent."
     },
     {
@@ -8378,7 +8384,7 @@
     },
     {
       "path": "packages/durable/test/env-node.test.ts",
-      "upstreamTestHash": "sha256:b678a04633b195b0d265e867994a963ea8e61ad191001cffeda4104b45392fdb",
+      "upstreamTestHash": "sha256:d2a5c84de6d5c058543ff77ca11203f44eddb8c7de90f11dd1bfb30c27836f4a",
       "area": "cli",
       "tags": [
         "hot-path"
@@ -9305,7 +9311,7 @@
     },
     {
       "path": "packages/env/test/agent-launchd.test.ts",
-      "upstreamTestHash": "sha256:553fcb778b594c15ea53a9e3def8078c05e0cdf0a56c9c7bd03caef83b26d21a",
+      "upstreamTestHash": "sha256:2c9bf4ebc85a822b79431a87cc5363b3b171116a05fe6f741c422f47ded4f95f",
       "area": "cli",
       "tags": [],
       "rationale": "Pi v1.8.0 test file in env; ported and verified in Go."
@@ -9319,7 +9325,7 @@
     },
     {
       "path": "packages/env/test/agent.test.ts",
-      "upstreamTestHash": "sha256:061cee1f422f5236bbff4b70bf44320d9e8096c8cb9ed7af902525f03d75553b",
+      "upstreamTestHash": "sha256:f10aabdbe139785de103d81af775b42bf087e04567ecd2fbce4db033e81c777a",
       "area": "cli",
       "tags": [],
       "rationale": "Pi v1.8.0 test file in env; ported and verified in Go."
@@ -9395,7 +9401,7 @@
     },
     {
       "path": "packages/env/test/remote.test.ts",
-      "upstreamTestHash": "sha256:7dc2a4bc929814446272e174afbeb72ba27ddf12905b35650347dff82d441e0a",
+      "upstreamTestHash": "sha256:ffa42ac6aba3dc40678f23707946f2014862385672c50c74aec7527bb5ad32f1",
       "area": "tools",
       "tags": [],
       "rationale": "New in 1.0.4 with the pi-env package (remote execution over SSH). No coding-agent package reaches it, so it is not tagged hot-path."

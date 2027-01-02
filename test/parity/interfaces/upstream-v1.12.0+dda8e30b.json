@@ -1,5 +1,5 @@
 {
-  "upstreamVersion": "1.12.0+8af3093b",
+  "upstreamVersion": "1.12.0+dda8e30b",
   "typescriptVersion": "5.9.3",
   "origin": "published",
   "packages": [
@@ -454152,7 +454152,7 @@
       "shapeHash": "sha256:998cec606ab5dbb547b7c2bde59c3947ac582763ac489e6e4824962782cdd48b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1096,
+        "line": 1097,
         "column": 2
       }
     },
@@ -454191,7 +454191,7 @@
       "shapeHash": "sha256:eff6b5bcf842eb13793ede287814db064dd9c894cc7240d797f08375c2c4da11",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1096,
+        "line": 1097,
         "column": 2
       }
     },
@@ -454232,7 +454232,7 @@
       "shapeHash": "sha256:34432dbd57791c70c90314780ae5234f3c55e161d490f700d1658d1a498e9e89",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1254,
+        "line": 1255,
         "column": 2
       }
     },
@@ -454265,7 +454265,7 @@
       "shapeHash": "sha256:3e4c5e1fc2d2ccdf77a5da3e2af324c5af1bdf28810b45735f8a52f53a8aa9ce",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1254,
+        "line": 1255,
         "column": 2
       }
     },
@@ -454300,7 +454300,7 @@
       "shapeHash": "sha256:ac94b35d347ddd9f1d5a679fc3a2588992a154680229f9d66f885331e482a863",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1330,
+        "line": 1331,
         "column": 2
       }
     },
@@ -454327,7 +454327,7 @@
       "shapeHash": "sha256:0fc4c7e097a3243f969510a69e35ecdf4b52b1a581fc88959f2bf9fcdf0e9fd6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1330,
+        "line": 1331,
         "column": 2
       }
     },
@@ -454374,7 +454374,7 @@
       "shapeHash": "sha256:0a54dc68b1df0569aec84aa1bec2803e577c15cac9715eb1971dc07b880892b0",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1272,
+        "line": 1273,
         "column": 2
       }
     },
@@ -454413,7 +454413,7 @@
       "shapeHash": "sha256:b17d0cd353d58ba95fb5fb78da7d741fbfaffb27d9371760c64e36036f54f3d4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1272,
+        "line": 1273,
         "column": 2
       }
     },
@@ -454454,7 +454454,7 @@
       "shapeHash": "sha256:4d8f784b544d5eb487d7847cdaffeddf9c3f29bb6dc9389c15a747e760efd7d6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1304,
+        "line": 1305,
         "column": 2
       }
     },
@@ -454487,7 +454487,7 @@
       "shapeHash": "sha256:bbd98256de2290abfadb4aee47f464525ee4e25da8d433b68b688bd0f430b51b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1304,
+        "line": 1305,
         "column": 2
       }
     },
@@ -454528,7 +454528,7 @@
       "shapeHash": "sha256:a296982e73f55629faba3ef5b4e8d5e9093cd5c5587badb1bdb15e53a62a27d6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1315,
+        "line": 1316,
         "column": 2
       }
     },
@@ -454561,7 +454561,7 @@
       "shapeHash": "sha256:146ec947e98d059e3a6f86b5e432f2d2bdabe58304b9c128657077954777ba76",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1315,
+        "line": 1316,
         "column": 2
       }
     },
@@ -454710,7 +454710,7 @@
       "shapeHash": "sha256:01af32f20edab47256306c50abe962fa5527f20568ddae76d1353c7eacbd3ef3",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1265,
+        "line": 1266,
         "column": 2
       }
     },
@@ -454743,7 +454743,7 @@
       "shapeHash": "sha256:f150c4bb79efc2fb275dfbd9db2398a9e6645d597bb70eb83aea36f59bdcab04",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1265,
+        "line": 1266,
         "column": 2
       }
     },
@@ -454784,7 +454784,7 @@
       "shapeHash": "sha256:5a43bac754bf2ca82bdc116554f8cff558760cfe79010457a5c474ca2d615400",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1199,
+        "line": 1200,
         "column": 2
       }
     },
@@ -454817,7 +454817,7 @@
       "shapeHash": "sha256:e24599c1fd3cf4c219b537f61f8805bcd0ca15356398fe46a02c3469bee18bfe",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1199,
+        "line": 1200,
         "column": 2
       }
     },
@@ -454858,7 +454858,7 @@
       "shapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1154,
+        "line": 1155,
         "column": 2
       }
     },
@@ -454891,7 +454891,7 @@
       "shapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1154,
+        "line": 1155,
         "column": 2
       }
     },
@@ -454932,7 +454932,7 @@
       "shapeHash": "sha256:890a59e99cdbc71328fcdff0ca0fe169027009ca7fb420c3612c719729987907",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1134,
+        "line": 1135,
         "column": 2
       }
     },
@@ -454965,7 +454965,7 @@
       "shapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1134,
+        "line": 1135,
         "column": 2
       }
     },
@@ -455102,7 +455102,7 @@
       "shapeHash": "sha256:708e31d2e172de747537f704665432d2c48deab4aad0238fdbcf795eebe2da29",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1210,
+        "line": 1211,
         "column": 2
       }
     },
@@ -455135,7 +455135,7 @@
       "shapeHash": "sha256:a8a15f0b7f9182c398902a5ca20d291e7d265ffa3ab2ea9c2806f2ddf41cc1df",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1210,
+        "line": 1211,
         "column": 2
       }
     },
@@ -455262,7 +455262,7 @@
       "shapeHash": "sha256:c6441fecb242bbd986df5952821408e1cccd37f1f57d21af152d90136a62622f",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1237,
+        "line": 1238,
         "column": 2
       }
     },
@@ -455295,7 +455295,7 @@
       "shapeHash": "sha256:c140489957534c5ecc30ea8f918ad1204f4e6cfa5e07216321a31729ac1ae51a",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1237,
+        "line": 1238,
         "column": 2
       }
     },
@@ -455650,7 +455650,7 @@
       "shapeHash": "sha256:a74ee3ecec577c878b71114844d953db986a2a87d361fbdf570df740f8e263c2",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1288,
+        "line": 1289,
         "column": 2
       }
     },
@@ -455689,7 +455689,7 @@
       "shapeHash": "sha256:0facfdedaba862297d605cdd64fd29251d1f0d65cfff8d40237ed6246517e3fa",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1288,
+        "line": 1289,
         "column": 2
       }
     },
@@ -455736,7 +455736,7 @@
       "shapeHash": "sha256:3217778ea31b4c6842d3b6f1f4f438e52865a2315333e494270a120610bedba3",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1186,
+        "line": 1187,
         "column": 2
       }
     },
@@ -455775,7 +455775,7 @@
       "shapeHash": "sha256:1bf6faad240a193b16a147a28bff3eea04b96c6a638253678e2fb334f42bf70b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1186,
+        "line": 1187,
         "column": 2
       }
     },
@@ -455822,7 +455822,7 @@
       "shapeHash": "sha256:1003b89762cde24c20325a15aeccf94b77997c3c9477e436336591718379c072",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1113,
+        "line": 1114,
         "column": 2
       }
     },
@@ -455861,7 +455861,7 @@
       "shapeHash": "sha256:f6fffbd06c111a360a41078fc3aba45ab5de3689b94c321285cd42c2bbebea81",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1113,
+        "line": 1114,
         "column": 2
       }
     },
@@ -489756,7 +489756,7 @@
       "shapeHash": "sha256:998cec606ab5dbb547b7c2bde59c3947ac582763ac489e6e4824962782cdd48b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1096,
+        "line": 1097,
         "column": 2
       }
     },
@@ -489795,7 +489795,7 @@
       "shapeHash": "sha256:eff6b5bcf842eb13793ede287814db064dd9c894cc7240d797f08375c2c4da11",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1096,
+        "line": 1097,
         "column": 2
       }
     },
@@ -489836,7 +489836,7 @@
       "shapeHash": "sha256:34432dbd57791c70c90314780ae5234f3c55e161d490f700d1658d1a498e9e89",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1254,
+        "line": 1255,
         "column": 2
       }
     },
@@ -489869,7 +489869,7 @@
       "shapeHash": "sha256:3e4c5e1fc2d2ccdf77a5da3e2af324c5af1bdf28810b45735f8a52f53a8aa9ce",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1254,
+        "line": 1255,
         "column": 2
       }
     },
@@ -489978,7 +489978,7 @@
       "shapeHash": "sha256:0a54dc68b1df0569aec84aa1bec2803e577c15cac9715eb1971dc07b880892b0",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1272,
+        "line": 1273,
         "column": 2
       }
     },
@@ -490017,7 +490017,7 @@
       "shapeHash": "sha256:b17d0cd353d58ba95fb5fb78da7d741fbfaffb27d9371760c64e36036f54f3d4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1272,
+        "line": 1273,
         "column": 2
       }
     },
@@ -490058,7 +490058,7 @@
       "shapeHash": "sha256:4d8f784b544d5eb487d7847cdaffeddf9c3f29bb6dc9389c15a747e760efd7d6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1304,
+        "line": 1305,
         "column": 2
       }
     },
@@ -490091,7 +490091,7 @@
       "shapeHash": "sha256:bbd98256de2290abfadb4aee47f464525ee4e25da8d433b68b688bd0f430b51b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1304,
+        "line": 1305,
         "column": 2
       }
     },
@@ -490132,7 +490132,7 @@
       "shapeHash": "sha256:a296982e73f55629faba3ef5b4e8d5e9093cd5c5587badb1bdb15e53a62a27d6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1315,
+        "line": 1316,
         "column": 2
       }
     },
@@ -490165,7 +490165,7 @@
       "shapeHash": "sha256:146ec947e98d059e3a6f86b5e432f2d2bdabe58304b9c128657077954777ba76",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1315,
+        "line": 1316,
         "column": 2
       }
     },
@@ -490314,7 +490314,7 @@
       "shapeHash": "sha256:01af32f20edab47256306c50abe962fa5527f20568ddae76d1353c7eacbd3ef3",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1265,
+        "line": 1266,
         "column": 2
       }
     },
@@ -490347,7 +490347,7 @@
       "shapeHash": "sha256:f150c4bb79efc2fb275dfbd9db2398a9e6645d597bb70eb83aea36f59bdcab04",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1265,
+        "line": 1266,
         "column": 2
       }
     },
@@ -490388,7 +490388,7 @@
       "shapeHash": "sha256:5a43bac754bf2ca82bdc116554f8cff558760cfe79010457a5c474ca2d615400",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1199,
+        "line": 1200,
         "column": 2
       }
     },
@@ -490421,7 +490421,7 @@
       "shapeHash": "sha256:e24599c1fd3cf4c219b537f61f8805bcd0ca15356398fe46a02c3469bee18bfe",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1199,
+        "line": 1200,
         "column": 2
       }
     },
@@ -490462,7 +490462,7 @@
       "shapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1154,
+        "line": 1155,
         "column": 2
       }
     },
@@ -490495,7 +490495,7 @@
       "shapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1154,
+        "line": 1155,
         "column": 2
       }
     },
@@ -490536,7 +490536,7 @@
       "shapeHash": "sha256:890a59e99cdbc71328fcdff0ca0fe169027009ca7fb420c3612c719729987907",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1134,
+        "line": 1135,
         "column": 2
       }
     },
@@ -490569,7 +490569,7 @@
       "shapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1134,
+        "line": 1135,
         "column": 2
       }
     },
@@ -490706,7 +490706,7 @@
       "shapeHash": "sha256:708e31d2e172de747537f704665432d2c48deab4aad0238fdbcf795eebe2da29",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1210,
+        "line": 1211,
         "column": 2
       }
     },
@@ -490739,7 +490739,7 @@
       "shapeHash": "sha256:a8a15f0b7f9182c398902a5ca20d291e7d265ffa3ab2ea9c2806f2ddf41cc1df",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1210,
+        "line": 1211,
         "column": 2
       }
     },
@@ -490952,7 +490952,7 @@
       "shapeHash": "sha256:c6441fecb242bbd986df5952821408e1cccd37f1f57d21af152d90136a62622f",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1237,
+        "line": 1238,
         "column": 2
       }
     },
@@ -490985,7 +490985,7 @@
       "shapeHash": "sha256:c140489957534c5ecc30ea8f918ad1204f4e6cfa5e07216321a31729ac1ae51a",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1237,
+        "line": 1238,
         "column": 2
       }
     },
@@ -491426,7 +491426,7 @@
       "shapeHash": "sha256:a74ee3ecec577c878b71114844d953db986a2a87d361fbdf570df740f8e263c2",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1288,
+        "line": 1289,
         "column": 2
       }
     },
@@ -491465,7 +491465,7 @@
       "shapeHash": "sha256:0facfdedaba862297d605cdd64fd29251d1f0d65cfff8d40237ed6246517e3fa",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1288,
+        "line": 1289,
         "column": 2
       }
     },
@@ -491512,7 +491512,7 @@
       "shapeHash": "sha256:3217778ea31b4c6842d3b6f1f4f438e52865a2315333e494270a120610bedba3",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1186,
+        "line": 1187,
         "column": 2
       }
     },
@@ -491551,7 +491551,7 @@
       "shapeHash": "sha256:1bf6faad240a193b16a147a28bff3eea04b96c6a638253678e2fb334f42bf70b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1186,
+        "line": 1187,
         "column": 2
       }
     },
@@ -491598,7 +491598,7 @@
       "shapeHash": "sha256:1003b89762cde24c20325a15aeccf94b77997c3c9477e436336591718379c072",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1113,
+        "line": 1114,
         "column": 2
       }
     },
@@ -491637,7 +491637,7 @@
       "shapeHash": "sha256:f6fffbd06c111a360a41078fc3aba45ab5de3689b94c321285cd42c2bbebea81",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1113,
+        "line": 1114,
         "column": 2
       }
     },
@@ -494016,7 +494016,7 @@
       "shapeHash": "sha256:998cec606ab5dbb547b7c2bde59c3947ac582763ac489e6e4824962782cdd48b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1096,
+        "line": 1097,
         "column": 2
       }
     },
@@ -494055,7 +494055,7 @@
       "shapeHash": "sha256:eff6b5bcf842eb13793ede287814db064dd9c894cc7240d797f08375c2c4da11",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1096,
+        "line": 1097,
         "column": 2
       }
     },
@@ -494096,7 +494096,7 @@
       "shapeHash": "sha256:34432dbd57791c70c90314780ae5234f3c55e161d490f700d1658d1a498e9e89",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1254,
+        "line": 1255,
         "column": 2
       }
     },
@@ -494129,7 +494129,7 @@
       "shapeHash": "sha256:3e4c5e1fc2d2ccdf77a5da3e2af324c5af1bdf28810b45735f8a52f53a8aa9ce",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1254,
+        "line": 1255,
         "column": 2
       }
     },
@@ -494164,7 +494164,7 @@
       "shapeHash": "sha256:ac94b35d347ddd9f1d5a679fc3a2588992a154680229f9d66f885331e482a863",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1330,
+        "line": 1331,
         "column": 2
       }
     },
@@ -494191,7 +494191,7 @@
       "shapeHash": "sha256:0fc4c7e097a3243f969510a69e35ecdf4b52b1a581fc88959f2bf9fcdf0e9fd6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1330,
+        "line": 1331,
         "column": 2
       }
     },
@@ -494238,7 +494238,7 @@
       "shapeHash": "sha256:0a54dc68b1df0569aec84aa1bec2803e577c15cac9715eb1971dc07b880892b0",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1272,
+        "line": 1273,
         "column": 2
       }
     },
@@ -494277,7 +494277,7 @@
       "shapeHash": "sha256:b17d0cd353d58ba95fb5fb78da7d741fbfaffb27d9371760c64e36036f54f3d4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1272,
+        "line": 1273,
         "column": 2
       }
     },
@@ -494318,7 +494318,7 @@
       "shapeHash": "sha256:4d8f784b544d5eb487d7847cdaffeddf9c3f29bb6dc9389c15a747e760efd7d6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1304,
+        "line": 1305,
         "column": 2
       }
     },
@@ -494351,7 +494351,7 @@
       "shapeHash": "sha256:bbd98256de2290abfadb4aee47f464525ee4e25da8d433b68b688bd0f430b51b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1304,
+        "line": 1305,
         "column": 2
       }
     },
@@ -494392,7 +494392,7 @@
       "shapeHash": "sha256:a296982e73f55629faba3ef5b4e8d5e9093cd5c5587badb1bdb15e53a62a27d6",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1315,
+        "line": 1316,
         "column": 2
       }
     },
@@ -494425,7 +494425,7 @@
       "shapeHash": "sha256:146ec947e98d059e3a6f86b5e432f2d2bdabe58304b9c128657077954777ba76",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1315,
+        "line": 1316,
         "column": 2
       }
     },
@@ -494574,7 +494574,7 @@
       "shapeHash": "sha256:01af32f20edab47256306c50abe962fa5527f20568ddae76d1353c7eacbd3ef3",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1265,
+        "line": 1266,
         "column": 2
       }
     },
@@ -494607,7 +494607,7 @@
       "shapeHash": "sha256:f150c4bb79efc2fb275dfbd9db2398a9e6645d597bb70eb83aea36f59bdcab04",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1265,
+        "line": 1266,
         "column": 2
       }
     },
@@ -494648,7 +494648,7 @@
       "shapeHash": "sha256:5a43bac754bf2ca82bdc116554f8cff558760cfe79010457a5c474ca2d615400",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1199,
+        "line": 1200,
         "column": 2
       }
     },
@@ -494681,7 +494681,7 @@
       "shapeHash": "sha256:e24599c1fd3cf4c219b537f61f8805bcd0ca15356398fe46a02c3469bee18bfe",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1199,
+        "line": 1200,
         "column": 2
       }
     },
@@ -494722,7 +494722,7 @@
       "shapeHash": "sha256:be5ccc098d065fc239cd33a21e1ec5362e08483b9253aa5a9ec1053246c3bd2e",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1154,
+        "line": 1155,
         "column": 2
       }
     },
@@ -494755,7 +494755,7 @@
       "shapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1154,
+        "line": 1155,
         "column": 2
       }
     },
@@ -494796,7 +494796,7 @@
       "shapeHash": "sha256:890a59e99cdbc71328fcdff0ca0fe169027009ca7fb420c3612c719729987907",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1134,
+        "line": 1135,
         "column": 2
       }
     },
@@ -494829,7 +494829,7 @@
       "shapeHash": "sha256:4f08baf941b4551873233d0b45db8d562f16e0250632a49e3ae83315b72a33b4",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1134,
+        "line": 1135,
         "column": 2
       }
     },
@@ -494966,7 +494966,7 @@
       "shapeHash": "sha256:708e31d2e172de747537f704665432d2c48deab4aad0238fdbcf795eebe2da29",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1210,
+        "line": 1211,
         "column": 2
       }
     },
@@ -494999,7 +494999,7 @@
       "shapeHash": "sha256:a8a15f0b7f9182c398902a5ca20d291e7d265ffa3ab2ea9c2806f2ddf41cc1df",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1210,
+        "line": 1211,
         "column": 2
       }
     },
@@ -495212,7 +495212,7 @@
       "shapeHash": "sha256:c6441fecb242bbd986df5952821408e1cccd37f1f57d21af152d90136a62622f",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1237,
+        "line": 1238,
         "column": 2
       }
     },
@@ -495245,7 +495245,7 @@
       "shapeHash": "sha256:c140489957534c5ecc30ea8f918ad1204f4e6cfa5e07216321a31729ac1ae51a",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1237,
+        "line": 1238,
         "column": 2
       }
     },
@@ -495686,7 +495686,7 @@
       "shapeHash": "sha256:a74ee3ecec577c878b71114844d953db986a2a87d361fbdf570df740f8e263c2",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1288,
+        "line": 1289,
         "column": 2
       }
     },
@@ -495725,7 +495725,7 @@
       "shapeHash": "sha256:0facfdedaba862297d605cdd64fd29251d1f0d65cfff8d40237ed6246517e3fa",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1288,
+        "line": 1289,
         "column": 2
       }
     },
@@ -495772,7 +495772,7 @@
       "shapeHash": "sha256:3217778ea31b4c6842d3b6f1f4f438e52865a2315333e494270a120610bedba3",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1186,
+        "line": 1187,
         "column": 2
       }
     },
@@ -495811,7 +495811,7 @@
       "shapeHash": "sha256:1bf6faad240a193b16a147a28bff3eea04b96c6a638253678e2fb334f42bf70b",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1186,
+        "line": 1187,
         "column": 2
       }
     },
@@ -495858,7 +495858,7 @@
       "shapeHash": "sha256:1003b89762cde24c20325a15aeccf94b77997c3c9477e436336591718379c072",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1113,
+        "line": 1114,
         "column": 2
       }
     },
@@ -495897,7 +495897,7 @@
       "shapeHash": "sha256:f6fffbd06c111a360a41078fc3aba45ab5de3689b94c321285cd42c2bbebea81",
       "source": {
         "path": "packages/durable/src/env/node.ts",
-        "line": 1113,
+        "line": 1114,
         "column": 2
       }
     },

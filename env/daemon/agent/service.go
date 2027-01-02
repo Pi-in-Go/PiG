@@ -193,6 +193,7 @@ func RenderLaunchdPlist(s State, label string) string {
 			"\t<key>RunAtLoad</key>\n\t<true/>\n"+
 			"\t<key>KeepAlive</key>\n\t<true/>\n"+
 			"\t<key>ThrottleInterval</key>\n\t<integer>5</integer>\n"+
+			"\t<key>ProcessType</key>\n\t<string>Interactive</string>\n"+
 			"</dict>\n</plist>\n",
 		escapeXML(label), argXML.String(),
 	)

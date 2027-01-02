@@ -144,7 +144,7 @@ type Extension struct {
 	// upstream: .upstream/v0.99.1/packages/coding-agent/src/core/extensions/types.ts:2208 (Extension.hidden)
 	Hidden bool
 
-	// EventLoopTurn, when set, returns once the extension's own event loop took one turn and the host applied the calls that turn sent. Pi runs every extension on the event loop its tools run on; a host whose extension runs elsewhere sets it so the callbacks a handler queued run before a tool's result reaches the extensions.
+	// EventLoopTurn, when set, returns once the extension's own event loop took a turn with no handler the applied calls ran still queueing work for the next one: the callbacks a handler queued, and the input a sendUserMessage among them started, run before a tool's result reaches the extensions. Pi runs every extension on the event loop its tools run on; a host whose extension runs elsewhere sets it so those callbacks run before a tool's result.
 	// pig additive (D19): only the Node subprocess runtime sets it.
 	EventLoopTurn func(context.Context) error
 }

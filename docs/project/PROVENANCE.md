@@ -14,8 +14,8 @@ The public repository starts from a reviewed clean source root. Earlier private 
 
 PiG translates and adapts source from [Pi](https://github.com/earendil-works/pi).
 
-- Upstream pin: `1.12.0+8af3093b` (a commit of Pi's main branch)
-- Upstream commit: `8af3093bee633776a233e26de5fb3bfd3311e3e6`
+- Upstream pin: `1.12.0+dda8e30b` (a commit of Pi's main branch)
+- Upstream commit: `dda8e30b94d993bdf673a925f1307bd9dc4669b6`
 - Upstream copyright: Copyright (c) 2025 Mario Zechner
 - License: MIT
 - Exact pin: [`.upstream/pin`](../../.upstream/pin), with [`internal/coding/pigversion/pigversion.go`](../../internal/coding/pigversion/pigversion.go) generated from it

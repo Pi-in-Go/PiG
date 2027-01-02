@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -852,6 +853,11 @@ func (w *pluginWatcher) readEvents(watcher notifier, queue *eventQueue) {
 					// others stand, as when a watch is put on a directory that does not exist or cannot be read.
 					continue
 				}
+				if watchOverflow(item.err) {
+					// The change buffer overflowed: events were lost, not the watch. What the lost events carried is read again, and the watches of a Windows backend (which stops reading a watch whose buffer overflowed) are put back.
+					w.recoverLostEvents()
+					continue
+				}
 				err := item.err
 				w.Batch().Section(func() {
 					if w.fs == watcher {
@@ -966,6 +972,27 @@ func (w *pluginWatcher) failed(err error) {
 	}
 	w.reported = true
 	w.options.Failed(err)
+}
+
+// recoverLostEvents recovers the changes a notifier reported lost (watchOverflow): the watch kept its place, and the files the watcher tracks are read again so the marks reflect what changed, as Apply's sweep does for a save whose event had not reached the watcher. On Windows the backend stops reading a watch whose change buffer overflowed, so the watches are put back first. It runs on the goroutine that reads the notifier's events, outside a section.
+func (w *pluginWatcher) recoverLostEvents() {
+	var live bool
+	w.Batch().Section(func() {
+		if w.fs == nil {
+			return
+		}
+		live = true
+		if runtime.GOOS == "windows" {
+			for dir := range w.watched {
+				_ = w.fs.Add(dir)
+			}
+		}
+	})
+	if !live {
+		return
+	}
+	//portlint:allow ctxbackground a lost-event notice has no caller context: the recovery belongs to the watcher
+	_ = w.sweep(true, context.Background())
 }
 
 // marksChanged is the marks changed: one publication per microtask turn while someone watches or derives from them.

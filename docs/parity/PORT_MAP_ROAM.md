@@ -4,9 +4,9 @@
 
 Upstream `apps/roam` to `apps/pig-roam/` (in-tree PiG Roam app) file map.
 
-- **PiG upstream pin:** `1.12.0+8af3093b` (`8af3093bee633776a233e26de5fb3bfd3311e3e6`)
+- **PiG upstream pin:** `1.12.0+dda8e30b` (`dda8e30b94d993bdf673a925f1307bd9dc4669b6`)
 - **PiG Roam app path:** `apps/pig-roam/` (in-tree)
-- **PiG Roam inventory:** tracked in-tree under `apps/pig-roam/docs/parity/inventory/` (456 inventory rows cite 184 files absent from `.upstream/current/apps/roam` at `1.12.0+8af3093b`, including absent plugin directories `admin`, `login-import`, `notes`, `translations-de`; 248 files matched via historical `apps/p4/` inventory citations where the corresponding `apps/roam/` file exists at `1.12.0+8af3093b`; only files present at the pin have rows below).
+- **PiG Roam inventory:** tracked in-tree under `apps/pig-roam/docs/parity/inventory/` (456 inventory rows cite 184 files absent from `.upstream/current/apps/roam` at `1.12.0+dda8e30b`, including absent plugin directories `admin`, `login-import`, `notes`, `translations-de`; 248 files matched via historical `apps/p4/` inventory citations where the corresponding `apps/roam/` file exists at `1.12.0+dda8e30b`; only files present at the pin have rows below).
 - **Generator:** `python3 automation/gen/gen-port-map-roam.py`
 
 Status (inventory-derived code mapping only — **not** behavioral parity proof):
@@ -19,13 +19,13 @@ Status (inventory-derived code mapping only — **not** behavioral parity proof)
 
 ## Summary
 
-- **Upstream `apps/roam` non-test source files at `1.12.0+8af3093b`:** 2455
+- **Upstream `apps/roam` non-test source files at `1.12.0+dda8e30b`:** 2462
 - **Cited by PiG Roam inventory (1079 feature rows, 0 port overlay rows):** 248
 - **Cited files with out-of-range upstream line citations (source moved/refactored; downgraded from `✅` to `🟡`):** 40 rows across 11 files
-- **Inventory rows citing files absent at `1.12.0+8af3093b`:** 456 rows across 184 files (omitted from tables below)
-- **Unassessed (no inventory row cites the file, marked `⬜`):** 2207
+- **Inventory rows citing files absent at `1.12.0+dda8e30b`:** 456 rows across 184 files (omitted from tables below)
+- **Unassessed (no inventory row cites the file, marked `⬜`):** 2214
 - **Inventory-reported not started (`missing`/`open`, marked `⬜`):** 20
-- **Status breakdown (inventory-derived, not behavioral proof):** `✅` 167 · `🟡` 57 · `⬜` 2227 (2207 unassessed, 20 inventory-reported not started) · `n/a` 4
+- **Status breakdown (inventory-derived, not behavioral proof):** `✅` 167 · `🟡` 57 · `⬜` 2234 (2214 unassessed, 20 inventory-reported not started) · `n/a` 4
 
 ## `apps/roam/bench/`
 
@@ -128,6 +128,8 @@ Status (inventory-derived code mapping only — **not** behavioral parity proof)
 | `apps/roam/docs/recipes/rc-runs/run-steps.tsx` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/docs/recipes/rc-runs/web-plugin.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/docs/recipes/rc-runs/web.tsx` | (unassessed; no inventory row cites this file) | ⬜ |
+| `apps/roam/docs/recipes/rc-scratch/plugin.ts` | (unassessed; no inventory row cites this file) | ⬜ |
+| `apps/roam/docs/recipes/rc-scratch/server.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/docs/recipes/rc-tally/contract-v2.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/docs/recipes/rc-tally/contract.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/docs/recipes/rc-tally/counting.ts` | (unassessed; no inventory row cites this file) | ⬜ |
@@ -521,6 +523,7 @@ Status (inventory-derived code mapping only — **not** behavioral parity proof)
 | `apps/roam/plugins/control/agent-contract.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/control/agent-plugins.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/control/answer.ts` | `apps/pig-roam/internal/cli/cli.go` | ⬜ |
+| `apps/roam/plugins/control/answers-v1.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/control/cards.tsx` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/control/contract.server.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/control/contract.ts` | `apps/pig-roam/internal/harness/control/control.go` | ✅ |
@@ -858,6 +861,8 @@ Status (inventory-derived code mapping only — **not** behavioral parity proof)
 | `apps/roam/plugins/html-widgets/bridge-message.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/html-widgets/build-state-bridge.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/html-widgets/contract.ts` | (unassessed; no inventory row cites this file) | ⬜ |
+| `apps/roam/plugins/html-widgets/download-name.ts` | (unassessed; no inventory row cites this file) | ⬜ |
+| `apps/roam/plugins/html-widgets/download.tsx` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/html-widgets/frame.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/html-widgets/frames.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/plugins/html-widgets/messages.ts` | (unassessed; no inventory row cites this file) | ⬜ |
@@ -2474,6 +2479,7 @@ Status (inventory-derived code mapping only — **not** behavioral parity proof)
 | `apps/roam/src/plugin-sources/commands.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/plugin-sources/disk.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/plugin-sources/effective.ts` | (unassessed; no inventory row cites this file) | ⬜ |
+| `apps/roam/src/plugin-sources/install.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/plugin-sources/listing.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/plugin-sources/plugin-sources.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/plugin-sources/publication.ts` | (unassessed; no inventory row cites this file) | ⬜ |
@@ -2706,6 +2712,7 @@ Status (inventory-derived code mapping only — **not** behavioral parity proof)
 | `apps/roam/src/things/view-host.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/things/view-order.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/things/views.ts` | (unassessed; no inventory row cites this file) | ⬜ |
+| `apps/roam/src/things/workspace-changes.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/things/workspace-object.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/things/workspace.ts` | (unassessed; no inventory row cites this file) | ⬜ |
 | `apps/roam/src/things/world-rows.ts` | (unassessed; no inventory row cites this file) | ⬜ |

@@ -1,6 +1,6 @@
 {
   "from": "0.84.0",
-  "to": "1.12.0+8af3093b",
+  "to": "1.12.0+dda8e30b",
   "changes": [
     {
       "id": "cli:pi/--agent-dir",

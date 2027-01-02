@@ -165,28 +165,40 @@ func TransformMessages(messages []Message, model *Model, normalizeToolCallId fun
 					switch {
 					case !sameModel:
 					case block.Redacted || block.ThinkingSignature != "":
-						blocks = append(blocks, block)
+						blocks = append(blocks, value)
 					case trimJSWhitespace(block.Thinking) == "":
 					default:
-						blocks = append(blocks, block)
+						blocks = append(blocks, value)
 					}
 				case TextContent:
-					if !sameModel {
-						block.TextSignature = ""
+					// A block the transform does not change keeps the boxed value it arrived as: boxing the concrete copy again allocates one block.
+					if sameModel || block.TextSignature == "" {
+						blocks = append(blocks, value)
+						continue
 					}
+					block.TextSignature = ""
 					blocks = append(blocks, block)
 				case ToolCall:
+					changed := false
 					if !sameModel {
-						block.ThoughtSignature = ""
+						if block.ThoughtSignature != "" {
+							block.ThoughtSignature = ""
+							changed = true
+						}
 						if normalizeToolCallId != nil {
 							id := normalizeToolCallId(block.ID, model, message)
 							if id != block.ID {
 								toolCallIdMap[block.ID] = id
 								block.ID = id
+								changed = true
 							}
 						}
 					}
-					blocks = append(blocks, block)
+					if changed {
+						blocks = append(blocks, block)
+					} else {
+						blocks = append(blocks, value)
+					}
 				}
 			}
 			message.Content = blocks

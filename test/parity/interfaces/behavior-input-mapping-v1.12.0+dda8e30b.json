@@ -1,5 +1,5 @@
 {
-  "upstreamVersion": "1.12.0+8af3093b",
+  "upstreamVersion": "1.12.0+dda8e30b",
   "mappings": [
     {
       "id": "input:packages/coding-agent/src/core/agent-session.ts#AgentSession._emitExtensionEvent",
